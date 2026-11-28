@@ -1,0 +1,46 @@
+# The locations the organizations seed against (spec 0008 §8's example data):
+# the IN → BR → PATNA administrative chain, plus one of each leaf type under
+# Patna (a pincode, a bank, a police station) so the admin flows can assert
+# leaves are never offered as jurisdictions. Loaded once per module, before
+# organizations.toml.
+
+[seed]
+model = "locations.Location"
+
+[[rows]]
+code = "IN"
+name = "India"
+short_name = "IN"
+location_type = "country"
+
+[[rows]]
+code = "BR"
+name = "Bihar"
+short_name = "BR"
+location_type = "state"
+parent = "IN"
+
+[[rows]]
+code = "PATNA"
+name = "Patna"
+location_type = "district"
+parent = "BR"
+
+[[rows]]
+code = "PIN_800001"
+name = "800001"
+location_type = "pincode"
+parent = "PATNA"
+
+[[rows]]
+code = "SBIN0001234"
+name = "STATE BANK OF INDIA - PATNA MAIN"
+short_name = "SBIN0001234"
+location_type = "bank"
+parent = "PATNA"
+
+[[rows]]
+code = "15999001"
+name = "PATNA EAST"
+location_type = "police_station"
+parent = "PATNA"

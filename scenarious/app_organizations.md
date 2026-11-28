@@ -30,7 +30,7 @@ Endpoints: `GET /api/v1/organizations/` · `GET /api/v1/organizations/code/{code
 
 | # | Given | When | Then |
 |---|-------|------|------|
-| 1 | the locations TOML and organizations TOML seeded in that order (jurisdictions reference location codes) once per module | list organizations | 200, paginated envelope (`count`/`results`) with `meta`, all three seeded codes present |
+| 1 | the locations TOML and organizations TOML seeded in that order (jurisdictions reference location codes) once per module | list organizations | 200, paginated envelope (`count`/`results`) with `meta`, all four seeded codes present — the three-level tree plus a jurisdiction-less organization |
 | 2 | the seeded tree | fetch `PATNA_DISTRICT_COURT` by code | 200, `name`/`short_name`/`organization_type` verbatim from the TOML, `organization_type_display` = `"District Court"`, `parent_code` = `PATNA_HIGH_COURT`, `jurisdiction_codes` = `["PATNA"]` |
 | 3 | the seeded tree | run `manage.py seed` again with the same files, then re-list | 200, `count` and rows unchanged — seeding is insert-only and re-running is safe (spec 0025) |
 | 4 | the seeded tree | an anonymous client (no credentials) lists and fetches | all 200 — the read-only API allows anonymous safe methods, same as locations |
@@ -104,4 +104,7 @@ Notes:
 - Every row POSTs the real admin form (management-form data included) with a
   `force_login` superuser — never `objects.update()` behind the admin's back
   (spec 0037 §5, anti-pattern 4).
+- Row 6 needs no app-specific handling: Django's stock delete view detects
+  the protected children and shows its "Cannot delete" page naming them.
+  (The locations admin additionally guards `delete_model` against races.)
 - Tests: `apps/organizations/tests/integration/test_organization_admin_flow.py`.
