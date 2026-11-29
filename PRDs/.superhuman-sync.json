@@ -219,8 +219,8 @@
     "view-case.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-yjafl-Ocso",
       "title": "View Case",
-      "contentHash": "1b086bb3211a",
-      "pageUpdatedAt": 1795792658.388,
+      "contentHash": "e4fe44e1719f",
+      "pageUpdatedAt": 1795951399.153,
       "calloutElementId": "cl-i2jpMT8bMh",
       "sections": [
         {
@@ -309,7 +309,7 @@
           "hash": "d6c79bfaee81"
         }
       ],
-      "note": "Diff-patched 2026-11-17 at v1.72: Status line, §2.1 and ACT-01 table cells, §6 intro replaced (new block cl-WAc-JSRNF_), §6.1–§6.5 blocks deleted. Section hashes for '# ' chunks are now sha256 of the stripped chunk text, first 12 chars; the '1' and '## Sources and precedence' entries keep older hashes. Status line split across two blocks (cl-IwExIkzLsv, cl-mew3LUajQx). Section elementIds are each chunk's first block. 2026-11-17 v1.73: Status line, callout and ACT-01 cell (grid-71QLFbmVe-) patched; section hashes recomputed by key. 2026-11-17 v1.74: §10.1 rows (grid-FwlcgeGjmr), DOC-10/12/13 cells (grid-ZQe0bbC4g7), Q-12 and Q-14 rows (grid-ECWU9NBzz9), Status and callout patched. 2026-11-17 v1.75: prototype link paragraph inserted after cl-WAc-JSRNF_; Status and callout patched. 2026-11-17 v1.76: prototype link block removed; Status and callout patched. 2026-11-20 v1.77: OVW-19 row added at end of grid-w01ZIP3sOb, TME-08 row at end of grid-z2JnhRwsle (ID cells plain text, not monospace), TME-04 cell, §12 intro block cl-itBHOYvKOj, Status and callout patched. Patched 2026-11-25 at v1.83: Status and callout; ACT-02, ACT-03 and DOC-09 cells; §10.1 sources and §10.3 attributes tables replaced as markdown (new grids); §13 table replaced by 'None.' (cl-E42s6B1FJF). sections hashes not recomputed. 2026-11-27 v1.84-v1.85: Status and callout; §2.1 cell and new row (grid-pXC1RyfEdw); DOC-15 cell; PTY-40 cell; PTY-53 row added; §11.2 heading; §11.2 grid replaced by a markdown table (new grid) after cl-4ZgPvYYZ0L. sections hashes not recomputed."
+      "note": "Diff-patched 2026-11-17 at v1.72: Status line, §2.1 and ACT-01 table cells, §6 intro replaced (new block cl-WAc-JSRNF_), §6.1–§6.5 blocks deleted. Section hashes for '# ' chunks are now sha256 of the stripped chunk text, first 12 chars; the '1' and '## Sources and precedence' entries keep older hashes. Status line split across two blocks (cl-IwExIkzLsv, cl-mew3LUajQx). Section elementIds are each chunk's first block. 2026-11-17 v1.73: Status line, callout and ACT-01 cell (grid-71QLFbmVe-) patched; section hashes recomputed by key. 2026-11-17 v1.74: §10.1 rows (grid-FwlcgeGjmr), DOC-10/12/13 cells (grid-ZQe0bbC4g7), Q-12 and Q-14 rows (grid-ECWU9NBzz9), Status and callout patched. 2026-11-17 v1.75: prototype link paragraph inserted after cl-WAc-JSRNF_; Status and callout patched. 2026-11-17 v1.76: prototype link block removed; Status and callout patched. 2026-11-20 v1.77: OVW-19 row added at end of grid-w01ZIP3sOb, TME-08 row at end of grid-z2JnhRwsle (ID cells plain text, not monospace), TME-04 cell, §12 intro block cl-itBHOYvKOj, Status and callout patched. Patched 2026-11-25 at v1.83: Status and callout; ACT-02, ACT-03 and DOC-09 cells; §10.1 sources and §10.3 attributes tables replaced as markdown (new grids); §13 table replaced by 'None.' (cl-E42s6B1FJF). sections hashes not recomputed. 2026-11-27 v1.84-v1.85: Status and callout; §2.1 cell and new row (grid-pXC1RyfEdw); DOC-15 cell; PTY-40 cell; PTY-53 row added; §11.2 heading; §11.2 grid replaced by a markdown table (new grid) after cl-4ZgPvYYZ0L. sections hashes not recomputed. 2026-11-29 v1.86: Status and callout; DOC-12 cell (grid-8NR49vgkQe). sections hashes not recomputed."
     },
     "cognizance-cheat-sheet.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-zUmlu_ENev",
@@ -523,11 +523,11 @@
     "application-lifecycle.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-yA8zFlV5mk",
       "title": "Application Lifecycle",
-      "contentHash": "b08db4d06980",
-      "pageUpdatedAt": 1795167534.068,
+      "contentHash": "62c9bd98c6f9",
+      "pageUpdatedAt": 1795958592.379,
       "calloutElementId": "cl-QKAlG9nMxl",
       "sections": [],
-      "note": "Force-synced (cleared and rebuilt) 2026-11-10 at v38, with the owner's go-ahead; comments discarded. Diagram is an image block uploaded from application-reference/application-lifecycle-states.png (the relative image link in the markdown is not pushed as text). The Status block is split across three page blocks. `sections` not recorded: the next sync must rebuild or patch by hand. Patched 2026-11-10 later the same day: Status block, Users and actions, step 2, step 4, Application attributes and Enhancements replaced as whole sections (Application action, Outcome). Patched again the same day: Status block, Users and actions, step 2 and step 4 replaced (\"order item linked to the application\" wording restored). Patched 2026-11-11 at v40: ALC-23, ALC-28, status-table row, Q-16 (table cells), Users and actions bullet and new line, PoA Change template line, Status block and callout. `sections` still not recorded. Patched 2026-11-20 at v41: Application onboarder removed — Status block and callout, Users and actions bullet deleted, cells ALC-03, ALC-04, ALC-09, ALC-10, ALC-15, ALC-21, ALC-22, ALC-25, workflow table step 2 and four status-table Actor cells. `sections` still not recorded."
+      "note": "Force-synced (cleared and rebuilt) 2026-11-10 at v38, with the owner's go-ahead; comments discarded. Diagram is an image block uploaded from application-reference/application-lifecycle-states.png (the relative image link in the markdown is not pushed as text). The Status block is split across three page blocks. `sections` not recorded: the next sync must rebuild or patch by hand. Patched 2026-11-10 later the same day: Status block, Users and actions, step 2, step 4, Application attributes and Enhancements replaced as whole sections (Application action, Outcome). Patched again the same day: Status block, Users and actions, step 2 and step 4 replaced (\"order item linked to the application\" wording restored). Patched 2026-11-11 at v40: ALC-23, ALC-28, status-table row, Q-16 (table cells), Users and actions bullet and new line, PoA Change template line, Status block and callout. `sections` still not recorded. Patched 2026-11-20 at v41: Application onboarder removed — Status block and callout, Users and actions bullet deleted, cells ALC-03, ALC-04, ALC-09, ALC-10, ALC-15, ALC-21, ALC-22, ALC-25, workflow table step 2 and four status-table Actor cells. `sections` still not recorded. Patched 2026-11-29 at v42: Status block and callout; cl-ni9LNzccP0 and Expiry heading text; ALC-16, ALC-30, status-table Expiry row and Signed Application cells (Signed Application ALC-28 now plain text, not monospace); everything from \"## Application types\" through Enhancements deleted and reinserted from the file as three markdown chunks (new grids); Open questions table replaced. Diagram image and live views untouched. `sections` still not recorded."
     },
     "court-roles.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-QZMTyidPZD",
@@ -1078,8 +1078,8 @@
     "case-file.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-WBYZ9C_w-f",
       "title": "Case File",
-      "contentHash": "c5b4d9ced095",
-      "pageUpdatedAt": 1795792545.596,
+      "contentHash": "32bdf65a9385",
+      "pageUpdatedAt": 1795951354.815,
       "calloutElementId": "cl-GBIPaWffYt",
       "sections": [
         {
@@ -1123,7 +1123,7 @@
           "hash": "e25f1bfcb36e"
         }
       ],
-      "note": "Rebuilt 2026-11-25 at v32 (no comments on the page), overwriting an unidentified page edit by Sathyajith MS on 2026-11-23, on the owner's instruction. The Status line is split across two blocks (v34–v16 in the heading chunk's second block, v15 on in cl-S0Uf_LzTqU). Section elementIds are each chunk's first block. Patched 2026-11-27 at v34: Status and callout; §1 table row 16 added; one sentence each in §1.1 and §1.2; §6.2 requirements table (CFL-32–CFL-34) and its reason; §7 Future enhancements deleted; Open questions renumbered §7. Section hashes recomputed from the local file at v34. 2026-11-27: patched in place to v36 (Status, callout; §1.2 note block replaced as cl-yu45Zciael; CFL-07/09 cells in grid-VFNEX86UHK; CFL-22 cell in grid-EtYcnNJtbP; §6.1 setting row deleted; §6.2 Exhibits cell). sections hashes stale."
+      "note": "Rebuilt 2026-11-25 at v32 (no comments on the page), overwriting an unidentified page edit by Sathyajith MS on 2026-11-23, on the owner's instruction. The Status line is split across two blocks (v34–v16 in the heading chunk's second block, v15 on in cl-S0Uf_LzTqU). Section elementIds are each chunk's first block. Patched 2026-11-27 at v34: Status and callout; §1 table row 16 added; one sentence each in §1.1 and §1.2; §6.2 requirements table (CFL-32–CFL-34) and its reason; §7 Future enhancements deleted; Open questions renumbered §7. Section hashes recomputed from the local file at v34. 2026-11-27: patched in place to v36 (Status, callout; §1.2 note block replaced as cl-yu45Zciael; CFL-07/09 cells in grid-VFNEX86UHK; CFL-22 cell in grid-EtYcnNJtbP; §6.1 setting row deleted; §6.2 Exhibits cell). sections hashes stale. 2026-11-29: patched in place to v37 (Status, callout; §3.1 Applications \"Documents submitted with it\" cell in grid-bc3wWfMtbv). sections hashes stale."
     },
     "payment-settlement-systems-act.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-hEU_AKNZ_Z",
