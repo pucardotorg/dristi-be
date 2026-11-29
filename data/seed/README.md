@@ -118,6 +118,7 @@ seeded instead of shipped as data migrations:
 - `core/messaging/` — the SMS templates (account, case filing, hearings).
 - `core/scrutiny/` — the national `SCRUTINY_CHECKS_DEFAULT` rule and its
   binding.
+- `core/processes/process_types.toml` — the six process types (spec 0028).
 
 This data used to be inserted by data migrations (spec 0036). Add new
 reference data here, not in a migration.
@@ -125,6 +126,25 @@ reference data here, not in a migration.
 ```sh
 python manage.py seed data/seed/core/
 ```
+
+## A state's own data
+
+Process types, channels and the type × channel matrix are national, in
+`core/processes/`. What differs between states lives in the state's folder,
+seeded after `core/`. For processes (spec 0028), `kerala/processes/` holds:
+
+- `configurations.toml` — the channels the state offers
+  (`processes.kl.channels_available`: Police (iCOPS) in Kerala, Police (NSTEP)
+  in Gujarat and Punjab & Haryana) and its court fee per process type
+  (`processes.kl.court_fee.*`).
+- `non_delivery_reasons.toml` — the state's reasons for a negative outcome.
+
+```sh
+python manage.py seed data/seed/core/
+python manage.py seed data/seed/kerala/processes/
+```
+
+Another state adds its own folder with the same two files and its own values.
 
 ## Bar-ID approvers (local / test)
 
