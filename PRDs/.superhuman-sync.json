@@ -219,14 +219,14 @@
     "view-case.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-yjafl-Ocso",
       "title": "View Case",
-      "contentHash": "e4fe44e1719f",
-      "pageUpdatedAt": 1795951399.153,
+      "contentHash": "53dd1299c6f5",
+      "pageUpdatedAt": 1795960230.726,
       "calloutElementId": "cl-i2jpMT8bMh",
       "sections": [
         {
           "key": "# View Case",
           "elementId": "cl-MPobgQF3Nq",
-          "hash": "f1b453dafb95"
+          "hash": "8b3dd827a409"
         },
         {
           "key": "1",
@@ -261,7 +261,7 @@
         {
           "key": "# 5. Overview",
           "elementId": "cl-HcHZLajPsq",
-          "hash": "8dcf1489d557"
+          "hash": "5ba4958c7e7d"
         },
         {
           "key": "# 6. Case File",
