@@ -1,6 +1,6 @@
 # Application Lifecycle
 
-**Status:** v41 — 2026-11-20; the **Application onboarder** role is withdrawn: every court act on an application is an order, so choosing to onboard, defer, dismiss, or set or move the decision date is part of drafting it, by an **Order drafter**; the order is signed by an **Order signer** (`ALC-22`). The Review application and Decide application tasks are raised for the Order drafter and Order signer (`ALC-03`, `ALC-21`); `ALC-04`, `ALC-09`, `ALC-10`, `ALC-15`, `ALC-25`, "Users and actions" and the status-change tables follow. v40 — 2026-11-11; PoA Change: who raises and signs it is not yet decided — `ALC-28`, "Every status change" and "Fields by application type" no longer say it is the incoming PoA holder; new `Q-16`. v39 — 2026-11-11; `ALC-23`: the key metadata shown when an application is opened — when it was filed, the objection or where it stands, the previous order — is shown to anyone who opens it, not only court staff; all of it is already visible to everyone on the case. "Users and actions" now says so for every user, not under court staff. v38 — 2026-11-10; reviewed end to end. **Numbers:** one application number from submission; per state it may be replaced after onboarding, the earlier one kept and searchable (`ALC-02`); Number formats by state is now set out per state and marked provisional (`Q-5`). **No visibility gate:** a submitted application is visible to both sides and is part of the case history; the other side is notified only when an order asks it to respond (`ALC-17`, `ALC-12`). **Onboarding** is the court's decision to consider an application and decide it on a set date; it is now 2a under Review, and the steps are five (`ALC-04`). Every court act goes through the **order item linked to the application** (was "Application item"), in the catalogue *Application action*, pre-added from the application's task and removable (`ALC-32`); its questions are in new `ALC-38`. An onboarded application ends only as **Accepted or Rejected**; dismissal happens only before onboarding (`ALC-36`). The CIS outcome is per-state order data, not mapped to Accepted or Rejected and not kept on the application; Punjab & Haryana records one, Kerala does not, Gujarat is open (`Q-15`). Accepting triggers the type's workflow, with no separate question (`ALC-16`). **Objections:** invited only when the decision date is after today (`ALC-11`); Objection can be chosen as a type, against an application of the other side not yet decided (`ALC-37`); one per application in this version; a missed deadline changes nothing by itself (`ALC-13`); the File objection task closes on submission, decision or dismissal (`ALC-12`); the decision date may be moved earlier than an open objection's deadline, re-dating the task (`ALC-15`). A type with no fee skips Pending Payment (`ALC-01`). An application can be deleted before submission (`ALC-39`). Only a submitted Advance / Prepone or Postpone application expires, when its hearing passes or is moved, and its open tasks close (`ALC-30`). Review application and Decide application go to the Application onboarder, Order drafter and Order signer (`ALC-03`, `ALC-21`). `ALC-18` and 2a(iii) say why a different order can be passed. `ALC-33` reworded; `ALC-35` withdrawn to dropped-ideas.md. Attributes: Signed Application and Form Data added; Temporary Identifier, Template, CIS Outcome, Linked Order and the two objection links merged or removed. Prose before each requirements table cut to a short orientation; state diagram redrawn; "A note on onboarding" and "What looks missing" removed; new Enhancements section. Dismissal is explicit: the Outcome question (`ALC-38` row 3, was Decision) offers Accepted or Rejected when the order onboards the application, and Dismissed when it does not; not onboarding and not deciding defers review (`ALC-19`, `ALC-34`). In the catalogue it is *Application action* (#27), which replaces Accept application, Reject application, Acceptance of bail and Dismiss application (`ALC-32`, `ALC-19`); setting bail terms is an enhancement. Row 2 is No by default (`ALC-25`). The Decision attribute is renamed Outcome; `ALC-08`, `ALC-09` and `ALC-15` use the `ALC-38` answer names. `Q-8`, `Q-11`, `Q-12`, `Q-14` closed. v37 — 2026-11-03; brought in line with the build on main. **Every court act on an application is an order** — onboarding, deferring review, listing, moving the date, dismissing and deciding; there are no system actions left. The court's answers are order data, in the order's **Application item** (`ALC-32`), and the application moves only once that order is signed and its order data complete (`ALC-33`). **Review gains Defer review** again (`ALC-34`), reversing v30. A decision is recorded as Allowed, Partly allowed, Disallowed, Disallowed with cost or Disposed (`ALC-36`); the order also records whether the type's workflow was triggered (`ALC-16`). An application taken up today can still be listed for a date. The objection is always shown once onboarded, with where it stands if none is filed (`ALC-23`). No bulk acts (`ALC-35`). Bail's surety ID proof and proof of solvency take several files. New `Q-15`. v36 — 2026-10-28; **Other details becomes Application details**, a mandatory rich-text field on every type, and the type's own reason box is removed from Bail, Edit Litigant Details, Case Settlement, Case Transfer, Case Withdrawal, Delay Condonation, Generic (Details), PoA Change, Production of Documents, Absent Application, Reopen Evidence and Objection, so no type asks for its reasons twice. v35 — 2026-10-19; references to `APL-02`–`APL-11` of order-generation.md removed, including from `ALC-02` and `Q-5` (that section now only lists pending applications and points here); links point at the e-filing handover, after the e-filing, scrutiny and registration handover was split in two. v34 — 2026-10-18; **court-side permissions are named by role**
+**Status:** v42 — 2026-11-29; "Application types" gains a **States** column. Bail is split into **Bail (1)** (Kerala, Gujarat; fields unchanged) and **Bail (2)** (Punjab & Haryana; no type of bail, bail amount or surety details). A number in brackets marks state versions of one type and is not part of its name. Every other type is offered in all three states; Edit Litigant Details and PoA Change only after launch. Application types no longer have print templates that build the application's text from its fields: the filer writes the application in Application details and can insert one of their templates there ([`templates.md`](templates.md)); each type's Template line is removed, and Signed Application no longer names one. Delay Condonation gains **Number of days of delay**, filled by the system as in e-filing `JUR-11`. Advance / Prepone and Postpone are renamed **Advance (Prepone) Hearing** and **Postpone Hearing**, each with its own fields: Advance asks for a Requested hearing date (from the day after the next working day after submission, to the day before the scheduled hearing), Postpone for an Available after date, and each has its own list of reasons, written in the PRD. The **Filled by** column is removed from the field tables in "Fields by application type"; a field the system fills says so in its Associated logic. Both Bail versions gain the accused's father's / mother's name, address (prefilled, editable; `Q-18`) and phone number (prefilled, not editable, only from the number given when the accused joined the case, never from e-filing; typed by the filer when there is none). Bail's workflow applies once the bail bond flow is built. Accepting a Case Settlement, Case Transfer, Case Withdrawal, Advance (Prepone) Hearing or Postpone Hearing application adds the matching order item (Case settlement, Case transfer, Withdrawal of case, Rescheduling of hearing date) to the same order, where it works like any other order item; Rescheduling of hearing date is not added in a hearing's own order; the Next hearing setter step for Advance and Postpone is removed. Accepting a Warrant by Hand application adds Issue of warrants to the same order, addressed to the accused named in the application, By hand, to its address for delivery. Production of Documents has no workflow: its documents are in the case file from submission. Its own Documents field is removed: its documents go in Supporting documents, which needs at least one for this type. Supporting documents on every application take a title (was a name) and a file, with the same file formats and size limit as Submit documents (`DSB-27`). Edit Litigant Details: Type of institution takes the same options as in e-filing. Giving a new phone number for the accused is an Enhancement. Advance (Prepone) Hearing is available only when at least one such date is left before the scheduled hearing. v41 — 2026-11-20; the **Application onboarder** role is withdrawn: every court act on an application is an order, so choosing to onboard, defer, dismiss, or set or move the decision date is part of drafting it, by an **Order drafter**; the order is signed by an **Order signer** (`ALC-22`). The Review application and Decide application tasks are raised for the Order drafter and Order signer (`ALC-03`, `ALC-21`); `ALC-04`, `ALC-09`, `ALC-10`, `ALC-15`, `ALC-25`, "Users and actions" and the status-change tables follow. v40 — 2026-11-11; PoA Change: who raises and signs it is not yet decided — `ALC-28`, "Every status change" and "Fields by application type" no longer say it is the incoming PoA holder; new `Q-16`. v39 — 2026-11-11; `ALC-23`: the key metadata shown when an application is opened — when it was filed, the objection or where it stands, the previous order — is shown to anyone who opens it, not only court staff; all of it is already visible to everyone on the case. "Users and actions" now says so for every user, not under court staff. v38 — 2026-11-10; reviewed end to end. **Numbers:** one application number from submission; per state it may be replaced after onboarding, the earlier one kept and searchable (`ALC-02`); Number formats by state is now set out per state and marked provisional (`Q-5`). **No visibility gate:** a submitted application is visible to both sides and is part of the case history; the other side is notified only when an order asks it to respond (`ALC-17`, `ALC-12`). **Onboarding** is the court's decision to consider an application and decide it on a set date; it is now 2a under Review, and the steps are five (`ALC-04`). Every court act goes through the **order item linked to the application** (was "Application item"), in the catalogue *Application action*, pre-added from the application's task and removable (`ALC-32`); its questions are in new `ALC-38`. An onboarded application ends only as **Accepted or Rejected**; dismissal happens only before onboarding (`ALC-36`). The CIS outcome is per-state order data, not mapped to Accepted or Rejected and not kept on the application; Punjab & Haryana records one, Kerala does not, Gujarat is open (`Q-15`). Accepting triggers the type's workflow, with no separate question (`ALC-16`). **Objections:** invited only when the decision date is after today (`ALC-11`); Objection can be chosen as a type, against an application of the other side not yet decided (`ALC-37`); one per application in this version; a missed deadline changes nothing by itself (`ALC-13`); the File objection task closes on submission, decision or dismissal (`ALC-12`); the decision date may be moved earlier than an open objection's deadline, re-dating the task (`ALC-15`). A type with no fee skips Pending Payment (`ALC-01`). An application can be deleted before submission (`ALC-39`). Only a submitted Advance / Prepone or Postpone application expires, when its hearing passes or is moved, and its open tasks close (`ALC-30`). Review application and Decide application go to the Application onboarder, Order drafter and Order signer (`ALC-03`, `ALC-21`). `ALC-18` and 2a(iii) say why a different order can be passed. `ALC-33` reworded; `ALC-35` withdrawn to dropped-ideas.md. Attributes: Signed Application and Form Data added; Temporary Identifier, Template, CIS Outcome, Linked Order and the two objection links merged or removed. Prose before each requirements table cut to a short orientation; state diagram redrawn; "A note on onboarding" and "What looks missing" removed; new Enhancements section. Dismissal is explicit: the Outcome question (`ALC-38` row 3, was Decision) offers Accepted or Rejected when the order onboards the application, and Dismissed when it does not; not onboarding and not deciding defers review (`ALC-19`, `ALC-34`). In the catalogue it is *Application action* (#27), which replaces Accept application, Reject application, Acceptance of bail and Dismiss application (`ALC-32`, `ALC-19`); setting bail terms is an enhancement. Row 2 is No by default (`ALC-25`). The Decision attribute is renamed Outcome; `ALC-08`, `ALC-09` and `ALC-15` use the `ALC-38` answer names. `Q-8`, `Q-11`, `Q-12`, `Q-14` closed. v37 — 2026-11-03; brought in line with the build on main. **Every court act on an application is an order** — onboarding, deferring review, listing, moving the date, dismissing and deciding; there are no system actions left. The court's answers are order data, in the order's **Application item** (`ALC-32`), and the application moves only once that order is signed and its order data complete (`ALC-33`). **Review gains Defer review** again (`ALC-34`), reversing v30. A decision is recorded as Allowed, Partly allowed, Disallowed, Disallowed with cost or Disposed (`ALC-36`); the order also records whether the type's workflow was triggered (`ALC-16`). An application taken up today can still be listed for a date. The objection is always shown once onboarded, with where it stands if none is filed (`ALC-23`). No bulk acts (`ALC-35`). Bail's surety ID proof and proof of solvency take several files. New `Q-15`. v36 — 2026-10-28; **Other details becomes Application details**, a mandatory rich-text field on every type, and the type's own reason box is removed from Bail, Edit Litigant Details, Case Settlement, Case Transfer, Case Withdrawal, Delay Condonation, Generic (Details), PoA Change, Production of Documents, Absent Application, Reopen Evidence and Objection, so no type asks for its reasons twice. v35 — 2026-10-19; references to `APL-02`–`APL-11` of order-generation.md removed, including from `ALC-02` and `Q-5` (that section now only lists pending applications and points here); links point at the e-filing handover, after the e-filing, scrutiny and registration handover was split in two. v34 — 2026-10-18; **court-side permissions are named by role**
 ([`court-roles.md`](court-roles.md)): onboarding and setting or moving the decision date
 need the **Application onboarder** role; orders are drafted by an **Order drafter** and
 signed by an **Order signer** (`ALC-22`). "Users and actions" lists roles, not staff titles.
@@ -159,7 +159,7 @@ Every application moves through the same steps, in the same order:
 5. **After the decision** — on acceptance, the application type's own workflow runs.
 
 An application can leave the flow early in two ways only: at review, the court can
-**dismiss** it (step 2); and an Advance / Prepone or Postpone application **expires** if
+**dismiss** it (step 2); and an Advance (Prepone) Hearing or Postpone Hearing application **expires** if
 its hearing passes before the application is dealt with ("Expiry", below). Step 3
 happens only when the court chooses to deal with the application on a date and
 invites objections.
@@ -335,17 +335,17 @@ What happens once the court has accepted or rejected the application.
 
 | ID | Requirement |
 |---|---|
-| `ALC-16` | On signature of an order **accepting** the application, the workflow that belongs to that **application type** is triggered. There is no separate choice about it: acceptance triggers it. Each type's workflow is listed under "Workflow attached" in "Application types"; a type with none ends at acceptance. **Rejecting** it does not trigger that workflow. Accepting an Advance / Prepone or Postpone asks for the new hearing date in the order. |
+| `ALC-16` | On signature of an order **accepting** the application, the workflow that belongs to that **application type** is triggered. There is no separate choice about it: acceptance triggers it. Each type's workflow is listed under "Workflow attached" in "Application types"; a type with none ends at acceptance. **Rejecting** it does not trigger that workflow. Accepting an Advance (Prepone) Hearing or Postpone Hearing application asks for the new hearing date in the order. |
 
 ---
 
-## Expiry (Advance / Prepone and Postpone only)
+## Expiry (Advance (Prepone) Hearing and Postpone Hearing only)
 
 When an application expires on its own, without a decision.
 
 | ID | Requirement |
 |---|---|
-| `ALC-30` | A submitted **Advance / Prepone** or **Postpone** application — Pending Review or Pending Decision — that has not been accepted or rejected by the time its hearing passes, or is moved to another date, is set to **Expired** by the system. An application not yet submitted does not expire. No other application type expires. Expired is final. *Why: each of these is about one particular hearing; once that hearing has passed, there is nothing left to advance or postpone.* On expiry, its open tasks (Review application, Decide application, File objection) close. |
+| `ALC-30` | A submitted **Advance (Prepone) Hearing** or **Postpone Hearing** application — Pending Review or Pending Decision — that has not been accepted or rejected by the time its hearing passes, or is moved to another date, is set to **Expired** by the system. An application not yet submitted does not expire. No other application type expires. Expired is final. *Why: each of these is about one particular hearing; once that hearing has passed, there is nothing left to advance or postpone.* On expiry, its open tasks (Review application, Decide application, File objection) close. |
 
 ---
 
@@ -372,7 +372,7 @@ date at onboarding (2a(ii)), and moving the decision date.
 | Pending Payment | Pay | Anyone on the filer's side of the case | Pending Review | 1 | `ALC-02`, `ALC-29` |
 | Pending Signature — **type with no fee** | Sign | The person selected in Raised by | Pending Review | 1 | `ALC-01` |
 | Pending Payment — **Objection only** | Pay | Anyone on the objecting side of the case | **Submitted** — terminal; no `Pending Review` | 1, 3 | `ALC-24` |
-| Pending Review or Pending Decision — **Advance / Prepone and Postpone only** | Its hearing passes, or is moved | System | Expired | Expiry | `ALC-30` |
+| Pending Review or Pending Decision — **Advance (Prepone) Hearing and Postpone Hearing only** | Its hearing passes, or is moved | System | Expired | Expiry | `ALC-30` |
 | Pending Review | Onboard application (order) | Order drafter drafts; Order signer signs | Pending Decision | 2 | `ALC-04` |
 | Pending Review | Onboard and decide today (one order) | Order drafter drafts; Order signer signs | Accepted or Rejected | 2, 4 | `ALC-08`, `ALC-36` |
 | Pending Review | Defer review (order) | Order drafter drafts; Order signer signs | Pending Review *(unchanged; review re-dated)* | 2 | `ALC-34` |
@@ -397,7 +397,7 @@ entirely, so it doesn't belong in this application's own status column.
 | Application Number | The number in use, with any earlier one kept (`ALC-02`). |
 | Application Type | The type of application. |
 | Form Data | Every field entered on the form, as listed in "Fields by application type", including supporting documents. Kept as data on the application for as long as the application exists; generating the PDF does not replace it. |
-| Signed Application | The PDF generated for this application and signed (`ALC-28`). The template it is generated from belongs to the application type, not to each application; each type's template is named in "Fields by application type". |
+| Signed Application | The PDF generated for this application and signed (`ALC-28`). |
 | Date Created | The date the draft was originally created. |
 | Date Submitted | The date the application was formally submitted (signed and paid). |
 | Date Onboarded | The date the order onboarding the application was signed (`ALC-04`). |
@@ -432,26 +432,35 @@ Punjab & Haryana's settings are not yet known (`Q-5`). Whether each sequence run
 
 Each type's own fields are in "Fields by application type," below.
 
-| Type | Available when | Workflow attached | One-line description |
-|---|---|---|---|
-| Bail | Only for the accused | On acceptance, the court can request a bail bond — a draft is created from the application. | Request bail for an accused, with supporting details and documents. |
-| Edit Litigant Details | Set by a control on the workflow: who can raise it, and whose details each of them can edit | On acceptance, the requested litigant details are updated. | Request corrections to any litigant's details in the case. |
-| Case Settlement | Always | — | Request court recognition of a settlement between the parties. |
-| Case Transfer | Always | — | Request transfer of the case to another court. |
-| Case Withdrawal | Always | — | Request withdrawal of the case. |
-| Delay Condonation | Only for the complainant | — | Request condonation of a delay in filing or complying. |
-| Generic | Always | — | Submit a general application where no dedicated type applies. |
-| Advance / Prepone | Only when a hearing is scheduled in the case | On acceptance, a Next hearing setter selects a new hearing date and the hearing is rescheduled. | Request an earlier date for a scheduled hearing. |
-| Postpone | Only when a hearing is scheduled in the case | On acceptance, a Next hearing setter selects a new hearing date and the hearing is rescheduled. | Request a later date for a scheduled hearing. |
-| PoA Change | Always | On acceptance, the PoA holder's rights transfer to the person named in the application. | Request an update to the appointed power-of-attorney holder. |
-| Production of Documents | Always | On acceptance, the attached documents are added to the case file. | Submit documents for the court to consider in the case. |
-| Addition of Witness | Always | On acceptance, the witness is added to the case. | Request the addition of a witness to the case. |
-| Warrant by Hand | Always | — The decision screen directs the court to issue a warrant with the channel set to **By hand**; nothing runs automatically. | Request that a warrant be issued for delivery by hand. |
-| Absent Application | Always | — | Notify the court of a party's absence and seek related directions. |
-| Reopen Evidence | Always | — | Request that evidence be reopened for further examination or submission. |
-| **Objection** | Against an application of the other side that has not yet been decided (`ALC-37`) | No accept/reject of its own: ends at `Submitted`, not `Pending Review` — read alongside the original application when the court decides it (`ALC-14`, `ALC-23`), and appears in both applications' `Linked Applications` (`ALC-24`) | State an objection to another party's application. |
+**States** lists the states that offer the type. *Post-launch* means the type is offered in those states after launch, not at launch.
 
-Hearing-linked types (Advance / Prepone, Postpone) expire if their hearing passes or is
+A number in brackets after a type's name, as in Bail (1) and Bail (2), marks versions of one
+type that differ between states: in when it is available, its workflow or its fields. Each
+version is offered only in the states listed against it. The number is not part of the name.
+The type is called Bail in every state, and the number is left out when the type is added
+to the master data.
+
+| Type | States | Available when | Workflow attached | One-line description |
+|---|---|---|---|---|
+| Bail (1) | Kerala, Gujarat | Only for the accused | On acceptance, the court can request a bail bond — a draft is created from the application (once the bail bond flow is built). | Request bail for an accused, with supporting details and documents. |
+| Bail (2) | Punjab & Haryana | Only for the accused | On acceptance, the court can request a bail bond — a draft is created from the application (once the bail bond flow is built). | Request bail for an accused, with supporting details and documents. |
+| Edit Litigant Details | Kerala, Gujarat, Punjab & Haryana — post-launch | Set by a control on the workflow: who can raise it, and whose details each of them can edit | On acceptance, the requested litigant details are updated. | Request corrections to any litigant's details in the case. |
+| Case Settlement | Kerala, Gujarat, Punjab & Haryana | Always | When Accepted is chosen, the **Case settlement** order item ([`order-template-catalogue.md`](order-template-catalogue.md) #8) is added to the same order. | Request court recognition of a settlement between the parties. |
+| Case Transfer | Kerala, Gujarat, Punjab & Haryana | Always | When Accepted is chosen, the **Case transfer** order item ([`order-template-catalogue.md`](order-template-catalogue.md) #7) is added to the same order. | Request transfer of the case to another court. |
+| Case Withdrawal | Kerala, Gujarat, Punjab & Haryana | Always | When Accepted is chosen, the **Withdrawal of case** order item ([`order-template-catalogue.md`](order-template-catalogue.md) #11) is added to the same order. | Request withdrawal of the case. |
+| Delay Condonation | Kerala, Gujarat, Punjab & Haryana | Only for the complainant | — | Request condonation of a delay in filing or complying. |
+| Generic | Kerala, Gujarat, Punjab & Haryana | Always | — | Submit a general application where no dedicated type applies. |
+| Advance (Prepone) Hearing | Kerala, Gujarat, Punjab & Haryana | Only when a hearing is scheduled in the case and at least one date before it can be requested (see its Requested hearing date) | When Accepted is chosen, the **Rescheduling of hearing date** order item ([`order-template-catalogue.md`](order-template-catalogue.md) #4) is added to the same order, except in a hearing's own order, where that order item is not offered. | Request an earlier date for a scheduled hearing. |
+| Postpone Hearing | Kerala, Gujarat, Punjab & Haryana | Only when a hearing is scheduled in the case | When Accepted is chosen, the **Rescheduling of hearing date** order item ([`order-template-catalogue.md`](order-template-catalogue.md) #4) is added to the same order, except in a hearing's own order, where that order item is not offered. | Request a later date for a scheduled hearing. |
+| PoA Change | Kerala, Gujarat, Punjab & Haryana — post-launch | Always | On acceptance, the PoA holder's rights transfer to the person named in the application. | Request an update to the appointed power-of-attorney holder. |
+| Production of Documents | Kerala, Gujarat, Punjab & Haryana | Always | — | Submit documents for the court to consider in the case. |
+| Addition of Witness | Kerala, Gujarat, Punjab & Haryana | Always | On acceptance, the witness is added to the case. | Request the addition of a witness to the case. |
+| Warrant by Hand | Kerala, Gujarat, Punjab & Haryana | Always | When Accepted is chosen, the **Issue of warrants** order item ([`order-template-catalogue.md`](order-template-catalogue.md) #10) is added to the same order, addressed to the accused named in the application, with the channel set to **By hand** and the application's address for delivery. | Request that a warrant be issued for delivery by hand. |
+| Absent Application | Kerala, Gujarat, Punjab & Haryana | Always | — | Notify the court of a party's absence and seek related directions. |
+| Reopen Evidence | Kerala, Gujarat, Punjab & Haryana | Always | — | Request that evidence be reopened for further examination or submission. |
+| **Objection** | Kerala, Gujarat, Punjab & Haryana | Against an application of the other side that has not yet been decided (`ALC-37`) | No accept/reject of its own: ends at `Submitted`, not `Pending Review` — read alongside the original application when the court decides it (`ALC-14`, `ALC-23`), and appears in both applications' `Linked Applications` (`ALC-24`) | State an objection to another party's application. |
+
+Hearing-linked types (Advance (Prepone) Hearing, Postpone Hearing) expire if their hearing passes or is
 moved before the application is dealt with (`ALC-30`). Until real per-type configuration of
 "decide now vs. must offer objection" exists, `ALC-25` is the placeholder: every type
 behaves the same.
@@ -462,8 +471,8 @@ Objection goes through the same Draft → Sign → Pay steps as every other type
 
 ## Fields by application type
 
-Each type's own fields, taken from its print template, with the field type from the
-functional spec where the spec gives one.
+Each type's own fields, with the field type from the functional spec where the spec gives
+one.
 
 Four fields are on every application, whatever its type, and are listed once under "Every
 application" below. Everything else every application carries is left out, because it is
@@ -473,46 +482,60 @@ complainant and accused with their advocates), offence, application title, petit
 name, party name and party type, advocate name, bar registration number, signature, the
 "Dated this" line, and the closing additional comments box.
 
-**Filled by:** *Filer* — typed or chosen by the person raising the application. *System* —
-taken from the case record; shown, not editable.
+Every field is filled in by the person raising the application, unless its Associated
+logic says the system fills it.
 
 ### Every application
 
-| Field | Filled by | Field type | Associated logic |
-|---|---|---|---|
-| Raised by | Filer | Dropdown, single select | Options: everyone with advocate access on the case. Preselected: the user's own name for an advocate with vakalatnama access or a party-in-person; for a clerk, or a junior advocate without vakalatnama access, the advocate they work for — left empty if they work for more than one. Saved as Application Raised By. |
-| Litigant | Filer | Dropdown, single select | Options: the litigants represented by the person selected in Raised by; they refresh when Raised by changes. Preselected when there is only one. Saved as Application Raised On Behalf Of. |
-| Application details | Filer | Rich text: bold, italic, underline, bulleted and numbered lists, alignment | Mandatory. The application in the filer's own words, and the only free-text box on the form: a type has no reason box of its own. Printed as the body of the application. |
-| Supporting documents | Filer | Document name, file upload | Optional. Add as many; one entry per document. The filer names each document. |
+| Field | Field type | Associated logic |
+|---|---|---|
+| Raised by | Dropdown, single select | Options: everyone with advocate access on the case. Preselected: the user's own name for an advocate with vakalatnama access or a party-in-person; for a clerk, or a junior advocate without vakalatnama access, the advocate they work for — left empty if they work for more than one. Saved as Application Raised By. |
+| Litigant | Dropdown, single select | Options: the litigants represented by the person selected in Raised by; they refresh when Raised by changes. Preselected when there is only one. Saved as Application Raised On Behalf Of. |
+| Application details | Rich text: bold, italic, underline, bulleted and numbered lists, alignment | Mandatory. The application in the filer's own words, and the only free-text box on the form: a type has no reason box of its own. Printed as the body of the application. The filer can insert one of their templates into it ([`templates.md`](templates.md)). |
+| Supporting documents | Title, file upload | Optional; at least one for Production of Documents. Add as many; one entry per document. The file formats and size limit are as in Submit documents ([`document-submission.md`](document-submission.md) `DSB-27`). |
 
-### Bail
+### Bail (1)
 
-Template: `application-bail-bond`. The surety fields follow the bail bond form (Form No. 37).
+Kerala, Gujarat. The surety fields follow the bail bond form (Form No. 37).
 
-| Field | Filled by | Field type | Associated logic |
-|---|---|---|---|
-| Type of bail | Filer | Dropdown, single select: Cash, Surety | Surety shows Number of sureties and the surety details. |
-| Bail amount | Filer | Amount (Rs.) | Shown for both Cash and Surety. |
-| Number of sureties | Filer | Number | Shown when Type of bail is Surety. Sets how many sets of surety details follow. |
-| Surety name | Filer | Text | Shown when Type of bail is Surety; once per surety. |
-| Father's / mother's name | Filer | Text | Shown when Type of bail is Surety; once per surety. |
-| Surety phone number | Filer | Phone | Shown when Type of bail is Surety; once per surety. Mandatory. |
-| Surety email ID | Filer | Email | Shown when Type of bail is Surety; once per surety. Optional. |
-| Surety address | Filer | Address | Shown when Type of bail is Surety; once per surety. |
-| Surety ID proof | Filer | File upload, one or more files | Shown when Type of bail is Surety; once per surety. |
-| Proof of solvency | Filer | File upload, one or more files | Shown when Type of bail is Surety; once per surety. Any other documents go in the optional Supporting documents on every application. |
+| Field | Field type | Associated logic |
+|---|---|---|
+| Accused's father's / mother's name | Text | |
+| Accused's address | Address | Prefilled with the accused's address from the case file (`Q-18`); editable. |
+| Accused's phone number | Phone | Prefilled once the accused has joined the case, with the phone number given then by the accused or by whoever joined for them ([`join-a-case.md`](join-a-case.md) `JOIN-47`). Never prefilled from what was entered at e-filing. When prefilled, not editable. When it is not available, it is not prefilled, and the filer enters it. |
+| Type of bail | Dropdown, single select: Cash, Surety | Surety shows Number of sureties and the surety details. |
+| Bail amount | Amount (Rs.) | Shown for both Cash and Surety. |
+| Number of sureties | Number | Shown when Type of bail is Surety. Sets how many sets of surety details follow. |
+| Surety name | Text | Shown when Type of bail is Surety; once per surety. |
+| Father's / mother's name | Text | Shown when Type of bail is Surety; once per surety. |
+| Surety phone number | Phone | Shown when Type of bail is Surety; once per surety. Mandatory. |
+| Surety email ID | Email | Shown when Type of bail is Surety; once per surety. Optional. |
+| Surety address | Address | Shown when Type of bail is Surety; once per surety. |
+| Surety ID proof | File upload, one or more files | Shown when Type of bail is Surety; once per surety. |
+| Proof of solvency | File upload, one or more files | Shown when Type of bail is Surety; once per surety. Any other documents go in the optional Supporting documents on every application. |
+
+### Bail (2)
+
+Punjab & Haryana.
+
+| Field | Field type | Associated logic |
+|---|---|---|
+| Accused's father's / mother's name | Text | |
+| Accused's address | Address | Prefilled with the accused's address from the case file (`Q-18`); editable. |
+| Accused's phone number | Phone | Prefilled once the accused has joined the case, with the phone number given then by the accused or by whoever joined for them ([`join-a-case.md`](join-a-case.md) `JOIN-47`). Never prefilled from what was entered at e-filing. When prefilled, not editable. When it is not available, it is not prefilled, and the filer enters it. |
+
+The reason goes in Application details.
 
 ### Edit Litigant Details
 
 One application for editing any litigant's details — complainant or accused, individual or
 institution. A control on the workflow decides who can raise it and whose details they can
-edit. Template: `application-profile-edit`. Where the template prints a litigant's current
-details, it takes them from the case record.
+edit.
 
-| Field | Filled by | Field type | Associated logic |
-|---|---|---|---|
-| Litigant to edit | Filer | Dropdown, single select | Options: the litigants whose details the person raising the application is allowed to edit, per the control. Prefills the fields below. |
-| Litigant type (`LIT-2` / `ACC-1`) | Filer | Radio: Individual, Institution | Prefilled with the litigant's current type; editable. Together with whether the litigant is a complainant or an accused, decides which of the tables below is shown. Changing it shows the other type's table; those fields start empty. |
+| Field | Field type | Associated logic |
+|---|---|---|
+| Litigant to edit | Dropdown, single select | Options: the litigants whose details the person raising the application is allowed to edit, per the control. Prefills the fields below. |
+| Litigant type (`LIT-2` / `ACC-1`) | Radio: Individual, Institution | Prefilled with the litigant's current type; editable. Together with whether the litigant is a complainant or an accused, decides which of the tables below is shown. Changing it shows the other type's table; those fields start empty. |
 
 The fields below are the litigant fields from e-filing ([e-filing handover](efiling.md)
 §6 and §8; IDs in brackets), with the same field types and validations. Every field is
@@ -521,171 +544,160 @@ changed. Addresses use the e-filing address composite (§5).
 
 **Complainant — individual**
 
-| Field | Filled by | Field type | Associated logic |
-|---|---|---|---|
-| Phone number (`LIT-3`) | Filer | Phone | Must not match any other complainant, accused, advocate or PoA holder in the case. |
-| Full name (`LIT-4`) | Filer | Text | Alphabetic. |
-| Age (`LIT-5`) | Filer | Number | Positive integer. |
-| Gender (`LIT-5a`) | Filer | Dropdown, single select: Male, Female, Other | Optional. |
-| Differently abled? (`LIT-5b`) | Filer | Radio: Yes, No | Optional. |
-| Email ID (`LIT-6`) | Filer | Email | Optional. |
-| Permanent address (`LIT-7`) | Filer | Address | |
-| Is the current address the same as the permanent address? (`LIT-8`) | Filer | Radio: Yes, No | No shows Current address. |
-| Current address (`LIT-9`) | Filer | Address | Shown when the answer above is No. |
+| Field | Field type | Associated logic |
+|---|---|---|
+| Phone number (`LIT-3`) | Phone | Must not match any other complainant, accused, advocate or PoA holder in the case. |
+| Full name (`LIT-4`) | Text | Alphabetic. |
+| Age (`LIT-5`) | Number | Positive integer. |
+| Gender (`LIT-5a`) | Dropdown, single select: Male, Female, Other | Optional. |
+| Differently abled? (`LIT-5b`) | Radio: Yes, No | Optional. |
+| Email ID (`LIT-6`) | Email | Optional. |
+| Permanent address (`LIT-7`) | Address | |
+| Is the current address the same as the permanent address? (`LIT-8`) | Radio: Yes, No | No shows Current address. |
+| Current address (`LIT-9`) | Address | Shown when the answer above is No. |
 
 **Complainant — institution**
 
-| Field | Filled by | Field type | Associated logic |
-|---|---|---|---|
-| Type of institution (`LIT-17`) | Filer | Dropdown, single select | Options from MDMS. |
-| Institution name (`LIT-18`) | Filer | Text | |
-| CIN or PAN (`LIT-18a`) | Filer | Text, stored upper-case | Optional. No format validation. |
-| Phone number (`LIT-19`) | Filer | Phone | Optional. |
-| Email ID (`LIT-20`) | Filer | Email | Optional. |
-| Institution address (`LIT-21`) | Filer | Address | |
-| Authorised representative phone number (`LIT-22`) | Filer | Phone | |
-| Authorised representative full name (`LIT-23`) | Filer | Text | |
-| Authorised representative age (`LIT-24`) | Filer | Number | |
-| Authorised representative gender (`LIT-24a`) | Filer | Dropdown, single select: Male, Female, Other | Optional. |
-| Authorised representative differently abled? (`LIT-24b`) | Filer | Radio: Yes, No | Optional. |
-| Authorised representative email ID (`LIT-25`) | Filer | Email | Optional. |
-| Authorised representative designation (`LIT-25a`) | Filer | Text | |
-| Authorised representative address (`LIT-26`) | Filer | Address | |
+| Field | Field type | Associated logic |
+|---|---|---|
+| Type of institution (`LIT-17`) | Dropdown, single select | The same options as in e-filing ([e-filing handover](efiling.md) `LIT-17`). |
+| Institution name (`LIT-18`) | Text | |
+| CIN or PAN (`LIT-18a`) | Text, stored upper-case | Optional. No format validation. |
+| Phone number (`LIT-19`) | Phone | Optional. |
+| Email ID (`LIT-20`) | Email | Optional. |
+| Institution address (`LIT-21`) | Address | |
+| Authorised representative phone number (`LIT-22`) | Phone | |
+| Authorised representative full name (`LIT-23`) | Text | |
+| Authorised representative age (`LIT-24`) | Number | |
+| Authorised representative gender (`LIT-24a`) | Dropdown, single select: Male, Female, Other | Optional. |
+| Authorised representative differently abled? (`LIT-24b`) | Radio: Yes, No | Optional. |
+| Authorised representative email ID (`LIT-25`) | Email | Optional. |
+| Authorised representative designation (`LIT-25a`) | Text | |
+| Authorised representative address (`LIT-26`) | Address | |
 
 **Accused — individual**
 
-| Field | Filled by | Field type | Associated logic |
-|---|---|---|---|
-| Full name (`ACC-2`) | Filer | Text | Alphabetic; special characters allowed. |
-| Age (`ACC-3`) | Filer | Number | Integer, 1 or more. Optional. |
-| Designation (`ACC-15`) | Filer | Text | Optional. Prefilled for a person responsible for an institution, from the designation entered at e-filing. |
-| Mobile number (`ACC-6`) | Filer | Phone | |
-| Email ID (`ACC-7`) | Filer | Email | |
-| Addresses (`ACC-8…12`) | Filer | Address | Add as many. |
-| Police station (`ACC-13`) | Filer | Dropdown, single select | One per address. Mandatory. |
+| Field | Field type | Associated logic |
+|---|---|---|
+| Full name (`ACC-2`) | Text | Alphabetic; special characters allowed. |
+| Age (`ACC-3`) | Number | Integer, 1 or more. Optional. |
+| Designation (`ACC-15`) | Text | Optional. Prefilled for a person responsible for an institution, from the designation entered at e-filing. |
+| Mobile number (`ACC-6`) | Phone | |
+| Email ID (`ACC-7`) | Email | |
+| Addresses (`ACC-8…12`) | Address | Add as many. |
+| Police station (`ACC-13`) | Dropdown, single select | One per address. Mandatory. |
 
 **Accused — institution**
 
-| Field | Filled by | Field type | Associated logic |
-|---|---|---|---|
-| Type of institution (`ACC-4`) | Filer | Dropdown, single select | Options from MDMS. |
-| Institution name (`ACC-5`) | Filer | Text | |
-| Mobile number (`ACC-6`) | Filer | Phone | |
-| Email ID (`ACC-7`) | Filer | Email | |
-| Addresses (`ACC-8…12`) | Filer | Address | Add as many. |
-| Police station (`ACC-13`) | Filer | Dropdown, single select | One per address. Mandatory. |
+| Field | Field type | Associated logic |
+|---|---|---|
+| Type of institution (`ACC-4`) | Dropdown, single select | The same options as in e-filing ([e-filing handover](efiling.md) `ACC-4`). |
+| Institution name (`ACC-5`) | Text | |
+| Mobile number (`ACC-6`) | Phone | |
+| Email ID (`ACC-7`) | Email | |
+| Addresses (`ACC-8…12`) | Address | Add as many. |
+| Police station (`ACC-13`) | Dropdown, single select | One per address. Mandatory. |
 
 The institution's persons responsible (`ACC-14…23`) are not edited here. Each became a separate individual accused at e-filing ([e-filing handover](efiling.md) §8), and is edited as one, under **Accused — individual**.
 
 ### Case Settlement
 
-Template: `application-case-settlement`
-
 No fields of its own; the reason goes in Application details.
 
 ### Case Transfer
 
-Template: `application-case-transfer`
-
-| Field | Filled by | Field type | Associated logic |
-|---|---|---|---|
-| Current court | System | — | The court the case is in. |
-| Requested court | Filer | Text | |
+| Field | Field type | Associated logic |
+|---|---|---|
+| Current court | — | The court the case is in; not editable. |
+| Requested court | Text | |
 
 ### Case Withdrawal
-
-Template: `application-case-withdrawal`
 
 No fields of its own; the reason goes in Application details.
 
 ### Delay Condonation
 
-Template: `application-delay-condonation`
+| Field | Field type | Associated logic |
+|---|---|---|
+| Number of days of delay | Number | Calculated by the system the same way as Duration of delay in e-filing ([e-filing handover](efiling.md) `JUR-11`); not editable. |
 
-No fields of its own; the reason goes in Application details.
+The reason goes in Application details.
 
 ### Generic
 
-Template: `application-generic`
+| Field | Field type | Associated logic |
+|---|---|---|
+| Application title | Text | Used as the application's heading. |
 
-| Field | Filled by | Field type | Associated logic |
-|---|---|---|---|
-| Application title | Filer | Text | Used as the application's heading. |
+### Advance (Prepone) Hearing
 
-### Advance (Prepone) / Postpone
+| Field | Field type | Associated logic |
+|---|---|---|
+| Initial hearing date | — | Taken from the hearing scheduled in the case; not editable. |
+| Purpose of hearing | — | Taken from the hearing scheduled in the case; not editable. |
+| Reason for rescheduling | Dropdown, single select: Urgent matter to be taken up, Bail application to be heard, Settlement reached, Other | |
+| Requested hearing date | Date picker | Earliest: the day after the next working day after the day the application is submitted. Latest: the day before the initial hearing date. For example, an application submitted on a Thursday, with Friday a working day, can request Saturday at the earliest. |
 
-Three templates carry these: `application-reschedule-hearing` (advancement or rescheduling),
-`application-reschedule-request` (rescheduling) and `application-for-checkout-request`
-(checkout of the hearing date). The fields below cover all three.
+*Why: the court reviews an application on the working day after it is submitted (`ALC-03`), and the parties learn that day whether it was accepted, so the earliest date the hearing can be moved to is the day after that.*
 
-| Field | Filled by | Field type | Associated logic |
-|---|---|---|---|
-| Initial hearing date | System | — | From the hearing scheduled in the case. |
-| Purpose of hearing | System | — | From the hearing scheduled in the case. |
-| Reason for rescheduling | Filer | Dropdown, single select | |
-| Proposed hearing date | Filer | Date picker | The date from which the party is available. |
+### Postpone Hearing
+
+| Field | Field type | Associated logic |
+|---|---|---|
+| Initial hearing date | — | Taken from the hearing scheduled in the case; not editable. |
+| Purpose of hearing | — | Taken from the hearing scheduled in the case; not editable. |
+| Reason for rescheduling | Dropdown, single select: Illness, Parties in negotiation, Advocate is unavailable, Party is unavailable, More time needed for preparation, Other | |
+| Available after | Date picker | Any date after the initial hearing date. |
 
 ### PoA Change
 
-Template: `application-poa-change`. Who raises and signs it is not yet decided (`Q-16`).
+Who raises and signs it is not yet decided (`Q-16`).
 
-| Field | Filled by | Field type | Associated logic |
-|---|---|---|---|
-| Litigants appointing the applicant | Filer | Multi-select | Options: the case's litigants. Whether a litigant already has a PoA holder is a property of that litigant on the case record, not a field here. |
-| Authorization document | Filer | File upload | One per litigant selected above. |
+| Field | Field type | Associated logic |
+|---|---|---|
+| Litigants appointing the applicant | Multi-select | Options: the case's litigants. Whether a litigant already has a PoA holder is a property of that litigant on the case record, not a field here. |
+| Authorization document | File upload | One per litigant selected above. |
 
 ### Production of Documents
 
-Template: `application-production-of-documents`
-
-| Field | Filled by | Field type | Associated logic |
-|---|---|---|---|
-| Documents | Filer | Document type, file upload | Add as many; one entry per document. PDF or JPEG, within the file size limit. |
+No fields of its own; the documents go in Supporting documents. The reason goes in Application details.
 
 ### Addition of Witness
 
-Template: `application-witness-deposition`. The witness fields from e-filing
+The witness fields from e-filing
 ([e-filing handover](efiling.md) §13; IDs in brackets), with
 the same field types and validations. One set per witness; add as many.
 
-| Field | Filled by | Field type | Associated logic |
-|---|---|---|---|
-| Full name (`WIT-1`) | Filer | Text | Optional if Designation is entered. |
-| Age (`WIT-2`) | Filer | Number | Integer, 1 or more. Optional. |
-| What will the witness prove (`WIT-3`) | Filer | Text | Optional. |
-| Designation (`WIT-4`) | Filer | Text | Optional if Full name is entered. |
-| Mobile number (`WIT-5`) | Filer | Phone | Optional. |
-| Email ID (`WIT-6`) | Filer | Email | Optional. |
-| Addresses (`WIT-7`) | Filer | Address | Mandatory. Add as many. Uses the e-filing address composite (§5). |
+| Field | Field type | Associated logic |
+|---|---|---|
+| Full name (`WIT-1`) | Text | Optional if Designation is entered. |
+| Age (`WIT-2`) | Number | Integer, 1 or more. Optional. |
+| What will the witness prove (`WIT-3`) | Text | Optional. |
+| Designation (`WIT-4`) | Text | Optional if Full name is entered. |
+| Mobile number (`WIT-5`) | Phone | Optional. |
+| Email ID (`WIT-6`) | Email | Optional. |
+| Addresses (`WIT-7`) | Address | Mandatory. Add as many. Uses the e-filing address composite (§5). |
 
 ### Warrant by Hand
 
-No template of its own.
-
-| Field | Filled by | Field type | Associated logic |
-|---|---|---|---|
-| Accused | Filer | Dropdown, single select | Options: the case's accused. |
-| Address for delivery | Filer | Address | Prefilled with the selected accused's address from the case file; editable. Where the accused has more than one address, the filer picks which one to prefill from. |
+| Field | Field type | Associated logic |
+|---|---|---|
+| Accused | Dropdown, single select | Options: the case's accused. |
+| Address for delivery | Address | Prefilled with the selected accused's address from the case file; editable. Where the accused has more than one address, the filer picks which one to prefill from. |
 
 ### Absent Application
-
-No template.
 
 No fields of its own; the reason goes in Application details.
 
 ### Reopen Evidence
 
-No template.
-
 No fields of its own; the reason goes in Application details.
 
 ### Objection
 
-No template yet.
-
-| Field | Filled by | Field type | Associated logic |
-|---|---|---|---|
-| Application objected to | Filer | Dropdown | The other side's applications not yet decided (`ALC-37`). Already set when the objection is started from a File objection task. |
+| Field | Field type | Associated logic |
+|---|---|---|
+| Application objected to | Dropdown | The other side's applications not yet decided (`ALC-37`). Already set when the objection is started from a File objection task. |
 
 The reason goes in Application details.
 
@@ -701,6 +713,7 @@ The reason goes in Application details.
 - In a later version, the system may set the decision date itself, on the same logic it uses
   to suggest one (`ALC-10`), and the application type may decide whether the other party has
   to respond (`ALC-25`). The onboarding step would then go away entirely.
+- In a later version, the filer may give a new phone number for the accused in a Bail application. When the application is accepted, it replaces the accused's phone number on the case, and the accused's access to the case moves to it.
 - In a later version, the terms of bail may be set when a Bail application is accepted,
   through a separate order item or another way of raising a pending task.
 
@@ -755,3 +768,4 @@ filter: PRDs.Contains("application-lifecycle")
 | `Q-13` | Is the counter in each application number kept **per case** (as DRISTI 1.0 does: `AP1`, `AP2` within a case; `CMP/[n]/[YYYY]` restarting per case each year) or **per court/courtroom** (as `case-numbers.md` rows 6–7 describe)? This decides whether either number is unique on its own. | No |
 | `Q-15` | CIS outcome (`ALC-36`): does Gujarat record one? What is Punjab & Haryana's list of values — are Allowed, Partly allowed, Disallowed and Disallowed with cost its list? Separately, `ALC-19` records a dismissal at review as Disposed for CIS — confirm, and for which states. | No |
 | `Q-16` | **PoA Change** — who raises and signs it: the incoming PoA holder, the litigant's advocate, or someone else? And who can remove or replace a PoA holder? | Yes |
+| `Q-18` | Bail, Accused's address: an accused can have more than one address in the case file. Which one is prefilled, or does the filer choose? And does an edited address replace the accused's address on the case when the application is accepted? | No |
