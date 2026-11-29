@@ -507,6 +507,28 @@ class TestMasters:
             "POLICE_ICOPS",
         }
 
+    def test_a_state_offers_its_own_channels(self, stranger):
+        """Gujarat and Punjab & Haryana run Police (NSTEP) in place of Police (iCOPS) (§13.1)."""
+        Configuration.objects.filter(
+            config_set="processes.kl", config_key="channels_available"
+        ).update(config_value='["SMS", "RPAD", "POLICE_RPAD", "POLICE_NSTEP", "BY_HAND"]')
+
+        types = client_for(stranger).get(f"{BASE}/process-types/").json()["data"]
+
+        warrant = next(each for each in types if each["code"] == "WARRANT")
+        assert {(c["code"], c["preselected"]) for c in warrant["channels"]} == {
+            ("POLICE_RPAD", False),
+            ("POLICE_NSTEP", True),
+            ("BY_HAND", False),
+        }
+
+    def test_nothing_is_offered_until_the_state_lists_its_channels(self, stranger):
+        Configuration.objects.filter(config_key="channels_available").delete()
+
+        types = client_for(stranger).get(f"{BASE}/process-types/").json()["data"]
+
+        assert all(each["channels"] == [] for each in types)
+
     def test_non_delivery_reasons_of_the_state(self, stranger):
         reasons = client_for(stranger).get(f"{BASE}/non-delivery-reasons/").json()["data"]
 

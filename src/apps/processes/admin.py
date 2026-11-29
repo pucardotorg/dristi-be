@@ -49,8 +49,8 @@ class ProcessTypeAdmin(CodedMasterAdmin):
 
 @admin.register(Channel)
 class ChannelAdmin(CodedMasterAdmin):
-    list_display = ("code", "label", "send_mode", "status_mode", "is_available", "is_active")
-    list_filter = ("is_available", "is_active")
+    # Which channels the deployment offers is the setting processes.<state>.channels_available.
+    list_display = ("code", "label", "send_mode", "status_mode", "is_active")
 
 
 @admin.register(ProcessTypeChannel)

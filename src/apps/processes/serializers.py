@@ -16,7 +16,7 @@ from rest_framework import serializers
 from apps.cases.serializers import AddressSerializer, CodeLabelSerializer
 from apps.files.documents import document_error
 
-from . import steps
+from . import conf, steps
 from .enums import OUTCOME_STATUS_CHOICES, ProcessStatus, RecipientType, SendAct, Side
 from .models import Channel, NonDeliveryReason, ProcessEvent, ProcessType
 
@@ -347,9 +347,10 @@ class ProcessTypeSerializer(serializers.ModelSerializer):
     @extend_schema_field(OfferedChannelSerializer(many=True))
     def get_channels(self, process_type):
         """The channels this deployment offers for the type."""
+        available = conf.available_channels()
         offered = []
         for row in process_type.type_channels.all():
-            if row.is_active and row.channel.is_active and row.channel.is_available:
+            if row.is_active and row.channel.is_active and row.channel.code in available:
                 row.channel.preselected = row.preselected
                 offered.append(row.channel)
         return OfferedChannelSerializer(offered, many=True).data

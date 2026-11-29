@@ -1,9 +1,18 @@
-# Kerala's court fee per process type (spec 0028 #12.3, payment-logic.md §4,
-# process-handover.md §13.2): ₹2 for notice, summons and warrant; a type with
-# no entry costs nothing. Read as processes.<state_code>.court_fee.<type>.
+# Kerala's process settings (spec 0028 #12.3), read as processes.<state_code>.*.
 
 [seed]
 model = "core.Configuration"
+
+# The channels Kerala offers at launch (process-handover.md §13.1): Police
+# (iCOPS), never Police (NSTEP); Email and e-Post come post-launch.
+[[rows]]
+config_set = "processes.kl"
+config_key = "channels_available"
+config_value = '["SMS", "RPAD", "POLICE_RPAD", "POLICE_ICOPS", "BY_HAND"]'
+description = "Channel codes this deployment offers for processes (PRC-04); a JSON list. A channel not listed is never offered."
+
+# The court fee per process type (payment-logic.md §4, process-handover.md
+# §13.2): ₹2 for notice, summons and warrant; a type with no entry costs nothing.
 
 [[rows]]
 config_set = "processes.kl"

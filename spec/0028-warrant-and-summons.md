@@ -333,7 +333,7 @@ The `database`-tagged warning 0029 #9.3 assigns to this module, in
 courtroom it names every gap where there is no active holder of:
 
 * `process.sign` for an active process type;
-* `process.send` for an available channel (`Channel.is_available`);
+* `process.send` for a channel the state offers (`processes.<STATE_CODE>.channels_available`);
 * `process.record_outcome` for an available channel whose `status_mode` is `MANUAL`;
 * `process.receive_envelope` for an available channel with `needs_envelope`.
 
@@ -391,7 +391,6 @@ classDiagram
         +status_mode
         +needs_envelope
         +is_police
-        +is_available
     }
     class ProcessTypeChannel {
         +process_type FK
@@ -466,12 +465,13 @@ All seeded by the `seed` command ([`0025`](0025-data-seeding-command.md)) from
 the deployment's data files, registered as `SeedSpec`s, and edited in admin.
 Retired with `is_active = False`, never deleted.
 
-Process types are the same in every state and are seeded from
-`data/seed/core/processes/`. What a state decides is seeded from its own
-folder after `core/`, e.g. `data/seed/kerala/processes/`: the channels with
-their availability, the type × channel matrix (which names them), the
-non-delivery reasons and the court fees. Seeding only inserts, so a state's
-channel availability cannot be layered over a shared copy.
+Process types, channels and the type × channel matrix are the same in every
+state and are seeded from `data/seed/core/processes/`. What a state decides is
+seeded from its own folder after `core/`, e.g. `data/seed/kerala/processes/`:
+the channels it offers (config `processes.<STATE_CODE>.channels_available`,
+§13.1: Police (iCOPS) in Kerala, Police (NSTEP) in Gujarat and Punjab &
+Haryana), its non-delivery reasons and its court fees. A channel the state does
+not list is never offered, allowed for a type or not (`PRC-04`).
 
 **`ProcessType`** — `process.md` §2.
 
@@ -515,7 +515,6 @@ for `NON_BAILABLE`. Their content is `Q-16`. Built with signing.
 | `status_mode` | `CharField(8, choices=StepMode)` | `SYSTEM`, `MANUAL`, set independently of `send_mode` |
 | `needs_envelope` | `BooleanField` | RPAD and Police (RPAD) (`STP-01`) |
 | `is_police` | `BooleanField` | the three police channels: a police station is entered (`PRC-03`) |
-| `is_available` | `BooleanField` | offered in this deployment (`PRC-04`, §13.1) |
 
 A new delivery mechanism is a new row (`process.md` §6.2), shipped with the
 role-scope migration or note of #2.4. A system step needs a backend registered
@@ -1389,6 +1388,7 @@ read boundary:
 
 | `config_set` | `config_key` | Default | Notes |
 | --- | --- | --- | --- |
+| `processes.<STATE_CODE>` | `channels_available` | none | the channel codes the state offers, a JSON list (`PRC-04`, §13.1); a channel not listed is never offered |
 | `processes.<STATE_CODE>` | `court_fee.<TYPE>` | — | the flat court fee per type (`FEE-01`), seeded from `payment-logic.md` §4; a fee may be zero |
 | `processes` | `poll_batch_size` | `200` | #9.3 |
 | `processes` | `expiry_batch_size` | `500` | #8.6 |

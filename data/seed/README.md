@@ -129,25 +129,22 @@ python manage.py seed data/seed/core/
 
 ## A state's own data
 
-What differs between states lives in the state's folder, seeded after
-`core/`. For processes (spec 0028), `kerala/processes/` holds:
+Process types, channels and the type × channel matrix are national, in
+`core/processes/`. What differs between states lives in the state's folder,
+seeded after `core/`. For processes (spec 0028), `kerala/processes/` holds:
 
-- `channels.toml` — the channels, with which this state offers
-  (`is_available`: Police (iCOPS) in Kerala, Police (NSTEP) in Gujarat and
-  Punjab & Haryana).
-- `process_type_channels.toml` — which channel each type may use, and which
-  are preselected. It names the state's channels, so it lives beside them.
-- `non_delivery_reasons.toml` — the state's reasons for a negative outcome.
-- `configurations.toml` — the state's court fee per process type
+- `configurations.toml` — the channels the state offers
+  (`processes.kl.channels_available`: Police (iCOPS) in Kerala, Police (NSTEP)
+  in Gujarat and Punjab & Haryana) and its court fee per process type
   (`processes.kl.court_fee.*`).
+- `non_delivery_reasons.toml` — the state's reasons for a negative outcome.
 
 ```sh
 python manage.py seed data/seed/core/
 python manage.py seed data/seed/kerala/processes/
 ```
 
-Another state copies the folder and sets its own values; seeding only
-inserts, so availability cannot be layered over a shared copy.
+Another state adds its own folder with the same two files and its own values.
 
 ## Bar-ID approvers (local / test)
 

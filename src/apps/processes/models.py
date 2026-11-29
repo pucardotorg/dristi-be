@@ -98,8 +98,7 @@ class Channel(Master):
     status_mode = models.CharField(max_length=8, choices=StepMode.choices)
     needs_envelope = models.BooleanField(default=False)
     is_police = models.BooleanField(default=False)
-    # Offered in this deployment (``PRC-04``).
-    is_available = models.BooleanField(default=True)
+    # Which a deployment offers is its state's setting (``conf.available_channels``, ``PRC-04``).
 
     class Meta(Master.Meta):
         """Meta options."""

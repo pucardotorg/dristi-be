@@ -29,7 +29,7 @@ from apps.cases.services.contacts import add_contact
 from apps.hearings.selectors import get_hearing, next_hearing
 from apps.locations.models import Location
 
-from .. import errors
+from .. import conf, errors
 from ..enums import DestinationKind, Side, WarrantType
 from ..models import (
     DESTINATION_FIELDS,
@@ -172,7 +172,11 @@ def _channels(process_type, codes, path):
     allowed = {
         row.channel.code: row.channel
         for row in ProcessTypeChannel.objects.active()
-        .filter(process_type=process_type, channel__is_active=True, channel__is_available=True)
+        .filter(
+            process_type=process_type,
+            channel__is_active=True,
+            channel__code__in=conf.available_channels(),
+        )
         .select_related("channel")
     }
     if not codes:

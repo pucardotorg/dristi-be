@@ -4,9 +4,11 @@ import uuid
 from decimal import Decimal
 
 import pytest
+from django.core.exceptions import ImproperlyConfigured
 
 from apps.api.errors import BusinessError
 from apps.cases.models import CaseContact, ContactType, ParticipantRole
+from apps.core.models import Configuration
 from apps.locations.models import Location
 from apps.locations.tests.factories import make_location, make_police_station
 from apps.payments.models import DemandItem
@@ -152,6 +154,24 @@ class TestValidation:
         code, field = refusal(case, recipient(accused(case), channel), item_code=item_code)
 
         assert (code, field) == ("E12003", "values.recipients[0].channels[0]")
+
+    def test_a_channel_the_state_does_not_offer(self, case):
+        Configuration.objects.filter(
+            config_set="processes.kl", config_key="channels_available"
+        ).update(config_value='["SMS", "RPAD", "POLICE_RPAD", "POLICE_NSTEP", "BY_HAND"]')
+        values = recipient(accused(case), "POLICE_ICOPS", police_station="15996001")
+
+        code, field = refusal(case, values, item_code="ISSUE_OF_WARRANTS")
+
+        assert (code, field) == ("E12003", "values.recipients[0].channels[0]")
+
+    def test_a_malformed_channel_list_is_a_configuration_error(self):
+        Configuration.objects.filter(
+            config_set="processes.kl", config_key="channels_available"
+        ).update(config_value='"SMS"')
+
+        with pytest.raises(ImproperlyConfigured):
+            conf.available_channels()
 
     def test_no_channel(self, case):
         code, field = refusal(case, recipient(accused(case)))

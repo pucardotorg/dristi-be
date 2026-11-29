@@ -1,7 +1,6 @@
-# Channels (spec 0028 #3.1, process-handover.md §6.2). `is_available` is
-# Kerala's at launch (§13.1): Email and e-Post come post-launch, Police (NSTEP)
-# never. Each state folder has its own copy with its own availability: seeding
-# only inserts, so availability cannot be layered over a shared copy.
+# Channels (spec 0028 #3.1, process-handover.md §6.2): every channel there is,
+# the same in every state. Which a deployment offers is its state's setting,
+# processes.<state>.channels_available, e.g. kerala/processes/configurations.toml.
 
 [seed]
 model = "processes.Channel"
@@ -19,7 +18,6 @@ label = "Email"
 destination_kind = "EMAIL"
 send_mode = "SYSTEM"
 status_mode = "SYSTEM"
-is_available = false
 
 [[rows]]
 code = "RPAD"
@@ -35,7 +33,6 @@ label = "e-Post"
 destination_kind = "POSTAL"
 send_mode = "MANUAL"
 status_mode = "MANUAL"
-is_available = false
 
 [[rows]]
 code = "POLICE_RPAD"
@@ -53,7 +50,6 @@ destination_kind = "POLICE_STATION"
 send_mode = "SYSTEM"
 status_mode = "SYSTEM"
 is_police = true
-is_available = false
 
 [[rows]]
 code = "POLICE_ICOPS"

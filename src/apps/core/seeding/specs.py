@@ -275,7 +275,6 @@ for model_label, fields in (
             "status_mode",
             "needs_envelope",
             "is_police",
-            "is_available",
             "is_active",
         ),
     ),
