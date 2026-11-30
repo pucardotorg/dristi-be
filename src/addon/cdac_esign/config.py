@@ -143,8 +143,5 @@ def is_active_provider() -> bool:
 
     providers = getattr(settings, "ESIGN_PROVIDERS", {}) or {}
     if providers:
-        return (
-            constants.PROVIDER_NAME in providers
-            or constants.PROVIDER_PATH in providers.values()
-        )
+        return constants.PROVIDER_NAME in providers or constants.PROVIDER_PATH in providers.values()
     return getattr(settings, "ESIGN_PROVIDER", "") == constants.PROVIDER_PATH
