@@ -108,6 +108,128 @@ class CallbackProviderResolutionTests(SimpleTestCase):
         self.assertIsInstance(get_callback_provider(), MockESignProvider)
 
 
+class SecondCallbackProvider(MockESignProvider):
+    """A second CALLBACK provider, to exercise the single-callback rule."""
+
+    name = "mock2"
+
+
+MOCK = "apps.esign.providers.mock.MockESignProvider"
+DSC = "addon.dsc_esign.provider.DSCESignProvider"
+MOCK2 = "apps.esign.tests.test_providers.SecondCallbackProvider"
+
+
+class MultiProviderRegistryTests(SimpleTestCase):
+    """``ESIGN_PROVIDERS`` / ``ESIGN_DEFAULT_PROVIDER`` resolution (spec 0038 #4)."""
+
+    def setUp(self):
+        reset_provider_cache()
+        self.addCleanup(reset_provider_cache)
+
+    @override_settings(ESIGN_PROVIDERS={"mock": MOCK, "dsc": DSC}, ESIGN_DEFAULT_PROVIDER="")
+    def test_names_lists_the_registry(self):
+        from apps.esign.providers import names
+
+        self.assertEqual(names(), ["mock", "dsc"])
+
+    @override_settings(ESIGN_PROVIDERS={}, ESIGN_PROVIDER=MOCK)
+    def test_deprecated_alias_is_registered_under_the_class_name(self):
+        from apps.esign.providers import get, names
+
+        self.assertEqual(names(), ["mock"])
+        self.assertIsInstance(get("mock"), MockESignProvider)
+
+    @override_settings(ESIGN_PROVIDERS={"mock": MOCK, "dsc": DSC}, ESIGN_DEFAULT_PROVIDER="dsc")
+    def test_default_provider_is_chosen_by_name(self):
+        from addon.dsc_esign.provider import DSCESignProvider
+        from apps.esign.providers import get_default
+
+        self.assertIsInstance(get_default(), DSCESignProvider)
+
+    @override_settings(ESIGN_PROVIDERS={"dsc": DSC}, ESIGN_DEFAULT_PROVIDER="")
+    def test_a_single_registered_provider_is_the_default(self):
+        from addon.dsc_esign.provider import DSCESignProvider
+        from apps.esign.providers import get_default
+
+        self.assertIsInstance(get_default(), DSCESignProvider)
+
+    @override_settings(ESIGN_PROVIDERS={"mock": MOCK, "dsc": DSC}, ESIGN_DEFAULT_PROVIDER="")
+    def test_several_providers_require_a_default(self):
+        from apps.esign.providers import get_default
+
+        with self.assertRaises(ESignProviderNotConfigured):
+            get_default()
+
+    @override_settings(ESIGN_PROVIDERS={"mock": MOCK}, ESIGN_DEFAULT_PROVIDER="")
+    def test_unregistered_name_is_rejected(self):
+        from apps.esign.providers import get
+
+        for name in ("dsc", ""):
+            with self.subTest(name=name), self.assertRaises(ESignProviderNotConfigured):
+                get(name)
+
+    @override_settings(ESIGN_PROVIDERS={"cdac": MOCK})
+    def test_registry_key_must_match_the_declared_name(self):
+        """Rows store the name, so a mislabelled entry would misroute work in flight."""
+        from apps.esign.providers import get
+
+        with self.assertRaises(ESignProviderNotConfigured):
+            get("cdac")
+
+    @override_settings(ESIGN_PROVIDERS={"mock": MOCK, "dsc": DSC})
+    def test_instances_are_cached_per_name(self):
+        from apps.esign.providers import get
+
+        self.assertIs(get("dsc"), get("dsc"))
+        self.assertIsNot(get("dsc"), get("mock"))
+
+    @override_settings(ESIGN_PROVIDERS={"dsc": DSC}, ESIGN_DEFAULT_PROVIDER="dsc")
+    def test_no_callback_provider_is_a_configuration_error(self):
+        from apps.esign.providers import get_callback_provider
+
+        with self.assertRaises(ESignProviderNotConfigured):
+            get_callback_provider()
+
+    @override_settings(
+        ESIGN_PROVIDERS={"mock": MOCK, "mock2": MOCK2}, ESIGN_DEFAULT_PROVIDER="mock"
+    )
+    def test_two_callback_providers_are_ambiguous(self):
+        from apps.esign.providers import get_callback_provider
+
+        with self.assertRaises(ESignProviderNotConfigured):
+            get_callback_provider()
+
+    def test_base_provider_refuses_client_signatures(self):
+        """A CALLBACK provider can never be completed via ``_complete``."""
+        with self.assertRaises(NotImplementedError):
+            MockESignProvider().verify_client_signature(None, b"")
+
+
+class RegistrySystemCheckTests(SimpleTestCase):
+    """``manage.py check`` validates the whole registry (spec 0038 #11.1)."""
+
+    def setUp(self):
+        reset_provider_cache()
+        self.addCleanup(reset_provider_cache)
+
+    def _ids(self):
+        from apps.esign.checks import _check_registry
+
+        return [message.id for message in _check_registry()]
+
+    @override_settings(ESIGN_PROVIDERS={"mock": MOCK, "dsc": DSC})
+    def test_healthy_registry_passes(self):
+        self.assertEqual(self._ids(), [])
+
+    @override_settings(ESIGN_PROVIDERS={"mock": MOCK, "dsc": "addon.dsc_esign.provider.Missing"})
+    def test_unresolvable_entry_is_reported(self):
+        self.assertEqual(self._ids(), ["esign.E002"])
+
+    @override_settings(ESIGN_PROVIDERS={"mock": MOCK, "mock2": MOCK2})
+    def test_two_callback_providers_are_reported(self):
+        self.assertEqual(self._ids(), ["esign.E008"])
+
+
 class MockProviderTests(SimpleTestCase):
     """The provider used locally and in CI."""
 

@@ -13,7 +13,7 @@ from asn1crypto import keys as asn1_keys
 from asn1crypto import x509 as asn1_x509
 from cryptography import x509 as cx509
 from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from cryptography.x509.oid import NameOID
 from pyhanko.sign import signers
 from pyhanko_certvalidator.registry import SimpleCertificateStore
@@ -27,14 +27,23 @@ def make_signer(
     digital_signature: bool = True,
     content_commitment: bool = True,
     include_key_usage: bool = True,
+    key_type: str = "rsa",
+    prefer_pss: bool = False,
 ) -> signers.SimpleSigner:
-    """Build a self-signed software signer with the given validity/key usage."""
+    """Build a self-signed software signer with the given validity/key usage.
+
+    ``key_type`` is ``"rsa"`` (2048-bit) or ``"ec"`` (P-256); ``prefer_pss``
+    makes an RSA signer use RSASSA-PSS instead of PKCS#1 v1.5.
+    """
 
     now = datetime.datetime.now(datetime.UTC)
     not_valid_before = not_valid_before or (now - datetime.timedelta(days=1))
     not_valid_after = not_valid_after or (now + datetime.timedelta(days=365))
 
-    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    if key_type == "ec":
+        key = ec.generate_private_key(ec.SECP256R1())
+    else:
+        key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     name = cx509.Name([cx509.NameAttribute(NameOID.COMMON_NAME, common_name)])
     builder = (
         cx509.CertificateBuilder()
@@ -74,6 +83,7 @@ def make_signer(
         signing_cert=signing_cert,
         signing_key=signing_key,
         cert_registry=SimpleCertificateStore(),
+        prefer_pss=prefer_pss,
     )
 
 

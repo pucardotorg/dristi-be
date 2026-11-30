@@ -42,6 +42,45 @@ class DSCProviderTests(SimpleTestCase):
         self.assertEqual(initiation.form_fields["cood"], "380,60")
         self.assertTrue(initiation.provider_transaction_id.startswith("dsc-"))
 
+    def test_full_placeholder_yields_every_hint(self):
+        fields = self.provider.build_initiation(_txn(), DIGEST).form_fields
+        self.assertEqual(fields["page"], "1")
+        self.assertEqual(fields["size"], "150,45")
+        self.assertEqual(fields["transaction_id"], str(_txn().pk))
+
+    def test_partial_placeholder_omits_incomplete_hints(self):
+        txn = _txn()
+        txn.sign_placeholder = {"x": 10, "width": 150}
+        fields = self.provider.build_initiation(txn, DIGEST).form_fields
+        for key in ("page", "cood", "size"):
+            self.assertNotIn(key, fields)
+
+    def test_missing_placeholder_is_tolerated(self):
+        txn = _txn()
+        txn.sign_placeholder = None
+        fields = self.provider.build_initiation(txn, DIGEST).form_fields
+        self.assertEqual(set(fields), {"digest", "hash_algorithm", "field_name", "transaction_id"})
+
+    def test_every_payload_value_is_a_string(self):
+        """The response serializer declares ``payload`` as a dict of strings."""
+        fields = self.provider.build_initiation(_txn(), DIGEST).form_fields
+        self.assertTrue(all(isinstance(value, str) for value in fields.values()))
+
+    def test_request_audit_names_the_provider_not_the_digest(self):
+        initiation = self.provider.build_initiation(_txn(), DIGEST)
+        self.assertEqual(initiation.request_audit, {"provider": "dsc", "hash_algorithm": "SHA256"})
+
+    @override_settings(PDF_SIGNATURE_HASH_ALGORITHM="sha512")
+    def test_hash_algorithm_follows_the_pdf_setting(self):
+        fields = self.provider.build_initiation(_txn(), DIGEST).form_fields
+        self.assertEqual(fields["hash_algorithm"], "sha512")
+
+    def test_provider_transaction_id_is_bounded(self):
+        txn = _txn()
+        txn.pk = "x" * 300
+        initiation = self.provider.build_initiation(txn, DIGEST)
+        self.assertEqual(len(initiation.provider_transaction_id), 128)
+
     def test_parse_response_raises(self):
         with self.assertRaises(ESignCallbackMalformed):
             self.provider.parse_response({"txn": "dsc-1"})
