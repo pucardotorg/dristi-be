@@ -1,6 +1,6 @@
 """Scrutiny on court roles (spec 0029 #10.1, #12 "Scrutiny").
 
-A case goes to the deployment's establishment (``SCRUTINY_ESTABLISHMENT_ID``,
+A case goes to the establishment the ROUTING business rule names (0024 #2.5,
 ``RLE-00``), whatever court it names. Each step is a court
 action checked at the round's establishment, lists cover every establishment
 where the caller holds the stage's actions, and reading follows any scrutiny
@@ -19,9 +19,9 @@ from apps.organizations.models import Organization, OrganizationType
 from apps.scrutiny import court_actions as actions
 from apps.scrutiny import permissions, selectors
 from apps.scrutiny.enums import RoundDecision, RoundStage
-from apps.scrutiny.models import ScrutinyRound
+from apps.scrutiny.models import ScrutinyRound, ScrutinyRuleBinding
 from apps.scrutiny.services import rounds
-from apps.scrutiny.system_checks import check_establishment_exists, check_establishment_setting
+from apps.scrutiny.system_checks import check_routing
 
 from .factories import (
     CASE_REGISTERER,
@@ -36,6 +36,7 @@ from .factories import (
     make_user,
     open_round,
     place_at,
+    route_to,
 )
 from .test_api import client_for, error_codes, registration_url, url
 
@@ -60,7 +61,7 @@ def other_case(filer, establishment, other_establishment):
     return place_at(case, other_establishment)
 
 
-# Routing (#2.5): a paid case goes to the configured establishment, whatever court it names
+# Routing (#2.5): a paid case goes where the ROUTING rule says, whatever court it names
 
 
 @pytest.mark.parametrize(
@@ -109,12 +110,29 @@ def test_misfiled_case_is_forwarded_to_a_courtroom_here(
     assert open_round(case).establishment_id == establishment.pk
 
 
-@pytest.mark.parametrize("value", ["", "not-a-uuid"])
-def test_submission_refused_without_a_configured_establishment(
-    filer, establishment, settings, value
-):
+def unroutable(how, establishment):
+    """Break routing in one of the ways #2.5 refuses."""
+    if how == "no binding":
+        ScrutinyRuleBinding.objects.update(is_active=False)
+    else:
+        route_to(
+            output={
+                "unknown code": {"establishment": "NO_SUCH_COURT"},
+                "courtroom code": {"establishment": establishment.children.get().code},
+                "malformed output": {"court": establishment.code},
+            }[how]
+        )
+
+
+# One per path: nothing bound, a code that names nothing, one that is no
+# establishment, and a result the contract refuses.
+UNROUTABLE = ["no binding", "unknown code", "courtroom code", "malformed output"]
+
+
+@pytest.mark.parametrize("how", UNROUTABLE)
+def test_submission_refused_when_the_rule_names_no_establishment(filer, establishment, how, caplog):
     case = make_paid_case(filer, establishment)
-    settings.SCRUTINY_ESTABLISHMENT_ID = value
+    unroutable(how, establishment)
 
     response = submit(case, filer)
 
@@ -122,11 +140,12 @@ def test_submission_refused_without_a_configured_establishment(
     case.refresh_from_db()
     assert case.status == CaseStatus.PENDING_PAYMENT
     assert not ScrutinyRound.objects.filter(case=case).exists()
+    assert "SCRUTINY_ROUTING_FAILED" in caplog.text
 
 
-def test_service_refuses_and_rolls_back_without_an_establishment(filer, establishment, settings):
+def test_service_refuses_and_rolls_back_without_a_routing_rule(filer, establishment):
     case = make_paid_case(filer, establishment)
-    settings.SCRUTINY_ESTABLISHMENT_ID = ""
+    unroutable("no binding", establishment)
 
     with pytest.raises(BusinessError) as excinfo:
         filing.submit_for_scrutiny(case.pk, filer)
@@ -136,12 +155,21 @@ def test_service_refuses_and_rolls_back_without_an_establishment(filer, establis
     assert case.status == CaseStatus.PENDING_PAYMENT
 
 
+def test_rule_sends_cases_to_another_establishment(filer, establishment, other_establishment):
+    route_to(other_establishment)
+    case = make_paid_case(filer, establishment)
+
+    assert submit(case, filer).status_code == 200
+
+    assert open_round(case).establishment_id == other_establishment.pk
+
+
 def test_a_case_back_in_scrutiny_keeps_its_establishment(
-    case, officer, establishment, other_establishment, settings
+    case, officer, establishment, other_establishment
 ):
     draft_field(case, officer, "CHQ-3[0]")
     rounds.send_back(case.pk, officer)
-    settings.SCRUTINY_ESTABLISHMENT_ID = str(other_establishment.pk)
+    route_to(other_establishment)  # a later rule change affects new cases only
 
     enter(case, CaseStatus.UNDER_SCRUTINY)
 
@@ -368,46 +396,38 @@ def test_access_removed_mid_way_is_refused_at_once(case, officer, establishment)
     assert code(excinfo) == "E09008"
 
 
-# System checks (#2.2): the configured establishment is checked at startup
+# System checks (#2.5): routing is checked at startup
 
 
-def test_check_warns_when_unset(settings):
-    settings.SCRUTINY_ESTABLISHMENT_ID = ""
-    assert [message.id for message in check_establishment_setting(None)] == ["scrutiny.W001"]
+def routing_checks():
+    return [message.id for message in check_routing(None, databases=["default"])]
 
 
-def test_check_refuses_a_malformed_value(settings):
-    settings.SCRUTINY_ESTABLISHMENT_ID = "court-a"
-    assert [message.id for message in check_establishment_setting(None)] == ["scrutiny.E001"]
+def test_check_accepts_a_working_rule_matching_hearings(establishment):
+    assert routing_checks() == []
 
 
-def test_check_accepts_the_establishment(establishment):
-    assert check_establishment_setting(None) == []
-    assert check_establishment_exists(None, databases=["default"]) == []
+def test_check_warns_when_nothing_routes(establishment):
+    unroutable("no binding", establishment)
+    assert routing_checks() == ["scrutiny.W002"]
 
 
-@pytest.mark.parametrize("configured", ["inactive", "unknown", "courtroom", "not a court"])
-def test_check_refuses_what_is_not_an_active_establishment(establishment, settings, configured):
-    if configured == "inactive":
-        Organization.objects.filter(pk=establishment.pk).update(is_active=False)
-    else:
-        settings.SCRUTINY_ESTABLISHMENT_ID = str(
-            {
-                "unknown": "00000000-0000-0000-0000-000000000000",
-                "courtroom": establishment.children.get().pk,
-                "not a court": Organization.objects.create(
-                    code="DC",
-                    name="District court",
-                    organization_type=OrganizationType.DISTRICT_COURT,
-                ).pk,
-            }[configured]
-        )
-    assert [m.id for m in check_establishment_exists(None, databases=["default"])] == [
-        "scrutiny.E002"
-    ]
+def test_check_refuses_a_rule_that_cannot_place_a_case(establishment):
+    unroutable("unknown code", establishment)
+    assert routing_checks() == ["scrutiny.E003"]
+
+
+@pytest.mark.parametrize("hearings", ["", "other"])
+def test_check_warns_when_hearings_looks_elsewhere(
+    establishment, other_establishment, settings, hearings
+):
+    settings.SCRUTINY_ESTABLISHMENT_ID = (
+        str(other_establishment.pk) if hearings == "other" else hearings
+    )
+    assert routing_checks() == ["scrutiny.W003"]
 
 
 def test_database_check_runs_only_with_a_database(establishment):
-    Organization.objects.filter(pk=establishment.pk).update(is_active=False)
-    assert check_establishment_exists(None) == []
-    assert "scrutiny.E002" not in {message.id for message in run_checks()}
+    unroutable("no binding", establishment)
+    assert check_routing(None) == []
+    assert "scrutiny.W002" not in {message.id for message in run_checks()}

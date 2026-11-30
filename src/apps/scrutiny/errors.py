@@ -48,10 +48,12 @@ CASE_NUMBER_TAKEN = define(
     "E09020", "The case number was just taken. Try registering again.", status=409
 )
 
-# Routing (#2.5): SCRUTINY_ESTABLISHMENT_ID is unset or malformed, so a case
-# entering scrutiny or registration has nowhere to go; the move is refused.
+# Routing (#2.5): the ROUTING rule names no active court establishment, so a
+# case entering scrutiny has nowhere to go; the move is refused.
 SCRUTINY_NOT_CONFIGURED = define(
-    "E09019", "Scrutiny is not available: no court establishment is configured.", status=503
+    "E09019",
+    "Scrutiny is not available: no court establishment is set up to receive cases.",
+    status=503,
 )
 
 # Correction (#5)

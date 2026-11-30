@@ -9,16 +9,18 @@ from simple_history.admin import SimpleHistoryAdmin
 from apps.core.mixins import AuditUserAdminMixin
 from apps.core.rules.exceptions import RuleError, RuleNotFound
 
-from .checks import service
+from .checks import routing, service
 from .checks.contracts import ContractError
+from .enums import Decision
 from .models import ScrutinyFlag, ScrutinyFlagResponse, ScrutinyRound, ScrutinyRuleBinding
 
 
 class ScrutinyRuleBindingAdminForm(forms.ModelForm):
-    """Refuses an active binding whose rule cannot be dry-run on the sample filing (#2.4).
+    """Refuses an active binding whose rule cannot be dry-run on its decision's sample.
 
     After a successful ``is_valid()`` on an active binding, ``dry_run_alerts``
-    holds the alerts the rule returned for the sample.
+    holds the alerts a CHECKS rule returned (#2.4), or ``dry_run_establishment``
+    the establishment a ROUTING rule named (#2.5).
     """
 
     class Meta:
@@ -28,6 +30,7 @@ class ScrutinyRuleBindingAdminForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.dry_run_alerts = None
+        self.dry_run_establishment = None
 
     def clean(self):
         cleaned = super().clean()
@@ -36,7 +39,10 @@ class ScrutinyRuleBindingAdminForm(forms.ModelForm):
         if not cleaned.get("is_active") or not rule_code or "rule_code" in self.errors:
             return cleaned
         try:
-            self.dry_run_alerts = service.dry_run(rule_code)
+            if cleaned.get("decision") == Decision.ROUTING:
+                self.dry_run_establishment = routing.dry_run(rule_code)
+            else:
+                self.dry_run_alerts = service.dry_run(rule_code)
         except RuleNotFound as exc:
             raise forms.ValidationError({"rule_code": str(exc)}) from exc
         except (RuleError, ContractError) as exc:
@@ -46,7 +52,7 @@ class ScrutinyRuleBindingAdminForm(forms.ModelForm):
 
 @admin.register(ScrutinyRuleBinding)
 class ScrutinyRuleBindingAdmin(AuditUserAdminMixin, SimpleHistoryAdmin):
-    """Bind a checks rule to a jurisdiction; saving an active binding dry-runs its rule."""
+    """Bind a checks or routing rule; saving an active binding dry-runs its rule."""
 
     form = ScrutinyRuleBindingAdminForm
     list_display = ("decision", "organization", "rule_code", "is_active", "updated_at")
@@ -65,6 +71,11 @@ class ScrutinyRuleBindingAdmin(AuditUserAdminMixin, SimpleHistoryAdmin):
         if form.dry_run_alerts is not None:
             codes = json.dumps([alert["code"] for alert in form.dry_run_alerts])
             messages.success(request, f"Dry run on the sample filing raised: {codes}")
+        if form.dry_run_establishment is not None:
+            routed = form.dry_run_establishment
+            messages.success(
+                request, f"Dry run routes the sample filing to {routed.name} ({routed.code})."
+            )
 
 
 class ScrutinyFlagInline(admin.TabularInline):

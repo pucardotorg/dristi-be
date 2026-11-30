@@ -134,7 +134,8 @@ apps/scrutiny/
 │   ├── models.py           # ScrutinyRuleBinding (imported into apps.scrutiny.models)
 │   ├── contracts.py        # CHECKS input/output JSON Schemas (#2.4)
 │   ├── resolver.py         # binding resolution along the court hierarchy (#2.4)
-│   └── service.py          # evaluate, dry-run (#2.4)
+│   ├── service.py          # evaluate, dry-run (#2.4)
+│   └── routing.py          # ROUTING contract, establishment for a case, dry-run (#2.5)
 ├── management/commands/scrutiny_check_policies.py
 ├── selectors.py            # list rows, detail assembly, history
 ├── permissions.py          # role checks at the establishment (#2.2)
@@ -272,8 +273,8 @@ deliberately has no per-organization variants, so this module owns the binding.
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `decision` | `CharField(16, choices=Decision)` | `CHECKS` in this version |
-| `organization` | `FK("organizations.Organization", null=True, on_delete=PROTECT)` | the establishment or High Court the binding applies to; `NULL` is the national default |
+| `decision` | `CharField(16, choices=Decision)` | `CHECKS` (advisory checks, below) or `ROUTING` (the establishment a case goes to, #2.5) |
+| `organization` | `FK("organizations.Organization", null=True, on_delete=PROTECT)` | the establishment or High Court the binding applies to; `NULL` is the national default, the only scope `ROUTING` allows (#2.5) |
 | `rule_code` | `CharField(50)` | a `BusinessRule.code`, e.g. `SCRUTINY_CHECKS_DEFAULT` |
 | `note` | `CharField(255, blank=True)` | why this jurisdiction differs |
 
@@ -283,7 +284,12 @@ deliberately has no per-organization variants, so this module owns the binding.
 For a case at establishment *E*, the binding is the first active one on *E*,
 then on each ancestor of *E* (`Organization.get_ancestors()`), then the
 national default. A state's checks are bound once, on its High Court. Every
-deployment ships a national default.
+deployment ships a national default for `CHECKS` in `data/seed/core`.
+
+`ROUTING` is resolved only from the national default (#2.5), so `clean()`
+refuses a `ROUTING` binding on an organization: it would never be read. The
+national default is seeded per state, not in `data/seed/core`, because no
+establishment is right for every deployment.
 
 **Contract.** The input is facts computed by the case-type plugin, never by
 the rule; the output is a list of warnings. Both are validated against the
@@ -350,11 +356,14 @@ fields without alerts and one alert `CHECKS_UNAVAILABLE`, and the failure is
 logged at error (`E09014`, `E09015` in the log line).
 
 **Validation.** Saving a binding in admin dry-runs the rule through
-`BusinessRuleService.dry_run()` with a sample input and checks the output
-against the contract. `manage.py scrutiny_check_policies` reports
-establishments with no binding, bindings to inactive rules and dry-run
-failures; CI runs it against the seeded fixtures. Rules and the default binding
-are seeded by data migration.
+`BusinessRuleService.dry_run()` with its decision's sample input and checks the
+output against that decision's contract; a `ROUTING` rule must also name an
+active court establishment. `manage.py scrutiny_check_policies` reports
+establishments with no `CHECKS` binding, a deployment with no `ROUTING`
+binding, bindings to inactive rules and dry-run failures; its tests run it
+against test fixtures, and the seed tests check that the example seed routes.
+CI does not run it as a separate step. Rules and bindings are seeded from
+`data/seed/`.
 
 A later version will **suggest** a courtroom that the Scrutiny officer can
 change — for example from Gujarat's mapping of financial institutions to
@@ -369,13 +378,33 @@ belongs to that establishment and has **no courtroom**. Its *Scrutinise case*
 task goes to the establishment's `SCRUTINY_OFFICER` holders, due `+0`,
 visible to Only Users (`SCR-09`).
 
-The establishment is the one `SCRUTINY_ESTABLISHMENT_ID` names, never the
-`court_id` the filer gave the draft: that may be missing, a courtroom or another
-court, and is ignored until the courtroom is chosen. Where no establishment is
-configured, the submission is refused (`503 E09019`) and the case stays in
-`PENDING_PAYMENT`, rather than entering scrutiny with no round that anyone can
-see. A case returning to a stage keeps the establishment of its previous round.
-Who may act there is decided by court roles (spec 0029 #10.1).
+The establishment is named by a **business rule**, the `ROUTING` decision
+bound like the checks (#2.4). The filer picks no court, and the case's
+`court_id` is the courtroom chosen at Forward or Register (`SCR-16`), empty
+when the case is routed, so the rule is not given it. A state changes where
+cases go in admin, without a release.
+
+* **Contract.** Input `{"case_type", "filed_on"}`; output `{"establishment": "<code>"}`. A **code**, not an id:
+  codes are the same in every environment. In this version each state's rule
+  returns its one establishment (`RLE-00`); the inputs are for spec 0029 P-2.
+  The national-default binding is seeded per state, not in `data/seed/core`,
+  and is the only `ROUTING` binding (#2.4).
+* **Guarded edits.** Saving the binding dry-runs its rule (#2.4). The bound rule
+  is re-checked when it is edited in the business-rule admin (0019 #9.1 step 5):
+  renaming or deactivating it, or an edit after which the sample no longer names
+  an active court establishment, is refused. Changing the establishment itself
+  (deactivating it in organizations) is caught only by the startup checks below.
+* **Once.** Evaluated when a case's first round opens; a case returning to a
+  stage keeps its round's establishment, so a changed rule affects new cases only.
+* **Fails closed.** No binding, a missing rule, an evaluation or contract
+  failure, or a code that is not an active court establishment refuses the
+  submission (`503 E09019`), rolled back, the case left in `PENDING_PAYMENT`.
+* **Startup checks** (`check --database`): `scrutiny.W002` no binding;
+  `E003` the rule names no active establishment; `W003` hearings'
+  `SCRUTINY_ESTABLISHMENT_ID` names another establishment (hearings scopes its
+  roles by it until it moves to court roles).
+
+Who may act at the establishment is decided by court roles (spec 0029 #10.1).
 
 The courtroom is chosen from the establishment's active courtrooms at
 **Register**, at Scrutiny (#4.4) or at Registration (#6.1), and also at
@@ -1013,7 +1042,7 @@ Domain prefix `09` in `apps.api.errors.DOMAINS`, recorded in
 | `E09016` | `OATH_NOT_REQUIRED` | 400 | flagging an oath where the state requires none (`OTH-2`) |
 | `E09017` | `COURTROOM_REQUIRED` | 400 | Forward or Register without a courtroom and with none pre-filled, or with one that is not an active courtroom of the establishment (`SCR-16`); `field = courtroom_id` |
 | `E09018` | `REGISTRATION_TYPE_REQUIRED` | 400 | Forward or Register without a registration type where the state has several, or with an unknown one (`SCR-13`); `field = registration_type` |
-| `E09019` | `SCRUTINY_NOT_CONFIGURED` | 503 | a case enters scrutiny or registration with no establishment configured (#2.5); the submission is rolled back |
+| `E09019` | `SCRUTINY_NOT_CONFIGURED` | 503 | a case enters scrutiny and the `ROUTING` rule names no active court establishment: no binding, a missing rule, an evaluation or contract failure, or an unknown or inactive code (#2.5); the submission is rolled back |
 | `E09020` | `CASE_NUMBER_TAKEN` | 409 | Register or Register at Scrutiny: the number the series gave was taken by a write outside numbering at the same moment; the decision is rolled back and can be retried |
 
 Workflow errors (`E08xxx`) from [`0011`](0011-case-workflows.md) pass through
@@ -1080,6 +1109,7 @@ change.
 * **Oath:** absent where `oathRequired` is off (`E09016` on flagging); one entry per complainant with who recorded it and when; flagged one at a time; only flagged oaths are in the correction scope; a Registration send back does not reopen the oath; an unflagged oath shows as carried over in the next round.
 * **Paper upload reason:** shown only for a case signed by upload.
 * **Checks rule:** binding on the establishment beats the High Court, which beats the national default; each seeded check fires on its fixture, including *Presented after validity — valid until …* under the presentation date; output validated twice; failure degrades to `CHECKS_UNAVAILABLE` without blocking the screen; admin refuses a binding whose rule fails the dry run; `scrutiny_check_policies` reports unbound establishments.
+* **Routing rule (#2.5):** the first round goes where the bound rule names; later rounds keep it after the rule changes; no binding, an unknown code, a courtroom's code or a malformed result refuse with `503 E09019` and leave the case in `PENDING_PAYMENT`; admin refuses a `ROUTING` binding naming no active establishment or scoped to an organization; the business-rule admin refuses renaming, deactivating or breaking the bound rule; `W002`, `E003`, `W003` fire; the policy command reports a missing `ROUTING` binding.
 * **Boundaries:** no rule or setting can grant an action, change where a case is registered, widen the correction scope, or make an alert block.
 * **Send back:** raises every draft; scope contains exactly the targets, chain dates and delay fields; case moves to `pending_correction`; *Correct defects* opens; draft flags never visible to the filer before it.
 * **Responses:** field change → `CORRECTED`; document replacement → `REUPLOADED`; explain → `EXPLAINED` shown as contested; multiple edits keep the last.

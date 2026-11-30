@@ -193,9 +193,26 @@ change roles and assignments in admin afterwards.
 
 `example/court_roles.toml` and `example/court_role_actions.toml` seed two
 deployment-wide roles, `SCRUTINY_OFFICER` and `CASE_REGISTERER`, holding the
-scrutiny and registration actions (`apps/scrutiny/court_actions.py`). Scrutiny
-places a case at the establishment of its `court_id`, so a case must name an
-establishment (or one of its courtrooms) to be submitted.
+scrutiny and registration actions (`apps/scrutiny/court_actions.py`). They are
+examples, not any state's titles: a state's real roles are its staff titles
+(`court-roles.md` §3), which differ by state, so they belong in that state's
+folder (for example `kerala/`), not in `core/`.
+
+### Where filed cases go
+
+Scrutiny places every filed case at the establishment its `ROUTING` business
+rule names (spec 0024 §2.5). The rule returns the establishment's **code**
+(`{"establishment": "ERN_NI_COURT"}`), which is the same in every environment,
+and a national-default `scrutiny.ScrutinyRuleBinding` with
+`decision = "ROUTING"` points at it. `example/scrutiny_routing_rules.toml` and
+`example/scrutiny_routing_bindings.toml` are the example state's pair.
+
+`core/` seeds no routing rule, because no establishment is right for every
+deployment: each state adds its own pair in its folder, next to the
+organizations it names. Without one, every submission for scrutiny is refused
+(`503 E09019`), and `manage.py check --database` warns (`scrutiny.W002`).
+Change where cases go in admin afterwards; the admin refuses an edit that
+leaves the rule naming no active court establishment.
 
 ## Loading pincodes
 

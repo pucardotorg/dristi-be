@@ -13,6 +13,7 @@ from .factories import (
     make_case,
     make_establishment,
     make_user,
+    route_to,
 )
 
 
@@ -41,9 +42,13 @@ def filer():
 
 @pytest.fixture
 def establishment(settings):
-    """The establishment the deployment serves (``SCRUTINY_ESTABLISHMENT_ID``), with one courtroom."""
+    """The establishment the ROUTING rule sends cases to (#2.5), with one courtroom.
+
+    ``SCRUTINY_ESTABLISHMENT_ID`` names it too, as hearings still reads it.
+    """
     court = make_establishment("EST", "Establishment")
     add_courtroom(court, "Main courtroom")
+    route_to(court)
     settings.SCRUTINY_ESTABLISHMENT_ID = str(court.pk)
     return court
 

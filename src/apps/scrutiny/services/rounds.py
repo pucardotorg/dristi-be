@@ -20,6 +20,7 @@ from apps.organizations import selectors as court
 
 from .. import court_actions as actions
 from .. import errors, ports
+from ..checks import routing
 from ..enums import FlagStatus, FlagTarget, RoundDecision, RoundStage, RoutingReason
 from ..models import ScrutinyFlag, ScrutinyRound
 from ..selectors import prefilled_courtroom
@@ -56,10 +57,15 @@ def open_round(case, visit_id=None, routing_reason=""):
         if current is not None:
             return current
         previous = ScrutinyRound.objects.filter(case=case).order_by("-created_at").first()
-        establishment_id = previous.establishment_id if previous else ports.establishment_id(case)
+        if previous is not None:
+            establishment_id = previous.establishment_id
+        else:
+            # The ROUTING rule names it once, at the first round (#2.5).
+            routed = routing.establishment_for(case)
+            establishment_id = routed.pk if routed else None
         if establishment_id is None:
             logger.error(
-                "event=SCRUTINY_ROUND_NOT_OPENED case=%s reason=no establishment configured",
+                "event=SCRUTINY_ROUND_NOT_OPENED case=%s reason=the routing rule named no active establishment",
                 case.pk,
             )
             raise BusinessError(errors.SCRUTINY_NOT_CONFIGURED)

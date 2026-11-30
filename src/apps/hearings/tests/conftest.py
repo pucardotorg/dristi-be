@@ -4,6 +4,7 @@ import pytest
 from cachalot.api import cachalot_disabled
 
 from apps.hearings.enums import HearingRole
+from apps.scrutiny.tests.factories import route_to
 
 from .factories import TODAY, make_case, make_court, make_user, set_config
 
@@ -28,6 +29,7 @@ def establishment(settings):
     """The establishment the deployment serves; placeholder roles count only here."""
     court = make_court("NI Act Court")
     settings.SCRUTINY_ESTABLISHMENT_ID = str(court.pk)
+    route_to(court)  # a case entering scrutiny goes here too (spec 0024 #2.5)
     return court
 
 

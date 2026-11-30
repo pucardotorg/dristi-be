@@ -10,9 +10,8 @@ when the real one lands:
   status (``receivers``), not on ``state_entered``.
 * Tasks — none yet: a case is on a list while its round is open, and *start*
   is the claim.
-* Establishment — every case goes to the deployment's one establishment,
-  ``SCRUTINY_ESTABLISHMENT_ID`` (``RLE-00``, #2.5), until ``apps.cases`` places
-  a case at one of several (spec 0029 #10.3).
+* Establishment — not here: the ``ROUTING`` business rule names it
+  (``checks/routing.py``, #2.5).
 * Cases contract — the cheque-bounce field catalogue and date chain below,
   one registration type and no oath.
 
@@ -24,10 +23,8 @@ Court access is not a stand-in: services check actions with
 import calendar
 import datetime
 import re
-import uuid
 from dataclasses import dataclass
 
-from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
@@ -116,24 +113,6 @@ class RegistrationType:
 
 
 REGISTRATION_TYPES = (RegistrationType("CC", "Criminal complaint"),)
-
-
-def configured_establishment():
-    """Return the id of the establishment this deployment serves, or None if unset or malformed."""
-    try:
-        return uuid.UUID(str(settings.SCRUTINY_ESTABLISHMENT_ID))
-    except ValueError:
-        return None
-
-
-def establishment_id(case):
-    """Return the establishment a case entering scrutiny goes to, or None if unconfigured.
-
-    Always the deployment's one establishment (``RLE-00``, #2.5), never the
-    filer's ``court_id``: that may be missing, a courtroom or another court,
-    and the courtroom is the Scrutiny officer's choice (``SCR-16``).
-    """
-    return configured_establishment()
 
 
 def courtrooms(establishment_id):

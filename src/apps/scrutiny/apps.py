@@ -11,5 +11,10 @@ class ScrutinyConfig(AppConfig):
     verbose_name = "Scrutiny"
 
     def ready(self):
-        """Connect the receivers and register the establishment setting's checks."""
+        """Connect the receivers, register the routing checks and the rule-edit check."""
+        from apps.core.rules.forms import register_save_check
+
         from . import receivers, system_checks  # noqa: F401
+        from .checks.routing import check_rule_edit
+
+        register_save_check(check_rule_edit)

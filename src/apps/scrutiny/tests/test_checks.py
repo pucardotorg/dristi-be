@@ -16,10 +16,11 @@ from apps.core.models import BusinessRule
 from apps.core.rules.services import BusinessRuleService
 from apps.organizations.models import OrganizationType
 from apps.organizations.tests.factories import make_organization
-from apps.scrutiny.checks import contracts, service
+from apps.scrutiny.checks import contracts, routing, service
 from apps.scrutiny.checks.resolver import resolve_binding
 from apps.scrutiny.enums import Decision
 from apps.scrutiny.models import ScrutinyRuleBinding
+from apps.scrutiny.tests.factories import ROUTING_RULE, add_courtroom, make_establishment, route_to
 
 pytestmark = pytest.mark.django_db
 
@@ -324,8 +325,152 @@ class TestAdmin:
         assert response.status_code == 302
 
 
+class TestRoutingAdmin:
+    """A ROUTING binding dry-runs its rule against the routing contract (#2.5)."""
+
+    url = reverse("admin:scrutiny_scrutinyrulebinding_add")
+
+    def post(self, admin_client):
+        return admin_client.post(
+            self.url,
+            {"decision": "ROUTING", "rule_code": "SCRUTINY_ROUTING_TEST", "is_active": "on"},
+        )
+
+    def test_saves_a_binding_that_names_an_active_establishment(self, admin_client):
+        court = make_establishment("EST_R", "Routed court")
+        route_to(court)
+        ScrutinyRuleBinding.objects.filter(decision="ROUTING").delete()
+        response = self.post(admin_client)
+        assert response.status_code == 302
+        messages = [str(m) for m in get_messages(response.wsgi_request)]
+        assert any("routes the sample filing to Routed court (EST_R)" in m for m in messages)
+
+    def test_refuses_a_rule_that_names_no_establishment(self, admin_client):
+        route_to(output={"establishment": "NO_SUCH_COURT"})
+        ScrutinyRuleBinding.objects.filter(decision="ROUTING").delete()
+        response = self.post(admin_client)
+        assert response.status_code == 200
+        assert "rule_code" in response.context["adminform"].form.errors
+        assert not ScrutinyRuleBinding.objects.filter(decision="ROUTING").exists()
+
+    def test_refuses_a_binding_on_an_organization(self, admin_client):
+        court = make_establishment("EST_R", "Routed court")
+        route_to(court)
+        response = admin_client.post(
+            self.url,
+            {
+                "decision": "ROUTING",
+                "organization": court.pk,
+                "rule_code": "SCRUTINY_ROUTING_TEST",
+                "is_active": "on",
+            },
+        )
+        assert response.status_code == 200
+        assert "organization" in response.context["adminform"].form.errors
+        assert not ScrutinyRuleBinding.objects.filter(organization=court).exists()
+
+    def test_model_refuses_a_routing_binding_on_an_organization(self):
+        court = make_establishment("EST_R", "Routed court")
+        binding = ScrutinyRuleBinding(
+            decision=Decision.ROUTING, organization=court, rule_code="SCRUTINY_ROUTING_TEST"
+        )
+        with pytest.raises(ValidationError) as excinfo:
+            binding.full_clean()
+        assert "organization" in excinfo.value.message_dict
+
+
+class TestRoutingRuleEdit:
+    """Editing the bound ROUTING rule in the business-rule admin is re-checked (#2.5)."""
+
+    @pytest.fixture
+    def court(self):
+        court = make_establishment("EST_R", "Routed court")
+        route_to(court)
+        return court
+
+    def save(self, admin_client, rule_code=ROUTING_RULE, output=None, **overrides):
+        rule = BusinessRule.objects.get(code=rule_code)
+        data = {
+            "code": rule.code,
+            "name": rule.name,
+            "description": "",
+            "engine": "rule_engine",
+            "rule_expression": json.dumps(output),
+            "rule_input_schema": json.dumps(routing.ROUTING_INPUT_SCHEMA),
+            "rule_output_schema": json.dumps(routing.ROUTING_OUTPUT_SCHEMA),
+            "is_active": "on",
+            "test_input": json.dumps(routing.SAMPLE_INPUT),
+            "expected_result": "",
+        }
+        data.update(overrides)
+        data = {key: value for key, value in data.items() if value is not None}
+        url = reverse("admin:core_businessrule_change", args=[rule.pk])
+        return admin_client.post(url, data)
+
+    def errors(self, response):
+        assert response.status_code == 200
+        return response.context["adminform"].form.errors
+
+    def expression(self):
+        return BusinessRule.objects.get(code=ROUTING_RULE).rule_expression
+
+    def test_accepts_an_edit_naming_another_active_establishment(self, admin_client, court):
+        other = make_establishment("EST_O", "Other court")
+        response = self.save(admin_client, output={"establishment": other.code})
+        assert response.status_code == 302
+        assert routing.routed_establishment() == other
+
+    @pytest.mark.parametrize("named", ["NO_SUCH_COURT", "courtroom"])
+    def test_refuses_an_edit_naming_no_active_establishment(self, admin_client, court, named):
+        if named == "courtroom":
+            named = add_courtroom(court, "Main").code
+        before = self.expression()
+        response = self.save(admin_client, output={"establishment": named})
+        assert "rule_expression" in self.errors(response)
+        assert self.expression() == before
+
+    def test_refuses_an_output_the_contract_refuses(self, admin_client, court):
+        loose = {"type": "object", "required": ["establishment"]}
+        response = self.save(
+            admin_client,
+            output={"establishment": court.code, "extra": 1},
+            rule_output_schema=json.dumps(loose),
+        )
+        assert "rule_expression" in self.errors(response)
+
+    def test_refuses_deactivating_the_bound_rule(self, admin_client, court):
+        response = self.save(admin_client, output={"establishment": court.code}, is_active=None)
+        assert "is_active" in self.errors(response)
+        assert BusinessRule.objects.get(code=ROUTING_RULE).is_active
+
+    def test_refuses_renaming_the_bound_rule(self, admin_client, court):
+        response = self.save(
+            admin_client, output={"establishment": court.code}, code="SCRUTINY_ROUTING_NEW"
+        )
+        assert "code" in self.errors(response)
+        assert BusinessRule.objects.filter(code=ROUTING_RULE).exists()
+
+    def test_leaves_a_rule_no_routing_binding_names_alone(self, admin_client, court):
+        route_to(court)  # the bound rule
+        BusinessRule.objects.create(
+            code="SCRUTINY_ROUTING_SPARE",
+            name="Spare",
+            engine=BusinessRule.RuleEngineType.RULE_ENGINE,
+            rule_expression=json.dumps({"establishment": court.code}),
+            rule_input_schema=routing.ROUTING_INPUT_SCHEMA,
+            rule_output_schema=routing.ROUTING_OUTPUT_SCHEMA,
+        )
+        response = self.save(
+            admin_client,
+            rule_code="SCRUTINY_ROUTING_SPARE",
+            output={"establishment": "NO_SUCH_COURT"},
+        )
+        assert response.status_code == 302
+
+
 class TestPolicyReport:
     def test_passes_with_the_seeded_default(self, hierarchy, capsys):
+        route_to(make_establishment("EST_R", "Routed court"))
         call_command("scrutiny_check_policies")
         assert "Every organization resolves" in capsys.readouterr().out
 
@@ -346,3 +491,12 @@ class TestPolicyReport:
         out = capsys.readouterr().out
         assert "INACTIVE_RULE CHECKS @ HC_KL" in out
         assert "DRY_RUN_FAILED CHECKS @ HC_GJ" in out
+
+    def test_reports_a_missing_or_failing_routing_rule(self, hierarchy, capsys):
+        with pytest.raises(CommandError):
+            call_command("scrutiny_check_policies")
+        assert "UNBOUND national default: no ROUTING binding" in capsys.readouterr().out
+        route_to(output={"establishment": "NO_SUCH_COURT"})
+        with pytest.raises(CommandError):
+            call_command("scrutiny_check_policies")
+        assert "DRY_RUN_FAILED ROUTING @ national default" in capsys.readouterr().out

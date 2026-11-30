@@ -2351,6 +2351,7 @@ class TestSign:
         assert response.status_code == 409
 
 
+@pytest.mark.usefixtures("case_routing")
 class TestSubmitForPaymentAndScrutiny:
     def test_payment_waits_for_every_signer(self, client, draft, pdf):
         complainant = make_complete_case(client, draft, pdf)
