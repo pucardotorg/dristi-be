@@ -1,5 +1,6 @@
 # The actions of the example roles in court_roles.toml: each PRD role's
-# actions from apps/scrutiny/court_actions.py (spec 0029 #3.3).
+# actions from apps/scrutiny/court_actions.py, apps/orders/court_actions.py and
+# apps/hearings/court_actions.py (spec 0029 #3.3).
 
 [seed]
 model = "organizations.CourtRoleAction"
@@ -23,3 +24,39 @@ action = "registration.register"
 [[rows]]
 role = "CASE_REGISTERER"
 action = "registration.send_back"
+
+[[rows]]
+role = "ORDER_DRAFTER"
+action = "orders.edit_text"
+
+[[rows]]
+role = "ORDER_DRAFTER"
+action = "orders.send_for_signing"
+
+[[rows]]
+role = "ORDER_DRAFTER"
+action = "orders.move_to_draft"
+
+[[rows]]
+role = "ORDER_DRAFTER"
+action = "orders.discard_draft"
+
+[[rows]]
+role = "ORDER_DATA_FILLER"
+action = "orders.fill_data"
+
+[[rows]]
+role = "ORDER_DATA_FILLER"
+action = "orders.mark_data_complete"
+
+[[rows]]
+role = "ORDER_DATA_FILLER"
+action = "orders.reopen_data"
+
+[[rows]]
+role = "ORDER_SIGNER"
+action = "orders.sign"
+
+[[rows]]
+role = "NEXT_HEARING_SETTER"
+action = "hearings.set_next"

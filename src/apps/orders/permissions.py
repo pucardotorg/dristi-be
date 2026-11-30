@@ -1,108 +1,125 @@
-"""Who may read and act on orders (spec 0039 #2.1, #11.4).
+"""Who may read and act on orders (spec 0039 #2.1, #11.4; spec 0029).
 
-* Court staff of a courtroom hold at least one court role there and read every
-  order of it (``RLE-06``). Each action needs its own role (``403 E14019``).
+* Court staff of a courtroom are the people on its list (spec 0029 #5.3) and
+  read every order of it (``RLE-06``). Each action needs its court action there
+  (``court_actions.py``); without it, ``403 E14019``.
 * Parties read their case's signed orders and nothing else (``PUB-02``).
 * Anyone else, staff of another courtroom included, is told the order does not
   exist (``404 E00105``), so the API never reveals one does.
 
-Roles are read for the order's courtroom only (``RLE-02b``), through
-``ports.court_roles``.
+Actions are read at the order's courtroom only, through
+``apps.organizations.selectors``: an action held in another courtroom allows
+nothing here (``RLE-02b``).
 """
 
 from rest_framework.exceptions import NotFound
 
 from apps.api.errors import BusinessError
 from apps.cases.selectors import case_ids_visible_to
+from apps.hearings import court_actions as hearing_actions
+from apps.organizations import selectors as court
 
-from . import errors, ports
-from .enums import OrderRole, OrderStatus, RoznamaStatus
+from . import court_actions as actions
+from . import errors
+from .enums import OrderStatus, RoznamaStatus
 from .models import Order
 
-D, F, S, N = (
-    OrderRole.ORDER_DRAFTER,
-    OrderRole.ORDER_DATA_FILLER,
-    OrderRole.ORDER_SIGNER,
-    OrderRole.NEXT_HEARING_SETTER,
+DRAFT, FILL, SIGN, SET_NEXT = (
+    actions.EDIT_TEXT,
+    actions.FILL_DATA,
+    actions.SIGN,
+    hearing_actions.SET_NEXT,
 )
 
-# The role(s) each action needs in the order's courtroom; any one of them is enough (#2.1, #11.1).
-ACTION_ROLES = {
-    "create": (D,),
-    "edit_text": (D,),
-    "edit_title": (D, F),
-    "change_type": (D,),
-    "link_document": (D,),
-    "send_for_signing": (D,),
-    "move_to_draft": (D,),
-    "discard": (D,),
-    "bulk_text": (D,),
-    "add_item": (F,),
-    "edit_item": (F,),
-    "remove_item": (F,),
-    "confirm_item": (F,),
-    "edit_diary_entry": (F,),
-    "mark_complete": (F,),
-    "reopen": (F,),
-    "bulk_items": (F,),
-    "set_next_hearing": (N,),
-    "bulk_next_hearing": (N,),
-    "sign": (S,),
-    "sign_roznama": (S,),
+# The court action(s) each step needs in the order's courtroom; any one is enough (#2.1, #11.1).
+ACTION_GRANTS = {
+    "create": (DRAFT,),
+    "edit_text": (DRAFT,),
+    "edit_title": (DRAFT, FILL),
+    "change_type": (DRAFT,),
+    "link_document": (DRAFT,),
+    "send_for_signing": (actions.SEND_FOR_SIGNING,),
+    "move_to_draft": (actions.MOVE_TO_DRAFT,),
+    "discard": (actions.DISCARD_DRAFT,),
+    "bulk_text": (DRAFT,),
+    "add_item": (FILL,),
+    "edit_item": (FILL,),
+    "remove_item": (FILL,),
+    "confirm_item": (FILL,),
+    "edit_diary_entry": (FILL,),
+    "mark_complete": (actions.MARK_DATA_COMPLETE,),
+    "reopen": (actions.REOPEN_DATA,),
+    "bulk_items": (FILL,),
+    "set_next_hearing": (SET_NEXT,),
+    "bulk_next_hearing": (SET_NEXT,),
+    "sign": (SIGN,),
+    "sign_roznama": (SIGN,),
 }
 
 
-def court_roles(user, court_id):
-    """Return the order roles ``user`` holds in the courtroom."""
-    return ports.court_roles(user, court_id)
+def held_actions(user, court_id):
+    """Return the court action codes ``user`` is allowed in the courtroom, and none elsewhere."""
+    return court.actions_of(user, court_id)
 
 
 def is_staff(user, court_id):
-    """Whether ``user`` holds any court role in the courtroom (``RLE-06``)."""
-    return ports.is_court_staff(user, court_id)
+    """Whether ``user`` is on the courtroom's list, and so reads its orders (``RLE-06``)."""
+    return court_id is not None and court.is_court_reader(user, None, court_id)
 
 
-def action_roles(action, order=None):
-    """The roles ``action`` needs; ``order`` decides the one that depends on its state.
+def is_staff_anywhere(user):
+    """Whether ``user`` is on any courtroom's list: the catalogue belongs to no one courtroom."""
+    return court.courtrooms_of(user).exists()
+
+
+def drafts_anywhere(user):
+    """Whether ``user`` drafts orders in some courtroom: templates are a person's (``TMP-13``)."""
+    return any(grant.action == DRAFT.code for grant in court.grants_of(user))
+
+
+def action_grants(action, order=None):
+    """The court actions ``action`` needs; ``order`` decides the one that depends on its state.
 
     The order signer also edits the diary entry, but only of a triggered order: a
     Gujarat Roznama awaiting its signature (#2.1, ``RZN-04``). Before triggering
     the entry is order data, the order data filler's alone (``ROL-02``).
     """
     if action == "edit_diary_entry" and order is not None and order.status == OrderStatus.TRIGGERED:
-        return (F, S)
-    return ACTION_ROLES[action]
+        return (FILL, SIGN)
+    return ACTION_GRANTS[action]
 
 
 def role_error(action, order=None):
     """The ``403 E14019`` naming the roles ``action`` needs."""
-    names = " or ".join(role.label.lower() for role in action_roles(action, order))
+    names = " or ".join(
+        dict.fromkeys(grant.group.lower() for grant in action_grants(action, order))
+    )
     return BusinessError(
         errors.ROLE_REQUIRED, f"You need the {names} role in this courtroom to do this."
     )
 
 
-def permits(roles, action, order=None):
-    """Whether any of ``roles`` allows ``action`` (on ``order``, see ``action_roles``)."""
-    return bool(set(action_roles(action, order)) & set(roles))
+def permits(held, action, order=None):
+    """Whether the action codes ``held`` allow ``action`` (on ``order``, see ``action_grants``)."""
+    return any(grant.code in held for grant in action_grants(action, order))
 
 
 def require_role(user, court_id, action):
-    """Refuse ``user`` unless they hold the role ``action`` needs in the courtroom (``E14019``).
+    """Refuse ``user`` unless they hold the court action ``action`` needs in the courtroom (``E14019``).
 
-    Court staff without it get ``403``; someone with no role in the courtroom
+    Court staff without it get ``403``; someone with no access to the courtroom
     at all gets the same ``403`` on an endpoint that names the courtroom, as
     there is no hidden order to protect.
     """
-    roles = court_roles(user, court_id)
-    if not permits(roles, action):
+    held = held_actions(user, court_id)
+    if not permits(held, action):
         raise role_error(action)
-    return roles
+    return held
 
 
-def allowed_for_roles(actions, roles, order=None):
-    """The ``allowed_actions`` the caller's roles permit (#10.2, ``ROL-06``)."""
-    return [action for action in actions if permits(roles, action, order)]
+def allowed_for_roles(steps, held, order=None):
+    """The ``allowed_actions`` the caller's court actions permit (#10.2, ``ROL-06``)."""
+    return [step for step in steps if permits(held, step, order)]
 
 
 def is_party(user, case_id):
@@ -110,8 +127,8 @@ def is_party(user, case_id):
     return case_ids_visible_to(user).filter(pk=case_id).exists()
 
 
-def visible_order(user, order_id):
-    """Return ``(order, roles, is_staff)`` for an order the caller may see, or raise ``NotFound``.
+def visible_order(user, order_id, *, with_actions=True):
+    """Return ``(order, held, is_staff)`` for an order the caller may see, or raise ``NotFound``.
 
     Staff see every order of their courtroom; a party sees a signed one only.
     """
@@ -123,7 +140,8 @@ def visible_order(user, order_id):
     if order is None:
         raise NotFound("Order not found.")
     if is_staff(user, order.court_id):
-        return order, court_roles(user, order.court_id), True
+        held = held_actions(user, order.court_id) if with_actions else frozenset()
+        return order, held, True
     if order.status in (OrderStatus.SIGNED, OrderStatus.TRIGGERED) and is_party(
         user, order.case_id
     ):
@@ -132,21 +150,21 @@ def visible_order(user, order_id):
 
 
 def actionable_order(user, order_id, action):
-    """Return ``(order, roles)`` for an action on the order.
+    """Return ``(order, held)`` for an action on the order.
 
     Not visible: ``404``. A party, or staff without the role: ``403 E14019``.
     """
-    order, roles, staff = visible_order(user, order_id)
-    if not staff or not permits(roles, action, order):
+    order, held, staff = visible_order(user, order_id)
+    if not staff or not permits(held, action, order):
         raise role_error(action, order)
-    return order, roles
+    return order, held
 
 
 def can_sign_via_esign(*, user, entity_type, entity_id, organization_id=None, file_id=None):
     """The ``ORDER`` authorizer for ``apps.esign`` (#8.1): a signer, on an order awaiting signing.
 
-    A direct call to ``/esign/_esign`` for an order is refused unless the user holds
-    ``ORDER_SIGNER`` in its courtroom and the order is ``SENT_FOR_SIGNING`` — or,
+    A direct call to ``/esign/_esign`` for an order is refused unless the user is
+    allowed ``orders.sign`` in its courtroom and the order is ``SENT_FOR_SIGNING`` — or,
     in Gujarat, is a triggered order whose Roznama awaits its signature (#8.4).
     ``file_id`` must be the document the order (or its Roznama) is about to sign.
     """
@@ -155,7 +173,7 @@ def can_sign_via_esign(*, user, entity_type, entity_id, organization_id=None, fi
         if _is_uuid(entity_id)
         else None
     )
-    if order is None or not permits(court_roles(user, order.court_id), "sign"):
+    if order is None or not permits(held_actions(user, order.court_id), "sign"):
         return False
     roznama = getattr(order, "roznama", None)
     if order.status == OrderStatus.SENT_FOR_SIGNING:

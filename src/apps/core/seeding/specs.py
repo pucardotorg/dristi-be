@@ -351,6 +351,7 @@ register(
             "closes_case",
             "outcome",
             "sequence",
+            "states",
             "is_active",
         ),
         m2m_by_code={"suggested_for_purposes": FkRef("hearings.HearingPurpose", "code")},

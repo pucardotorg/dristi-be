@@ -47,7 +47,14 @@ STRUCTURE_PARTS = {
     "tbody": {"tr"},
     "tr": {"td", "th"},
 }
-INLINE_MARKUP = {"strong": "b", "b": "b", "em": "i", "i": "i", "u": "u"}
+INLINE_MARKUP = {"strong": "b", "em": "i", "u": "u"}
+# What a browser's editor writes for what the allow-list holds under another name
+# (``ORD-13``): ``execCommand`` bold and italic give ``b`` and ``i``, and Chromium and
+# WebKit put each new line in a ``div``. Rewritten before sanitising, never stripped.
+EDITOR_RENAMES = {"b": "strong", "i": "em"}
+EDITOR_TAG_RE = re.compile(r"</?(?:b|i|div)\b", re.IGNORECASE)
+# What a paragraph cannot hold: a ``div`` holding one of these is unwrapped, not renamed.
+BLOCK_TAGS = {"p", "div", "ol", "ul", "table"}
 # The cells the text's tables may hold in all, each row padded to its table's widest
 # (``_table_block``): one wide row would otherwise cost the PDF a cell per padded slot.
 MAX_TABLE_CELLS = 10_000
@@ -88,11 +95,13 @@ def _attribute_filter(tag, attribute, value):
 def sanitize_html(text, *, field="text"):
     """Return ``text`` reduced to the allow-list, never trusting the client (``TXT-02``).
 
+    The editor's own markup is first rewritten to what the allow-list names
+    (``normalise_editor_markup``), so what was typed is what is signed (``ORD-13``).
     Refused with ``E14027`` on ``field`` when it uses structure the PDF cannot draw
     (see ``unsupported_structure``): the page and the signed document must not differ.
     """
     clean = nh3.clean(
-        text or "",
+        normalise_editor_markup(text or ""),
         tags=ALLOWED_TAGS,
         attributes=ALLOWED_ATTRIBUTES,
         attribute_filter=_attribute_filter,
@@ -103,6 +112,71 @@ def sanitize_html(text, *, field="text"):
     if problem := unsupported_structure(clean):
         raise BusinessError(errors.ORDER_TEXT_STRUCTURE_UNSUPPORTED, problem, field=field)
     return clean
+
+
+def normalise_editor_markup(text):
+    """Rewrite a browser editor's ``b``, ``i`` and ``div`` as ``strong``, ``em`` and ``p``.
+
+    A ``div`` holding a paragraph, list or table becomes the paragraphs of its own
+    loose text with those blocks between them, so no line runs into the next.
+    Text without these tags is returned unchanged. The result is still untrusted:
+    the sanitiser runs on it next.
+    """
+    if not EDITOR_TAG_RE.search(text):
+        return text
+    root = _parse(text)
+    if _depth(root) > MAX_DEPTH:
+        # Refused by ``unsupported_structure`` either way; past the parser's own limit
+        # the tree has already lost text, so the input goes on as typed, never emptied.
+        return text
+    for element in root.iter(*EDITOR_RENAMES):
+        element.tag = EDITOR_RENAMES[element.tag]
+    # Document order, reversed: a div is rewritten after every div inside it.
+    for div in reversed([element for element in root.iter("div") if element is not root]):
+        if any(child.tag in BLOCK_TAGS for child in div):
+            _unwrap_into_paragraphs(div)
+        else:
+            div.tag = "p"
+            div.attrib.clear()
+    return html_lib.escape(root.text or "", quote=False) + "".join(
+        lxml_html.tostring(child, encoding="unicode") for child in root
+    )
+
+
+def _unwrap_into_paragraphs(div):
+    """Replace ``div`` by its blocks, each run of loose text and inline markup a paragraph."""
+    nodes, run = [], None
+
+    def paragraph():
+        nodes.append(lxml_html.Element("p"))
+        return nodes[-1]
+
+    if (div.text or "").strip():
+        run = paragraph()
+        run.text = div.text
+    for child in list(div):
+        tail, child.tail = child.tail, None
+        if child.tag in BLOCK_TAGS:
+            nodes.append(child)
+            run = None
+        else:
+            run = run if run is not None else paragraph()
+            run.append(child)
+        if not tail:
+            continue
+        if run is not None:
+            run[-1].tail = tail
+        elif tail.strip():
+            run = paragraph()
+            run.text = tail
+    if (div.tail or "").strip():
+        # Text after the div is a line of its own, not part of its last block.
+        paragraph().text = div.tail
+    # Placed beside the div, never by position: finding a position walks the parent's
+    # children, which made many sibling divs quadratic.
+    for node in nodes:
+        div.addprevious(node)
+    div.getparent().remove(div)  # takes the div's tail with it
 
 
 def _parse(clean):

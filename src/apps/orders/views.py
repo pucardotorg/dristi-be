@@ -8,6 +8,7 @@ the result. Mutating text and data take ``If-Match`` against the order's
 
 import re
 
+from django.conf import settings
 from django.core.exceptions import ObjectDoesNotExist
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -17,6 +18,7 @@ from rest_framework.exceptions import NotFound
 from rest_framework.generics import GenericAPIView
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
+from rest_framework.throttling import UserRateThrottle
 from rest_framework.views import APIView
 
 from apps.api import errors as api_errors
@@ -27,8 +29,8 @@ from apps.esign.views import FORM_METHOD
 from apps.hearings import errors as hearing_errors
 from apps.hearings import selectors as hearing_selectors
 
-from . import errors, permissions, ports, selectors
-from .enums import TEMPLATE_SCREEN_ORDER_TEXT, OrderRole
+from . import errors, permissions, selectors
+from .enums import TEMPLATE_SCREEN_ORDER_TEXT
 from .serializers import (
     BulkItemsSerializer,
     BulkNextHearingSerializer,
@@ -126,11 +128,31 @@ def if_match(request, kind):
 def _detail(
     order_id, user, *, status_code=status.HTTP_200_OK, serializer=OrderDetailSerializer, **extra
 ):
-    order, roles, staff = permissions.visible_order(user, order_id)
+    order, held, staff = permissions.visible_order(user, order_id)
     if not staff:
         return Response(selectors.party_view(order), status=status_code)
-    data = {**selectors.order_detail(order, roles), **extra}
+    data = {**selectors.order_detail(order, held), **extra}
     return Response(serializer(data).data, status=status_code)
+
+
+class OrderChangesThrottle(UserRateThrottle):
+    """Per-user limit on the live view's poll (``ORDERS_CHANGES_THROTTLE_RATE``)."""
+
+    scope = "orders_changes"
+
+    def get_rate(self):
+        """Return the configured rate, or ``None`` to disable throttling."""
+        return settings.ORDERS_CHANGES_THROTTLE_RATE or None
+
+
+class OrderTextThrottle(UserRateThrottle):
+    """Per-user limit on the text autosave (``ORDERS_TEXT_THROTTLE_RATE``)."""
+
+    scope = "orders_text"
+
+    def get_rate(self):
+        """Return the configured rate, or ``None`` to disable throttling."""
+        return settings.ORDERS_TEXT_THROTTLE_RATE or None
 
 
 class OrdersPagination(PageNumberPagination):
@@ -250,7 +272,7 @@ class OrderViewSet(OrdersViewMixin, viewsets.GenericViewSet):
             ),
         },
     )
-    @action(detail=True, methods=["patch"])
+    @action(detail=True, methods=["patch"], throttle_classes=[OrderTextThrottle])
     def text(self, request, pk=None):
         """Save the order text, as it is typed (#5.4). Same text: no change."""
         order, _ = permissions.actionable_order(request.user, pk, "edit_text")
@@ -662,21 +684,37 @@ class OrderViewSet(OrdersViewMixin, viewsets.GenericViewSet):
         parameters=[
             OpenApiParameter(
                 "since", OpenApiTypes.STR, description='"<text_version>.<data_version>"'
-            )
+            ),
+            OpenApiParameter(
+                "If-None-Match",
+                OpenApiTypes.STR,
+                location=OpenApiParameter.HEADER,
+                description="The ETag of the last response, in place of `since`.",
+            ),
         ],
         responses={200: ChangesSerializer, 304: None, **error_responses()},
     )
-    @action(detail=True, methods=["get"], url_path="changes")
+    @action(
+        detail=True, methods=["get"], url_path="changes", throttle_classes=[OrderChangesThrottle]
+    )
     def changes(self, request, pk=None):
-        """Everyone with the draft open polls this (#5.4): ``304`` when nothing changed."""
-        order, roles, staff = permissions.visible_order(request.user, pk)
+        """Everyone with the draft open polls this (#5.4): ``304`` when nothing changed.
+
+        The versions the client has come from ``since`` or ``If-None-Match``. The text,
+        page, versions and ``editing`` always come back; ``items`` and ``next_hearing``
+        only when the order data changed since the client's ``data_version``.
+        """
+        # Reading needs no actions, and a poll every 2 seconds should not look them up.
+        order, _, staff = permissions.visible_order(request.user, pk, with_actions=False)
         if not staff:
             raise NotFound("Order not found.")
         etag = live.etag(order)
-        if live.unchanged(order, request.query_params.get("since")):
+        since = request.query_params.get("since")
+        if_none_match = request.headers.get("If-None-Match")
+        known = live.known_versions(since, if_none_match)
+        if live.unchanged(order, known) or live.matches_anything(since, if_none_match):
             return Response(status=status.HTTP_304_NOT_MODIFIED, headers={"ETag": etag})
-        detail = selectors.order_detail(order, roles)
-        body = {key: detail[key] for key in ChangesSerializer().fields if key in detail}
+        body = selectors.order_changes(order, with_data=not live.data_known(order, known))
         return Response(ChangesSerializer(body).data, headers={"ETag": etag})
 
     # -- lists and bulk ---------------------------------------------------------
@@ -692,12 +730,12 @@ class OrderViewSet(OrdersViewMixin, viewsets.GenericViewSet):
         the four ``counts`` of the tabs.
         """
         query = _valid(PendingQuerySerializer, request.query_params)
-        roles = self._staff_roles(request.user, query["court"])
-        tab = query.get("tab") or selectors.default_tab(roles)
+        held = self._staff_actions(request.user, query["court"])
+        tab = query.get("tab") or selectors.default_tab(held)
         page = self.paginate_queryset(
             selectors.pending_queryset(query["court"], tab, query.get("search", ""))
         )
-        rows = self.get_serializer(selectors.pending_rows(page, roles, tab), many=True).data
+        rows = self.get_serializer(selectors.pending_rows(page, held, tab), many=True).data
         response = self.get_paginated_response(rows)
         response.data["counts"] = selectors.pending_counts(query["court"])
         response.data["tab"] = tab
@@ -711,19 +749,17 @@ class OrderViewSet(OrdersViewMixin, viewsets.GenericViewSet):
     def pending_counts(self, request):
         """The tab counts and the badge: orders at the viewer's own stage (#10.1)."""
         court = _valid(OrdersCourtQuerySerializer, request.query_params)["court"]
-        roles = self._staff_roles(request.user, court)
+        held = self._staff_actions(request.user, court)
         counts = selectors.pending_counts(court)
         return Response(
-            PendingCountsSerializer(
-                {"counts": counts, "badge": selectors.badge(roles, counts)}
-            ).data
+            PendingCountsSerializer({"counts": counts, "badge": selectors.badge(held, counts)}).data
         )
 
     @staticmethod
-    def _staff_roles(user, court_id):
+    def _staff_actions(user, court_id):
         if not permissions.is_staff(user, court_id):
             raise permissions.role_error("create")
-        return permissions.court_roles(user, court_id)
+        return permissions.held_actions(user, court_id)
 
     @extend_schema(
         request=BulkItemsSerializer,
@@ -850,7 +886,7 @@ class OrderItemCatalogueView(OrdersViewMixin, APIView):
             order, _, staff = permissions.visible_order(request.user, query["order"])
             if not staff:
                 raise NotFound("Order not found.")
-        elif not ports.holds_role_anywhere(request.user):
+        elif not permissions.is_staff_anywhere(request.user):
             raise permissions.role_error("create")
         rows = items.catalogue(
             order, search=query.get("search", ""), category=query.get("category", "")
@@ -910,7 +946,7 @@ class TemplateViewSet(OrdersViewMixin, viewsets.GenericViewSet):
 
     def _require_drafter(self, request):
         """The order text's templates are the order drafter's (``SHC-01``, ``TMP-17``)."""
-        if not ports.holds_role_anywhere(request.user, OrderRole.ORDER_DRAFTER):
+        if not permissions.drafts_anywhere(request.user):
             raise permissions.role_error("create")
 
     @extend_schema(

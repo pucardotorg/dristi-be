@@ -1,5 +1,6 @@
 """Orders models (spec 0039 #3)."""
 
+import re
 import string
 
 from django.conf import settings
@@ -48,6 +49,10 @@ def _user(related_name="+"):
         on_delete=models.SET_NULL,
         related_name=related_name,
     )
+
+
+# A state code as ``tenant.state_code`` holds it, and ``OrderType.state_code``.
+STATE_CODE_RE = re.compile(r"[A-Z]{2}")
 
 
 class OrderType(BaseModel, BaseActivatableModel, BaseAuditableModel):
@@ -160,6 +165,9 @@ class OrderItemType(BaseModel, BaseActivatableModel):
         "hearings.HearingPurpose", blank=True, related_name="suggested_order_items"
     )
     sequence = models.PositiveSmallIntegerField(default=0)
+    # The catalogue's *States*: the state codes (``tenant.state_code``, e.g. ``KL``) whose
+    # deployment offers the item. Empty: every state (#3.3).
+    states = models.JSONField(default=list, blank=True)
     # Declared here instead of inherited from ``BaseAuditableModel``, which cannot track a
     # many-to-many: the suggested purposes are an admin edit and their changes are kept (#3.11).
     history = HistoricalRecords(m2m_fields=[suggested_for_purposes])
@@ -172,8 +180,12 @@ class OrderItemType(BaseModel, BaseActivatableModel):
     def __str__(self):
         return self.code
 
+    def offered_in(self, state_code):
+        """Whether the deployment of ``state_code`` offers this item (the catalogue's *States*)."""
+        return not self.states or state_code in self.states
+
     def clean(self):
-        """Check the code, the field schema, the contextual target and the reason a case closes."""
+        """Check the code, the field schema, the contextual target, states and why a case closes."""
         super().clean()
         errors = {}
         if not CODE_RE.fullmatch(self.code or ""):
@@ -184,6 +196,11 @@ class OrderItemType(BaseModel, BaseActivatableModel):
             errors["target_type"] = "A contextual item applies to an APPLICATION."
         if self.availability == Availability.CONTEXTUAL and self.category:
             errors["category"] = "A contextual item has no category."
+        if not isinstance(self.states, list) or not all(
+            isinstance(state, str) and STATE_CODE_RE.fullmatch(state) for state in self.states
+        ):
+            errors["states"] = 'Give a list of state codes such as ["KL"], or [] for every state.'
+
         if self.closes_case:
             # Passed to the hearings at trigger: a typo would fail only there, as a failed run.
             if self.closes_case not in CancellationReason.values:

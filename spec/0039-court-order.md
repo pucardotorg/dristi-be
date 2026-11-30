@@ -230,7 +230,7 @@ Rules:
 | `apps.pdf` | in-process render of template `court-order` | the PDF to sign (#5.3) |
 | `apps.files` | `upload_file`, `get_file` | storing the rendered and signed PDFs |
 | `apps.payments` | `DemandService.raise_demand` | *Cost* (#9.3) |
-| `apps.organizations` | `selectors.court_roles(user, court_id)` | roles (#2.1, as [`0023`](0023-hearings.md) #1.2) |
+| `apps.organizations` | `selectors.actions_of`, `is_court_reader`, `grants_of`, `courtrooms_of` ([`0029`](0029-court-roles.md) #6) | court actions and reading, per courtroom (#2.1) |
 | `apps.core` | configuration store ([`0018`](0018-configuration-store.md)) | signing methods, limits (#12.4) |
 
 `order_context`, `case_documents`, `state_code`, `delay_applicable` and `record_outcome` do
@@ -308,18 +308,30 @@ Rules:
 The court roles of [`court-roles.md`](court-roles.md) used here are held **per
 courtroom** (`RLE-02a`); the order's courtroom is the case's courtroom, chosen
 at scrutiny ([`0024`](0024-scrutiny.md) #2.5). One account may hold several, and
-any holder can act (`RLE-02`, `RLE-05`). They are read through
-`apps.organizations.selectors.court_roles(user, court_id)`, as in
-[`0023`](0023-hearings.md) #1.2.
+any holder can act (`RLE-02`, `RLE-05`). A role held in another courtroom grants
+nothing here (`RLE-02b`).
 
-| Role | Actions in this module |
-| --- | --- |
-| `ORDER_DRAFTER` | create a draft; change its type; edit the text; edit the title; link documents; send for signing; move back to draft; discard; keep their own templates; bulk text (`ROL-01`, `OTY-05`, `SHC-05`, `CLS-12`) |
-| `ORDER_DATA_FILLER` | add, edit and remove order items; confirm items a reading layer added; set the diary entry; mark the order data complete and reopen it; edit the title; bulk order items; edit a Gujarat Roznama's text until it is signed (`ROL-02`, `ITM-10`, `ITM-12`, `PUB-04`, `RZN-04`) |
-| `NEXT_HEARING_SETTER` | set the next hearing or *Not listed again*, in the order or on the cause list, singly or in bulk (`ROL-03`, `PLC-04`, `CLS-10`) |
-| `ORDER_SIGNER` | sign orders; in Gujarat, sign Roznamas and edit their text until they are signed (`ROL-04`, `SGN-01`, `RZN-02`, `RZN-04`) |
+Code checks court actions, never roles ([`0029`](0029-court-roles.md) #3.2): each
+PRD role below is a bundle of the actions `apps/orders/court_actions.py` declares,
+at `COURTROOM` level, and courts build their staff titles from them. They are read
+at the order's courtroom with `apps.organizations.selectors.actions_of(user,
+court_id)`. Setting the next hearing is `hearings.set_next`, which
+[`0029`](0029-court-roles.md) #3.3 gives to hearings; `apps/hearings/court_actions.py`
+declares it.
 
-Templates are personal: they need no role beyond the order drafter's, and a
+| Role (group) | Court actions | Actions in this module |
+| --- | --- | --- |
+| Order drafter | `orders.edit_text`, `orders.send_for_signing`, `orders.move_to_draft`, `orders.discard_draft` | create a draft; change its type; edit the text; edit the title; link documents; send for signing; move back to draft; discard; keep their own templates; bulk text (`ROL-01`, `OTY-05`, `SHC-05`, `CLS-12`) |
+| Order data filler | `orders.fill_data`, `orders.mark_data_complete`, `orders.reopen_data` | add, edit and remove order items; confirm items a reading layer added; set the diary entry; mark the order data complete and reopen it; edit the title; bulk order items; edit a Gujarat Roznama's text until it is signed (`ROL-02`, `ITM-10`, `ITM-12`, `PUB-04`, `RZN-04`) |
+| Next hearing setter | `hearings.set_next` | set the next hearing or *Not listed again*, in the order or on the cause list, singly or in bulk (`ROL-03`, `PLC-04`, `CLS-10`) |
+| Order signer | `orders.sign` | sign orders; in Gujarat, sign Roznamas and edit their text until they are signed (`ROL-04`, `SGN-01`, `RZN-02`, `RZN-04`) |
+
+Within a duty, the step names its action: creating, editing the text, title or
+type, linking documents and bulk text need `orders.edit_text`; adding, editing,
+removing and confirming items, the diary entry and bulk items need
+`orders.fill_data`; the title takes either.
+
+Templates are personal: they need `orders.edit_text` in some courtroom, and a
 person sees and maintains only their own (`TMP-13`).
 
 Attendance is marked by an order data filler on [`0023`](0023-hearings.md)'s
@@ -574,6 +586,7 @@ edited in admin; retired with `is_active = False`, never deleted.
 | `outcome` | `CharField(16, blank=True)` | the case outcome it records, e.g. `DISMISSED` |
 | `suggested_for_purposes` | `ManyToManyField("hearings.HearingPurpose", blank=True)` | *Suggested* (`ITM-02`) |
 | `sequence` | `PositiveSmallIntegerField` | display order within its category |
+| `states` | `JSONField(default=list)` | the catalogue's *States* (rev 25): the state codes (`tenant.state_code`) whose deployment offers the item; empty, every state. An item the state does not offer is left out of the catalogue (#6.1) and refused when added (`409 E14008`, `NOT_IN_STATE`) |
 
 The seed (`data/seed/core/orders/order_item_types.toml`), from the catalogue:
 
@@ -583,21 +596,26 @@ The seed (`data/seed/core/orders/order_item_types.toml`), from the catalogue:
 | `REFERRAL_TO_ADR` | Disposal | dropdown | last | `MEDIATION_ORDERED` | *(question 6)* |
 | `SCHEDULING_OF_HEARING_DATE` | Case management | dropdown | first | | |
 | `RESCHEDULING_OF_HEARING_DATE` | Case management | dropdown | first | | |
-| `ACCEPT_APPLICATION` · `REJECT_APPLICATION` | — | contextual | normal | | |
 | `CASE_TRANSFER` | Case management | dropdown | last | `CASE_DISPOSED` | `CASE_TRANSFERRED` |
 | `CASE_SETTLEMENT` | Disposal | dropdown | last | `CASE_DISPOSED` | `CASE_DISPOSED` |
 | `ISSUE_OF_SUMMONS` · `ISSUE_OF_WARRANTS` · `ISSUE_OF_NOTICE` · `ISSUE_OF_PROCLAMATION` · `ISSUE_OF_ATTACHMENT` · `ISSUE_OF_MISCELLANEOUS_PROCESS` | Process | dropdown | normal | | |
 | `WITHDRAWAL_OF_CASE` | Disposal | both | last | `CASE_DISPOSED` | `CASE_DISPOSED` |
-| `ACCEPTANCE_OF_BAIL` | — | contextual | normal | | |
 | `COGNIZANCE` | Case management | dropdown | normal | `COGNIZANCE_TAKEN` | |
 | `JUDGEMENT` | Disposal | dropdown | last | `JUDGEMENT_PASSED` | `CASE_DISPOSED` |
 | `DISMISS_CASE` | Case management | dropdown | last | `CASE_DISPOSED` | `CASE_DISPOSED` |
 | `BAIL` | Filings | dropdown | normal | | |
 | `COST` · `WITNESS_BATTA` | Miscellaneous | dropdown | normal | | |
-| `MOVE_TO_LONG_PENDING_REGISTER` | Case management | dropdown | last | `MOVED_TO_LPR` | `LONG_PENDING_REGISTER` |
-| `MOVE_OUT_OF_LONG_PENDING_REGISTER` | Case management | dropdown | normal | `MOVED_OUT_OF_LPR` | |
+| `MOVE_TO_LONG_PENDING_REGISTER` *(Kerala only)* | Case management | dropdown | last | `MOVED_TO_LPR` | `LONG_PENDING_REGISTER` |
+| `MOVE_OUT_OF_LONG_PENDING_REGISTER` *(Kerala only)* | Case management | dropdown | normal | `MOVED_OUT_OF_LPR` | |
 | `ABATE_CASE` | Disposal | dropdown | last | `CASE_DISPOSED` | `CASE_DISPOSED` |
-| `DISMISS_APPLICATION` | — | contextual | normal | | |
+| `APPLICATION_ACTION` | — | contextual | normal | | |
+
+*Application action* is catalogue #27 (rev 22): the one item through which an
+order acts on an application, whatever its type and outcome. It replaces
+*Accept application* (#5), *Reject application* (#6), *Acceptance of bail* (#13)
+and *Dismiss application* (#26), which are withdrawn and not seeded. Its
+questions are the applications handler's ([`0033`](0033-applications.md) #8.2),
+not fields here. The *Long pending register* items carry `states = ["KL"]`.
 
 `suggested_for_purposes` is seeded from the catalogue's *Hearing purpose → actions*
 table. The section workflows (⚙) are not order items and are not seeded.
@@ -617,8 +635,8 @@ One row per restriction in the catalogue's *Combination restrictions* (`ITM-07`)
 
 Seeded (`data/seed/core/orders/combination_rules.toml`): rule 1 (`EXCLUSIVE`, the case-closing items), rule 2 (`EXCLUSIVE` and
 `NO_REPEAT`, Cognizance and Dismiss case), rule 3 (`EXCLUSIVE`, Scheduling and
-Rescheduling), rule 4 (`ONE_PER_TARGET`, Accept, Reject, Acceptance of bail,
-Dismiss application). Rule 5 (no restriction) needs no row.
+Rescheduling), rule 4 (`ONE_PER_TARGET`, Application action: one per application).
+Rule 5 (no restriction) needs no row.
 
 #### 3.5 `OrderLinkedDocument`
 
@@ -725,7 +743,6 @@ core reference data and load with `manage.py seed data/seed/core/`:
 
 ```text
 data/seed/core/
-├── auth/groups.toml                  # + ORDER_DRAFTER, ORDER_SIGNER (placeholder court roles, below)
 └── orders/
     ├── order_types.toml              # OrderType: Kerala, Gujarat, Punjab & Haryana (#2.2)
     ├── order_item_types.toml         # OrderItemType: the catalogue (#3.3)
@@ -742,7 +759,7 @@ Each model is registered in `apps/core/seeding/specs.py` (`SeedSpec`):
 
 * Seeding is insert-only: a row that exists is left exactly as it is. A deployment that already has the catalogue changes a field, a message or a suggested purpose in admin; re-seeding never overwrites it.
 * `field_schema` is a TOML table (`[rows.field_schema]` / inline); no JSON text is needed. `preselect_from` is a list of strings.
-* The placeholder court-role groups `ORDER_DRAFTER` and `ORDER_SIGNER` join the existing `HEARING_CONTROLLER`, `NEXT_HEARING_SETTER` and `ORDER_DATA_FILLER` in `core/auth/groups.toml` (`apps/orders/ports.py`, as `apps/hearings/ports.py`).
+* Court roles are not seeded here: they are per environment ([`0029`](0029-court-roles.md) #11). `data/seed/example/court_roles.toml` has an example role for each PRD role of #2.1, holding its actions.
 * A new item, type or rule is a new TOML row plus, for an item with a workflow, a handler. A test loads the directory with `--strict` and checks every seeded item with `has_workflow` has a handler, so a catalogue row cannot ship without one.
 * The session test database seeds `core/orders` with the other core folders (`src/conftest.py`).
 
@@ -838,10 +855,10 @@ POST /api/v1/orders/
 
 | `preset.kind` | `action` | Items added in advance |
 | --- | --- | --- |
-| `COGNIZANCE` | `TAKE_COGNIZANCE` | *Accept application* on the delay condonation application, only when delay applies · *Cognizance* · *Issue of summons* (cognizance cheat sheet §6) |
+| `COGNIZANCE` | `TAKE_COGNIZANCE` | *Application action* on the delay condonation application (`delay_application_id`), only when delay applies · *Cognizance* · *Issue of summons* (cognizance cheat sheet §6) |
 | `COGNIZANCE` | `ISSUE_NOTICE` | *Issue of notice* |
 | `COGNIZANCE` | `DISMISS_CASE` | *Dismiss case* |
-| `APPLICATION` | `ACCEPT`, `REJECT`, `DISMISS`, `ACCEPT_BAIL` | the matching contextual item, with `target_id = application_id` |
+| `APPLICATION` | — (an `action` is refused, `400 E14011`) | *Application action*, with `target_id = application_id` ([`0033`](0033-applications.md) #8.1, `ALC-32`); its outcome is a question on the item, not a preset |
 
 The cheat sheet's *Scheduling of hearing* item is not added as an item: outside
 a hearing the next hearing is set on the order and the item follows from it
@@ -850,6 +867,7 @@ a hearing the next hearing is set on the order and the item follows from it
 #### 5.3 Text and rendering
 
 * `text` is HTML restricted to an allow-list: `p`, `br`, `strong`, `em`, `u`, `ol` (with `type="a"` for lettered), `ul`, `li`, `table`, `thead`, `tbody`, `tr`, `th`, `td` (`colspan`, `rowspan`). Everything else is stripped on save by a server-side sanitiser (`nh3`), never trusted from the client (`TXT-02`).
+* What a browser's editor writes for the same things is rewritten before sanitising, not stripped, so what was typed is what is signed (`ORD-13`): `b` and `i` (from `execCommand`) become `strong` and `em`, and each `div` (Chromium and WebKit start each new line with one) becomes a `p`. A `div` holding a paragraph, list or table is unwrapped, its loose lines becoming paragraphs between those blocks.
 * Paragraphs inside a list item or a table cell (`<li><p>…</p><p>…</p></li>`, as editors write them) are kept: each starts a new line of the item or cell in the PDF, so their words never run together (`ORD-13`).
 * A header cell (`th`) prints bold in the PDF, as the page shows it (`ORD-13`).
 * At most config `orders.text_max_bytes` (`400 E14020`, `field = text`).
@@ -890,6 +908,11 @@ Clients poll it every 2 seconds while the order is open, as [`0023`](0023-hearin
 #6.4 does for *Next case*. It also returns `editing`: the user who saved the
 text most recently and when, so the screen can open read only for everyone
 else while someone is typing (`Q-12`). Push is out of scope in this version.
+
+* The client's versions come from `since`, or from `If-None-Match` carrying the last `ETag` (any of several listed). A client sending neither gets the whole body.
+* The order data — `items`, with their problems, and `next_hearing` — is sent only when `data_version` differs from the client's. While a draft is typed only `text_version` moves, so the polls of everyone watching it never recheck the items.
+* The response is built from what it shows, not from the order screen (#10.2): no case summary, documents, diary entry or actions, and the caller's court actions are not looked up. An item's `problems` can also change with the case (a party added), which moves no version: the poll shows them at the next data change, and the order screen (`GET /orders/{id}/`) always has them fresh. Its queries do not grow with the items: the case's people and the hearing purposes are read once for all of them (`apps/orders/facts.py`).
+* `GET /changes/` and `PATCH /text/` are throttled per user (`ORDERS_CHANGES_THROTTLE_RATE`, `ORDERS_TEXT_THROTTLE_RATE`, default `120/min` each; `429 E00110`).
 
 #### 5.5 Title
 
@@ -942,8 +965,8 @@ The type does not change items, workflows, tasks or the lifecycle (`OTY-02`).
 
 #### 6.1 The catalogue for this order
 
-`GET /api/v1/order-items/?order={id}` returns every active item with, for this
-order:
+`GET /api/v1/order-items/?order={id}` returns every active item the state
+offers (`OrderItemType.states`) with, for this order:
 
 ```json
 {
@@ -1200,7 +1223,7 @@ Order signer, `SENT_FOR_SIGNING`:
 
 The order registers an `ORDER` authorizer with `apps.esign`
 (`register_entity_authorizer`), so a direct call to `/esign/_esign/` for an
-order is refused unless the user holds `ORDER_SIGNER` in its courtroom and the
+order is refused unless the user is allowed `orders.sign` in its courtroom and the
 order is `SENT_FOR_SIGNING`. The authorizer also receives the `file_id` and
 refuses any file but the one the order is about to sign — its `signing_file_id`
 (the Roznama's, in #8.4). A retry of an earlier attempt passes only while that
@@ -1248,7 +1271,7 @@ Roznama variant. The bulk endpoint is deferred until then (question 2).
 
 When a normal order is triggered and its type has `signs_diary_entry`, an
 `OrderRoznama` is created as `AWAITING_SIGNATURE` and a *Sign Roznama* task is
-opened for `ORDER_SIGNER` (`RZN-01`). Nothing about it is signed before then.
+opened for the holders of `orders.sign` (`RZN-01`). Nothing about it is signed before then.
 
 ```json
 POST /api/v1/orders/{id}/roznama/sign/          { "method": "AADHAAR_ESIGN" }
@@ -1635,16 +1658,16 @@ Rules:
 
 Opened and closed through [`0011`](0011-case-workflows.md) `TaskService`, with
 `reference = ("ORDER", order_id)` and users from
-`{"type": "court_role", "role": …, "level": "COURTROOM"}`. Attributes follow
+`{"type": "court_action", "action": …}` at the order's courtroom ([`0029`](0029-court-roles.md) #10.4). Attributes follow
 `pending-task-drafts.md` §1–§3, now in the master table (`order-generation.md`
 §15):
 
 | `task_key` | Name | Users | Opened | Completed | Expired |
 | --- | --- | --- | --- | --- | --- |
-| `draft_order` | `Draft order — {title}` | `ORDER_DRAFTER` | draft created; moved back to draft (`DFT-05`) | sent for signing | discarded; triggered |
-| `sign_order` | `Sign order — {title}` | `ORDER_SIGNER` | sent for signing (`SND-07`) | signed | moved back to draft |
-| `fill_order_data` | `Fill order data — {title}` | `ORDER_DATA_FILLER` | sent for signing, unless the data is complete | marked complete | moved back to draft; reopened data reopens a new task while sent for signing |
-| `sign_roznama` | `Sign Roznama — {title}` *(proposed)* | `ORDER_SIGNER` | Gujarat: a normal order triggered (`RZN-01`) | Roznama signed | — |
+| `draft_order` | `Draft order — {title}` | `orders.edit_text` | draft created; moved back to draft (`DFT-05`) | sent for signing | discarded; triggered |
+| `sign_order` | `Sign order — {title}` | `orders.sign` | sent for signing (`SND-07`) | signed | moved back to draft |
+| `fill_order_data` | `Fill order data — {title}` | `orders.fill_data` | sent for signing, unless the data is complete | marked complete | moved back to draft; reopened data reopens a new task while sent for signing |
+| `sign_roznama` | `Sign Roznama — {title}` *(proposed)* | `orders.sign` | Gujarat: a normal order triggered (`RZN-01`) | Roznama signed | — |
 
 `sign_roznama` is not yet in the master table; question 13. All are court side, no due date, visibility `COURTROOM`. Item tasks —
 *Mandatory submission*, *Pay cost*, *Witness batta* — are citizen side, opened
@@ -1726,7 +1749,7 @@ sweep_stranded_runs()             # #9.2; @cron("*/5 * * * *"), max_retries=0 (0
 
 * **Lifecycle:** every allowed action from #4; every other returns `409 E14001` with `allowed_actions`; terminal statuses accept nothing; Pending-orders stage read from the three facts, including both stages at once.
 * **Drafting:** one live order per hearing, a second create returns it; not before the hearing starts; several drafts per case outside a hearing; presets add removable `PRESET` items, delay acceptance only when delay applies; text sanitised to the allow-list; `If-Match` on text and data independently; a text edit resets `data_complete`; discard releases the hold and expires the task.
-* **Live view:** a save by one user appears on another's `/changes/` poll; `304` when nothing changed; `editing` names the last saver.
+* **Live view:** a save by one user appears on another's `/changes/` poll; `304` when nothing changed, by `since` or `If-None-Match`; `editing` names the last saver; order data only when `data_version` moved; a fixed number of queries per poll however many items; both endpoints throttled.
 * **Type:** preselected per state from a hearing, from application onboarding, otherwise Normal; Kerala offers Normal only; a type the state does not offer refused; changeable until signed only; changing to Roznama with links refused without `remove_linked_documents` and removes them with it; links refused on a Roznama-type order; a Roznama-type order refuses a separate diary entry.
 * **Title:** no items gives the type's default, one gives its label, more gives *{first} and other items*; follows type changes; never changes after an edit; fixed after triggering.
 * **Items:** availability reasons for each built-in rule and from a stub handler, unavailable items listed with their reason; each seeded combination rule refused with its message; contextual target required; defaults filled only with exactly one candidate; process items take one `recipients` entry per person in the shape of [`0028`](0028-warrant-and-summons.md) #5.1, refuse the old flat keys, a recipient twice and a recipient not in the case; `INTEGER` takes whole numbers from 1 only; a bailable warrant completes only with its bond amount and sureties, a non-bailable one only without; a mandatory field the handler also reports on is reported once, with the handler's code; `recipient_type` takes 0028's four types only; a notice defaults to its only notice type; mandatory fields not checked on save but at mark complete; no edit while complete; removal closes the position gap; an unconfirmed item or field blocks mark complete until confirmed.
@@ -1839,6 +1862,11 @@ above is unchanged where the build follows it.
 * **`ItemContext.listed_hearing_id`** (#1.2, #9.3, decision 24): the hearing a process is linked to (`PRC-06`).
 * **A handler's own error code is kept** in `E14011` and `E14012` responses and in an item's `problems` (#1.2, #11.6).
 * **Shortcuts are templates** (#3.6, order-generation v8.16 §5.1, `templates.md`): `OrderShortcut` is `TextTemplate`, its `scope` is `screens`, set by the server; `case_type` is added; `/shortcuts/` is `/templates/`; `E14018` is `TEMPLATE_NAME_TAKEN` (unreleased, same number). Blanks (`SHC-03`) are gone. The order detail's `case` carries `case_type`.
+* **Court roles per courtroom through [`0029`](0029-court-roles.md)** (#2.1, `RLE-02b`): orders declares its court actions (`apps/orders/court_actions.py`) and `hearings.set_next` is declared by hearings; access is read with `apps.organizations.selectors` at the order's courtroom, and reading is the courtroom's list (`is_court_reader`). The Django-group placeholder, which made a role holder act in every courtroom of the establishment, and the `ORDER_DRAFTER` / `ORDER_SIGNER` groups are gone. The order tasks name the court action whose holders get them.
+* **Application action** (#3.3, #3.4, #5.2; catalogue rev 22, order-generation v8.8 `ITM-04`): one `APPLICATION_ACTION` item replaces the four withdrawn application items, rule 4 is one per application, and the `APPLICATION` preset takes no action ([`0033`](0033-applications.md) #8.1).
+* **States** (#3.3, #6.1; catalogue rev 25): `OrderItemType.states`; the *Long pending register* items are Kerala's only.
+* **Editor markup** (#5.3, `ORD-13`): `b`, `i` and `div` are rewritten to `strong`, `em` and `p` before sanitising.
+* **Live view** (#5.4): `If-None-Match`, order data only when it changed, a body built for the poll, per-user throttles.
 
 ### Built as specified
 
@@ -1855,7 +1883,7 @@ Every model, the lifecycle table, drafting with presets, text sanitising (`nh3`)
 | Scheduling / Rescheduling items | Rescheduling available outside a hearing when a hearing is scheduled | only the system adds them, from the next hearing; a person gets `E14008 FOLLOWS_NEXT_HEARING` | question 5 read as proposed: one source for the date |
 | Cognizance, Long Pending Register | `order_context` and the workflow stage | read from the case's own triggered orders | no `apps.workflows`; `Case` has no such flags |
 | `apps.cases` contracts | `order_context`, `case_documents`, `state_code`, `delay_applicable`, `record_outcome` | first four added as selectors; `order_context` has no *joined* or *examined* flags; `state_code` is `tenant.state_code`; `delay_applicable` reads the filing's `condonation_reason`; `record_outcome` is a stand-in | not modelled yet |
-| Court roles | `apps.organizations.selectors.court_roles` | Django groups named after the role, at the configured establishment (`apps/orders/ports.py`) | as `apps.hearings` (spec 0029 not built) |
+| Court roles | `apps.organizations.selectors.court_roles` returning roles | court actions through `apps.organizations.selectors.actions_of` ([`0029`](0029-court-roles.md)); `hearings.set_next` declared in `apps/hearings/court_actions.py`, whose own endpoints still read the placeholder groups | 0029 checks actions, never roles; hearings has not moved to it yet |
 | Pending tasks, stage events | `apps.workflows` | `ports.py`: logged only; stage events also sent as `case_stage_event` | `apps.workflows` does not exist |
 | Process, application, bail, withdrawal-from-application handlers | registered by their modules | placeholders that fail with `HANDLER_MODULE_NOT_AVAILABLE` and warn with `orders.W001`; a real handler replaces a placeholder | those modules are not built |
 | Move reason at confirm | `PARTY_APPLICATION` when the order accepts an Advance / Postpone application | always `JUDICIAL_DIRECTION` / `COURT` | needs the applications module |
@@ -1868,7 +1896,8 @@ Every model, the lifecycle table, drafting with presets, text sanitising (`nh3`)
 
 ### Open follow-ups
 
-* **PRDs ahead of this spec.** The repo's `PRDs/` are v8.3; this spec cites v8.6, and v8.16 for §5.1 *Templates*; `origin/prds` is v8.16, with catalogue version 32. Not yet reflected: v8.11's `ORD-09`, which leaves when each item is offered to the catalogue's new *Logic* column (catalogue 26); catalogue 28–32's evidence-marking and witness-number items #28–#31; and the rest of v8.7–v8.15. v8.8 replaces *Accept application*, *Reject application*, *Acceptance of bail* and *Dismiss application* with one *Application action* (catalogue #27, combination rule 4 becomes one per application). The seed still has the four. Changing it is a seed change plus the applications handler; v8.7 and v8.9 (cause-list latency, load counts by purpose) belong to hearings.
+* **PRDs ahead of this spec.** The repo's `PRDs/` are v8.3; this spec cites v8.6, and v8.16 for §5.1 *Templates*; `origin/prds` is v8.16, with catalogue version 32. Not yet reflected: v8.11's `ORD-09`, which leaves when each item is offered to the catalogue's new *Logic* column (catalogue 26); catalogue 28–32's evidence-marking and witness-number items #28–#31; and the rest of v8.7–v8.15. v8.8's *Application action* (catalogue #27) and catalogue 25's *States* are seeded; the applications handler that answers #27's questions is [`0033`](0033-applications.md)'s. v8.7 and v8.9 (cause-list latency, load counts by purpose) belong to hearings.
+* **Hearings on [`0029`](0029-court-roles.md).** Hearings still reads the `HEARING_CONTROLLER`, `NEXT_HEARING_SETTER` and `ORDER_DATA_FILLER` groups (`apps/hearings/ports.py`) for starting hearings, marking attendance and rescheduling, while orders reads court actions. Until hearings moves, a person needs both: the court role at the courtroom for orders, and the group for hearings — an order data filler without the group cannot mark the attendance an order needs to be sent for signing (`ATT-04`).
 * Replace each stand-in in `ports.py` when its module lands, and register the real handlers from `AppConfig.ready()`.
 * **The processes handler** ([`0028`](0028-warrant-and-summons.md)), when it registers: pass `ctx.listed_hearing_id` to `start_from_order_item` as the round's hearing and drop its fallback to `next_hearing(case)`, which returns a hearing still in progress; return its refusals from `validate()` as `Problem`s with its own codes instead of raising on the first one; agree the notice type code `DELAY_CONDONATION`.
 * **Templates move to a module of their own** before e-filing and bulk filing use them for Additional details (`TMP-18`, `TMP-19`): those modules cannot import `apps.orders`. That module's spec owns variables, filling them and reporting the unfilled (`TMP-06`–`TMP-08`, `TMP-20`), the filer's default template (`TMP-13a`), its own API and roles; this module keeps the order text's checks on a template's body. One templates feature, not one per screen.

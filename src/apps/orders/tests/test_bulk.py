@@ -9,7 +9,7 @@ from apps.orders.enums import OrderStatus
 from apps.orders.models import Order
 from apps.orders.services import bulk, drafting, lifecycle
 
-from .factories import TODAY, code, field, make_case, started_hearing
+from .factories import TODAY, all_roles, code, field, make_case, make_staff, started_hearing
 
 pytestmark = pytest.mark.django_db
 
@@ -20,14 +20,13 @@ def codes(result, key):
     return [(skipped[key], skipped["code"]) for skipped in result["skipped"]]
 
 
-def test_bulk_items_refuse_orders_of_more_than_one_courtroom(
-    order, sibling_courtroom, drafter, staff
-):
-    other_hearing = started_hearing(make_case(sibling_courtroom), staff)
-    other = drafting.create_in_hearing(hearing_id=other_hearing.pk, actor=drafter)[0]
+def test_bulk_items_refuse_orders_of_more_than_one_courtroom(order, courtroom, sibling_courtroom):
+    both = make_staff(*all_roles(), court=(courtroom, sibling_courtroom))
+    other_hearing = started_hearing(make_case(sibling_courtroom), both)
+    other = drafting.create_in_hearing(hearing_id=other_hearing.pk, actor=both)[0]
     with pytest.raises(BusinessError) as excinfo:
         bulk.bulk_items(
-            actor=staff, order_ids=[order.pk, other.pk], item_specs=[{"item_type": "COST"}]
+            actor=both, order_ids=[order.pk, other.pk], item_specs=[{"item_type": "COST"}]
         )
     assert (code(excinfo), field(excinfo)) == ("E14029", "order_ids")
     assert not order.items.exists() and not other.items.exists()

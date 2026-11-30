@@ -65,13 +65,13 @@ def test_a_person_cannot_type_into_a_read_only_field(order, filler):
     with pytest.raises(ValidationError) as excinfo:
         items.add(
             order.pk,
-            "ACCEPT_APPLICATION",
+            "APPLICATION_ACTION",
             actor=filler,
             target_id=order.pk,
             values={"application_number": "A/1"},
         )
     assert excinfo.value.detail["values.application_number"][0].code == "E14011"
-    item = items.add(order.pk, "REJECT_APPLICATION", actor=filler, target_id=order.pk)
+    item = items.add(order.pk, "APPLICATION_ACTION", actor=filler, target_id=order.pk)
     with pytest.raises(ValidationError) as excinfo:
         items.update(order.pk, item.pk, {"application_number": "A/2"}, actor=filler)
     assert excinfo.value.detail["values.application_number"][0].code == "E14011"

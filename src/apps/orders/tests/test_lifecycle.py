@@ -4,7 +4,7 @@ import pytest
 
 from apps.api.errors import BusinessError
 from apps.hearings.models import Hearing
-from apps.orders import signals
+from apps.orders import court_actions, signals
 from apps.orders.enums import OrderStatus, TaskKey
 from apps.orders.models import Order, OrderWorkflowRun
 from apps.orders.services import common, drafting, items, lifecycle, next_hearing, signing
@@ -15,7 +15,7 @@ pytestmark = pytest.mark.django_db
 
 
 def names(calls, kind):
-    return [(args[1], kwargs.get("role")) for name, args, kwargs in calls if name == kind]
+    return [(args[1], kwargs.get("action")) for name, args, kwargs in calls if name == kind]
 
 
 def sign(order, signer):
@@ -63,8 +63,8 @@ def test_sending_opens_sign_and_fill_tasks_and_closes_the_draft_task(ready, staf
     lifecycle.send_for_signing(ready.pk, actor=staff)
     assert (TaskKey.DRAFT_ORDER, None) in names(record_ports, "complete_task")
     assert [role for _, role in names(record_ports, "open_task")][-2:] == [
-        "ORDER_SIGNER",
-        "ORDER_DATA_FILLER",
+        court_actions.SIGN,
+        court_actions.FILL_DATA,
     ]
 
 
@@ -376,10 +376,12 @@ def test_marking_complete_data_complete_again_changes_nothing(ready, staff):
 def test_reopening_while_sent_for_signing_opens_a_fill_order_data_task(ready, staff, record_ports):
     lifecycle.mark_complete(ready.pk, actor=staff)
     lifecycle.send_for_signing(ready.pk, actor=staff)
-    assert (TaskKey.FILL_ORDER_DATA, "ORDER_DATA_FILLER") not in names(record_ports, "open_task")
+    assert (TaskKey.FILL_ORDER_DATA, court_actions.FILL_DATA) not in names(
+        record_ports, "open_task"
+    )
     order = lifecycle.reopen(ready.pk, actor=staff)
     assert (order.status, order.data_complete) == (OrderStatus.SENT_FOR_SIGNING, False)
-    assert (TaskKey.FILL_ORDER_DATA, "ORDER_DATA_FILLER") in names(record_ports, "open_task")
+    assert (TaskKey.FILL_ORDER_DATA, court_actions.FILL_DATA) in names(record_ports, "open_task")
 
 
 def test_reopening_a_draft_opens_no_task(ready, staff, record_ports):

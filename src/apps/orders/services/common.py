@@ -219,8 +219,8 @@ def check_version(order, kind, expected):
         raise BusinessError(errors.ORDER_STALE)
 
 
-def allowed_for_roles_view(order, roznama, roles):
-    """The actions the order's status allows that ``roles`` also permit (``ROL-06``)."""
+def allowed_for_roles_view(order, roznama, held):
+    """The actions the order's status allows that the court actions ``held`` permit (``ROL-06``)."""
     from ..permissions import allowed_for_roles
 
-    return allowed_for_roles(allowed_actions(order, roznama), roles, order)
+    return allowed_for_roles(allowed_actions(order, roznama), held, order)

@@ -430,9 +430,9 @@ def test_the_signer_edits_the_diary_entry_only_of_a_roznama_awaiting_signature(
 
     order, _ = permissions.actionable_order(signer, normal_triggered.pk, "edit_diary_entry")
     assert order.pk == normal_triggered.pk
-    roles = permissions.court_roles(signer, order.court_id)
-    assert "edit_diary_entry" in permissions.allowed_for_roles(["edit_diary_entry"], roles, order)
-    assert not permissions.permits(roles, "edit_diary_entry")
+    held = permissions.held_actions(signer, order.court_id)
+    assert "edit_diary_entry" in permissions.allowed_for_roles(["edit_diary_entry"], held, order)
+    assert not permissions.permits(held, "edit_diary_entry")
 
 
 def test_the_roznama_text_is_editable_until_signed_and_an_edit_clears_a_signing_begun(

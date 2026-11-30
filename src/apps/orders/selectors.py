@@ -13,8 +13,8 @@ from django.utils import timezone
 from apps.cases.selectors import case_documents, get_case_summaries, search_case_ids
 from apps.hearings import selectors as hearing_selectors
 
-from . import conf, ports
-from .enums import NextHearingState, OrderRole, OrderStatus, RoznamaStatus, Stage
+from . import conf, facts, ports
+from .enums import NextHearingState, OrderStatus, RoznamaStatus, Stage
 from .models import Order, OrderRoznama, OrderType
 from .services import common, diary, items, next_hearing, signing
 
@@ -48,23 +48,35 @@ def diary_entry(order_id):
     return diary.composed_entry(order) if order else None
 
 
-def default_tab(roles):
+def _moves(held):
+    """Which stage's work the caller's court actions allow: drafting, signing, filling data."""
+    from .permissions import permits
+
+    return {
+        Stage.DRAFTING: permits(held, "edit_text"),
+        Stage.AWAITING_SIGNATURE: permits(held, "sign"),
+        Stage.ORDER_DATA_TO_FILL: permits(held, "add_item"),
+    }
+
+
+def default_tab(held):
     """The tab Pending orders opens on: the viewer's own move (``PND-04``)."""
-    if OrderRole.ORDER_SIGNER in roles:
+    moves = _moves(held)
+    if moves[Stage.AWAITING_SIGNATURE]:
         return "awaiting_signature"
-    if OrderRole.ORDER_DATA_FILLER in roles:
+    if moves[Stage.ORDER_DATA_TO_FILL]:
         return "order_data"
     return "drafting"
 
 
-def _my_action(roles, stage, kind="ORDER"):
-    if stage == Stage.DRAFTING and OrderRole.ORDER_DRAFTER in roles:
+def _my_action(moves, stage, kind="ORDER"):
+    if not moves.get(stage):
+        return None
+    if stage == Stage.DRAFTING:
         return "continue_drafting"
-    if stage == Stage.AWAITING_SIGNATURE and OrderRole.ORDER_SIGNER in roles:
+    if stage == Stage.AWAITING_SIGNATURE:
         return "sign_roznama" if kind == "ROZNAMA" else "sign"
-    if stage == Stage.ORDER_DATA_TO_FILL and OrderRole.ORDER_DATA_FILLER in roles:
-        return "fill_order_data"
-    return None
+    return "fill_order_data"
 
 
 def _base(court_id):
@@ -92,15 +104,11 @@ def pending_counts(court_id):
     return {tab: _in_tab(_base(court_id), tab).distinct().count() for tab in TABS}
 
 
-def badge(roles, counts):
+def badge(held, counts):
     """The number of orders at the viewer's own stage, or ``None`` with no move here (``PND-04``)."""
-    tab = default_tab(roles)
-    mine = (
-        OrderRole.ORDER_DRAFTER in roles
-        or OrderRole.ORDER_SIGNER in roles
-        or OrderRole.ORDER_DATA_FILLER in roles
-    )
-    return counts[tab] if mine else None
+    if not any(_moves(held).values()):
+        return None
+    return counts[default_tab(held)]
 
 
 def pending_queryset(court_id, tab, search=""):
@@ -113,9 +121,10 @@ def pending_queryset(court_id, tab, search=""):
     return queryset.order_by("-updated_at")
 
 
-def pending_rows(orders, roles, tab):
+def pending_rows(orders, held, tab):
     """Build the rows of one page of Pending orders; batched case and hearing reads (#10.1)."""
     orders = list(orders)
+    moves = _moves(held)
     summaries = get_case_summaries({order.case_id for order in orders})
     hearings = hearing_selectors.get_hearings({o.hearing_id for o in orders if o.hearing_id})
     states = {order.order_type.state_code for order in orders}
@@ -164,7 +173,7 @@ def pending_rows(orders, roles, tab):
                 "signature": "AWAITING" if kind == "ROZNAMA" else signature_state(order),
                 "order_data": "COMPLETE" if order.data_complete else "NOT_COMPLETE",
                 "stages": stage_names,
-                "my_action": _my_action(roles, stage, kind),
+                "my_action": _my_action(moves, stage, kind),
                 "updated_at": order.updated_at,
             }
         )
@@ -199,7 +208,7 @@ def whose_move(order, roznama=None):
     return ""
 
 
-def order_detail(order, roles):
+def order_detail(order, held):
     """The order screen (#10.2): text, rendered page, items with problems, next hearing, actions."""
     roznama = OrderRoznama.objects.filter(order=order).first()
     summary = get_case_summaries([order.case_id]).get(order.case_id)
@@ -211,30 +220,7 @@ def order_detail(order, roles):
         from apps.hearings.services import courtroom
 
         attendance_complete = courtroom.attendance_complete(order.hearing_id)
-    item_rows = []
-    for item in order.items.select_related("item_type").order_by("position"):
-        item_rows.append(
-            {
-                "id": item.pk,
-                "position": item.position,
-                "item_type": {"code": item.item_type.code, "label": item.item_type.label},
-                "target_id": item.target_id,
-                "values": item.values,
-                "source": item.added_by_source,
-                "confirmed": item.confirmed,
-                "unconfirmed_fields": item.unconfirmed_fields,
-                "problems": [
-                    {"field": p.field, "code": p.code, "message": p.message}
-                    for p in items.item_problems(order, item)
-                ]
-                if not order.data_complete
-                else [],
-            }
-        )
-    actions = common.allowed_for_roles_view(order, roznama, roles)
-    editing = None
-    if order.text_saved_by_id and order.text_saved_at:
-        editing = {"user": order.text_saved_by_id, "at": order.text_saved_at}
+    actions = common.allowed_for_roles_view(order, roznama, held)
     return {
         "id": order.pk,
         "status": order.status,
@@ -264,7 +250,7 @@ def order_detail(order, roles):
         else None,
         "text": order.text,
         "rendered_html": signing.render_page_html(order),
-        "items": item_rows,
+        "items": _item_rows(order),
         "next_hearing": next_hearing.view(order),
         "attendance_complete": attendance_complete,
         "diary_entry": {
@@ -290,9 +276,68 @@ def order_detail(order, roles):
         "signed_file_id": order.signed_file_id,
         "text_version": order.text_version,
         "data_version": order.data_version,
-        "editing": editing,
+        "editing": _editing(order),
         "allowed_actions": actions,
     }
+
+
+def _item_rows(order):
+    """The order's items, each with its problems while the data is not complete (#10.2).
+
+    The case's people and the hearing purposes are read once for all the items.
+    """
+    with facts.read_once():
+        return _checked_item_rows(order)
+
+
+def _checked_item_rows(order):
+    return [
+        {
+            "id": item.pk,
+            "position": item.position,
+            "item_type": {"code": item.item_type.code, "label": item.item_type.label},
+            "target_id": item.target_id,
+            "values": item.values,
+            "source": item.added_by_source,
+            "confirmed": item.confirmed,
+            "unconfirmed_fields": item.unconfirmed_fields,
+            "problems": [
+                {"field": p.field, "code": p.code, "message": p.message}
+                for p in items.item_problems(order, item)
+            ]
+            if not order.data_complete
+            else [],
+        }
+        for item in order.items.select_related("item_type").order_by("position")
+    ]
+
+
+def _editing(order):
+    """Who saved the text last, and when (``Q-12``), or ``None``."""
+    if order.text_saved_by_id and order.text_saved_at:
+        return {"user": order.text_saved_by_id, "at": order.text_saved_at}
+    return None
+
+
+def order_changes(order, *, with_data=True):
+    """What the live view polls for (#5.4): only the parts of the order screen it shows.
+
+    The text, the page and the versions always come back; the order data (items
+    and next hearing) only ``with_data``, when the client's ``data_version`` is not
+    the current one, so the polls of people watching a draft being typed never
+    recompute the items' problems.
+    """
+    body = {
+        "text": order.text,
+        "rendered_html": signing.render_page_html(order),
+        "text_version": order.text_version,
+        "data_version": order.data_version,
+        "editing": _editing(order),
+    }
+    if with_data:
+        body["items"] = _item_rows(order)
+        body["next_hearing"] = next_hearing.view(order)
+    return body
 
 
 def party_view(order):

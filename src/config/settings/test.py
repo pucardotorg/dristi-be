@@ -56,6 +56,8 @@ ESIGN_PROVIDER = "apps.esign.providers.mock.MockESignProvider"
 ESIGN_CALLBACK_THROTTLE_RATE = ""
 # Off by default; the test that asserts it switches it on.
 ADVOCATE_SEARCH_THROTTLE_RATE = ""
+ORDERS_CHANGES_THROTTLE_RATE = ""
+ORDERS_TEXT_THROTTLE_RATE = ""
 
 # Payments run on the mock provider in tests; the public callback throttle is
 # off by default for the same reason as eSign's.

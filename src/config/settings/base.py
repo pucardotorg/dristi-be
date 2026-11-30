@@ -912,3 +912,8 @@ LOGGING = {
 # Formats an order or Roznama number: a dotted path to a callable taking
 # ``court_code``, ``series``, ``seq``, ``year`` and ``state`` (spec 0039 #8.3).
 ORDERS_NUMBER_FORMATTER = "apps.orders.services.numbering.default_formatter"
+# Per-user rates of the live view's poll (GET /orders/{id}/changes/, every 2 s per
+# open draft) and of the text autosave (PATCH /orders/{id}/text/); blank disables
+# each. Both rebuild the rendered page, so a client looping on them is cut off.
+ORDERS_CHANGES_THROTTLE_RATE = env("ORDERS_CHANGES_THROTTLE_RATE", default="120/min")
+ORDERS_TEXT_THROTTLE_RATE = env("ORDERS_TEXT_THROTTLE_RATE", default="120/min")

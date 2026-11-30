@@ -65,7 +65,7 @@ def test_the_check_warns_about_placeholders_until_the_owning_modules_register(re
     results = checks.check_workflow_items_have_handlers(None, databases=["default"])
     warnings = [r for r in results if isinstance(r, Warning)]
     assert [w.id for w in warnings] == ["orders.W001"]
-    assert "ISSUE_OF_SUMMONS" in warnings[0].msg and "ACCEPT_APPLICATION" in warnings[0].msg
+    assert "ISSUE_OF_SUMMONS" in warnings[0].msg and "APPLICATION_ACTION" in warnings[0].msg
     base.register(Stub())
     results = checks.check_workflow_items_have_handlers(None, databases=["default"])
     listed = results[-1].msg.removeprefix("Order items using a placeholder handler: ").rstrip(".")

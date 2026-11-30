@@ -9,6 +9,8 @@
 # plus its other fields, which reach the processes handler as given (spec 0039
 # #6.3). A field mandatory only on a condition, such as a bailable warrant's bond
 # amount, is `mandatory = false` here: the condition is the handler's to check.
+# `states` is the catalogue's *States* column: the state codes (`tenant.state_code`)
+# whose deployment offers the item. Left out, the item is offered in every state.
 
 [seed]
 model = "orders.OrderItemType"
@@ -252,6 +254,8 @@ trigger_phase = "LAST"
 stage_event = "MOVED_TO_LPR"
 closes_case = "LONG_PENDING_REGISTER"
 sequence = 6
+# Catalogue *States*: Kerala only (rev 25).
+states = ["KL"]
 
 [rows.field_schema]
 fields = []
@@ -265,6 +269,8 @@ has_workflow = false
 trigger_phase = "NORMAL"
 stage_event = "MOVED_OUT_OF_LPR"
 sequence = 7
+# Catalogue *States*: Kerala only (rev 25).
+states = ["KL"]
 
 [rows.field_schema]
 fields = []
@@ -469,13 +475,19 @@ input = "DATE"
 mandatory = true
 
 [[rows]]
-code = "ACCEPT_APPLICATION"
-label = "Accept application"
+# Catalogue #27 (rev 22): the one order item through which an order acts on an
+# application, whatever its type and outcome. It replaces Accept application (#5),
+# Reject application (#6), Acceptance of bail (#13) and Dismiss application (#26),
+# which are withdrawn. Its questions (onboard, decide, outcome, ...) are the
+# applications module's handler's (spec 0033 #8.2, `ALC-38`), not fields here.
+code = "APPLICATION_ACTION"
+label = "Application action"
 availability = "CONTEXTUAL"
 target_type = "APPLICATION"
 has_workflow = true
 trigger_phase = "NORMAL"
 sequence = 0
+suggested_for_purposes = ["CONDONATION_OF_DELAY", "DELAY_CONDONATION_AND_ADMISSION", "BAIL"]
 
 [[rows.field_schema.fields]]
 key = "application_number"
@@ -486,75 +498,5 @@ mandatory = true
 [[rows.field_schema.fields]]
 key = "application_type"
 label = "Application type"
-input = "RECORD"
-mandatory = true
-
-[[rows]]
-code = "REJECT_APPLICATION"
-label = "Reject application"
-availability = "CONTEXTUAL"
-target_type = "APPLICATION"
-has_workflow = true
-trigger_phase = "NORMAL"
-sequence = 0
-
-[[rows.field_schema.fields]]
-key = "application_number"
-label = "Application number"
-input = "RECORD"
-mandatory = true
-
-[[rows.field_schema.fields]]
-key = "application_type"
-label = "Application type"
-input = "RECORD"
-mandatory = true
-
-[[rows]]
-code = "ACCEPTANCE_OF_BAIL"
-label = "Acceptance of bail"
-availability = "CONTEXTUAL"
-target_type = "APPLICATION"
-has_workflow = true
-trigger_phase = "NORMAL"
-sequence = 0
-suggested_for_purposes = ["BAIL"]
-
-[[rows.field_schema.fields]]
-key = "application_number"
-label = "Application number"
-input = "RECORD"
-mandatory = true
-
-[[rows]]
-code = "DISMISS_APPLICATION"
-label = "Dismiss application"
-availability = "CONTEXTUAL"
-target_type = "APPLICATION"
-has_workflow = true
-trigger_phase = "NORMAL"
-sequence = 0
-
-[[rows.field_schema.fields]]
-key = "application_type"
-label = "Application type"
-input = "RECORD"
-mandatory = true
-
-[[rows.field_schema.fields]]
-key = "party_type"
-label = "Party type of the person who filed it"
-input = "RECORD"
-mandatory = true
-
-[[rows.field_schema.fields]]
-key = "party_name"
-label = "Person who filed it"
-input = "RECORD"
-mandatory = true
-
-[[rows.field_schema.fields]]
-key = "filing_date"
-label = "Date the application was filed"
 input = "RECORD"
 mandatory = true

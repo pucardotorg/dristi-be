@@ -60,7 +60,47 @@ def test_the_catalogue_lists_unavailable_items_with_their_reason(order):
     assert scheduling["unavailable_reason"]["code"] == "IN_HEARING"
     assert rows["COGNIZANCE"]["available"] is True
     assert rows["MOVE_OUT_OF_LONG_PENDING_REGISTER"]["unavailable_reason"]["code"] == "NOT_IN_LPR"
-    assert len(rows) == 26
+    assert len(rows) == 23
+
+
+LPR_ITEMS = {"MOVE_TO_LONG_PENDING_REGISTER", "MOVE_OUT_OF_LONG_PENDING_REGISTER"}
+
+
+@pytest.mark.parametrize("state, offered", [("KL", True), ("GJ", False), ("PH", False)])
+def test_the_long_pending_register_items_are_offered_in_kerala_only(order, filler, state, offered):
+    """The catalogue's *States*: #22 and #23 are Kerala's alone (rev 25)."""
+    from apps.core.models import Configuration
+
+    Configuration.objects.update_or_create(
+        config_set="tenant", config_key="state_code", defaults={"config_value": state}
+    )
+    listed = {row["code"] for row in items.catalogue(order)}
+    assert (LPR_ITEMS <= listed) is offered
+    assert {row["code"] for row in items.catalogue()} & LPR_ITEMS == (
+        LPR_ITEMS if offered else set()
+    )
+    assert "COGNIZANCE" in listed
+    if offered:
+        add(order, "MOVE_TO_LONG_PENDING_REGISTER", filler)
+        return
+    with pytest.raises(BusinessError) as excinfo:
+        add(order, "MOVE_TO_LONG_PENDING_REGISTER", filler)
+    assert (code(excinfo), field(excinfo)) == ("E14008", "item_type")
+    assert not order.items.exists()
+
+
+@pytest.mark.parametrize("states", ["KL", ["kl"], ["KERALA"], [1]])
+def test_an_item_names_its_states_as_a_list_of_state_codes(states):
+    from django.core.exceptions import ValidationError as ModelValidationError
+
+    item_type = OrderItemType.objects.get(code="COGNIZANCE")
+    item_type.states = states
+    with pytest.raises(ModelValidationError) as excinfo:
+        item_type.full_clean()
+    assert "states" in excinfo.value.message_dict
+    item_type.states = ["KL", "GJ"]
+    item_type.full_clean()
+    assert item_type.offered_in("GJ") and not item_type.offered_in("PH")
 
 
 def test_suggested_items_follow_the_hearing_purpose(order):
@@ -162,13 +202,14 @@ def test_unrestricted_items_may_repeat_and_combine(order, filler):
     assert order.items.count() == 4
 
 
-def test_one_decision_per_application(order, filler):
+def test_one_application_action_per_application(order, filler):
+    """Catalogue rule 4: one Application action per application per order."""
     application = uuid.uuid4()
-    add(order, "ACCEPT_APPLICATION", filler, target_id=application)
+    add(order, "APPLICATION_ACTION", filler, target_id=application)
     with pytest.raises(BusinessError) as excinfo:
-        add(order, "REJECT_APPLICATION", filler, target_id=application)
+        add(order, "APPLICATION_ACTION", filler, target_id=application)
     assert code(excinfo) == "E14009"
-    add(order, "REJECT_APPLICATION", filler, target_id=uuid.uuid4())
+    add(order, "APPLICATION_ACTION", filler, target_id=uuid.uuid4())
 
 
 # -- target ------------------------------------------------------------------------------
@@ -176,7 +217,7 @@ def test_one_decision_per_application(order, filler):
 
 def test_a_contextual_item_needs_its_application(order, filler):
     with pytest.raises(BusinessError) as excinfo:
-        add(order, "ACCEPT_APPLICATION", filler)
+        add(order, "APPLICATION_ACTION", filler)
     assert code(excinfo) == "E14010" and field(excinfo) == "target_id"
 
 
@@ -592,7 +633,7 @@ def test_a_handler_refusing_the_application_refuses_the_item_on_its_target(
     real = items.handler_for
     monkeypatch.setattr(items, "handler_for", lambda item_type: _RefusingTarget(real(item_type)))
     with pytest.raises(BusinessError) as excinfo:
-        add(order, "ACCEPT_APPLICATION", filler, target_id=uuid.uuid4())
+        add(order, "APPLICATION_ACTION", filler, target_id=uuid.uuid4())
     assert code(excinfo) == "E14010" and field(excinfo) == "target_id"
     # The handler's own reason reaches the caller, not a generic message.
     assert str(excinfo.value.detail["target_id"][0]) == NOT_ON_CASE
@@ -600,7 +641,7 @@ def test_a_handler_refusing_the_application_refuses_the_item_on_its_target(
 
 
 def test_a_target_refused_later_stops_the_order_data_being_complete(order, filler, monkeypatch):
-    add(order, "ACCEPT_APPLICATION", filler, target_id=uuid.uuid4())
+    add(order, "APPLICATION_ACTION", filler, target_id=uuid.uuid4())
     assert items.completion_problems(Order.objects.get(pk=order.pk)) == []
     real = items.handler_for
     monkeypatch.setattr(items, "handler_for", lambda item_type: _RefusingTarget(real(item_type)))

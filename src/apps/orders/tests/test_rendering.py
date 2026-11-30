@@ -30,11 +30,69 @@ pytestmark = pytest.mark.django_db
         ('<td colspan="99999">z</td>', "z"),
         ("<img src=x onerror=1><p>d</p>", "<p>d</p>"),
         ('<a href="javascript:1">e</a>', "e"),
-        ("<h1>h</h1><div>f</div>", "hf"),
+        ("<h1>h</h1><div>f</div>", "h<p>f</p>"),
     ],
 )
 def test_sanitising_keeps_only_the_allow_list(dirty, clean):
     assert rendering.sanitize_html(dirty) == clean
+
+
+@pytest.mark.parametrize(
+    ("typed", "kept"),
+    [
+        # Chromium and WebKit: a div per new line, b and i from execCommand (``ORD-13``).
+        (
+            "<div>Heard.</div><div><b>Bail</b> granted.</div><div><br></div><div>Next</div>",
+            "<p>Heard.</p><p><strong>Bail</strong> granted.</p><p><br></p><p>Next</p>",
+        ),
+        # The first line typed is bare text; each later one is a div.
+        ("Heard.<div>Second</div>", "Heard.<p>Second</p>"),
+        ("<I>x</I> <B>y</B>", "<em>x</em> <strong>y</strong>"),
+        ('<div class="x" style="y">a</div> tail', "<p>a</p> tail"),
+        ("<div><div><div>deep</div></div></div>", "<p>deep</p>"),
+        # A div holding blocks: its loose lines become paragraphs between them.
+        (
+            "x<div>a<div>b</div>c <i>d</i><ol><li>e</li></ol>f</div>g",
+            "x<p>a</p><p>b</p><p>c <em>d</em></p><ol><li>e</li></ol><p>f</p><p>g</p>",
+        ),
+        (
+            "<ol><li><div>one</div><div>two</div></li></ol>",
+            "<ol><li><p>one</p><p>two</p></li></ol>",
+        ),
+        (
+            "<table><tr><td><div>a</div><div><b>b</b></div></td></tr></table>",
+            "<table><tbody><tr><td><p>a</p><p><strong>b</strong></p></td></tr></tbody></table>",
+        ),
+        ("&lt;div&gt; &amp; <div>x &lt;b&gt;</div>", "&lt;div&gt; &amp; <p>x &lt;b&gt;</p>"),
+        ("<div><script>alert(1)</script>ok</div>", "<p>ok</p>"),
+    ],
+)
+def test_the_editors_own_markup_is_kept_as_the_allow_list_names_it(typed, kept):
+    clean = rendering.sanitize_html(typed)
+    assert clean == kept
+    assert rendering.sanitize_html(clean) == clean
+
+
+def test_rewriting_the_editors_markup_takes_linear_time():
+    """Many sibling divs once cost quadratic time: one request could hold a worker for a minute."""
+    import time
+
+    start = time.monotonic()
+    rendering.normalise_editor_markup("<div><p>x</p></div>" * 50_000)
+    assert time.monotonic() - start < 5
+
+
+def test_editor_markup_nested_past_the_parsers_limit_keeps_its_words():
+    """Past lxml's depth limit the tree loses text; the rewrite steps aside rather than empty it."""
+    assert "SECRET" in rendering.sanitize_html("<b>" * 3000 + "SECRET" + "</b>" * 3000)
+
+
+def test_an_editors_lines_stay_apart_and_bold_in_the_pdf():
+    clean = rendering.sanitize_html("<div>Heard.</div><div><b>Bail</b> granted.</div>")
+    assert [block["text"] for block in rendering.html_to_blocks(clean)] == [
+        "Heard.",
+        "<b>Bail</b> granted.",
+    ]
 
 
 @pytest.mark.parametrize(

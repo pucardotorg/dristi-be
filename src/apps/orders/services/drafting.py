@@ -11,6 +11,7 @@ from apps.hearings import selectors as hearing_selectors
 from apps.hearings.exceptions import HearingError
 from apps.hearings.services import listing
 
+from .. import court_actions as actions
 from .. import errors, ports, rendering
 from ..enums import (
     EnteredFrom,
@@ -31,12 +32,9 @@ COGNIZANCE_PRESETS = {
     "ISSUE_NOTICE": ("ISSUE_OF_NOTICE",),
     "DISMISS_CASE": ("DISMISS_CASE",),
 }
-APPLICATION_PRESETS = {
-    "ACCEPT": "ACCEPT_APPLICATION",
-    "REJECT": "REJECT_APPLICATION",
-    "DISMISS": "DISMISS_APPLICATION",
-    "ACCEPT_BAIL": "ACCEPTANCE_OF_BAIL",
-}
+# The one item an order acts on an application through, whatever the outcome: its
+# questions are the applications handler's (catalogue #27, spec 0033 #8.1).
+APPLICATION_ACTION = "APPLICATION_ACTION"
 
 
 def offered_types(case_id):
@@ -80,7 +78,7 @@ def _open_draft_task(order):
         order.pk,
         TaskKey.DRAFT_ORDER,
         title=f"Draft order — {order.title}",
-        role="ORDER_DRAFTER",
+        action=actions.EDIT_TEXT,
         court_id=order.court_id,
     )
 
@@ -188,16 +186,21 @@ def _add_preset_items(order, preset, actor):
             and application_id
             and case_selectors.delay_applicable(order.case_id)
         ):
-            _add_item(order, "ACCEPT_APPLICATION", actor, target_id=application_id)
+            _add_item(order, APPLICATION_ACTION, actor, target_id=application_id)
         for code in codes:
             _add_item(order, code, actor)
     elif kind == "APPLICATION":
-        code = APPLICATION_PRESETS.get(action)
-        if code is None or not preset.get("application_id"):
+        # Opened from an application's task: its Application action is added in advance
+        # (``ALC-32``, ``ORD-10a``). The outcome is a question on the item, not a preset.
+        if action:
             raise errors.ITEM_VALUES_INVALID.validation_error(
-                {"preset": ["An application preset needs an action and an application_id."]}
+                {"preset.action": ["An application preset takes no action."]}
             )
-        _add_item(order, code, actor, target_id=preset["application_id"])
+        if not preset.get("application_id"):
+            raise errors.ITEM_VALUES_INVALID.validation_error(
+                {"preset.application_id": ["An application preset needs an application_id."]}
+            )
+        _add_item(order, APPLICATION_ACTION, actor, target_id=preset["application_id"])
     else:
         raise errors.ITEM_VALUES_INVALID.validation_error({"preset.kind": ["Unknown preset."]})
 

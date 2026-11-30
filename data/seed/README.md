@@ -110,8 +110,9 @@ seeded instead of shipped as data migrations:
   `additional_attributes` are rejected until their keys are defined, so this
   loads before other models whatever order the files are given in.
 - `core/auth/groups.toml` — `BAR_ID_APPROVER` and the placeholder court-role
-  groups used by hearings and orders (`ORDER_DRAFTER`, `ORDER_DATA_FILLER`,
-  `ORDER_SIGNER`, `NEXT_HEARING_SETTER`, `HEARING_CONTROLLER`).
+  groups hearings still reads (`HEARING_CONTROLLER`, `NEXT_HEARING_SETTER`,
+  `ORDER_DATA_FILLER`). Orders reads court roles assigned per courtroom
+  (spec 0029), not groups.
 - `core/cms/` — the default page categories and placeholder pages.
 - `core/dristi_requests/` — the request types (lawyer bar update, advocate and
   clerk registration) and their approval steps.
@@ -199,9 +200,15 @@ mobile number, `courtroom` by code), then `organizations.RoleAssignment`
 the user's list first; the files load in that order. Seeding is insert-only:
 change roles and assignments in admin afterwards.
 
-`example/court_roles.toml` and `example/court_role_actions.toml` seed two
-deployment-wide roles, `SCRUTINY_OFFICER` and `CASE_REGISTERER`, holding the
-scrutiny and registration actions (`apps/scrutiny/court_actions.py`). They are
+`example/court_roles.toml` and `example/court_role_actions.toml` seed
+deployment-wide roles holding each PRD role's actions: `SCRUTINY_OFFICER` and
+`CASE_REGISTERER` (`apps/scrutiny/court_actions.py`), and `ORDER_DRAFTER`,
+`ORDER_DATA_FILLER`, `ORDER_SIGNER` and `NEXT_HEARING_SETTER`
+(`apps/orders/court_actions.py`, `apps/hearings/court_actions.py`). Assign the
+order roles at a courtroom: they apply there and in no other courtroom. Hearings
+still reads its placeholder groups (`core/auth/groups.toml`), so until it moves
+to court actions, someone who marks attendance or starts hearings needs the
+group too. They are
 examples, not any state's titles: a state's real roles are its staff titles
 (`court-roles.md` §3), which differ by state, so they belong in that state's
 folder (for example `kerala/`), not in `core/`.

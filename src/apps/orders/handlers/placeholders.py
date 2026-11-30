@@ -46,7 +46,8 @@ class ProcessPendingHandler(ModulePendingHandler):
     def defaults(self, ctx):
         """Every accused is a default recipient; the complainant takes steps (``AUT-05``, ``AUT-02``)."""
         from apps.cases.models import ParticipantRole
-        from apps.cases.selectors import order_context
+
+        from ..facts import order_context
 
         accused = order_context(ctx.case_id).of_role(ParticipantRole.ACCUSED)
         if not accused:
@@ -81,7 +82,8 @@ class ProcessPendingHandler(ModulePendingHandler):
     def _not_in_case(ctx, recipients):
         """A recipient who is not a party or witness of the case."""
         from apps.cases.models import ParticipantRole
-        from apps.cases.selectors import order_context
+
+        from ..facts import order_context
 
         chosen = {
             index: field_schema.canonical_id(recipient["recipient_id"])
@@ -155,16 +157,10 @@ class WarrantPendingHandler(ProcessPendingHandler):
 
 
 class ApplicationPendingHandler(ModulePendingHandler):
-    """The application items and Bail, until ``apps.applications`` registers them (spec 0033)."""
+    """Application action and Bail, until ``apps.applications`` registers them (spec 0033)."""
 
     module = "applications"
-    item_codes = (
-        "ACCEPT_APPLICATION",
-        "REJECT_APPLICATION",
-        "DISMISS_APPLICATION",
-        "ACCEPTANCE_OF_BAIL",
-        "BAIL",
-    )
+    item_codes = ("APPLICATION_ACTION", "BAIL")
 
     def validate_target(self, ctx):
         # Applications are not modelled yet, so the target can be checked for shape

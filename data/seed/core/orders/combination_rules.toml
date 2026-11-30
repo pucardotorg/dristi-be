@@ -32,7 +32,8 @@ item_types = ["SCHEDULING_OF_HEARING_DATE", "RESCHEDULING_OF_HEARING_DATE"]
 message = "You cannot add two {adding} items."
 
 [[rows]]
-code = "ONE_DECISION_PER_APPLICATION"
+# Catalogue rule 4: one Application action per application per order.
+code = "ONE_ACTION_PER_APPLICATION"
 kind = "ONE_PER_TARGET"
-item_types = ["ACCEPT_APPLICATION", "REJECT_APPLICATION", "ACCEPTANCE_OF_BAIL", "DISMISS_APPLICATION"]
+item_types = ["APPLICATION_ACTION"]
 message = "You cannot add two responses to the same application."

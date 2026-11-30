@@ -12,11 +12,21 @@ from django.urls import reverse
 from rest_framework.test import APIClient
 
 from apps.core.models import Configuration
-from apps.orders.enums import ItemSource, OrderRole
+from apps.orders.enums import ItemSource
 from apps.orders.models import Order, OrderType, TextTemplate
 from apps.orders.services import drafting, items, lifecycle, signing
 
-from .factories import TODAY, make_case, make_user, mark_roll, schedule, started_hearing
+from .factories import (
+    DRAFTER,
+    TODAY,
+    all_roles,
+    make_case,
+    make_staff,
+    make_user,
+    mark_roll,
+    schedule,
+    started_hearing,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -206,19 +216,30 @@ def test_an_action_without_the_role_is_403_e14019(order, drafter, filler):
 
 
 def test_a_user_with_no_role_sees_no_order_in_any_courtroom(order, hearing, sibling_courtroom):
-    """Someone with no court role sees no order, in this courtroom or a sibling one.
-
-    A role held only in a sibling courtroom is not tested here: roles are still groups
-    held across the establishment's courtrooms (``ports.court_roles``, a Divergence),
-    so it would grant access until per-courtroom roles exist (spec 0029).
-    """
+    """Someone with no court role sees no order, in this courtroom or a sibling one."""
     other = make_case(sibling_courtroom)
-    from apps.orders.services import drafting as d
-
-    foreign = d.create_outside_hearing(case_id=other.pk, actor=make_user(OrderRole.ORDER_DRAFTER))
+    foreign = drafting.create_outside_hearing(
+        case_id=other.pk, actor=make_staff(DRAFTER, court=sibling_courtroom)
+    )
     stranger = make_user(name="Nobody")
     for target in (order, foreign):
         assert client_for(stranger).get(url("order-detail", target.pk)).status_code == 404
+
+
+def test_every_role_in_a_sibling_courtroom_grants_nothing_here(
+    order, ready, courtroom, sibling_courtroom
+):
+    """``RLE-02b``: roles are held per courtroom, so the sibling's staff are outsiders here."""
+    sibling = client_for(make_staff(*all_roles(), court=sibling_courtroom, name="Sibling"))
+    lifecycle.send_for_signing(ready.pk, actor=make_staff(*all_roles(), court=courtroom))
+    assert sibling.get(url("order-detail", order.pk)).status_code == 404
+    assert sibling.get(url("order-changes", order.pk)).status_code == 404
+    assert sibling.post(url("order-discard", order.pk)).status_code == 404
+    assert sibling.post(url("order-sign", order.pk), {}, format="json").status_code == 404
+    query = {"court": str(courtroom.pk)}
+    assert errors_of(sibling.get(url("order-pending"), query)) == [("E14019", None)]
+    assert errors_of(sibling.get(url("diary-entries"), query)) == [("E14019", None)]
+    assert sibling.get(url("case-orders", order.case_id)).status_code == 404
 
 
 def test_staff_of_another_court_and_outsiders_get_404_not_403(
@@ -319,6 +340,79 @@ def test_the_live_view_sends_the_body_for_a_malformed_since(api, order):
         assert response["ETag"] == '"0.0"' and "text" in response.json()
 
 
+def test_the_live_view_honours_if_none_match(api, order):
+    first = api.get(url("order-changes", order.pk))
+    assert first.status_code == 200 and first["ETag"] == '"0.0"'
+    for header in ('"0.0"', 'W/"0.0"', '"9.9", "0.0"', "*"):
+        response = api.get(url("order-changes", order.pk), HTTP_IF_NONE_MATCH=header)
+        assert response.status_code == 304, header
+    api.patch(url("order-text", order.pk), {"text": "<p>typed</p>"}, format="json")
+    changed = api.get(url("order-changes", order.pk), HTTP_IF_NONE_MATCH='"0.0"')
+    assert changed.status_code == 200 and changed["ETag"] == '"1.0"'
+
+
+def test_the_live_view_sends_order_data_only_when_it_changed(api, order, filler):
+    """While the text is typed the polls skip the items' problems (#5.4)."""
+    api.patch(url("order-text", order.pk), {"text": "<p>typed</p>"}, format="json")
+    typed = api.get(url("order-changes", order.pk), {"since": "0.0"}).json()
+    assert typed["text"] == "<p>typed</p>" and typed["rendered_html"]
+    assert "items" not in typed and "next_hearing" not in typed
+    items.add(order.pk, "COST", actor=filler)
+    order.refresh_from_db()
+    filled = api.get(url("order-changes", order.pk), {"since": "1.0"}).json()
+    assert [row["item_type"]["code"] for row in filled["items"]] == ["COST"]
+    assert "next_hearing" in filled and filled["data_version"] == order.data_version
+    whole = api.get(url("order-changes", order.pk)).json()
+    assert {"items", "next_hearing", "text", "editing"} <= set(whole)
+
+
+def test_the_live_view_and_the_autosave_are_rate_limited(api, order, settings):
+    from django.core.cache import cache
+
+    settings.ORDERS_CHANGES_THROTTLE_RATE = "2/min"
+    settings.ORDERS_TEXT_THROTTLE_RATE = "2/min"
+    cache.clear()
+    polls = [api.get(url("order-changes", order.pk)) for _ in range(3)]
+    assert [poll.status_code for poll in polls] == [200, 200, 429]
+    assert errors_of(polls[-1]) == [("E00110", None)]
+    saves = [
+        api.patch(url("order-text", order.pk), {"text": f"<p>{n}</p>"}, format="json")
+        for n in range(3)
+    ]
+    assert [save.status_code for save in saves] == [200, 200, 429]
+    cache.clear()
+
+
+# Queries of one poll of the live view (#5.4, §13): while the text is typed, and once
+# the order data changed. Neither grows with the items: the case's people and the
+# hearing purposes are read once for all of them (``apps.orders.facts``).
+TYPING_POLL_QUERIES = 9
+DATA_POLL_QUERIES = 12
+
+
+def test_the_live_views_queries_do_not_grow_with_the_items(
+    api, staff, order, filler, django_assert_num_queries
+):
+    """Everyone with the draft open polls every 2 seconds, so each poll must stay cheap."""
+    from apps.organizations.selectors import clear_cache
+
+    def poll(since, expected):
+        clear_cache(staff)  # as a new request's user object would be
+        with django_assert_num_queries(expected):
+            assert api.get(url("order-changes", order.pk), {"since": since}).status_code == 200
+
+    for typed in range(2):
+        # Issue of summons fills its recipients, so every one of them is checked.
+        for item_code in ("COST", "WITNESS_BATTA", "ISSUE_OF_SUMMONS", "BAIL"):
+            items.add(order.pk, item_code, actor=filler)
+        api.patch(url("order-text", order.pk), {"text": f"<p>typed {typed}</p>"}, format="json")
+        order.refresh_from_db()
+        assert order.items.count() == 4 * (typed + 1)
+        assert order.items.get(item_type__code="ISSUE_OF_SUMMONS", position=3).values
+        poll(f"{order.text_version - 1}.{order.data_version}", TYPING_POLL_QUERIES)
+        poll(f"{order.text_version}.0", DATA_POLL_QUERIES)
+
+
 def test_a_party_does_not_get_the_live_view_of_a_signed_order(
     ready, staff, signer, complainant_user
 ):
@@ -343,7 +437,7 @@ def test_adding_an_item_and_its_error_codes(api, order):
     assert add.json()["values"] == {"amount": "5.00"}
     cases = [
         ("SCHEDULING_OF_HEARING_DATE", {}, ("E14008", "item_type")),
-        ("ACCEPT_APPLICATION", {}, ("E14010", "target_id")),
+        ("APPLICATION_ACTION", {}, ("E14010", "target_id")),
         ("COST", {"amount": "-1"}, ("E14011", "values.amount")),
     ]
     for code, values, expected in cases:
@@ -484,7 +578,11 @@ def test_the_catalogue_endpoint(api, order):
     row = next(r for r in body if r["code"] == "SCHEDULING_OF_HEARING_DATE")
     assert row["available"] is False and row["unavailable_reason"]["code"] == "IN_HEARING"
     found = {r["code"] for r in api.get(url("order-items"), {"search": "bail"}).json()["data"]}
-    assert found == {"BAIL", "ACCEPTANCE_OF_BAIL"}
+    assert found == {"BAIL"}
+    found = {
+        r["code"] for r in api.get(url("order-items"), {"search": "application"}).json()["data"]
+    }
+    assert found == {"APPLICATION_ACTION"}
     assert client_for(make_user(name="x")).get(url("order-items")).status_code == 403
 
 
@@ -771,29 +869,36 @@ def test_pending_orders_search_and_the_triggered_window(api, courtroom, ready, s
     assert api.get(url("order-pending"), query).json()["results"] == []
 
 
-def _queries_for(api, target, query, rows):
-    """The queries one GET of ``target`` makes; it must list ``rows`` rows."""
+def _queries_for(api, user, target, query, rows):
+    """The queries one GET of ``target`` by ``user`` makes; it must list ``rows`` rows.
+
+    ``force_authenticate`` hands every request the same user object, so the court
+    access 0029 memoises on it for one request is cleared first, as a new request's is.
+    """
     from django.db import connection
     from django.test.utils import CaptureQueriesContext
 
+    from apps.organizations.selectors import clear_cache
+
+    clear_cache(user)
     with CaptureQueriesContext(connection) as captured:
         body = api.get(target, query).json()
     assert len(body.get("results", body.get("data"))) == rows
     return len(captured)
 
 
-def test_pending_orders_take_the_same_queries_for_2_rows_as_for_12(api, courtroom):
+def test_pending_orders_take_the_same_queries_for_2_rows_as_for_12(api, staff, courtroom):
     def drafts(count):
         for _ in range(count):
             drafting.create_outside_hearing(
-                case_id=make_case(courtroom).pk, actor=make_user(OrderRole.ORDER_DRAFTER)
+                case_id=make_case(courtroom).pk, actor=make_staff(DRAFTER, court=courtroom)
             )
 
     query = {"court": str(courtroom.pk), "tab": "drafting", "page_size": 50}
     drafts(2)
-    two = _queries_for(api, url("order-pending"), query, 2)
+    two = _queries_for(api, staff, url("order-pending"), query, 2)
     drafts(10)
-    assert _queries_for(api, url("order-pending"), query, 12) == two
+    assert _queries_for(api, staff, url("order-pending"), query, 12) == two
 
 
 def test_the_cases_orders_take_the_same_queries_however_many_there_are(api, case, staff, signer):
@@ -809,10 +914,10 @@ def test_the_cases_orders_take_the_same_queries_however_many_there_are(api, case
 
     triggered()
     drafting.create_outside_hearing(case_id=case.pk, actor=staff)
-    two = _queries_for(api, url("case-orders", case.pk), {}, 2)
+    two = _queries_for(api, staff, url("case-orders", case.pk), {}, 2)
     for _ in range(3):
         triggered()
-    assert _queries_for(api, url("case-orders", case.pk), {}, 5) == two
+    assert _queries_for(api, staff, url("case-orders", case.pk), {}, 5) == two
 
 
 def test_the_cases_orders_for_staff_and_parties(api, ready, staff, signer, case, complainant_user):
@@ -1127,7 +1232,7 @@ def test_bulk_actions_in_a_courtroom_where_the_caller_holds_no_role_are_refused(
 # -- templates (spec 0039 #3.6, templates.md) ---------------------------------------------
 
 
-def test_templates_are_personal_and_unique_per_owner_case_insensitively(drafter):
+def test_templates_are_personal_and_unique_per_owner_case_insensitively(drafter, courtroom):
     mine = client_for(drafter)
     created = mine.post(
         url("template-list"), {"name": "called", "body": "<p>Called.</p>"}, format="json"
@@ -1138,7 +1243,7 @@ def test_templates_are_personal_and_unique_per_owner_case_insensitively(drafter)
     assert errors_of(clash) == [("E14018", "name")]
     bad_name = mine.post(url("template-list"), {"name": "Not Valid!", "body": "x"}, format="json")
     assert bad_name.status_code == 400
-    other = client_for(make_user(OrderRole.ORDER_DRAFTER, name="Other"))
+    other = client_for(make_staff(DRAFTER, court=courtroom, name="Other"))
     assert (
         other.post(url("template-list"), {"name": "called", "body": "y"}, format="json").status_code
         == 201

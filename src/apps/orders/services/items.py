@@ -12,11 +12,10 @@ from django.utils import timezone
 from rest_framework.exceptions import ErrorDetail
 
 from apps.api.errors import BusinessError
-from apps.cases.selectors import order_context
+from apps.cases.selectors import state_code
 from apps.hearings import selectors as hearing_selectors
-from apps.hearings.models import HearingPurpose
 
-from .. import errors, field_schema, handlers
+from .. import errors, facts, field_schema, handlers
 from ..enums import Availability, FieldInput, ItemSource, RuleKind
 from ..handlers.base import ItemContext, Problem
 from ..handlers.builtin import NoWorkflowHandler
@@ -81,14 +80,25 @@ def combination_reason(order, item_type, *, target_id=None, existing=None):
 
 
 def unavailable(
-    order, item_type, *, source=ItemSource.PERSON, target_type="", target_id=None, existing=None
+    order,
+    item_type,
+    *,
+    source=ItemSource.PERSON,
+    target_type="",
+    target_id=None,
+    existing=None,
+    state=None,
 ):
     """Return ``(code, message)`` if the item cannot be added now, else ``None`` (``ITM-03``).
 
-    The handler's reason comes first, then the combination rules (``ITM-07``).
+    An item the case's state does not offer comes first, then the handler's reason,
+    then the combination rules (``ITM-07``). ``state`` is the case's state code
+    (defaults to reading it).
     """
     if not item_type.is_active:
         return "INACTIVE", "This order item is no longer offered."
+    if not item_type.offered_in(state or state_code(order.case_id)):
+        return "NOT_IN_STATE", "This order item is not offered in this state."
     ctx = context_for(order, source=str(source), target_type=target_type, target_id=target_id)
     if reason := handler_for(item_type).unavailable_reason(ctx):
         return reason
@@ -98,7 +108,10 @@ def unavailable(
 
 
 def catalogue(order=None, *, search="", category=""):
-    """Return every active item, with availability and *Suggested* when for an order (#6.1)."""
+    """Return every active item the state offers, with availability and *Suggested* for an order (#6.1).
+
+    An item the catalogue's *States* leave out of this deployment's state is not listed.
+    """
     queryset = OrderItemType.objects.filter(is_active=True).prefetch_related(
         "suggested_for_purposes"
     )
@@ -113,8 +126,11 @@ def catalogue(order=None, *, search="", category=""):
         if order.hearing_id:
             hearing = hearing_selectors.get_hearing(order.hearing_id)
             purpose_code = hearing.purpose_code if hearing else ""
+    state = state_code(order.case_id if order is not None else None)
     rows = []
     for item_type in queryset:
+        if not item_type.offered_in(state):
+            continue
         row = {
             "code": item_type.code,
             "label": item_type.label,
@@ -130,7 +146,7 @@ def catalogue(order=None, *, search="", category=""):
             row["suggested"] = bool(purpose_code) and any(
                 purpose.code == purpose_code for purpose in item_type.suggested_for_purposes.all()
             )
-            reason = unavailable(order, item_type, existing=existing)
+            reason = unavailable(order, item_type, existing=existing, state=state)
             if reason:
                 row["available"] = False
                 row["unavailable_reason"] = {"code": reason[0], "message": reason[1]}
@@ -142,7 +158,7 @@ def catalogue(order=None, *, search="", category=""):
 
 
 def _party_ids(order, allowed_roles):
-    context = order_context(order.case_id)
+    context = facts.order_context(order.case_id)
     roles = allowed_roles or list(context.parties)
     return {str(party.id) for role in roles for party in context.of_role(role)}
 
@@ -200,7 +216,7 @@ def values_problems(order, item_type, values, handler, ctx, *, complete=False):
                     )
                     break
         elif kind == FieldInput.HEARING_PURPOSE:
-            if not HearingPurpose.objects.active().filter(code=value).exists():
+            if value not in facts.active_purpose_codes():
                 problems.append(
                     Problem(
                         f"values.{key}", "INVALID_PURPOSE", "This hearing purpose is not active."

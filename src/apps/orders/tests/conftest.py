@@ -21,34 +21,33 @@ from apps.hearings.tests.conftest import (  # noqa: F401  (fixtures re-exported)
     third_case,
 )
 
-from ..enums import OrderRole
-from .factories import all_roles, make_user
+from .factories import DRAFTER, FILLER, SETTER, SIGNER, all_roles, make_staff
 
 
 @pytest.fixture
-def drafter():
-    return make_user(OrderRole.ORDER_DRAFTER, name="Drafter")
+def drafter(courtroom):  # noqa: F811
+    return make_staff(DRAFTER, court=courtroom, name="Drafter")
 
 
 @pytest.fixture
-def filler():
-    return make_user(OrderRole.ORDER_DATA_FILLER, name="Filler")
+def filler(courtroom):  # noqa: F811
+    return make_staff(FILLER, court=courtroom, name="Filler")
 
 
 @pytest.fixture
-def setter():
-    return make_user(OrderRole.NEXT_HEARING_SETTER, name="Setter")
+def setter(courtroom):  # noqa: F811
+    return make_staff(SETTER, court=courtroom, name="Setter")
 
 
 @pytest.fixture
-def signer():
-    return make_user(OrderRole.ORDER_SIGNER, name="Signer")
+def signer(courtroom):  # noqa: F811
+    return make_staff(SIGNER, court=courtroom, name="Signer")
 
 
 @pytest.fixture
-def staff():
-    """Court staff holding every order role and the hearing controller role."""
-    return make_user(*all_roles(), name="All roles")
+def staff(courtroom):  # noqa: F811
+    """Staff of ``courtroom`` holding every order role and the hearing controller role there."""
+    return make_staff(*all_roles(), court=courtroom, name="All roles")
 
 
 @pytest.fixture(autouse=True)

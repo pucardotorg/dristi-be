@@ -7,16 +7,15 @@ from io import StringIO
 import pytest
 from django.core.management import call_command
 
-from apps.hearings.enums import HearingRole
-from apps.orders import handlers, ports
-from apps.orders.enums import Availability, OrderRole, TriggerPhase
+from apps.orders import court_actions, handlers, permissions, ports
+from apps.orders.enums import Availability, TriggerPhase
 from apps.orders.models import OrderItemCombinationRule, OrderItemType, OrderType
 
 pytestmark = pytest.mark.django_db
 
 
 def test_the_catalogue_is_seeded_by_the_session_fixture():
-    assert OrderItemType.objects.count() == 26
+    assert OrderItemType.objects.count() == 23
     assert OrderItemCombinationRule.objects.count() == 5
     assert set(OrderType.objects.values_list("state_code", flat=True)) == {"KL", "GJ", "PH"}
 
@@ -49,7 +48,7 @@ def test_seeding_the_orders_folder_twice_changes_nothing(settings):
     before = catalogue_snapshot()
     assert "created 0" in reseed(settings)
     assert catalogue_snapshot() == before
-    assert OrderItemType.objects.count() == 26
+    assert OrderItemType.objects.count() == 23
 
 
 def test_reseeding_keeps_what_an_admin_changed(settings):
@@ -134,33 +133,78 @@ REAL_PORTS = {
 }
 
 
-def test_court_roles_count_only_at_the_establishments_courtrooms(
-    settings, courtroom, foreign_court
+def test_court_actions_count_only_in_the_courtroom_they_are_held_in(
+    courtroom, sibling_courtroom, foreign_court
 ):
+    """``RLE-02b``: a role held in another courtroom grants nothing here (spec 0029 #5.4)."""
     from django.contrib.auth.models import AnonymousUser
 
-    from .factories import make_user
+    from .factories import DRAFTER, SIGNER, make_staff
 
-    drafter = make_user(OrderRole.ORDER_DRAFTER, HearingRole.HEARING_CONTROLLER)
-    assert ports.court_roles(drafter, courtroom.pk) == {OrderRole.ORDER_DRAFTER}
-    assert ports.court_roles(drafter, foreign_court.pk) == frozenset()
-    assert ports.court_roles(drafter, None) == frozenset()
-    assert ports.court_roles(AnonymousUser(), courtroom.pk) == frozenset()
-    settings.SCRUTINY_ESTABLISHMENT_ID = ""
-    assert ports.court_roles(drafter, courtroom.pk) == frozenset()
+    signer = make_staff(SIGNER, court=courtroom)
+    assert permissions.held_actions(signer, courtroom.pk) == {court_actions.SIGN.code}
+    assert permissions.permits(permissions.held_actions(signer, courtroom.pk), "sign")
+    for elsewhere in (sibling_courtroom.pk, foreign_court.pk, None):
+        assert permissions.held_actions(signer, elsewhere) == frozenset()
+    assert permissions.held_actions(AnonymousUser(), courtroom.pk) == frozenset()
+
+    drafter = make_staff(DRAFTER, court=sibling_courtroom)
+    assert not permissions.is_staff(drafter, courtroom.pk)
+    assert permissions.is_staff(drafter, sibling_courtroom.pk)
+    assert not permissions.is_staff(AnonymousUser(), courtroom.pk)
 
 
-def test_holding_a_role_anywhere_needs_the_establishment_and_the_role(settings, establishment):
+def test_staff_of_one_courtroom_neither_see_nor_act_on_another_courtrooms_orders(
+    case, courtroom, sibling_courtroom
+):
+    from rest_framework.exceptions import NotFound
+
+    from apps.api.errors import BusinessError
+    from apps.orders.services import drafting
+
+    from .factories import all_roles, code, make_staff
+
+    order = drafting.create_outside_hearing(
+        case_id=case.pk, actor=make_staff(*all_roles(), court=courtroom)
+    )
+    other_room = make_staff(*all_roles(), court=sibling_courtroom)
+    with pytest.raises(NotFound):
+        permissions.visible_order(other_room, order.pk)
+    for step in ("sign", "send_for_signing", "discard"):
+        with pytest.raises(NotFound):
+            permissions.actionable_order(other_room, order.pk, step)
+    with pytest.raises(BusinessError) as refused:
+        permissions.require_role(other_room, courtroom.pk, "create")
+    assert code(refused) == "E14019"
+    assert not permissions.can_sign_via_esign(
+        user=other_room, entity_type="ORDER", entity_id=order.pk
+    )
+
+
+def test_staff_on_the_list_without_an_action_read_but_cannot_act(case, courtroom):
+    from apps.orders.services import drafting
+
+    from .factories import all_roles, make_staff
+
+    order = drafting.create_outside_hearing(
+        case_id=case.pk, actor=make_staff(*all_roles(), court=courtroom)
+    )
+    reader = make_staff(court=courtroom)
+    _, held, staff = permissions.visible_order(reader, order.pk)
+    assert staff and held == frozenset()
+    assert permissions.is_staff_anywhere(reader)
+    assert not permissions.drafts_anywhere(reader)
+
+
+def test_templates_need_the_drafting_action_somewhere(courtroom, sibling_courtroom):
     from django.contrib.auth.models import AnonymousUser
 
-    from .factories import make_user
+    from .factories import DRAFTER, SIGNER, make_staff
 
-    signer = make_user(OrderRole.ORDER_SIGNER)
-    assert ports.holds_role_anywhere(signer, OrderRole.ORDER_SIGNER)
-    assert not ports.holds_role_anywhere(signer, OrderRole.ORDER_DRAFTER)
-    assert not ports.holds_role_anywhere(AnonymousUser())
-    settings.SCRUTINY_ESTABLISHMENT_ID = ""
-    assert not ports.holds_role_anywhere(signer, OrderRole.ORDER_SIGNER)
+    assert permissions.drafts_anywhere(make_staff(DRAFTER, court=sibling_courtroom))
+    assert not permissions.drafts_anywhere(make_staff(SIGNER, court=courtroom))
+    assert not permissions.drafts_anywhere(AnonymousUser())
+    assert not permissions.is_staff_anywhere(AnonymousUser())
 
 
 def test_the_task_and_outcome_stand_ins_only_log(caplog):

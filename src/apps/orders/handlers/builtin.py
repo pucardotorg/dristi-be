@@ -5,12 +5,12 @@ import logging
 
 from django.db import transaction
 
-from apps.cases.selectors import order_context
 from apps.hearings import selectors as hearing_selectors
 from apps.hearings.services import calendar
 
 from .. import ports
 from ..enums import OrderStatus
+from ..facts import order_context
 from ..models import OrderItem
 from .base import OrderItemHandler, Problem, RunResult
 

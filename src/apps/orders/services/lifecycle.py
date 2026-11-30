@@ -12,6 +12,7 @@ from apps.api.errors import BusinessError
 from apps.hearings.exceptions import HearingError
 from apps.hearings.services import courtroom, listing
 
+from .. import court_actions as actions
 from .. import errors, ports, rendering, signals
 from ..enums import NextHearingState, OrderStatus, TaskKey
 from ..models import OrderRoznama
@@ -60,7 +61,7 @@ def send_for_signing(order_id, *, actor):
             order.pk,
             TaskKey.SIGN_ORDER,
             title=f"Sign order — {order.title}",
-            role="ORDER_SIGNER",
+            action=actions.SIGN,
             court_id=order.court_id,
         )
         if not order.data_complete:
@@ -68,7 +69,7 @@ def send_for_signing(order_id, *, actor):
                 order.pk,
                 TaskKey.FILL_ORDER_DATA,
                 title=f"Fill order data — {order.title}",
-                role="ORDER_DATA_FILLER",
+                action=actions.FILL_DATA,
                 court_id=order.court_id,
             )
         return order
@@ -95,7 +96,7 @@ def move_to_draft(order_id, *, actor):
             order.pk,
             TaskKey.DRAFT_ORDER,
             title=f"Draft order — {order.title}",
-            role="ORDER_DRAFTER",
+            action=actions.EDIT_TEXT,
             court_id=order.court_id,
         )
         return order
@@ -151,7 +152,7 @@ def reopen(order_id, *, actor):
                 order.pk,
                 TaskKey.FILL_ORDER_DATA,
                 title=f"Fill order data — {order.title}",
-                role="ORDER_DATA_FILLER",
+                action=actions.FILL_DATA,
                 court_id=order.court_id,
             )
         return order
@@ -180,7 +181,7 @@ def trigger(order, actor=None):
             order.pk,
             TaskKey.SIGN_ROZNAMA,
             title=f"Sign Roznama — {order.title}",
-            role="ORDER_SIGNER",
+            action=actions.SIGN,
             court_id=order.court_id,
         )
     # Enqueue first, so the runs are on their way before any receiver is told.

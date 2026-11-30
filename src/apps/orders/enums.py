@@ -117,15 +117,6 @@ class SigningMethod(models.TextChoices):
     DSC = "DSC", "Digital signature certificate"
 
 
-class OrderRole(models.TextChoices):
-    """The court roles order actions need, held per courtroom (#2.1, ``court-roles.md``)."""
-
-    ORDER_DRAFTER = "ORDER_DRAFTER", "Order drafter"
-    ORDER_DATA_FILLER = "ORDER_DATA_FILLER", "Order data filler"
-    NEXT_HEARING_SETTER = "NEXT_HEARING_SETTER", "Next hearing setter"
-    ORDER_SIGNER = "ORDER_SIGNER", "Order signer"
-
-
 class Stage(models.TextChoices):
     """The Pending orders tabs, read from the order's facts and never stored (#4, ``PND-02``)."""
 

@@ -11,7 +11,7 @@ from apps.hearings.enums import HearingStatus, ReleaseReason
 from apps.hearings.models import Hearing
 from apps.orders import errors
 from apps.orders.enums import ItemSource, OrderStatus
-from apps.orders.models import Order
+from apps.orders.models import Order, OrderItemType
 from apps.orders.services import bulk, drafting, items
 from apps.orders.services.common import ProblemsError
 
@@ -112,7 +112,7 @@ def test_a_cognizance_preset_adds_delay_acceptance_only_when_delay_applies(
             "delay_application_id": str(uuid.uuid4()),
         },
     )
-    assert "ACCEPT_APPLICATION" not in [row.item_type.code for row in order.items.all()]
+    assert "APPLICATION_ACTION" not in [row.item_type.code for row in order.items.all()]
     monkeypatch.setattr("apps.cases.selectors.delay_applicable", lambda case_id: True)
     order = drafting.create_outside_hearing(
         case_id=case.pk,
@@ -125,29 +125,59 @@ def test_a_cognizance_preset_adds_delay_acceptance_only_when_delay_applies(
     )
     assert [row.item_type.code for row in order.items.order_by("position")][
         0
-    ] == "ACCEPT_APPLICATION"
+    ] == "APPLICATION_ACTION"
 
 
-def test_an_application_preset_adds_the_matching_item_with_its_target(case, drafter):
+def test_an_application_preset_adds_its_application_action_with_its_target(case, drafter):
+    """Catalogue #27: one Application action, whatever the outcome (spec 0033 #8.1)."""
     application = uuid.uuid4()
     order = drafting.create_outside_hearing(
         case_id=case.pk,
         actor=drafter,
-        preset={"kind": "APPLICATION", "action": "REJECT", "application_id": str(application)},
+        preset={"kind": "APPLICATION", "application_id": str(application)},
     )
     (item,) = order.items.all()
-    assert item.item_type.code == "REJECT_APPLICATION"
+    assert item.item_type.code == "APPLICATION_ACTION"
     assert item.target_id == application
     assert item.target_type == "APPLICATION"
+
+
+@pytest.mark.parametrize(
+    "preset, field",
+    [
+        ({"kind": "APPLICATION", "action": "ACCEPT", "application_id": "x"}, "preset.action"),
+        ({"kind": "APPLICATION"}, "preset.application_id"),
+    ],
+)
+def test_an_application_preset_takes_an_application_and_no_outcome(case, drafter, preset, field):
+    if "application_id" in preset:
+        preset["application_id"] = str(uuid.uuid4())
+    before = Order.objects.count()
+    with pytest.raises(ValidationError) as excinfo:
+        drafting.create_outside_hearing(case_id=case.pk, actor=drafter, preset=preset)
+    assert field in excinfo.value.detail
+    assert Order.objects.count() == before
+
+
+def test_the_withdrawn_application_items_are_not_seeded():
+    """Catalogue rev 22 withdrew #5, #6, #13 and #26 in favour of #27."""
+    withdrawn = {
+        "ACCEPT_APPLICATION",
+        "REJECT_APPLICATION",
+        "ACCEPTANCE_OF_BAIL",
+        "DISMISS_APPLICATION",
+    }
+    assert not OrderItemType.objects.filter(code__in=withdrawn).exists()
+    assert OrderItemType.objects.get(code="APPLICATION_ACTION").target_type == "APPLICATION"
 
 
 def test_a_failing_preset_leaves_no_order_behind(case, drafter):
     before = Order.objects.count()
     with pytest.raises(ValidationError) as excinfo:
         drafting.create_outside_hearing(
-            case_id=case.pk, actor=drafter, preset={"kind": "APPLICATION", "action": "ACCEPT"}
+            case_id=case.pk, actor=drafter, preset={"kind": "APPLICATION"}
         )
-    assert excinfo.value.detail["preset"][0].code == "E14011"
+    assert excinfo.value.detail["preset.application_id"][0].code == "E14011"
     assert Order.objects.count() == before
 
 
@@ -329,7 +359,6 @@ def test_gujarat_outside_a_hearing_is_normal_unless_taking_an_application_on_fil
         actor=drafter,
         preset={
             "kind": "APPLICATION",
-            "action": "ACCEPT",
             "application_id": str(uuid.uuid4()),
             "onboarding": True,
         },
@@ -341,7 +370,6 @@ def test_gujarat_outside_a_hearing_is_normal_unless_taking_an_application_on_fil
         order_type_code="NORMAL",
         preset={
             "kind": "APPLICATION",
-            "action": "ACCEPT",
             "application_id": str(uuid.uuid4()),
             "onboarding": True,
         },

@@ -34,6 +34,7 @@ class PresetSerializer(serializers.Serializer):
     """Items loaded in advance, outside a hearing (#5.2); not stored."""
 
     kind = serializers.ChoiceField(choices=["COGNIZANCE", "APPLICATION"])
+    # A cognizance preset's action; an application preset takes none (spec 0033 #8.1).
     action = serializers.CharField(max_length=32, required=False, allow_blank=True)
     application_id = serializers.UUIDField(required=False)
     delay_application_id = serializers.UUIDField(required=False)
@@ -256,12 +257,15 @@ class PendingCountsSerializer(serializers.Serializer):
 
 
 class ChangesSerializer(serializers.Serializer):
+    """The live view (#5.4). ``items`` and ``next_hearing`` come only when the order data
+    changed since the client's ``data_version``, or the client sent no versions."""
+
     text = serializers.CharField(allow_blank=True)
     rendered_html = serializers.CharField()
     text_version = serializers.IntegerField()
     data_version = serializers.IntegerField()
-    items = serializers.ListField(child=serializers.DictField())
-    next_hearing = serializers.DictField()
+    items = serializers.ListField(child=serializers.DictField(), required=False)
+    next_hearing = serializers.DictField(required=False)
     editing = serializers.DictField(allow_null=True)
 
 
