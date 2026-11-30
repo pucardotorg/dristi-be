@@ -36,6 +36,7 @@ from .models import (
     CaseDocument,
     CaseEvidence,
     CaseParticipant,
+    ComplaintSigningPackage,
     ContactType,
     ParticipantRole,
     PoaMandate,
@@ -45,6 +46,7 @@ from .models import (
 )
 from .services.case_types import CaseType, DocumentType, EvidenceType
 from .services.contacts import contacts_of, first
+from .services.signing import signer_ids
 
 
 class BlankAsNotGivenMixin:
@@ -875,9 +877,8 @@ class ParticipantUpdateSerializer(ContactListsSerializer, PartialUpdateSerialize
     """Body of PATCH /case-participants/{id} (spec 0021 §4.1).
 
     Changes the case's copy of the party's details; the institution row is
-    never changed, and the person only by ``permanent_address`` and
-    ``disability_status``. The role and person cannot change. A contact list
-    sent replaces the person's whole list. ``institution_contacts`` replaces
+    never changed, and the person only by ``disability_status``. The role and
+    person cannot change. A contact list sent replaces the person's whole list. ``institution_contacts`` replaces
     the institution's own lists in this case and nothing else; ``institution``
     re-links an institution participant to the one its PAN or CIN names, and
     may carry the lists too (spec 0021 §4.1).
@@ -897,9 +898,9 @@ class ParticipantUpdateSerializer(ContactListsSerializer, PartialUpdateSerialize
     # Institutions only. For an institution with no person acting for it,
     # ``name_at_filing`` and ``entity_name_at_filing`` are kept the same.
     entity_name_at_filing = serializers.CharField(max_length=256, required=False, allow_null=True)
-    # Individual complainants and POA holders only. Set on the person, which
-    # holds current data; it has no snapshot on the participant. ``null``
-    # makes it the participant's first address again.
+    # Individual complainants and POA holders only. The case's own, a
+    # PERMANENT_ADDRESS contact; the person is not changed. ``null`` makes it
+    # the participant's first address again.
     permanent_address = AddressInputSerializer(required=False, allow_null=True)
     is_party_in_person = serializers.BooleanField(required=False)
     # Individual complainants only; ``null`` clears the answer.
@@ -1100,11 +1101,11 @@ class CaseParticipantSerializer(serializers.ModelSerializer):
 
 
 class PreviewParticipantSerializer(CaseParticipantSerializer):
-    """A participant with the person's permanent address too.
+    """A participant with their permanent address on the case too.
 
-    ``permanent_address`` is the person's (an individual complainant or POA
-    holder), shown only when it differs from their first address: ``null``
-    means the same as the residential address, or none.
+    ``permanent_address`` (an individual complainant or POA holder) is shown
+    only when it differs from their first address: ``null`` means the same as
+    the residential address, or none.
     """
 
     permanent_address = serializers.SerializerMethodField()
@@ -1117,14 +1118,9 @@ class PreviewParticipantSerializer(CaseParticipantSerializer):
 
     @extend_schema_field(AddressSerializer(allow_null=True))
     def get_permanent_address(self, participant):
-        """Return the person's permanent address when it differs from their first address."""
-        person = participant.person
-        if person is None or person.permanent_address_id is None:
-            return None
-        primary = first(contacts_of(participant)[0], ContactType.ADDRESS)
-        if primary is not None and primary.address_id == person.permanent_address_id:
-            return None
-        return AddressSerializer(person.permanent_address).data
+        """Return their permanent address, stored only when it differs from their first address."""
+        row = first(contacts_of(participant)[0], ContactType.PERMANENT_ADDRESS)
+        return AddressSerializer(row.address).data if row else None
 
 
 class CasePreviewSerializer(CaseSerializer):
@@ -1202,3 +1198,112 @@ class SignedSerializer(serializers.ModelSerializer):
         model = CaseParticipant
         fields = ["case_participant_id", "has_signed", "signed_at", "signature_document_id"]
         read_only_fields = fields
+
+
+class SignatorySerializer(serializers.Serializer):
+    """One required signer, as the complaint's signature block names them."""
+
+    case_participant_id = serializers.UUIDField(source="key")
+    name = serializers.CharField()
+    label = serializers.CharField()
+    has_signed = serializers.BooleanField()
+    # Whether the requesting user signs as this signatory: the rule that lets
+    # them start the e-sign with this signatory's placeholder. Several rows
+    # may be true, or none.
+    is_me = serializers.BooleanField()
+
+
+class SignaturePlaceholderSerializer(serializers.Serializer):
+    """Where one signer's signature goes: pass it to ``POST /esign/_esign/`` as is."""
+
+    case_participant_id = serializers.UUIDField()
+    page = serializers.IntegerField()
+    x = serializers.FloatField()
+    y = serializers.FloatField()
+    width = serializers.FloatField()
+    height = serializers.FloatField()
+    signer_name = serializers.CharField()
+    reason = serializers.CharField()
+
+
+class ComplaintSigningPackageSerializer(serializers.ModelSerializer):
+    """The complaint PDF every signer of this round signs, and where each signs.
+
+    ``signing_file_id`` is the complaint with every uploaded document appended;
+    it never changes in a round. ``current_file_id`` is the file the next signer
+    passes to ``POST /esign/_esign/``: it starts as ``signing_file_id`` and
+    becomes each signer's signed copy, so every signature is on one file.
+    """
+
+    complaint_file_id = serializers.UUIDField(read_only=True)
+    signing_file_id = serializers.UUIDField(read_only=True)
+    current_file_id = serializers.UUIDField(read_only=True)
+    signatories = serializers.SerializerMethodField()
+    signature_placeholders = serializers.SerializerMethodField()
+
+    class Meta:
+        """Meta options."""
+
+        model = ComplaintSigningPackage
+        fields = [
+            "case_id",
+            "signing_round",
+            "status",
+            "complaint_file_id",
+            "signing_file_id",
+            "current_file_id",
+            "page_count",
+            "affidavit_page",
+            "signatories",
+            "signature_placeholders",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = fields
+
+    def _signed(self, package):
+        if not hasattr(self, "_signed_ids"):
+            self._signed_ids = {
+                str(pk)
+                for pk in CaseParticipant.objects.filter(
+                    case_id=package.case_id, has_signed=True
+                ).values_list("pk", flat=True)
+            }
+        return self._signed_ids
+
+    @extend_schema_field(SignatorySerializer(many=True))
+    def get_signatories(self, package):
+        """Each signer, in signature-block order, whether they have signed, and whether it is the caller.
+
+        ``is_me`` is worked out for the requesting user on every request, never
+        stored with the package, which answers differently for each user.
+        """
+        signed = self._signed(package)
+        request = self.context.get("request")
+        mine = signer_ids(package.case_id, request.user) if request else set()
+        rows = [
+            {**row, "has_signed": row["key"] in signed, "is_me": row["key"] in mine}
+            for row in package.signatories
+        ]
+        return SignatorySerializer(rows, many=True).data
+
+    @extend_schema_field(SignaturePlaceholderSerializer(many=True))
+    def get_signature_placeholders(self, package):
+        """One box per signer, on the page the signature block printed it."""
+        rows = [
+            {
+                "case_participant_id": row["key"],
+                **package.placeholders[row["key"]],
+                "signer_name": row["name"],
+                "reason": row["label"],
+            }
+            for row in package.signatories
+            if row["key"] in package.placeholders
+        ]
+        return SignaturePlaceholderSerializer(rows, many=True).data
+
+
+class ReturnToDraftSerializer(serializers.Serializer):
+    """Body of POST /cases/{id}/return-to-draft: why the filing is reopened."""
+
+    reason = serializers.CharField(max_length=500)
