@@ -48,6 +48,9 @@ def hearing_gone(application):
         return ExpiryReason.HEARING_PASSED
     if hearing.hearing_date < today():
         return ExpiryReason.HEARING_PASSED
+    if application.hearing_date and hearing.hearing_date != application.hearing_date:
+        # Moved while the application was not yet open, so no signal reached it (#13).
+        return ExpiryReason.HEARING_MOVED
     return None
 
 

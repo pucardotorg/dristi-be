@@ -25,7 +25,7 @@ from apps.files.documents import discard_documents, document_error, store_docume
 from .. import access, conf, errors
 from ..enums import ApplicationStatus, SigningMethod
 from ..models import Application
-from . import common, drafting, submission
+from . import common, drafting, numbering, submission
 from .common import Action
 
 logger = logging.getLogger(__name__)
@@ -83,7 +83,9 @@ def initiate(application_id, user, *, method, sign_placeholder=None):
         application = _signer_locked(application_id, user)
         drafting.require_hearing_upcoming(application)
         drafting.require_target_pending(application)
-    placeholder = dict(sign_placeholder or {})
+        numbering.require_configured(application)
+    # The box the template drew is the default; the client may still place it itself.
+    placeholder = dict(sign_placeholder or application.signature_placeholder or {})
     try:
         return initiate_esign(
             user=user,
@@ -151,6 +153,7 @@ def upload_signed_copy(application_id, user, upload):
         application = _signer_locked(application_id, user)
         drafting.require_hearing_upcoming(application)
         drafting.require_target_pending(application)
+        numbering.require_configured(application)
         try:
             file_ids = store_documents(
                 [upload], user_id=user.pk, tags=["applications", str(application.pk), "signed"]

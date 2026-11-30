@@ -12,6 +12,7 @@ import logging
 from django.db import transaction
 
 from ..enums import ApplicationStatus, WorkflowStatus
+from ..types.base import WAITING
 from . import common
 from .common import Action
 
@@ -70,6 +71,9 @@ def run(application_id):
                 attempt,
             )
             return application.workflow_status, attempt
+        if (result or {}).get(WAITING):
+            logger.info("event=APPLICATION_WORKFLOW_WAITING application_id=%s", application.pk)
+            return application.workflow_status, attempt - 1
         application.workflow_status = WorkflowStatus.DONE
         common.transition(
             application,

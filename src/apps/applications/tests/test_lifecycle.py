@@ -115,7 +115,9 @@ def test_e02_bail_onboarded_and_accepted_the_same_day(world):
         pass_order(application, onboard=True, decides=True, outcome="ACCEPTED")
     application.refresh_from_db()
     assert (application.status, application.workflow_status) == ("ACCEPTED", "PENDING")
-    assert workflows.run(application.pk)[0] == "DONE"
+    # No bail bond module yet: the workflow waits, PENDING, with nothing recorded (#12.2).
+    assert workflows.run(application.pk) == ("PENDING", 0)
+    assert not application.transitions.filter(action__startswith="WORKFLOW").exists()
 
 
 def test_e03_generic_deferred_then_dismissed(world, django_capture_on_commit_callbacks):

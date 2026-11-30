@@ -378,3 +378,117 @@ class TestPorts:
     def test_unconfigured_establishment(self, world, settings):
         settings.SCRUTINY_ESTABLISHMENT_ID = "not-a-uuid"
         assert ports.is_court_reader(world.staff, world.court.pk) is False
+
+
+def test_phone_of_an_accused_institution_counts_as_taken(world):
+    from apps.cases.models import CaseContact, ContactType
+    from apps.parties.tests.factories import make_institution
+
+    company = make_institution(entity_name="Acme Pvt Ltd")
+    CaseContact.objects.create(
+        case=world.case,
+        institution=company,
+        contact_type=ContactType.MOBILE_NUMBER,
+        value="+919822223333",
+        ordinal=1,
+    )
+    assert phone_taken(world.case.pk, world.complainant.pk, "+919822223333")
+    assert not phone_taken(world.case.pk, world.complainant.pk, "+919800000000")
+
+
+class TestEditLitigantPrefill:
+    """The prefill fits the schema and the completeness rules, so saving it back works (#3.4)."""
+
+    def institution(self, world, role, *, with_person):
+        from apps.cases.models import CaseContact, CaseParticipant, ContactType
+        from apps.parties.models import Person
+        from apps.parties.tests.factories import make_address, make_institution
+
+        company = make_institution(entity_name="Acme Pvt Ltd")
+        person = (
+            Person.objects.create(name="Rep", phone_number="+919833334444") if with_person else None
+        )
+        party = CaseParticipant.objects.create(
+            case=world.case,
+            institution=company,
+            person=person,
+            role=role,
+            ordinal=5,
+            name_at_filing="Rep" if with_person else None,
+            age_at_filing=40 if with_person else None,
+            designation_at_filing="Manager" if with_person else None,
+            entity_name_at_filing="Acme Pvt Ltd",
+            resides_within_jurisdiction=True if role == ParticipantRole.ACCUSED else None,
+        )
+        owner = {"case_participant": party} if with_person else {"institution": company}
+        # The institution's own address (LIT-21, ACC-8); the person's too, when one acts for it.
+        CaseContact.objects.create(
+            case=world.case,
+            institution=company,
+            contact_type=ContactType.ADDRESS,
+            address=make_address(),
+            ordinal=1,
+        )
+        if with_person:
+            CaseContact.objects.create(
+                case=world.case,
+                contact_type=ContactType.ADDRESS,
+                address=make_address(line1="Rep street"),
+                ordinal=1,
+                **owner,
+            )
+        CaseContact.objects.create(
+            case=world.case,
+            contact_type=ContactType.MOBILE_NUMBER,
+            value="+919833334444",
+            ordinal=1,
+            **owner,
+        )
+        return party
+
+    def test_institution_with_no_person_fits_the_schema(self, world):
+        import jsonschema
+
+        from apps.applications.types.edit_litigant import DETAILS_SCHEMA
+
+        party = self.institution(world, ParticipantRole.ACCUSED, with_person=False)
+        details = current_details(party)
+        assert "name" not in details
+        assert details["phone_number"] == "+919833334444"
+        assert details["addresses"]
+        assert list(jsonschema.Draft202012Validator(DETAILS_SCHEMA).iter_errors(details)) == []
+
+    def test_complainant_institution_changing_only_the_email(self, world):
+        party = self.institution(world, ParticipantRole.COMPLAINANT, with_person=True)
+        from apps.cases.models import Representation
+
+        Representation.objects.create(
+            case=world.case, advocate=world.a1.advocate_profile, case_participant=party
+        )
+        details = current_details(party)
+        assert details["representative"]["name"] == "Rep"
+        details["email"] = "new@acme.in"
+        response = client_for(world.a1).post(
+            f"/api/v1/cases/{world.case.pk}/applications/",
+            {
+                "application_type": "EDIT_LITIGANT_DETAILS",
+                "raised_by": str(world.a1.pk),
+                "litigant": str(party.pk),
+                "details": "<p>New email.</p>",
+                "data": {
+                    "participant_id": str(party.pk),
+                    "litigant_type": "INSTITUTION",
+                    "details": details,
+                },
+            },
+            format="json",
+        )
+        assert response.status_code == 201, response.json()
+        result = client_for(world.a1).post(
+            f"/api/v1/applications/{response.json()['id']}/proceed-to-sign/"
+        )
+        assert result.status_code == 200, result.json()
+        from apps.applications.models import Application
+
+        changes = Application.objects.get(pk=response.json()["id"]).data["changes"]
+        assert list(changes) == ["email"]

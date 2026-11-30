@@ -127,6 +127,12 @@ class Application(BaseExtendableModel, BaseModel, BaseAuditableModel):
     details = models.TextField(blank=True, help_text="Sanitised rich text (#3.3.1).")
     data = models.JSONField(default=dict, blank=True)
     hearing_id = models.UUIDField(null=True, blank=True, db_index=True)
+    hearing_date = models.DateField(
+        null=True,
+        blank=True,
+        help_text="The hearing's date when the application was bound to it. A hearing keeps "
+        "its id when moved, so a different date now means it moved (#13).",
+    )
     objection_to = models.OneToOneField(
         "self",
         null=True,
@@ -137,6 +143,11 @@ class Application(BaseExtendableModel, BaseModel, BaseAuditableModel):
     application_number = models.CharField(max_length=64, null=True, blank=True)
     earlier_application_number = models.CharField(max_length=64, null=True, blank=True)
     signing_file_id = models.CharField(max_length=64, blank=True)
+    signature_placeholder = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="Where the signature box was drawn on the copy to sign (#6.7); cleared with it.",
+    )
     signed_file_id = models.CharField(max_length=64, blank=True)
     demand_id = models.UUIDField(null=True, blank=True)
     submitted_at = models.DateTimeField(null=True, blank=True)

@@ -421,17 +421,73 @@ class TestSubmission:
         assert world.b1.mobile_number not in phones
         assert world.a1.mobile_number in phones
 
-    def test_submission_without_a_number_format(self, world):
+    def test_no_number_format_is_refused_before_signing(self, world):
         from apps.core.models import Configuration
 
         Configuration.objects.filter(config_key="submission_number_format").delete()
-        application = ready_to_sign(world)
-        esign = success_esign(application, world.a1)
-        response = confirm(world.a1, application, esign.pk)
+        app_id = (
+            client_for(world.a1)
+            .post(
+                f"/api/v1/cases/{world.case.pk}/applications/",
+                {
+                    "application_type": "GENERIC",
+                    "raised_by": str(world.a1.pk),
+                    "litigant": str(world.complainant.pk),
+                    "details": "<p>x</p>",
+                    "data": {"title": "T"},
+                },
+                format="json",
+            )
+            .json()["id"]
+        )
+        response = client_for(world.a1).post(f"/api/v1/applications/{app_id}/proceed-to-sign/")
         assert response.status_code == 503
         assert codes_of(response) == ["E13028"]
+        assert Application.objects.get(pk=app_id).status == "DRAFT"
+
+    def test_no_number_format_is_refused_at_sign_before_any_fee(self, world):
+        from apps.core.models import Configuration
+
+        set_config("applications", "fee.generic", "50")
+        application = ready_to_sign(world)
+        Configuration.objects.filter(config_key="submission_number_format").delete()
+        response = client_for(world.a1).post(
+            f"/api/v1/applications/{application.pk}/sign/",
+            {"method": "AADHAAR_ESIGN"},
+            format="json",
+        )
+        assert codes_of(response) == ["E13028"]
+        assert not Demand.objects.exists()
+
+    def test_paid_application_stuck_by_a_failed_submission_is_recovered(self, world):
+        from django.contrib.auth import get_user_model
+        from django.test import Client
+        from django.urls import reverse
+
+        from apps.core.models import Configuration
+
+        set_config("applications", "fee.generic", "50")
+        application = sign(world, ready_to_sign(world))
+        Configuration.objects.filter(config_key="submission_number_format").delete()
+        with pytest.raises(Exception):  # noqa: B017 - the payment actor gives up on E13028
+            pay_demand(application.demand_id, world.l1)
         application.refresh_from_db()
-        assert application.status == "PENDING_SIGNATURE"
+        assert application.status == "PENDING_PAYMENT"
+        assert Demand.objects.get(pk=application.demand_id).status == "PAID"
+
+        set_config("applications", "submission_number_format", "{filing_number}-AP{n}")
+        admin = get_user_model().objects.create_superuser(
+            mobile_number="+919999900009", password="x", name="Admin"
+        )
+        client = Client()
+        client.force_login(admin)
+        client.post(
+            reverse("admin:applications_application_changelist"),
+            {"action": "submit_paid_applications", "_selected_action": [str(application.pk)]},
+        )
+        application.refresh_from_db()
+        assert application.status == "PENDING_REVIEW"
+        assert application.application_number
 
     def test_clerk_of_another_advocate_sees_nothing(self, world):
         other_clerk = make_user(name="Other clerk", role=Role.CLERK)
@@ -462,3 +518,24 @@ def test_back_to_draft_keeps_a_copy_an_esign_is_working_on(
     with django_capture_on_commit_callbacks(execute=True):
         client_for(world.a1).post(f"/api/v1/applications/{application.pk}/back-to-draft/")
     assert File.objects.filter(pk=application.signing_file_id).exists()
+
+
+def test_signature_placeholder_is_kept_returned_and_used(world):
+    application = ready_to_sign(world)
+    assert set(application.signature_placeholder) == {"page", "x", "y", "width", "height"}
+    body = client_for(world.a1).get(f"/api/v1/applications/{application.pk}/").json()
+    assert body["signature_placeholder"] == application.signature_placeholder
+    assert client_for(world.b1).get(f"/api/v1/applications/{application.pk}/").status_code == 404
+    with (
+        mock.patch.object(signing, "initiate_esign") as started,
+        mock.patch("apps.applications.views.initiation_payload", return_value={}),
+    ):
+        client_for(world.a1).post(
+            f"/api/v1/applications/{application.pk}/sign/",
+            {"method": "AADHAAR_ESIGN"},
+            format="json",
+        )
+    assert started.call_args.kwargs["sign_placeholder"] == application.signature_placeholder
+    client_for(world.a1).post(f"/api/v1/applications/{application.pk}/back-to-draft/")
+    application.refresh_from_db()
+    assert application.signature_placeholder == {}

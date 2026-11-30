@@ -83,8 +83,15 @@ class TestTypeWorkflow:
         assert detail["workflow_summary"] == "Witness added"
 
     def test_t101_redelivered_run_does_nothing(self, world):
-        application = accept(submitted(world, "BAIL", side="ACCUSED", data={"bail_type": "CASH"}))
-        workflows.run(application.pk)
+        application = accept(
+            submitted(
+                world,
+                "ADDITION_OF_WITNESS",
+                data={"witnesses": [{"name": "W", "addresses": [{"city": "Kollam"}]}]},
+            )
+        )
+        with mock.patch.object(ports, "add_witnesses", return_value=None):
+            workflows.run(application.pk)
         status, _ = workflows.run(application.pk)
         assert status == "DONE"
         assert reload(application).transitions.filter(action="WORKFLOW_DONE").count() == 1
@@ -334,3 +341,64 @@ def test_sweep_is_not_stalled_by_applications_with_future_hearings(world):
     set_config("hearings", "business_date_override", "2026-11-16")
     assert expiry.sweep() == 1
     assert reload(late).status == "EXPIRED"
+
+
+class TestHearingMovedBeforeSubmission:
+    """A hearing keeps its id when moved: the bound date tells a move apart (#6.9 step 4, #13)."""
+
+    def move(self, hearing, days):
+        from django.db import transaction
+
+        from apps.hearings.models import HearingPurpose
+        from apps.hearings.services import reschedule
+
+        with transaction.atomic():
+            locked = type(hearing).objects.select_for_update().get(pk=hearing.pk)
+            reschedule.move(
+                locked,
+                to_date=TODAY + datetime.timedelta(days=days),
+                to_purpose=HearingPurpose.objects.get(code="APPEARANCE"),
+                reason_code="NOT_REACHED",
+                source="COURT_ADMIN",
+            )
+
+    def draft(self, world):
+        response = client_for(world.a1).post(
+            f"/api/v1/cases/{world.case.pk}/applications/",
+            {
+                "application_type": "POSTPONE_HEARING",
+                "raised_by": str(world.a1.pk),
+                "litigant": str(world.complainant.pk),
+                "details": "<p>Ill.</p>",
+                "data": {"reason_code": "ILLNESS", "proposed_date": "2026-12-20"},
+            },
+            format="json",
+        )
+        return response.json()["id"]
+
+    def test_moved_while_draft_refuses_proceed_to_sign(self, world):
+        hearing = schedule_hearing(world.case, TODAY + datetime.timedelta(days=9))
+        app_id = self.draft(world)
+        assert Application.objects.get(pk=app_id).hearing_date == hearing.hearing_date
+        self.move(hearing, 14)
+        response = client_for(world.a1).post(f"/api/v1/applications/{app_id}/proceed-to-sign/")
+        assert [e["code"] for e in response.json()["errors"]] == ["E13016"]
+
+    def test_moved_while_pending_payment_expires_on_submission(self, world):
+        from .factories import pay_demand, success_esign
+
+        set_config("applications", "fee.postpone_hearing", "10")
+        hearing = schedule_hearing(world.case, TODAY + datetime.timedelta(days=9))
+        app_id = self.draft(world)
+        client_for(world.a1).post(f"/api/v1/applications/{app_id}/proceed-to-sign/")
+        esign = success_esign(Application.objects.get(pk=app_id), world.a1)
+        client_for(world.a1).post(
+            f"/api/v1/applications/{app_id}/sign/confirm/",
+            {"transaction_id": str(esign.pk)},
+            format="json",
+        )
+        self.move(hearing, 14)
+        pay_demand(Application.objects.get(pk=app_id).demand_id, world.a1)
+        application = Application.objects.get(pk=app_id)
+        assert application.status == "EXPIRED"
+        assert application.transitions.get(action="EXPIRE").metadata["reason"] == "HEARING_MOVED"

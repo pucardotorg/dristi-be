@@ -15,9 +15,12 @@ from django.shortcuts import redirect, render
 from django.urls import path, reverse
 from simple_history.admin import SimpleHistoryAdmin
 
+from apps.api.errors import BusinessError
 from apps.core.mixins import AuditUserAdminMixin
+from apps.payments.enums import DemandStatus
+from apps.payments.models import Demand
 
-from .enums import OPEN_STATUSES, Outcome, WorkflowStatus
+from .enums import OPEN_STATUSES, ApplicationStatus, Outcome, WorkflowStatus
 from .models import (
     Application,
     ApplicationCounter,
@@ -26,7 +29,7 @@ from .models import (
     ApplicationType,
     OfficeMembership,
 )
-from .services import actions
+from .services import actions, submission
 from .tasks import run_type_workflow
 
 
@@ -105,7 +108,7 @@ class ApplicationAdmin(ReadOnlyAdminMixin, AuditUserAdminMixin, SimpleHistoryAdm
     search_fields = ("application_number", "earlier_application_number", "case__case_number")
     readonly_fields = [field.name for field in Application._meta.fields]
     inlines = (DocumentInline, TransitionInline)
-    actions = ("retry_type_workflow",)
+    actions = ("retry_type_workflow", "submit_paid_applications")
     change_form_template = "admin/applications/application/change_form.html"
 
     @admin.action(description="Retry type workflow")
@@ -124,6 +127,26 @@ class ApplicationAdmin(ReadOnlyAdminMixin, AuditUserAdminMixin, SimpleHistoryAdm
             run_type_workflow.send(str(application.pk))
             count += 1
         self.message_user(request, f"Queued {count} type workflow(s).")
+
+    @admin.action(description="Submit paid applications still pending payment")
+    def submit_paid_applications(self, request, queryset):
+        """Recover applications whose fee was collected but whose submission failed (#6.8)."""
+        if not request.user.has_perm("applications.change_application"):
+            self.message_user(
+                request, "You do not have permission to submit applications.", messages.ERROR
+            )
+            return
+        paid = Demand.objects.filter(status=DemandStatus.PAID).values("pk")
+        submitted = 0
+        for application in queryset.filter(
+            status=ApplicationStatus.PENDING_PAYMENT, demand_id__in=paid
+        ):
+            try:
+                if submission.submit_paid(application.demand_id, actor=request.user):
+                    submitted += 1
+            except BusinessError as exc:
+                self.message_user(request, f"{application.pk}: {exc.detail}", messages.ERROR)
+        self.message_user(request, f"Submitted {submitted} application(s).")
 
     def get_urls(self):
         return [

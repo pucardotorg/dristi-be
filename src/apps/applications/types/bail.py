@@ -4,7 +4,7 @@ from decimal import Decimal, InvalidOperation
 
 from ..enums import Side
 from ..signals import bail_bond_requested
-from .base import ApplicationTypeSpec, Problems
+from .base import WAITING, ApplicationTypeSpec, Problems
 from .common import ADDRESS_SCHEMA, address_problems, address_text, format_rupees
 from .simple import side_only
 
@@ -132,4 +132,8 @@ class Bail(ApplicationTypeSpec):
         receivers = bail_bond_requested.send(
             sender=type(app), application_id=app.pk, case_id=app.case_id, order_id=order_id
         )
+        if not receivers:
+            # No bail bond module yet: stay PENDING so it is picked up once one exists
+            # (#12.2, question 12).
+            return {WAITING: True}
         return {"bail_bond_requested": True, "receivers": len(receivers)}

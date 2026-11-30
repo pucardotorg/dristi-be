@@ -79,25 +79,38 @@ def on_payment_completed(sender, payment, demand, items, demand_paid, **kwargs):
     """
     if not demand_paid:
         return
+    submit_paid(demand.pk, payment_id=payment.pk)
+
+
+def submit_paid(demand_id, *, payment_id=None, actor=None):
+    """Submit the ``PENDING_PAYMENT`` application of a paid demand; a no-op otherwise.
+
+    The receiver's body, and the admin's way to recover an application whose
+    submission failed after the fee was collected (the payment actor gives up).
+    Returns whether it submitted.
+    """
     with transaction.atomic():
         application = (
             Application.objects.select_for_update(of=("self",))
             .select_related("application_type", "case", "case__court")
-            .filter(demand_id=demand.pk)
+            .filter(demand_id=demand_id)
             .first()
         )
         if application is None or application.status != S.PENDING_PAYMENT:
-            return
+            return False
         if application.is_objection and application.objection_to.status not in OPEN_TARGET:
             # Paid after its target was decided (#9): nothing to submit to. The money is
             # the payments module's to refund; the objection stays here, to be deleted.
             logger.warning(
                 "event=APPLICATION_OBJECTION_PAID_LATE application_id=%s", application.pk
             )
-            return
-        common.transition(application, Action.PAY, None, metadata={"payment_id": str(payment.pk)})
+            return False
+        common.transition(
+            application, Action.PAY, actor, metadata={"payment_id": str(payment_id or "")}
+        )
         ports.tasks.complete("pay_application_fee", application)
-        submit(application, None)
+        submit(application, actor)
+        return True
 
 
 def submit(application, actor):

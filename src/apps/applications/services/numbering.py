@@ -76,6 +76,13 @@ def _allot(application, kind, fmt, scope, yearly):
     raise BusinessError(errors.NUMBER_TAKEN)
 
 
+def require_configured(application):
+    """``503 E13028`` unless the state can number a submission; checked before any money moves."""
+    settings = conf.numbering(ports.state_code(application.case))
+    if not settings["numbers_from_cis"] and not settings["submission_number_format"]:
+        raise BusinessError(errors.NUMBERING_NOT_CONFIGURED)
+
+
 def allot_submission_number(application):
     """Set ``application_number`` at submission (#6.9 step 1). The caller holds the lock."""
     settings = conf.numbering(ports.state_code(application.case))

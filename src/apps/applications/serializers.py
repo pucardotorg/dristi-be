@@ -219,6 +219,7 @@ class ApplicationDetailSerializer(serializers.Serializer):
     hearing = serializers.DictField(allow_null=True)
     documents = serializers.ListField(child=serializers.DictField())
     signed_file_id = serializers.CharField(allow_null=True)
+    signature_placeholder = serializers.DictField(allow_null=True)
     signed_at = serializers.DateTimeField(allow_null=True)
     signing_methods = serializers.ListField(child=serializers.CharField())
     fee = serializers.CharField()

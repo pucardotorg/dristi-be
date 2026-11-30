@@ -432,6 +432,10 @@ def detail(app, user):
             for d, name in named
         ],
         "signed_file_id": app.signed_file_id or None,
+        # The box to place the e-sign in, for the drafting circle while it is to be signed.
+        "signature_placeholder": app.signature_placeholder or None
+        if app.status == S.PENDING_SIGNATURE and in_circle
+        else None,
         "signed_at": sign_row.created_at if sign_row else None,
         "signing_methods": list(conf.signing_methods()),
         "fee": str(fee),

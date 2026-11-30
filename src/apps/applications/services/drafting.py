@@ -36,7 +36,7 @@ from ..enums import ApplicationStatus
 from ..models import Application, ApplicationDocument, ApplicationType
 from ..types import registry
 from ..types.base import FieldProblem, FilerContext
-from . import common, rendering, richtext
+from . import common, numbering, rendering, richtext
 from .calendar import today
 from .common import Action
 
@@ -263,6 +263,7 @@ def apply_initial_fields(application, ctx, data):
     if application.spec.needs_hearing:
         hearing = scheduled_hearing(application.case_id)
         application.hearing_id = hearing.id if hearing else None
+        application.hearing_date = hearing.hearing_date if hearing else None
     _validate_draft(application)
 
 
@@ -436,7 +437,12 @@ def require_hearing_upcoming(application):
     if not application.spec.needs_hearing:
         return
     upcoming = scheduled_hearing(application.case_id)
-    if upcoming is None or upcoming.id != application.hearing_id or upcoming.hearing_date < today():
+    if (
+        upcoming is None
+        or upcoming.id != application.hearing_id
+        or upcoming.hearing_date != application.hearing_date
+        or upcoming.hearing_date < today()
+    ):
         raise BusinessError(errors.HEARING_NOT_UPCOMING)
 
 
@@ -459,12 +465,14 @@ def proceed_to_sign(application_id, user, *, version=None):
         _check_parties(application, None, raised_by_given=False, litigant_given=True)
         require_hearing_upcoming(application)
         require_target_pending(application)
+        numbering.require_configured(application)
         application.spec.prepare(application)
         try:
-            file_id, _ = rendering.render_and_store(application, user)
+            file_id, placeholder = rendering.render_and_store(application, user)
         except PDFError as exc:
             raise pdf_errors.api_error(exc) from exc
         application.signing_file_id = file_id
+        application.signature_placeholder = placeholder
         common.transition(application, Action.PROCEED_TO_SIGN, user, to_status=S.PENDING_SIGNATURE)
         ports.tasks.open("sign_application", application, users=[application.raised_by_id])
         from . import notifications
@@ -479,6 +487,7 @@ def back_to_draft(application_id, user, *, version=None):
         application = _filer_locked(application_id, user, Action.BACK_TO_DRAFT, version)
         superseded = application.signing_file_id
         application.signing_file_id = ""
+        application.signature_placeholder = {}
         common.transition(application, Action.BACK_TO_DRAFT, user, to_status=S.DRAFT)
         ports.tasks.expire("sign_application", application, reason="BACK_TO_DRAFT")
         # The superseded copy to sign is released unless an e-sign still works on it;

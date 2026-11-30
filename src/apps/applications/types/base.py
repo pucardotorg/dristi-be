@@ -20,6 +20,9 @@ if TYPE_CHECKING:  # pragma: no cover
     from ..ports import CaseAccess
 
 EMPTY_SCHEMA = {"type": "object", "maxProperties": 0}
+# Returned by ``on_accept`` when the module that takes over does not exist yet: the
+# workflow stays PENDING, with nothing recorded, and a later run picks it up.
+WAITING = "waiting_for_receiver"
 
 
 @dataclass(frozen=True)

@@ -7,7 +7,15 @@ values is computed at *Proceed to sign* into ``data.changes`` (``prepare``), so
 the template and the court see what changes.
 """
 
-from apps.cases.models import CaseContact, ContactType, ParticipantRole, Representation
+from django.db.models import Q
+
+from apps.cases.models import (
+    CaseContact,
+    CaseParticipant,
+    ContactType,
+    ParticipantRole,
+    Representation,
+)
 from apps.cases.serializers import CaseParticipantSerializer
 
 from .. import conf, errors, ports
@@ -68,6 +76,7 @@ REQUIRED = {
         "addresses",
     ),
 }
+ADDRESS_KEYS = ("line1", "city", "district", "state", "pincode", "police_station")
 REPRESENTATIVE_REQUIRED = ("phone_number", "name", "age", "designation", "addresses")
 
 
@@ -240,32 +249,43 @@ def current_details(participant) -> dict:
     """The participant's current values under the ``details`` keys (#3.4 prefill)."""
     data = CaseParticipantSerializer(participant).data
     institution = data.get("institution")
-    # An institution with no person acting for it keeps its contacts on the institution.
-    contacts = institution if institution and not participant.person_id else data
-    addresses = [
-        {
-            key: address.get(key) or ""
-            for key in ("line1", "city", "district", "state", "pincode", "police_station")
-        }
-        for address in contacts.get("addresses") or []
-    ]
-    details = {
+    person = {
         "name": participant.name_at_filing,
         "age": participant.age_at_filing,
         "gender": participant.gender_at_filing,
         "disability_status": data.get("disability_status"),
         "designation": participant.designation_at_filing,
-        "phone_number": (contacts.get("mobile_numbers") or [None])[0],
-        "email": (contacts.get("email_addresses") or [None])[0],
-        "addresses": addresses,
+        **_contacts(data),
     }
-    if institution:
-        details.update(
-            entity_type=institution.get("entity_type"),
-            entity_name=participant.entity_name_at_filing or institution.get("entity_name"),
-            cin_or_pan=institution.get("cin") or institution.get("pan"),
-        )
-    return details
+    if not institution:
+        return _given(person)
+    details = {
+        "entity_type": institution.get("entity_type"),
+        "entity_name": participant.entity_name_at_filing or institution.get("entity_name"),
+        "cin_or_pan": institution.get("cin") or institution.get("pan"),
+        **_contacts(institution),
+    }
+    if participant.person_id and participant.role == ParticipantRole.COMPLAINANT:
+        # The person acting for a complainant institution is its representative (LIT-22..26).
+        details["representative"] = _given(person) or None
+    return _given(details)
+
+
+def _contacts(source):
+    """The primary phone and email, and the addresses, of a serialized contact owner."""
+    return {
+        "phone_number": (source.get("mobile_numbers") or [None])[0],
+        "email": (source.get("email_addresses") or [None])[0],
+        "addresses": [
+            {key: address.get(key) or "" for key in ADDRESS_KEYS}
+            for address in source.get("addresses") or []
+        ],
+    }
+
+
+def _given(values):
+    """Only the keys with a value, so the prefill always fits ``DETAILS_SCHEMA``."""
+    return {key: value for key, value in values.items() if value not in (None, "")}
 
 
 def compute_changes(participant, data) -> dict:
@@ -287,13 +307,21 @@ def compute_changes(participant, data) -> dict:
 
 def phone_taken(case_id, participant_id, phone) -> bool:
     """The number belongs to another complainant, accused, PoA holder or advocate (``LIT-3``)."""
+    # An institution's own contacts have no participant; they count too.
     others = CaseContact.objects.filter(
+        Q(case_participant__isnull=True) | Q(case_participant__is_active=True),
         case_id=case_id,
         is_active=True,
         contact_type=ContactType.MOBILE_NUMBER,
         value=phone,
-        case_participant__is_active=True,
     ).exclude(case_participant_id=participant_id)
+    own_institution = (
+        CaseParticipant.objects.filter(pk=participant_id)
+        .values_list("institution_id", flat=True)
+        .first()
+    )
+    if own_institution:
+        others = others.exclude(case_participant__isnull=True, institution_id=own_institution)
     if others.exists():
         return True
     return Representation.objects.filter(

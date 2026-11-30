@@ -235,6 +235,14 @@ def pass_order(application, *, order_id=None, order_date=None, moves_hearing=Fal
     )
 
 
+def _hearing_date(hearing_id):
+    from apps.hearings.models import Hearing
+
+    if hearing_id is None:
+        return None
+    return Hearing.objects.values_list("hearing_date", flat=True).get(pk=hearing_id)
+
+
 def submitted(world, code="GENERIC", *, side="COMPLAINANT", data=None, **fields):
     """An application submitted straight to ``PENDING_REVIEW`` (or ``SUBMITTED``), as filing leaves it."""
     from apps.applications.services import numbering
@@ -252,7 +260,8 @@ def submitted(world, code="GENERIC", *, side="COMPLAINANT", data=None, **fields)
         raised_on_behalf_of=litigant.pk,
         details="<p>Because.</p>",
         data=data or ({"title": "Request"} if code == "GENERIC" else {}),
-        hearing_id=fields.pop("hearing_id", None),
+        hearing_id=(hearing_id := fields.pop("hearing_id", None)),
+        hearing_date=_hearing_date(hearing_id),
         objection_to=fields.pop("objection_to", None),
         signed_file_id="signed-file",
         **fields,
