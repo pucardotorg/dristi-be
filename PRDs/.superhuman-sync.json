@@ -850,14 +850,14 @@
     "evidence-marking.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-uJ7EU__l31",
       "title": "Evidence Marking",
-      "contentHash": "b7f050c77df9",
-      "pageUpdatedAt": 1795792203.094,
+      "contentHash": "3aa3ffcba98a",
+      "pageUpdatedAt": 1796038985.114,
       "calloutElementId": "cl-7uRzGyNRi6",
       "sections": [
         {
           "key": "# Evidence Marking",
           "elementId": "cl-9UG991cb9b",
-          "hash": "2048b3d723b5"
+          "hash": "a73aa5361d7b"
         },
         {
           "key": "# 1. The flow",
@@ -887,7 +887,7 @@
         {
           "key": "# 6. Sequences by state",
           "elementId": "cl-bVv1B0MUvy",
-          "hash": "28ee9dec5f5a"
+          "hash": "4b2945552c21"
         },
         {
           "key": "# 7. Enhancements",
@@ -1078,14 +1078,14 @@
     "case-file.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-WBYZ9C_w-f",
       "title": "Case File",
-      "contentHash": "32bdf65a9385",
-      "pageUpdatedAt": 1795951354.815,
+      "contentHash": "780a65d16de0",
+      "pageUpdatedAt": 1796038956.07,
       "calloutElementId": "cl-GBIPaWffYt",
       "sections": [
         {
           "key": "# Case File",
           "elementId": "cl-BmcOXCAhTU",
-          "hash": "841d2993b714"
+          "hash": "61069d5fe230"
         },
         {
           "key": "# 1. Categories",
@@ -1095,7 +1095,7 @@
         {
           "key": "# 2. How the case file is ordered",
           "elementId": "cl-2tnyyODqED",
-          "hash": "9ad5b107c635"
+          "hash": "85826ae8a5e1"
         },
         {
           "key": "# 3. Viewing the case file",
