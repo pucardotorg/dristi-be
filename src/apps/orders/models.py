@@ -404,26 +404,31 @@ class OrderLinkedDocument(BaseModel):
         ]
 
 
-class OrderShortcut(BaseModel, BaseAuditableModel):
-    """A person's own text shortcut (spec 0039 #3.6, ``SHC-``).
+class TextTemplate(BaseModel, BaseAuditableModel):
+    """A person's own template: saved text inserted where they type (spec 0039 #3.6).
 
-    ``scope`` lists the screens it is offered on (a JSON list: the portable
-    stand-in for the spec's ``ArrayField``, which SQLite does not have).
+    ``templates.md``: a name (``TMP-01``), formatted text (``TMP-02``) and a
+    scope (``TMP-03``) of the owner (``TMP-13``), the case type — empty for
+    every case type (``TMP-09``, ``TMP-12``) — and the screens it is offered on,
+    set by the screen it was created on, never chosen (``TMP-14``). ``screens``
+    is a JSON list: the portable stand-in for the spec's ``ArrayField``, which
+    SQLite does not have.
     """
 
     owner = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="shortcuts"
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="text_templates"
     )
     name = models.CharField(max_length=64)
     body = models.TextField()
-    scope = models.JSONField(default=list)
+    case_type = models.CharField(max_length=32, blank=True)
+    screens = models.JSONField(default=list)
 
     class Meta(BaseModel.Meta):
         """Meta options."""
 
         ordering = ("name",)
         constraints = [
-            models.UniqueConstraint(Lower("name"), "owner", name="orders_shortcut_name_unique"),
+            models.UniqueConstraint(Lower("name"), "owner", name="orders_template_name_unique"),
         ]
 
     def __str__(self):

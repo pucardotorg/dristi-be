@@ -9,6 +9,7 @@ from rest_framework.exceptions import ValidationError
 from apps.api.errors import BusinessError
 from apps.orders import field_schema
 from apps.orders.enums import ItemSource, OrderStatus
+from apps.orders.handlers.base import Problem
 from apps.orders.models import Order, OrderItem, OrderItemCombinationRule, OrderItemType
 from apps.orders.services import drafting, items, lifecycle
 from apps.orders.services.common import ProblemsError
@@ -234,10 +235,11 @@ def test_a_hearing_purpose_must_be_an_active_one(order):
     assert [p.code for p in purpose_problems("RETIRED")] == ["INVALID_PURPOSE"]
 
 
-def test_a_person_chosen_must_be_in_the_case(order, filler):
+def test_a_recipient_must_be_in_the_case(order, filler):
+    stranger = {"recipient_id": str(uuid.uuid4())}
     with pytest.raises(ValidationError) as excinfo:
-        add(order, "ISSUE_OF_SUMMONS", filler, values={"party_names": [str(uuid.uuid4())]})
-    assert excinfo.value.detail["values.party_names"][0].code == "E14011"
+        add(order, "ISSUE_OF_SUMMONS", filler, values={"recipients": [stranger]})
+    assert excinfo.value.detail["values.recipients[0].recipient_id"][0].code == "E14011"
 
 
 def test_summons_default_to_every_accused_without_guessing_the_rest(order, filler, case):
@@ -245,14 +247,25 @@ def test_summons_default_to_every_accused_without_guessing_the_rest(order, fille
 
     accused = CaseParticipant.objects.get(case=case, role=ParticipantRole.ACCUSED)
     item = add(order, "ISSUE_OF_SUMMONS", filler)
-    assert item.values["party_names"] == [str(accused.pk)]
-    assert item.values["party_taking_steps"] == "COMPLAINANT"
-    assert "recipients" not in item.values
+    # One entry per person, as spec 0028 #5.1 takes; channels and addresses are not guessed.
+    assert item.values == {
+        "recipients": [
+            {
+                "recipient_id": str(accused.pk),
+                "recipient_type": "ACCUSED",
+                "party_taking_steps": "COMPLAINANT",
+            }
+        ]
+    }
 
 
-def test_given_values_win_over_defaults(order, filler):
-    item = add(order, "ISSUE_OF_SUMMONS", filler, values={"party_taking_steps": "ACCUSED"})
-    assert item.values["party_taking_steps"] == "ACCUSED"
+def test_given_values_win_over_defaults(order, filler, case):
+    from apps.cases.models import CaseParticipant, ParticipantRole
+
+    accused = str(CaseParticipant.objects.get(case=case, role=ParticipantRole.ACCUSED).pk)
+    given = [{"recipient_id": accused, "party_taking_steps": "ACCUSED", "channels": ["EMAIL"]}]
+    item = add(order, "ISSUE_OF_SUMMONS", filler, values={"recipients": given})
+    assert item.values == {"recipients": given}
 
 
 def test_the_witness_defaults_only_when_the_case_has_exactly_one(order, filler, case):
@@ -387,7 +400,7 @@ def test_items_of_another_case_have_their_own_defaults(order, filler, courtroom)
     outside = d.create_outside_hearing(case_id=other.pk, actor=filler)
     mine = add(order, "ISSUE_OF_SUMMONS", filler)
     theirs = add(outside, "ISSUE_OF_SUMMONS", filler)
-    assert mine.values["party_names"] != theirs.values["party_names"]
+    assert mine.values["recipients"] != theirs.values["recipients"]
 
 
 def test_participant_ids_compare_as_uuids(order):
@@ -405,7 +418,10 @@ def test_a_participant_id_in_capitals_is_one_of_the_case(order, filler):
 
     (accused,) = _party_ids(order, ("ACCUSED",))
     item = items.add(
-        order.pk, "ISSUE_OF_SUMMONS", actor=filler, values={"party_names": [accused.upper()]}
+        order.pk,
+        "ISSUE_OF_SUMMONS",
+        actor=filler,
+        values={"recipients": [{"recipient_id": accused.upper()}]},
     )
     assert item.pk
 
@@ -589,7 +605,7 @@ def test_a_target_refused_later_stops_the_order_data_being_complete(order, fille
     real = items.handler_for
     monkeypatch.setattr(items, "handler_for", lambda item_type: _RefusingTarget(real(item_type)))
     assert items.completion_problems(Order.objects.get(pk=order.pk)) == [
-        ("items[1].target_id", "The application is not on this case.")
+        ("items[1].target_id", "The application is not on this case.", "NOT_ON_CASE")
     ]
 
 
@@ -641,3 +657,207 @@ def test_confirm_paid_needs_a_witness_batta_of_a_triggered_order(order, filler):
     with pytest.raises(BusinessError) as excinfo:
         items.confirm_paid(order.pk, batta.pk, user=filler)
     assert code(excinfo) == "E14001"
+
+
+# -- a handler's own error codes (#1.2, #11.6) ------------------------------------------
+
+# A code registered by another module stands for the owning module's (``E12003`` once
+# ``apps.processes`` is installed): any registered code is reported as given.
+OWNED = "E10003"
+
+
+class _OwningModuleRefusal:
+    """A handler refusing a value with its own module's registered code, as processes does."""
+
+    def __init__(self, real, *, on_complete):
+        self.real, self.on_complete = real, on_complete
+
+    def __getattr__(self, name):
+        return getattr(self.real, name)
+
+    def validate(self, ctx, values, *, complete):
+        if complete != self.on_complete:
+            return []
+        return [Problem("values.amount", OWNED, "Refused by the module that owns the item.")]
+
+
+def _refusing(monkeypatch, *, on_complete):
+    real = items.handler_for
+    monkeypatch.setattr(
+        items,
+        "handler_for",
+        lambda item_type: _OwningModuleRefusal(real(item_type), on_complete=on_complete),
+    )
+
+
+def test_a_handlers_registered_code_is_kept_when_a_save_is_refused(order, filler, monkeypatch):
+    from apps.api.errors import error_items
+
+    _refusing(monkeypatch, on_complete=False)
+    with pytest.raises(ValidationError) as excinfo:
+        add(order, "COST", filler, values={**COST, "pay_by": "2026-13-01"})
+    reported = {(e["field"], e["code"]) for e in error_items(excinfo.value)}
+    # The owning module's code as given; this module's own check under E14011.
+    assert reported == {("values.amount", OWNED), ("values.pay_by", "E14011")}
+
+
+def test_a_handlers_registered_code_is_kept_when_completion_is_refused(order, filler, monkeypatch):
+    from apps.api.errors import error_items
+
+    add(order, "COST", filler, values={key: COST[key] for key in COST if key != "pay_by"})
+    _refusing(monkeypatch, on_complete=True)
+    with pytest.raises(ProblemsError) as excinfo:
+        lifecycle.mark_complete(order.pk, actor=filler)
+    assert excinfo.value.error.code == "E14012"
+    reported = {(e["field"], e["code"]) for e in error_items(excinfo.value)}
+    assert reported == {("items[1].values.amount", OWNED), ("items[1].values.pay_by", "E14012")}
+    # The order screen lists the same problems, each with its own code.
+    item = order.items.get()
+    assert {(p.field, p.code) for p in items.item_problems(order, item)} == {
+        ("values.amount", OWNED),
+        ("values.pay_by", "REQUIRED"),
+    }
+
+
+def test_a_missing_field_the_handler_reports_is_reported_once_with_its_code(
+    order, filler, monkeypatch
+):
+    from apps.api.errors import error_items
+
+    # ``amount`` is mandatory in the catalogue, and the owning module refuses it too.
+    add(order, "COST", filler, values={key: COST[key] for key in COST if key != "amount"})
+    _refusing(monkeypatch, on_complete=True)
+    with pytest.raises(ProblemsError) as excinfo:
+        lifecycle.mark_complete(order.pk, actor=filler)
+    reported = [(e["field"], e["code"]) for e in error_items(excinfo.value)]
+    assert reported == [("items[1].values.amount", OWNED)]
+    item = order.items.get()
+    assert [(p.field, p.code) for p in items.item_problems(order, item)] == [
+        ("values.amount", OWNED)
+    ]
+
+
+def test_a_missing_field_the_handler_is_silent_on_is_still_required(order, filler):
+    add(order, "COST", filler, values={key: COST[key] for key in COST if key != "amount"})
+    item = order.items.get()
+    assert [(p.field, p.code) for p in items.item_problems(order, item)] == [
+        ("values.amount", "REQUIRED")
+    ]
+
+
+# -- process items in the shape spec 0028 #5.1 takes ------------------------------------
+
+
+def _recipients(case):
+    from apps.cases.models import CaseParticipant, ParticipantRole
+
+    accused = CaseParticipant.objects.get(case=case, role=ParticipantRole.ACCUSED)
+    return [
+        {
+            "recipient_id": str(accused.pk),
+            "party_taking_steps": "COMPLAINANT",
+            "channels": ["SMS", "RPAD"],
+            "addresses": [],
+            "new_destinations": [{"kind": "MOBILE", "value": "9876543210"}],
+            "police_station": None,
+        }
+    ]
+
+
+def test_a_bailable_warrant_completes_only_with_its_bond_amount_and_sureties(order, filler, case):
+    """Catalogue #10: warrant type, and for a bailable warrant the bond amount and sureties."""
+    item = add(
+        order,
+        "ISSUE_OF_WARRANTS",
+        filler,
+        values={"recipients": _recipients(case), "warrant_type": "BAILABLE"},
+    )
+    with pytest.raises(ProblemsError) as excinfo:
+        lifecycle.mark_complete(order.pk, actor=filler)
+    assert set(dict(excinfo.value.problems)) == {
+        "items[1].values.bond_amount",
+        "items[1].values.sureties",
+    }
+    values = {**item.values, "bond_amount": "10000.00", "sureties": 2}
+    items.update(order.pk, item.pk, values, actor=filler)
+    lifecycle.mark_complete(order.pk, actor=filler)
+    item.refresh_from_db()
+    # The item's other fields are stored as given, for the processes handler (#9.3).
+    assert {key: item.values[key] for key in ("warrant_type", "bond_amount", "sureties")} == {
+        "warrant_type": "BAILABLE",
+        "bond_amount": "10000.00",
+        "sureties": 2,
+    }
+
+
+def test_a_warrant_needs_its_type_and_refuses_sureties_that_are_not_a_whole_number(
+    order, filler, case
+):
+    with pytest.raises(ValidationError) as excinfo:
+        add(
+            order,
+            "ISSUE_OF_WARRANTS",
+            filler,
+            values={"recipients": _recipients(case), "warrant_type": "BAILABLE", "sureties": 0},
+        )
+    assert excinfo.value.detail["values.sureties"][0].code == "E14011"
+    add(order, "ISSUE_OF_WARRANTS", filler, values={"recipients": _recipients(case)})
+    with pytest.raises(ProblemsError) as excinfo:
+        lifecycle.mark_complete(order.pk, actor=filler)
+    # Until apps.processes registers, the catalogue's own check reports it, once.
+    fields = [field for field, _ in excinfo.value.problems]
+    assert fields.count("items[1].values.warrant_type") == 1
+    assert excinfo.value.codes[fields.index("items[1].values.warrant_type")] == "E14012"
+
+
+class _ProcessesWarrantHandler:
+    """Stands in for apps.processes: a missing warrant type is its ``E12020`` (0028 #5.2)."""
+
+    def __init__(self, real):
+        self.real = real
+
+    def __getattr__(self, name):
+        return getattr(self.real, name)
+
+    def validate(self, ctx, values, *, complete):
+        if complete and not values.get("warrant_type"):
+            return [Problem("values.warrant_type", OWNED, "Choose the warrant type.")]
+        return []
+
+
+def test_a_missing_warrant_type_is_the_processes_handlers_once_it_registers(
+    order, filler, case, monkeypatch
+):
+    from apps.api.errors import error_items
+
+    real = items.handler_for
+    monkeypatch.setattr(items, "handler_for", lambda t: _ProcessesWarrantHandler(real(t)))
+    add(order, "ISSUE_OF_WARRANTS", filler, values={"recipients": _recipients(case)})
+    with pytest.raises(ProblemsError) as excinfo:
+        lifecycle.mark_complete(order.pk, actor=filler)
+    # Reported once, with the owning module's code, not also as this module's REQUIRED.
+    assert [(e["field"], e["code"]) for e in error_items(excinfo.value)] == [
+        ("items[1].values.warrant_type", OWNED)
+    ]
+
+
+def test_a_notice_is_added_with_its_only_notice_type(order, filler, case):
+    item = add(order, "ISSUE_OF_NOTICE", filler)
+    assert item.values["notice_type"] == "DELAY_CONDONATION"
+    with pytest.raises(ValidationError) as excinfo:
+        add(order, "ISSUE_OF_NOTICE", filler, values={"notice_type": "SHOW_CAUSE"})
+    assert "values.notice_type" in excinfo.value.detail
+
+
+def test_the_old_flat_process_values_are_refused(order, filler, case):
+    from apps.cases.models import CaseParticipant, ParticipantRole
+
+    accused = str(CaseParticipant.objects.get(case=case, role=ParticipantRole.ACCUSED).pk)
+    with pytest.raises(ValidationError) as excinfo:
+        add(
+            order,
+            "ISSUE_OF_SUMMONS",
+            filler,
+            values={"party_names": [accused], "party_taking_steps": "COMPLAINANT"},
+        )
+    assert {"values.party_names", "values.party_taking_steps"} <= set(excinfo.value.detail)

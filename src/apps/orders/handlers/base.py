@@ -15,6 +15,13 @@ from uuid import UUID
 class ItemContext:
     """What a handler may know about the order item it is asked about.
 
+    ``hearing_id`` is the hearing the order is passed in, if any. It is never
+    the hearing a process belongs to (``PRC-06``): that is ``listed_hearing_id``,
+    the hearing the order lists — the one its ``HEARING`` step confirmed, else
+    the case's scheduled hearing — or ``None`` when the case is not listed
+    again. ``listed_hearing_id`` is set only for ``execute``, once the hearing
+    step has run (#9.2); before triggering it is ``None``.
+
     ``item_id`` is empty while an item is being added; ``source`` is the
     ``ItemSource`` of the person or process adding it, empty when reading an
     item that already exists.
@@ -27,11 +34,17 @@ class ItemContext:
     target_id: UUID | None = None
     item_id: UUID | None = None
     source: str = ""
+    listed_hearing_id: UUID | None = None
 
 
 @dataclass(frozen=True)
 class Problem:
-    """Something wrong with an item: ``field`` is ``values.<key>`` or ``target_id``."""
+    """Something wrong with an item: ``field`` is ``values.<key>`` or ``target_id``.
+
+    ``code`` is this module's short code for its own checks (``REQUIRED``); a
+    handler's problem carries its owning module's registered error code
+    (``E12003``, ``E12020``), which the order's endpoints report as given (#11.6).
+    """
 
     field: str
     code: str

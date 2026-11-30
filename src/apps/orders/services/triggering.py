@@ -18,12 +18,13 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from apps.hearings import selectors as hearing_selectors
 from apps.hearings.enums import RescheduleReason, Side
 from apps.hearings.exceptions import HearingError
 from apps.hearings.services import listing
 
 from .. import conf, ports
-from ..enums import RunStatus, RunStep, TriggerPhase
+from ..enums import NextHearingState, RunStatus, RunStep, TriggerPhase
 from ..models import Order, OrderWorkflowRun
 from . import items
 
@@ -248,10 +249,39 @@ def _hearing_step(order):
     return RunStatus.DONE, {"hearing_id": str(hearing.pk)}, ""
 
 
+HEARING_NOT_CONFIRMED = "HEARING_STEP_NOT_DONE"
+
+
+def listed_hearing_id(order):
+    """The hearing this order lists, for its item workflows (#1.2, ``PRC-06``).
+
+    The hearing its ``HEARING`` step confirmed, when the order holds a date;
+    else, outside a hearing, the case's scheduled hearing that the order
+    follows (``ORD-08``); else ``None`` — the case is not listed again. Never
+    the hearing the order is passed in, which has just been held. Raises
+    ``LookupError`` when the order holds a date its hearing step has not
+    confirmed: nothing may be linked to a hearing that does not exist yet.
+    """
+    hearing_run = order.runs.filter(step=RunStep.HEARING).first()
+    if hearing_run is not None:
+        hearing_id = hearing_run.result.get("hearing_id")
+        if hearing_run.status != RunStatus.DONE or not hearing_id:
+            raise LookupError(hearing_run.pk)
+        return uuid.UUID(hearing_id)
+    if order.hearing_id is None and order.next_hearing_state == NextHearingState.LISTED:
+        listed = hearing_selectors.scheduled_hearing(order.case_id)
+        return listed.id if listed else None
+    return None
+
+
 def _item_step(order, scheduled):
     item = scheduled.order_item
     handler = items.handler_for(item.item_type)
-    ctx = items.context_for(order, item=item)
+    try:
+        listed = listed_hearing_id(order)
+    except LookupError:
+        return RunStatus.FAILED, {}, HEARING_NOT_CONFIRMED
+    ctx = items.context_for(order, item=item, listed_hearing_id=listed)
     outcome = handler.execute(ctx, item.values, run_id=scheduled.pk)
     status = RunStatus.DONE if outcome.status == "DONE" else RunStatus.FAILED
     return status, outcome.payload, outcome.error_code

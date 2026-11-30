@@ -51,7 +51,7 @@ SIGNATURE_NOT_VALID_FOR_ORDER = define(
 )
 ORDER_ALREADY_SIGNED = define("E14016", "This order has already been signed.", status=409)
 SIGNING_METHOD_NOT_ENABLED = define("E14017", "This signing method is not enabled for this court.")
-SHORTCUT_NAME_TAKEN = define("E14018", "You already have a shortcut with this name.", status=409)
+TEMPLATE_NAME_TAKEN = define("E14018", "You already have a template with this name.", status=409)
 ROLE_REQUIRED = define(
     "E14019", "You do not hold the court role this action needs in this courtroom.", status=403
 )

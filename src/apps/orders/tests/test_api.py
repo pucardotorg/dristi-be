@@ -13,7 +13,7 @@ from rest_framework.test import APIClient
 
 from apps.core.models import Configuration
 from apps.orders.enums import ItemSource, OrderRole
-from apps.orders.models import Order, OrderShortcut, OrderType
+from apps.orders.models import Order, OrderType, TextTemplate
 from apps.orders.services import drafting, items, lifecycle, signing
 
 from .factories import TODAY, make_case, make_user, mark_roll, schedule, started_hearing
@@ -65,7 +65,7 @@ def test_routes():
     assert url("case-orders", cid) == f"/api/v1/cases/{cid}/orders/"
     assert url("diary-entries") == "/api/v1/diary-entries/"
     assert url("order-items") == "/api/v1/order-items/"
-    assert url("shortcut-list") == "/api/v1/shortcuts/"
+    assert url("template-list") == "/api/v1/templates/"
 
 
 # -- create and read ---------------------------------------------------------------------
@@ -169,6 +169,8 @@ def test_the_detail_has_the_documented_shape(api, order, filler):
         "allowed_actions",
     } <= set(body)
     assert body["items"][0]["problems"][0]["code"] == "REQUIRED"
+    # The case type picks the templates the order text offers (TMP-12).
+    assert body["case"]["case_type"] == "CHEQUE_BOUNCE"
     assert body["diary_entry"]["label"] == "A-Diary text"
     assert "send_for_signing" in body["allowed_actions"]
     assert body["whose_move"].startswith("Being drafted")
@@ -1122,55 +1124,105 @@ def test_bulk_actions_in_a_courtroom_where_the_caller_holds_no_role_are_refused(
     assert not Order.objects.filter(hearing_id=hearing.pk).exists()
 
 
-# -- shortcuts -------------------------------------------------------------------------------------------
+# -- templates (spec 0039 #3.6, templates.md) ---------------------------------------------
 
 
-def test_shortcuts_are_personal_and_unique_per_owner_case_insensitively(drafter):
+def test_templates_are_personal_and_unique_per_owner_case_insensitively(drafter):
     mine = client_for(drafter)
     created = mine.post(
-        url("shortcut-list"), {"name": "called", "body": "<p>Called.</p>"}, format="json"
+        url("template-list"), {"name": "called", "body": "<p>Called.</p>"}, format="json"
     )
-    assert created.status_code == 201 and created.json()["scope"] == ["ORDER_TEXT"]
-    clash = mine.post(url("shortcut-list"), {"name": "called", "body": "x"}, format="json")
+    assert created.status_code == 201
+    assert (created.json()["screens"], created.json()["case_type"]) == (["ORDER_TEXT"], "")
+    clash = mine.post(url("template-list"), {"name": "called", "body": "x"}, format="json")
     assert errors_of(clash) == [("E14018", "name")]
-    bad_name = mine.post(url("shortcut-list"), {"name": "Not Valid!", "body": "x"}, format="json")
+    bad_name = mine.post(url("template-list"), {"name": "Not Valid!", "body": "x"}, format="json")
     assert bad_name.status_code == 400
     other = client_for(make_user(OrderRole.ORDER_DRAFTER, name="Other"))
     assert (
-        other.post(url("shortcut-list"), {"name": "called", "body": "y"}, format="json").status_code
+        other.post(url("template-list"), {"name": "called", "body": "y"}, format="json").status_code
         == 201
     )
-    assert [s["name"] for s in other.get(url("shortcut-list")).json()["data"]] == ["called"]
-    found = mine.get(url("shortcut-list"), {"scope": "ORDER_TEXT", "search": "call"}).json()["data"]
+    assert [s["name"] for s in other.get(url("template-list")).json()["data"]] == ["called"]
+    found = mine.get(url("template-list"), {"screen": "ORDER_TEXT", "search": "call"}).json()[
+        "data"
+    ]
     assert len(found) == 1
-    shortcut = OrderShortcut.objects.get(owner=drafter)
-    theirs = url("shortcut-detail", shortcut.pk)
+    template = TextTemplate.objects.get(owner=drafter)
+    theirs = url("template-detail", template.pk)
     assert other.patch(theirs, {"body": "x"}, format="json").status_code == 404
     assert other.delete(theirs).status_code == 404
     assert mine.patch(theirs, {"body": "<p>New</p>"}, format="json").json()["body"] == "<p>New</p>"
     assert mine.delete(theirs).status_code == 204
 
 
-def test_shortcut_names_are_unique_per_owner_ignoring_case_in_the_database(drafter):
+def test_a_template_is_for_one_case_type_or_every_one(drafter):
+    """``TMP-09``, ``TMP-12``: the order screen asks for its case's type."""
+    mine = client_for(drafter)
+    every = {"name": "every", "body": "<p>a</p>"}
+    one = {"name": "cheque", "body": "<p>b</p>", "case_type": "CHEQUE_BOUNCE"}
+    assert mine.post(url("template-list"), every, format="json").status_code == 201
+    assert mine.post(url("template-list"), one, format="json").json()["case_type"] == (
+        "CHEQUE_BOUNCE"
+    )
+    unknown = mine.post(
+        url("template-list"), {**one, "name": "x", "case_type": "NOT_A_TYPE"}, format="json"
+    )
+    assert [f for _, f in errors_of(unknown)] == ["case_type"]
+    listed = mine.get(url("template-list"), {"case_type": "CHEQUE_BOUNCE"}).json()["data"]
+    assert [row["name"] for row in listed] == ["cheque", "every"]
+    refused = mine.get(url("template-list"), {"case_type": "NOT_A_TYPE"})
+    assert refused.status_code == 400
+
+
+def test_a_template_s_screens_are_not_the_user_s_to_choose(drafter):
+    """``TMP-14``: a template is offered on the screen it was created on."""
+    mine = client_for(drafter)
+    created = mine.post(
+        url("template-list"),
+        {"name": "x", "body": "<p>x</p>", "screens": ["DIARY_ENTRY"]},
+        format="json",
+    ).json()
+    assert created["screens"] == ["ORDER_TEXT"]
+    changed = mine.patch(
+        url("template-detail", created["id"]), {"screens": ["DIARY_ENTRY"]}, format="json"
+    ).json()
+    assert changed["screens"] == ["ORDER_TEXT"]
+
+
+def test_a_partial_edit_keeps_the_case_type(drafter):
+    mine = client_for(drafter)
+    created = mine.post(
+        url("template-list"),
+        {"name": "x", "body": "<p>x</p>", "case_type": "CHEQUE_BOUNCE"},
+        format="json",
+    ).json()
+    changed = mine.patch(
+        url("template-detail", created["id"]), {"body": "<p>y</p>"}, format="json"
+    ).json()
+    assert (changed["body"], changed["case_type"]) == ("<p>y</p>", "CHEQUE_BOUNCE")
+
+
+def test_template_names_are_unique_per_owner_ignoring_case_in_the_database(drafter):
     from django.db import IntegrityError, transaction
 
-    OrderShortcut.objects.create(owner=drafter, name="called", body="x", scope=["ORDER_TEXT"])
+    TextTemplate.objects.create(owner=drafter, name="called", body="x", screens=["ORDER_TEXT"])
     with pytest.raises(IntegrityError), transaction.atomic():
-        OrderShortcut.objects.create(owner=drafter, name="CALLED", body="y", scope=["ORDER_TEXT"])
+        TextTemplate.objects.create(owner=drafter, name="CALLED", body="y", screens=["ORDER_TEXT"])
 
 
-def test_shortcuts_need_the_drafter_role(filler):
-    assert client_for(filler).get(url("shortcut-list")).status_code == 403
+def test_templates_need_the_drafter_role(filler):
+    assert client_for(filler).get(url("template-list")).status_code == 403
     assert (
         client_for(filler)
-        .post(url("shortcut-list"), {"name": "a", "body": "b"}, format="json")
+        .post(url("template-list"), {"name": "a", "body": "b"}, format="json")
         .status_code
         == 403
     )
 
 
-def test_a_shortcut_body_is_sanitised_like_order_text(drafter):
+def test_a_template_body_is_sanitised_like_order_text(drafter):
     response = client_for(drafter).post(
-        url("shortcut-list"), {"name": "x", "body": "<script>1</script><p>ok</p>"}, format="json"
+        url("template-list"), {"name": "x", "body": "<script>1</script><p>ok</p>"}, format="json"
     )
     assert response.json()["body"] == "<p>ok</p>"

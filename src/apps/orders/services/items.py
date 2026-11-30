@@ -9,6 +9,7 @@ checked only when the order data is marked complete (``VAR-05``, ``CMP-02``).
 from django.db import transaction
 from django.db.models import Max
 from django.utils import timezone
+from rest_framework.exceptions import ErrorDetail
 
 from apps.api.errors import BusinessError
 from apps.cases.selectors import order_context
@@ -33,8 +34,13 @@ def handler_for(item_type):
     return handlers.get(item_type.code) or NO_HANDLER
 
 
-def context_for(order, *, item=None, source="", target_type="", target_id=None):
-    """Build the handler's view of one item on one order."""
+def context_for(
+    order, *, item=None, source="", target_type="", target_id=None, listed_hearing_id=None
+):
+    """Build the handler's view of one item on one order.
+
+    ``listed_hearing_id`` is given only at triggering (``triggering._item_step``).
+    """
     return ItemContext(
         case_id=order.case_id,
         order_id=order.pk,
@@ -43,6 +49,7 @@ def context_for(order, *, item=None, source="", target_type="", target_id=None):
         target_id=item.target_id if item else target_id,
         item_id=item.pk if item else None,
         source=source,
+        listed_hearing_id=listed_hearing_id,
     )
 
 
@@ -199,9 +206,17 @@ def values_problems(order, item_type, values, handler, ctx, *, complete=False):
                         f"values.{key}", "INVALID_PURPOSE", "This hearing purpose is not active."
                     )
                 )
+    own = handler.validate(ctx, values, complete=complete)
     if complete:
-        problems += mandatory_problems(fields, values)
-    return problems + handler.validate(ctx, values, complete=complete)
+        # A field the handler reports on is reported once, with the handler's code: a
+        # missing warrant type is the processes handler's ``E12020``, not also ``REQUIRED``.
+        reported = {problem.field for problem in own}
+        problems += [
+            problem
+            for problem in mandatory_problems(fields, values)
+            if problem.field not in reported
+        ]
+    return problems + own
 
 
 def mandatory_problems(fields, values):
@@ -216,9 +231,11 @@ def mandatory_problems(fields, values):
 
 
 def _raise_invalid(problems):
+    """Refuse the values with ``E14011``; a handler's own registered code is kept (#11.6)."""
     detail = {}
     for problem in problems:
-        detail.setdefault(problem.field, []).append(problem.message)
+        code = common.api_code(problem.code, errors.ITEM_VALUES_INVALID)
+        detail.setdefault(problem.field, []).append(ErrorDetail(problem.message, code=code))
     raise errors.ITEM_VALUES_INVALID.validation_error(detail)
 
 
@@ -445,10 +462,12 @@ def confirm(order_id, item_id, *, actor=None):
 
 
 def completion_problems(order):
-    """Return ``(field, message)`` for everything that stops the order data being complete (``CMP-02``).
+    """Return ``(field, message, code)`` for everything that stops the order data being complete.
 
     Catalogue-mandatory fields, each handler's own completeness checks, a
-    contextual item's target, and any unconfirmed reading-layer item or field.
+    contextual item's target, and any unconfirmed reading-layer item or field
+    (``CMP-02``). ``code`` is the problem's own: a short code of this module's
+    checks, or the owning module's registered error code for a handler's (#1.2).
     """
     problems = []
     for item in order.items.select_related("item_type").order_by("position"):
@@ -464,7 +483,9 @@ def completion_problems(order):
             found.append(
                 Problem("confirmed", "UNCONFIRMED", "Confirm what was filled in for this item.")
             )
-        problems += [(f"{prefix}.{problem.field}", problem.message) for problem in found]
+        problems += [
+            (f"{prefix}.{problem.field}", problem.message, problem.code) for problem in found
+        ]
     return problems
 
 

@@ -1,7 +1,7 @@
 """Orders API serializers (spec 0039 #11.5).
 
 Request serializers check shape only: UUIDs, dates, enum values, HTML size, the
-shortcut name pattern, duplicate-free id lists. Availability, combinations,
+template name pattern, duplicate-free id lists. Availability, combinations,
 mandatory fields, lifecycle and roles are checked in the services under the
 order lock. Response serializers render the dicts ``selectors`` build; the
 fields the server owns (``status``, ``data_complete``, ``number``, every
@@ -13,11 +13,12 @@ import re
 from rest_framework import serializers
 
 from apps.api import errors as api_errors
+from apps.cases.services.case_types import CaseType
 
-from .enums import SHORTCUT_SCOPE_ORDER_TEXT, NextHearingState, SigningMethod
+from .enums import TEMPLATE_SCREEN_ORDER_TEXT, NextHearingState, SigningMethod
 
-SHORTCUT_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
-SHORTCUT_SCOPES = (SHORTCUT_SCOPE_ORDER_TEXT,)
+TEMPLATE_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+TEMPLATE_SCREENS = (TEMPLATE_SCREEN_ORDER_TEXT,)
 
 
 def _no_duplicates(values, message="Remove the repeated ids."):
@@ -167,23 +168,32 @@ class CatalogueQuerySerializer(serializers.Serializer):
     category = serializers.CharField(required=False, allow_blank=True, max_length=32)
 
 
-class ShortcutQuerySerializer(serializers.Serializer):
-    scope = serializers.ChoiceField(choices=SHORTCUT_SCOPES, required=False)
+class TemplateQuerySerializer(serializers.Serializer):
+    """``screen`` and ``case_type`` keep the templates offered there (``TMP-12``, ``TMP-14``)."""
+
+    screen = serializers.ChoiceField(choices=TEMPLATE_SCREENS, required=False)
+    case_type = serializers.ChoiceField(choices=CaseType.choices, required=False)
     search = serializers.CharField(required=False, allow_blank=True, max_length=64)
 
 
-class ShortcutSerializer(serializers.Serializer):
-    """A shortcut: a name, its body and the screens it is offered on (``SHC-``)."""
+class TemplateSerializer(serializers.Serializer):
+    """A template (``templates.md`` §2, §3).
+
+    ``case_type`` is one case type, or empty for every case type (``TMP-09``).
+    ``screens`` are the screens it is offered on: the one it was created on,
+    never chosen (``TMP-14``).
+    """
 
     id = serializers.UUIDField(read_only=True)
     name = serializers.CharField(max_length=64)
     body = serializers.CharField(trim_whitespace=False)
-    scope = serializers.ListField(
-        child=serializers.ChoiceField(choices=SHORTCUT_SCOPES), required=False, min_length=1
+    case_type = serializers.ChoiceField(
+        choices=CaseType.choices, required=False, allow_blank=True, default=""
     )
+    screens = serializers.ListField(child=serializers.CharField(), read_only=True)
 
     def validate_name(self, value):
-        if not SHORTCUT_NAME_RE.fullmatch(value):
+        if not TEMPLATE_NAME_RE.fullmatch(value):
             raise api_errors.INVALID.validation_error(
                 "Use lower case letters, digits and hyphens, starting with a letter or digit."
             )

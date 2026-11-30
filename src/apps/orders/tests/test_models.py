@@ -17,9 +17,9 @@ from apps.orders.models import (
     OrderItemType,
     OrderNumberCounter,
     OrderRoznama,
-    OrderShortcut,
     OrderType,
     OrderWorkflowRun,
+    TextTemplate,
 )
 
 pytestmark = pytest.mark.django_db
@@ -208,12 +208,81 @@ def test_a_valid_date_value_is_accepted():
     assert field_schema.value_problem(field, "2019-12-04") is None
 
 
+RECIPIENT_ID = "6f9619ff-8b86-d011-b42d-00cf4fc964ff"
+RECIPIENTS = {"key": "k", "label": "To", "input": "PROCESS_RECIPIENTS"}
+
+
 @pytest.mark.parametrize("channels", [[None], [1], "SMS"])
 def test_process_recipient_channels_must_be_strings(channels):
-    field = {"key": "k", "label": "To", "input": "PROCESS_RECIPIENTS"}
-    recipient = {"party_id": "6f9619ff-8b86-d011-b42d-00cf4fc964ff", "channels": channels}
-    assert field_schema.value_problem(field, [recipient]) is not None
-    assert field_schema.value_problem(field, [{**recipient, "channels": ["SMS"]}]) is None
+    recipient = {"recipient_id": RECIPIENT_ID, "channels": channels}
+    assert field_schema.value_problem(RECIPIENTS, [recipient]) is not None
+    assert field_schema.value_problem(RECIPIENTS, [{**recipient, "channels": ["SMS"]}]) is None
+
+
+def test_a_process_recipient_in_the_full_shape_of_spec_0028_is_accepted():
+    recipient = {
+        "recipient_id": RECIPIENT_ID,
+        "recipient_type": "ACCUSED",
+        "party_taking_steps": "COMPLAINANT",
+        "channels": ["SMS", "RPAD"],
+        "addresses": ["0b6b8f4e-2b1a-4c55-9b0e-6a2c1f7f1d11"],
+        "new_destinations": [{"kind": "MOBILE", "value": "9876543210"}],
+        "police_station": None,
+    }
+    assert field_schema.value_problem(RECIPIENTS, [recipient]) is None
+    # Only recipient_id is needed for the shape; the handler says what else is missing.
+    assert field_schema.value_problem(RECIPIENTS, [{"recipient_id": RECIPIENT_ID}]) is None
+
+
+@pytest.mark.parametrize(
+    "recipient",
+    [
+        {"party_id": RECIPIENT_ID},  # the old key
+        {"recipient_id": "not-an-id"},
+        {"recipient_id": RECIPIENT_ID, "party_taking_steps": "COURT"},
+        {"recipient_id": RECIPIENT_ID, "recipient_type": "ADVOCATE"},
+        {"recipient_id": RECIPIENT_ID, "recipient_type": ["ACCUSED"]},
+        {"recipient_id": RECIPIENT_ID, "addresses": ["not-an-id"]},
+        {"recipient_id": RECIPIENT_ID, "addresses": "a1"},
+        {"recipient_id": RECIPIENT_ID, "new_destinations": [{"value": "x"}]},
+        {"recipient_id": RECIPIENT_ID, "new_destinations": ["9876543210"]},
+        {"recipient_id": RECIPIENT_ID, "police_station": 7},
+        "9c42",
+    ],
+)
+def test_a_process_recipient_of_the_wrong_shape_is_refused(recipient):
+    assert field_schema.value_problem(RECIPIENTS, [recipient]) is not None
+
+
+@pytest.mark.parametrize(
+    "recipient_type", ["ACCUSED", "ACCUSED_PERSON_IN_CHARGE", "WITNESS", "COMPLAINANT", None]
+)
+def test_a_process_recipient_type_is_one_of_spec_0028s_or_none(recipient_type):
+    recipient = {"recipient_id": RECIPIENT_ID, "recipient_type": recipient_type}
+    assert field_schema.value_problem(RECIPIENTS, [recipient]) is None
+
+
+def test_a_process_recipient_may_be_named_only_once():
+    once = {"recipient_id": RECIPIENT_ID}
+    twice = [once, {"recipient_id": RECIPIENT_ID.upper()}]
+    assert field_schema.value_problem(RECIPIENTS, twice) is not None
+
+
+INTEGER = {"key": "sureties", "label": "Number of sureties", "input": "INTEGER"}
+
+
+@pytest.mark.parametrize("value", [1, 2, 9999])
+def test_an_integer_value_is_a_whole_number_of_one_or_more(value):
+    assert field_schema.value_problem(INTEGER, value) is None
+
+
+@pytest.mark.parametrize("value", [0, -1, 10000, 1.5, 2.0, "2", True, [2]])
+def test_an_integer_value_of_the_wrong_kind_is_refused(value):
+    assert field_schema.value_problem(INTEGER, value) is not None
+
+
+def test_integer_is_a_field_input_a_schema_may_use():
+    assert field_schema.schema_errors({"fields": [INTEGER]}) == []
 
 
 @pytest.mark.parametrize("label", [["Notes"], 7, "", "  ", None])
@@ -412,7 +481,7 @@ def test_models_name_themselves_by_what_admins_look_for():
     assert str(OrderItemCombinationRule(code="ONE_HEARING_DATE_ITEM")) == "ONE_HEARING_DATE_ITEM"
     assert str(Order(title="Order", case_id=case_id)) == f"Order ({case_id})"
     assert str(OrderItem(item_type_id=7, position=2)) == "7 #2"
-    assert str(OrderShortcut(name="adjourn")) == "adjourn"
+    assert str(TextTemplate(name="adjourn")) == "adjourn"
     run = OrderWorkflowRun(order_id=order_id, sequence=1, step="STAGE", status="PENDING")
     assert str(run) == f"{order_id} #1 STAGE PENDING"
 

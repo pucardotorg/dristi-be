@@ -28,7 +28,7 @@ from apps.hearings import errors as hearing_errors
 from apps.hearings import selectors as hearing_selectors
 
 from . import errors, permissions, ports, selectors
-from .enums import SHORTCUT_SCOPE_ORDER_TEXT, OrderRole
+from .enums import TEMPLATE_SCREEN_ORDER_TEXT, OrderRole
 from .serializers import (
     BulkItemsSerializer,
     BulkNextHearingSerializer,
@@ -56,11 +56,11 @@ from .serializers import (
     PendingCountsSerializer,
     PendingQuerySerializer,
     PendingRowSerializer,
-    ShortcutQuerySerializer,
-    ShortcutSerializer,
     SignConfirmSerializer,
     SignInitiationSerializer,
     SignSerializer,
+    TemplateQuerySerializer,
+    TemplateSerializer,
 )
 from .services import (
     bulk,
@@ -70,8 +70,8 @@ from .services import (
     lifecycle,
     live,
     next_hearing,
-    shortcuts,
     signing,
+    templates,
 )
 
 UUID_PATTERN = "[0-9a-fA-F-]{36}"
@@ -901,75 +901,79 @@ class CaseOrdersView(OrdersViewMixin, APIView):
         )
 
 
-class ShortcutViewSet(OrdersViewMixin, viewsets.GenericViewSet):
-    """The caller's own shortcuts (#11.2, ``SHC-05``, ``SHC-06``). Nobody else's are ever seen."""
+class TemplateViewSet(OrdersViewMixin, viewsets.GenericViewSet):
+    """The caller's own templates (#3.6, #11.2, ``SHC-05``, ``TMP-13``). Nobody else's are ever seen."""
 
     lookup_value_regex = UUID_PATTERN
-    serializer_class = ShortcutSerializer
+    serializer_class = TemplateSerializer
     unpaginated_actions = {"list"}
 
     def _require_drafter(self, request):
-        """Shortcuts need no role beyond the order drafter's (``SHC-06``)."""
+        """The order text's templates are the order drafter's (``SHC-01``, ``TMP-17``)."""
         if not ports.holds_role_anywhere(request.user, OrderRole.ORDER_DRAFTER):
             raise permissions.role_error("create")
 
     @extend_schema(
-        parameters=[ShortcutQuerySerializer],
+        parameters=[TemplateQuerySerializer],
         responses=error_responses(errors.ROLE_REQUIRED),
     )
     def list(self, request):
-        """The caller's shortcuts, optionally on one screen and by name."""
+        """The caller's templates, optionally those offered on one screen, in one case type, by name."""
         self._require_drafter(request)
-        query = _valid(ShortcutQuerySerializer, request.query_params)
-        rows = shortcuts.list_for(
-            request.user, scope=query.get("scope", ""), search=query.get("search", "")
+        query = _valid(TemplateQuerySerializer, request.query_params)
+        rows = templates.list_for(
+            request.user,
+            screen=query.get("screen", ""),
+            case_type=query.get("case_type"),
+            search=query.get("search", ""),
         )
-        return Response(ShortcutSerializer(rows, many=True).data)
+        return Response(TemplateSerializer(rows, many=True).data)
 
     @extend_schema(
-        request=ShortcutSerializer,
+        request=TemplateSerializer,
         responses={
-            201: ShortcutSerializer,
+            201: TemplateSerializer,
             **error_responses(
                 errors.ROLE_REQUIRED,
-                errors.SHORTCUT_NAME_TAKEN.example(field="name"),
+                errors.TEMPLATE_NAME_TAKEN.example(field="name"),
                 errors.ORDER_TEXT_STRUCTURE_UNSUPPORTED.example(field="body"),
                 errors.ORDER_TEXT_TOO_LARGE.example(field="body"),
             ),
         },
     )
     def create(self, request):
-        """Add a shortcut (``SHC-05``). Its scope is the screen it was created on."""
+        """Add a template (``SHC-05``), offered on the order text, where it is created (``TMP-14``)."""
         self._require_drafter(request)
-        data = _valid(ShortcutSerializer, request.data)
-        row = shortcuts.create(
+        data = _valid(TemplateSerializer, request.data)
+        row = templates.create(
             request.user,
             name=data["name"],
             body=data["body"],
-            scope=data.get("scope") or [SHORTCUT_SCOPE_ORDER_TEXT],
+            case_type=data.get("case_type", ""),
+            screen=TEMPLATE_SCREEN_ORDER_TEXT,
         )
-        return Response(ShortcutSerializer(row).data, status=status.HTTP_201_CREATED)
+        return Response(TemplateSerializer(row).data, status=status.HTTP_201_CREATED)
 
     @extend_schema(
-        request=ShortcutSerializer(partial=True),
+        request=TemplateSerializer(partial=True),
         responses={
-            200: ShortcutSerializer,
+            200: TemplateSerializer,
             **error_responses(
-                errors.SHORTCUT_NAME_TAKEN.example(field="name"),
+                errors.TEMPLATE_NAME_TAKEN.example(field="name"),
                 errors.ORDER_TEXT_STRUCTURE_UNSUPPORTED.example(field="body"),
                 errors.ORDER_TEXT_TOO_LARGE.example(field="body"),
             ),
         },
     )
     def partial_update(self, request, pk=None):
-        """Change a shortcut. Only its owner can; for anyone else it does not exist."""
+        """Change a template (``SHC-05``). Only its owner can; for anyone else it does not exist."""
         self._require_drafter(request)
-        data = _valid(ShortcutSerializer, request.data, partial=True)
-        return Response(ShortcutSerializer(shortcuts.update(request.user, pk, **data)).data)
+        data = _valid(TemplateSerializer, request.data, partial=True)
+        return Response(TemplateSerializer(templates.update(request.user, pk, **data)).data)
 
     @extend_schema(request=None, responses={204: None, **error_responses()})
     def destroy(self, request, pk=None):
-        """Remove a shortcut. Only its owner can."""
+        """Remove a template (``SHC-05``). Only its owner can."""
         self._require_drafter(request)
-        shortcuts.delete(request.user, pk)
+        templates.delete(request.user, pk)
         return Response(status=status.HTTP_204_NO_CONTENT)

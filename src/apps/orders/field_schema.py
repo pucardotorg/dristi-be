@@ -15,6 +15,11 @@ KEY_RE = re.compile(r"[a-z][a-z0-9_]*")
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 MAX_TEXT = 2000
 MAX_AMOUNT = Decimal("99999999.99")
+MAX_INTEGER = 9999
+# The sides a process recipient's party taking steps may be (spec 0028 #5.1, ``PRC-07``).
+SIDES = ("COMPLAINANT", "ACCUSED")
+# The party types a process recipient may be (spec 0028 #3.3, #5.1, ``PRC-02``, ``SVC-01``).
+RECIPIENT_TYPES = ("ACCUSED", "ACCUSED_PERSON_IN_CHARGE", "WITNESS", "COMPLAINANT")
 
 
 def schema_errors(schema):
@@ -112,6 +117,10 @@ def value_problem(field, value):
                 raise InvalidOperation
         except InvalidOperation:
             return "INVALID", f"{label} must be an amount above zero with at most two decimals."
+    elif kind == FieldInput.INTEGER:
+        # ``True`` is an ``int`` in Python; a JSON boolean is not a number here.
+        if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= MAX_INTEGER:
+            return "INVALID", f"{label} must be a whole number from 1 to {MAX_INTEGER}."
     elif kind == FieldInput.ENUM:
         if value not in field["options"]:
             return "NOT_AN_OPTION", f"{label} must be one of {', '.join(field['options'])}."
@@ -119,18 +128,26 @@ def value_problem(field, value):
         if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", value):
             return "INVALID", f"{label} must be a code."
     elif kind == FieldInput.PARTY:
-        if not _is_uuid(value):
+        if not is_uuid(value):
             return "INVALID", f"{label} must be the id of a person in the case."
     elif kind == FieldInput.PARTIES:
         if (
             not isinstance(value, list)
-            or not all(_is_uuid(item) for item in value)
+            or not all(is_uuid(item) for item in value)
             or len({_canonical(item) for item in value}) != len(value)
         ):
             return "INVALID", f"{label} must be a list of distinct ids of people in the case."
     elif kind == FieldInput.PROCESS_RECIPIENTS:
-        if not isinstance(value, list) or not all(_recipient_ok(item) for item in value):
-            return "INVALID", f"{label} must list, per person, the channels and addresses."
+        if (
+            not isinstance(value, list)
+            or not all(_recipient_ok(item) for item in value)
+            or len({_canonical(item["recipient_id"]) for item in value}) != len(value)
+        ):
+            return (
+                "INVALID",
+                f"{label} must list each person once, with their recipient_id, channels, "
+                "addresses, added destinations and police station.",
+            )
     return None
 
 
@@ -144,7 +161,8 @@ def canonical_id(value):
 _canonical = canonical_id
 
 
-def _is_uuid(value):
+def is_uuid(value):
+    """Whether ``value`` is an id given as a string."""
     import uuid
 
     try:
@@ -155,9 +173,28 @@ def _is_uuid(value):
 
 
 def _recipient_ok(item):
+    """One recipient of a process item, in the shape spec 0028 #5.1 takes.
+
+    Shape only: whether the person may be named, and whether the channels,
+    destinations and police station hold, is the processes handler's to say.
+    Keys this module does not know are left to that handler too.
+    """
+    if not isinstance(item, dict) or not is_uuid(item.get("recipient_id")):
+        return False
+    kind = item.get("recipient_type")
+    side = item.get("party_taking_steps")
+    station = item.get("police_station")
+    destinations = item.get("new_destinations", [])
     return (
-        isinstance(item, dict)
-        and _is_uuid(item.get("party_id"))
+        (kind is None or kind in RECIPIENT_TYPES)
+        and (side is None or side in SIDES)
         and _string_list(item.get("channels", []), allow_empty=True)
         and isinstance(item.get("addresses", []), list)
+        and all(is_uuid(address) for address in item.get("addresses", []))
+        and isinstance(destinations, list)
+        and all(
+            isinstance(each, dict) and isinstance(each.get("kind"), str) and "value" in each
+            for each in destinations
+        )
+        and (station is None or isinstance(station, str))
     )

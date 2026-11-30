@@ -10,6 +10,8 @@ from apps.hearings.enums import HearingStatus
 from apps.hearings.models import CourtCalendarEntry, Hearing
 from apps.orders import tasks
 from apps.orders.enums import RunStatus
+from apps.orders.handlers import base
+from apps.orders.handlers.base import OrderItemHandler, RunResult
 from apps.orders.models import Order, OrderWorkflowRun
 from apps.orders.services import items, lifecycle, signing, triggering
 
@@ -30,7 +32,16 @@ def summons(case):
     from apps.cases.models import CaseParticipant, ParticipantRole
 
     accused = CaseParticipant.objects.get(case=case, role=ParticipantRole.ACCUSED)
-    return {"recipients": [{"party_id": str(accused.pk), "channels": ["EMAIL"], "addresses": []}]}
+    return {
+        "recipients": [
+            {
+                "recipient_id": str(accused.pk),
+                "party_taking_steps": "COMPLAINANT",
+                "channels": ["EMAIL"],
+                "addresses": [],
+            }
+        ]
+    }
 
 
 def trigger(order, staff, signer, *item_specs, holiday=False):
@@ -151,7 +162,7 @@ def test_a_closing_item_cancels_the_cases_open_hearings(ready, staff, signer, ca
 
 
 def test_issue_of_notice_leaves_the_cognizance_task_open(ready, staff, signer, record_ports):
-    notice = {**summons(ready.case), "notice_type": "SHOW_CAUSE"}
+    notice = {**summons(ready.case), "notice_type": "DELAY_CONDONATION"}
     order = trigger(ready, staff, signer, ("ISSUE_OF_NOTICE", notice))
     triggering.run(order.pk)
     assert [n for n, *_ in record_ports if n == "complete_case_task"] == []
@@ -537,3 +548,90 @@ def test_an_item_stating_an_outcome_records_it_once(ready, staff, signer, record
 def test_the_sweeper_actor_re_enqueues_what_the_service_finds(monkeypatch):
     monkeypatch.setattr(triggering, "sweep_stranded", lambda: 3)
     assert tasks.sweep_stranded_runs() == 3
+
+
+# -- the hearing a process item is linked to (#1.2, PRC-06) ---------------------------
+
+
+class _Capturing(OrderItemHandler):
+    """Records the context each summons is executed with, as ``apps.processes`` would read it."""
+
+    item_codes = ("ISSUE_OF_SUMMONS",)
+
+    def __init__(self):
+        self.contexts = []
+
+    def execute(self, ctx, values, *, run_id):
+        self.contexts.append(ctx)
+        return RunResult("DONE")
+
+
+@pytest.fixture
+def capturing():
+    """A real summons handler in place of the placeholder; the registry is restored after."""
+    saved = base.registered()
+    handler = _Capturing()
+    base.register(handler)
+    yield handler
+    base._registry.clear()
+    base._registry.update(saved)
+
+
+def test_a_hearing_orders_items_get_the_next_hearing_not_the_one_in_progress(
+    ready, staff, signer, hearing, capturing
+):
+    order = trigger(ready, staff, signer, ("ISSUE_OF_SUMMONS", summons(ready.case)))
+    assert triggering.run(order.pk) == 0
+    (ctx,) = capturing.contexts
+    listed = Hearing.objects.get(source_order_id=order.pk)  # what the HEARING step confirmed
+    assert ctx.hearing_id == hearing.pk  # still in progress: the hearing the order is passed in
+    assert ctx.listed_hearing_id == listed.pk != hearing.pk
+    assert listed.hearing_date == TODAY.replace(day=19)
+    # The case's "next hearing" is still the one in progress, so reading it would be wrong.
+    from apps.hearings import selectors as hearing_selectors
+
+    assert hearing_selectors.next_hearing(order.case_id).id == hearing.pk
+
+
+def test_an_order_outside_a_hearing_lists_the_case_s_scheduled_hearing(
+    case, staff, signer, capturing
+):
+    from apps.orders.services import drafting
+
+    scheduled = schedule(case, TODAY.replace(day=19))
+    order = drafting.create_outside_hearing(case_id=case.pk, actor=staff)
+    drafting.edit_text(order.pk, "<p>Summons to issue.</p>", actor=staff)
+    order = trigger(order, staff, signer, ("ISSUE_OF_SUMMONS", summons(case)))
+    assert "HEARING" not in [step for step, _, _ in runs(order)]  # the order holds no date
+    assert triggering.run(order.pk) == 0
+    (ctx,) = capturing.contexts
+    assert ctx.hearing_id is None
+    assert ctx.listed_hearing_id == scheduled.pk
+
+
+def test_an_order_not_listing_the_case_again_links_no_hearing(
+    ready, staff, signer, hearing, capturing
+):
+    from apps.orders.services import next_hearing
+
+    next_hearing.set_next_hearing(ready.pk, state="NOT_LISTED_AGAIN", actor=staff)
+    order = trigger(ready, staff, signer, ("ISSUE_OF_SUMMONS", summons(ready.case)))
+    assert triggering.run(order.pk) == 0
+    (ctx,) = capturing.contexts
+    assert ctx.hearing_id == hearing.pk
+    assert ctx.listed_hearing_id is None
+
+
+def test_an_item_step_fails_rather_than_link_a_hearing_not_yet_confirmed(
+    ready, staff, signer, capturing
+):
+    order = trigger(ready, staff, signer, ("ISSUE_OF_SUMMONS", summons(ready.case)))
+    with pytest.raises(LookupError):
+        triggering.listed_hearing_id(order)  # the HEARING step is still PENDING
+    item_run = OrderWorkflowRun.objects.get(order=order, step="ITEM")
+    assert triggering._item_step(order, item_run) == (
+        RunStatus.FAILED,
+        {},
+        triggering.HEARING_NOT_CONFIRMED,
+    )
+    assert capturing.contexts == []

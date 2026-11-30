@@ -64,7 +64,7 @@ def holds_role_anywhere(user, role=None):
     """Whether ``user`` holds ``role`` (any court role when ``None``) in some courtroom.
 
     For endpoints that belong to a person and not to one courtroom: the catalogue and
-    a person's own shortcuts (``SHC-06``). PLACEHOLDER: groups, at the one establishment.
+    a person's own templates (``TMP-13``). PLACEHOLDER: groups, at the one establishment.
     """
     if not user or not user.is_authenticated or hearing_ports.configured_establishment() is None:
         return False

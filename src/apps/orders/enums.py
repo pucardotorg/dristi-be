@@ -150,6 +150,7 @@ class FieldInput(models.TextChoices):
     TEXT = "TEXT", "Text"
     DATE = "DATE", "Date"
     AMOUNT = "AMOUNT", "Amount"
+    INTEGER = "INTEGER", "A whole number, one or more"
     ENUM = "ENUM", "One of a fixed list"
     MASTER = "MASTER", "A master-data code"
     PARTY = "PARTY", "A person in the case"
@@ -159,4 +160,5 @@ class FieldInput(models.TextChoices):
     PROCESS_RECIPIENTS = "PROCESS_RECIPIENTS", "Process recipients"
 
 
-SHORTCUT_SCOPE_ORDER_TEXT = "ORDER_TEXT"
+# The screens a template is offered on (``templates.md`` §1.1): the order text (``TMP-17``).
+TEMPLATE_SCREEN_ORDER_TEXT = "ORDER_TEXT"

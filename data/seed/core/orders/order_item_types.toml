@@ -5,6 +5,10 @@
 # handler (`apps/orders/handlers`); a test checks every one has one.
 # `stage_event` is dispatched, and `closes_case` cancels the case's open hearings,
 # by the last step of the order's triggering (spec 0039 #9.4).
+# A process item has one `recipients` field, in the shape spec 0028 #5.1 takes,
+# plus its other fields, which reach the processes handler as given (spec 0039
+# #6.3). A field mandatory only on a condition, such as a bailable warrant's bond
+# amount, is `mandatory = false` here: the condition is the handler's to check.
 
 [seed]
 model = "orders.OrderItemType"
@@ -276,22 +280,8 @@ sequence = 1
 suggested_for_purposes = ["ADMISSION", "DELAY_CONDONATION_AND_ADMISSION", "COGNIZANCE", "APPEARANCE", "EVIDENCE_OF_COMPLAINANT", "EVIDENCE_OF_ACCUSED"]
 
 [[rows.field_schema.fields]]
-key = "party_names"
-label = "Person the process is addressed to"
-input = "PARTIES"
-mandatory = true
-party_types = ["ACCUSED", "COMPLAINANT", "WITNESS"]
-
-[[rows.field_schema.fields]]
-key = "party_taking_steps"
-label = "Party directed to take steps"
-input = "ENUM"
-mandatory = true
-options = ["COMPLAINANT", "ACCUSED"]
-
-[[rows.field_schema.fields]]
 key = "recipients"
-label = "Channels and addresses, per person"
+label = "Recipients, each with the party taking steps, channels and destinations"
 input = "PROCESS_RECIPIENTS"
 mandatory = true
 
@@ -306,22 +296,27 @@ sequence = 2
 suggested_for_purposes = ["APPEARANCE", "BAIL", "EXAMINATION_OF_ACCUSED", "WARRANT", "EXECUTION"]
 
 [[rows.field_schema.fields]]
-key = "party_names"
-label = "Person the process is addressed to"
-input = "PARTIES"
-mandatory = true
-party_types = ["ACCUSED", "COMPLAINANT", "WITNESS"]
-
-[[rows.field_schema.fields]]
-key = "party_taking_steps"
-label = "Party directed to take steps"
+key = "warrant_type"
+label = "Warrant type"
 input = "ENUM"
 mandatory = true
-options = ["COMPLAINANT", "ACCUSED"]
+options = ["BAILABLE", "NON_BAILABLE"]
+
+[[rows.field_schema.fields]]
+key = "bond_amount"
+label = "Bond amount, in ₹ (bailable warrant only)"
+input = "AMOUNT"
+mandatory = false
+
+[[rows.field_schema.fields]]
+key = "sureties"
+label = "Number of sureties (bailable warrant only)"
+input = "INTEGER"
+mandatory = false
 
 [[rows.field_schema.fields]]
 key = "recipients"
-label = "Channels and addresses, per person"
+label = "Recipients, each with the party taking steps, channels and destinations"
 input = "PROCESS_RECIPIENTS"
 mandatory = true
 
@@ -338,27 +333,13 @@ suggested_for_purposes = ["APPEARANCE", "PLEA"]
 [[rows.field_schema.fields]]
 key = "notice_type"
 label = "Type of notice"
-input = "MASTER"
-mandatory = true
-master = "notice_types"
-
-[[rows.field_schema.fields]]
-key = "party_names"
-label = "Person the process is addressed to"
-input = "PARTIES"
-mandatory = true
-party_types = ["ACCUSED", "COMPLAINANT", "WITNESS"]
-
-[[rows.field_schema.fields]]
-key = "party_taking_steps"
-label = "Party directed to take steps"
 input = "ENUM"
 mandatory = true
-options = ["COMPLAINANT", "ACCUSED"]
+options = ["DELAY_CONDONATION"]
 
 [[rows.field_schema.fields]]
 key = "recipients"
-label = "Channels and addresses, per person"
+label = "Recipients, each with the party taking steps, channels and destinations"
 input = "PROCESS_RECIPIENTS"
 mandatory = true
 
@@ -373,22 +354,8 @@ sequence = 4
 suggested_for_purposes = ["WARRANT"]
 
 [[rows.field_schema.fields]]
-key = "party_names"
-label = "Person the process is addressed to"
-input = "PARTIES"
-mandatory = true
-party_types = ["ACCUSED", "COMPLAINANT", "WITNESS"]
-
-[[rows.field_schema.fields]]
-key = "party_taking_steps"
-label = "Party directed to take steps"
-input = "ENUM"
-mandatory = true
-options = ["COMPLAINANT", "ACCUSED"]
-
-[[rows.field_schema.fields]]
 key = "recipients"
-label = "Channels and addresses, per person"
+label = "Recipients, each with the party taking steps, channels and destinations"
 input = "PROCESS_RECIPIENTS"
 mandatory = true
 
@@ -403,22 +370,8 @@ sequence = 5
 suggested_for_purposes = ["WARRANT", "EXECUTION"]
 
 [[rows.field_schema.fields]]
-key = "party_names"
-label = "Person the process is addressed to"
-input = "PARTIES"
-mandatory = true
-party_types = ["ACCUSED", "COMPLAINANT", "WITNESS"]
-
-[[rows.field_schema.fields]]
-key = "party_taking_steps"
-label = "Party directed to take steps"
-input = "ENUM"
-mandatory = true
-options = ["COMPLAINANT", "ACCUSED"]
-
-[[rows.field_schema.fields]]
 key = "recipients"
-label = "Channels and addresses, per person"
+label = "Recipients, each with the party taking steps, channels and destinations"
 input = "PROCESS_RECIPIENTS"
 mandatory = true
 
@@ -432,29 +385,15 @@ trigger_phase = "NORMAL"
 sequence = 6
 
 [[rows.field_schema.fields]]
-key = "process_type"
+key = "process_type_detail"
 label = "Type of process"
 input = "MASTER"
 mandatory = true
 master = "process_types"
 
 [[rows.field_schema.fields]]
-key = "party_names"
-label = "Person the process is addressed to"
-input = "PARTIES"
-mandatory = true
-party_types = ["ACCUSED", "COMPLAINANT", "WITNESS"]
-
-[[rows.field_schema.fields]]
-key = "party_taking_steps"
-label = "Party directed to take steps"
-input = "ENUM"
-mandatory = true
-options = ["COMPLAINANT", "ACCUSED"]
-
-[[rows.field_schema.fields]]
 key = "recipients"
-label = "Channels and addresses, per person"
+label = "Recipients, each with the party taking steps, channels and destinations"
 input = "PROCESS_RECIPIENTS"
 mandatory = true
 

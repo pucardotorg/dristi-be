@@ -177,7 +177,19 @@ def test_a_party_cannot_confirm_a_batta_on_an_order_that_is_not_yet_signed(
 def test_placeholder_defaults_name_every_accused(ready):
     handler = handlers.get("ISSUE_OF_SUMMONS")
     ctx = ItemContext(case_id=ready.case_id, order_id=ready.pk)
-    assert len(handler.defaults(ctx)["party_names"]) == 1
+    (recipient,) = handler.defaults(ctx)["recipients"]
+    assert set(recipient) == {"recipient_id", "recipient_type", "party_taking_steps"}
+    assert recipient["recipient_type"] == "ACCUSED"
+    assert recipient["party_taking_steps"] == "COMPLAINANT"
+
+
+def test_a_notice_defaults_to_the_only_notice_type(ready):
+    """Catalogue #12: Delay condonation notice is the one type, and the default."""
+    ctx = ItemContext(case_id=ready.case_id, order_id=ready.pk)
+    defaults = handlers.get("ISSUE_OF_NOTICE").defaults(ctx)
+    assert defaults["notice_type"] == "DELAY_CONDONATION"
+    assert len(defaults["recipients"]) == 1
+    assert "notice_type" not in handlers.get("ISSUE_OF_SUMMONS").defaults(ctx)
 
 
 def test_the_mandatory_submission_deadline_uses_the_court_date(monkeypatch):
@@ -307,12 +319,69 @@ def test_process_defaults_are_empty_for_a_case_without_an_accused(case):
     assert handlers.get("ISSUE_OF_SUMMONS").defaults(ctx) == {}
 
 
-def test_a_process_recipient_needs_a_channel_to_complete():
+def _accused_id(case):
+    from apps.cases.models import CaseParticipant, ParticipantRole
+
+    return str(CaseParticipant.objects.get(case=case, role=ParticipantRole.ACCUSED).pk)
+
+
+def test_a_process_recipient_needs_a_channel_to_complete(case):
     handler = handlers.get("ISSUE_OF_SUMMONS")
-    values = {"recipients": [{"party_id": str(uuid.uuid4()), "channels": ["EMAIL"]}, {}]}
-    assert handler.validate(None, values, complete=False) == []
-    problems = handler.validate(None, values, complete=True)
+    ctx = ItemContext(case_id=case.pk, order_id=uuid.uuid4())
+    accused = _accused_id(case)
+    values = {
+        "recipients": [
+            {"recipient_id": accused, "channels": ["EMAIL"]},
+            {"recipient_id": accused.upper()},
+        ]
+    }
+    assert handler.validate(ctx, values, complete=False) == []
+    problems = handler.validate(ctx, values, complete=True)
     assert [(p.field, p.code) for p in problems] == [("values.recipients[1].channels", "REQUIRED")]
+
+
+def test_a_process_recipient_must_be_a_party_or_witness_of_the_case(case):
+    handler = handlers.get("ISSUE_OF_WARRANTS")
+    ctx = ItemContext(case_id=case.pk, order_id=uuid.uuid4())
+    values = {
+        "recipients": [
+            {"recipient_id": _accused_id(case)},
+            {"recipient_id": str(uuid.uuid4())},
+            {"recipient_id": "not-an-id"},  # refused by the field's shape check, not here
+        ]
+    }
+    problems = handler.validate(ctx, values, complete=False)
+    assert [(p.field, p.code) for p in problems] == [
+        ("values.recipients[1].recipient_id", "NOT_IN_CASE")
+    ]
+
+
+@pytest.mark.parametrize(
+    ("given", "expected"),
+    [
+        ({"warrant_type": "BAILABLE", "bond_amount": "10000.00", "sureties": 2}, []),
+        ({"warrant_type": "NON_BAILABLE"}, []),
+        (
+            {"warrant_type": "BAILABLE"},
+            [("values.bond_amount", "REQUIRED"), ("values.sureties", "REQUIRED")],
+        ),
+        ({"warrant_type": "BAILABLE", "bond_amount": "500.00"}, [("values.sureties", "REQUIRED")]),
+        (
+            {"warrant_type": "NON_BAILABLE", "bond_amount": "500.00", "sureties": 1},
+            [("values.bond_amount", "NOT_ALLOWED"), ("values.sureties", "NOT_ALLOWED")],
+        ),
+        # No warrant type: the catalogue's mandatory check reports it, not the handler.
+        ({}, []),
+    ],
+)
+def test_a_bailable_warrant_needs_its_bond_amount_and_sureties_to_complete(case, given, expected):
+    """Catalogue #10: both are mandatory only for a bailable warrant (#6.3)."""
+    handler = handlers.get("ISSUE_OF_WARRANTS")
+    ctx = ItemContext(case_id=case.pk, order_id=uuid.uuid4())
+    values = {"recipients": [{"recipient_id": _accused_id(case), "channels": ["EMAIL"]}], **given}
+    assert handler.validate(ctx, values, complete=False) == []
+    problems = handler.validate(ctx, values, complete=True)
+    assert [(p.field, p.code) for p in problems] == expected
 
 
 def test_withdrawal_needs_the_applications_module_only_when_decided_on_an_application():

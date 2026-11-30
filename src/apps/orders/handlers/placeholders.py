@@ -9,7 +9,7 @@ admin once the module has registered its handler (#9.2). A placeholder is
 replaced, never duplicated, by the real registration.
 """
 
-from .. import ports
+from .. import field_schema, ports
 from .base import OrderItemHandler, Problem, RunResult
 
 MODULE_NOT_AVAILABLE = "HANDLER_MODULE_NOT_AVAILABLE"
@@ -26,20 +26,25 @@ class ModulePendingHandler(OrderItemHandler):
 
 
 class ProcessPendingHandler(ModulePendingHandler):
-    """The six process items, until ``apps.processes`` registers them (spec 0028)."""
+    """The process items, until ``apps.processes`` registers them (spec 0028).
+
+    The values are those spec 0028 #5.1 takes: one ``recipients`` entry per
+    person, plus the item's other fields. The checks here are the few this
+    module can make without the processes masters; the real handler replaces
+    them with its own, reported with its own codes (``E12002``-``E12006``,
+    ``E12017``, ``E12020``).
+    """
 
     module = "processes"
     item_codes = (
         "ISSUE_OF_SUMMONS",
-        "ISSUE_OF_WARRANTS",
-        "ISSUE_OF_NOTICE",
         "ISSUE_OF_PROCLAMATION",
         "ISSUE_OF_ATTACHMENT",
         "ISSUE_OF_MISCELLANEOUS_PROCESS",
     )
 
     def defaults(self, ctx):
-        """Every accused is the default recipient; the side taking steps follows (``AUT-05``, ``AUT-02``)."""
+        """Every accused is a default recipient; the complainant takes steps (``AUT-05``, ``AUT-02``)."""
         from apps.cases.models import ParticipantRole
         from apps.cases.selectors import order_context
 
@@ -47,21 +52,103 @@ class ProcessPendingHandler(ModulePendingHandler):
         if not accused:
             return {}
         return {
-            "party_names": [str(party.id) for party in accused],
-            "party_taking_steps": "COMPLAINANT",
+            "recipients": [
+                {
+                    "recipient_id": str(party.id),
+                    "recipient_type": "ACCUSED",
+                    "party_taking_steps": "COMPLAINANT",
+                }
+                for party in accused
+            ]
         }
 
     def validate(self, ctx, values, *, complete):
-        if not complete:
+        problems = self._not_in_case(ctx, values.get("recipients"))
+        recipients = values.get("recipients")
+        if complete and isinstance(recipients, list):
+            for index, recipient in enumerate(recipients):
+                if isinstance(recipient, dict) and not recipient.get("channels"):
+                    problems.append(
+                        Problem(
+                            f"values.recipients[{index}].channels",
+                            "REQUIRED",
+                            "Choose at least one delivery channel.",
+                        )
+                    )
+        return problems
+
+    @staticmethod
+    def _not_in_case(ctx, recipients):
+        """A recipient who is not a party or witness of the case."""
+        from apps.cases.models import ParticipantRole
+        from apps.cases.selectors import order_context
+
+        chosen = {
+            index: field_schema.canonical_id(recipient["recipient_id"])
+            for index, recipient in enumerate(recipients if isinstance(recipients, list) else [])
+            # An entry or id of the wrong shape is already refused by the field's own check.
+            if isinstance(recipient, dict) and field_schema.is_uuid(recipient.get("recipient_id"))
+        }
+        if not chosen:
             return []
-        problems = []
-        for index, recipient in enumerate(values.get("recipients") or []):
-            if not recipient.get("channels"):
+        context = order_context(ctx.case_id)
+        people = {
+            str(party.id)
+            for role in (ParticipantRole.ACCUSED, ParticipantRole.COMPLAINANT)
+            for party in context.of_role(role)
+        } | {str(party.id) for party in context.witnesses}
+        return [
+            Problem(
+                f"values.recipients[{index}].recipient_id",
+                "NOT_IN_CASE",
+                "This person is not a party or witness of the case.",
+            )
+            for index, recipient_id in chosen.items()
+            if recipient_id not in people
+        ]
+
+
+class NoticePendingHandler(ProcessPendingHandler):
+    """*Issue of notice*: its notice type defaults to the only one there is (catalogue #12)."""
+
+    item_codes = ("ISSUE_OF_NOTICE",)
+
+    def defaults(self, ctx):
+        return {"notice_type": "DELAY_CONDONATION", **super().defaults(ctx)}
+
+
+class WarrantPendingHandler(ProcessPendingHandler):
+    """*Issue of warrants*: a bailable warrant needs its bond amount and sureties (catalogue #10).
+
+    The catalogue makes both mandatory only for a bailable warrant, which a
+    ``mandatory`` flag cannot say; so the rule is the handler's, at completion
+    (#6.3). ``apps.processes`` refuses the same with ``E12020``.
+    """
+
+    item_codes = ("ISSUE_OF_WARRANTS",)
+    BAILABLE = "BAILABLE"
+    BOND_FIELDS = {"bond_amount": "Bond amount", "sureties": "Number of sureties"}
+
+    def validate(self, ctx, values, *, complete):
+        problems = super().validate(ctx, values, complete=complete)
+        warrant_type = values.get("warrant_type")
+        if not complete or not warrant_type:
+            # A missing warrant type is the catalogue's mandatory check.
+            return problems
+        for key, label in self.BOND_FIELDS.items():
+            given = values.get(key) not in (None, "")
+            if warrant_type == self.BAILABLE and not given:
                 problems.append(
                     Problem(
-                        f"values.recipients[{index}].channels",
-                        "REQUIRED",
-                        "Choose at least one delivery channel.",
+                        f"values.{key}", "REQUIRED", f"{label} is required for a bailable warrant."
+                    )
+                )
+            elif warrant_type != self.BAILABLE and given:
+                problems.append(
+                    Problem(
+                        f"values.{key}",
+                        "NOT_ALLOWED",
+                        f"A non-bailable warrant takes no {label.lower()}.",
                     )
                 )
         return problems
@@ -103,6 +190,12 @@ class WithdrawalPendingHandler(ModulePendingHandler):
         return super().execute(ctx, values, run_id=run_id)
 
 
-PLACEHOLDERS = (ProcessPendingHandler, ApplicationPendingHandler, WithdrawalPendingHandler)
+PLACEHOLDERS = (
+    ProcessPendingHandler,
+    NoticePendingHandler,
+    WarrantPendingHandler,
+    ApplicationPendingHandler,
+    WithdrawalPendingHandler,
+)
 
 __all__ = ["PLACEHOLDERS", "MODULE_NOT_AVAILABLE", "ports"]

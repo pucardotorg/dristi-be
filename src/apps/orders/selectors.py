@@ -250,6 +250,8 @@ def order_detail(order, roles):
             "id": order.case_id,
             "display_number": summary.display_number if summary else "",
             "title": summary.title if summary else "",
+            # The templates the order text offers are this case type's (``TMP-12``).
+            "case_type": summary.case_type if summary else "",
             "stage": ports.current_stage(order.case_id),
         },
         "hearing": {

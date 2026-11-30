@@ -3,7 +3,7 @@
 from django.db import transaction
 from rest_framework.exceptions import APIException, ErrorDetail
 
-from apps.api.errors import BusinessError
+from apps.api.errors import BusinessError, get_error
 from apps.hearings.exceptions import HearingError
 
 from .. import conf, errors, rendering
@@ -11,17 +11,35 @@ from ..enums import DATA_EDITABLE_STATUSES, OrderStatus, RoznamaStatus, Stage
 from ..models import Order
 
 
+def api_code(code, fallback):
+    """The code a problem is reported with: its own when registered, else ``fallback``'s (#11.6).
+
+    A handler's problem carries its owning module's error code (``E12003``), so the
+    client can tell one refusal from another; this module's short codes
+    (``REQUIRED``) are reported under the orders error that carries them.
+    """
+    return code if code and get_error(code) is not None else fallback.code
+
+
 class ProblemsError(APIException):
-    """A ``409`` listing several problems, each under its own field (``E14012``)."""
+    """A ``409`` listing several problems, each under its own field (``E14012``).
+
+    ``problems`` are ``(field, message)`` or ``(field, message, code)``; a
+    registered ``code`` is reported as given, anything else as ``error``. They are
+    kept as ``(field, message)`` pairs, with the reported codes in ``codes``.
+    """
 
     status_code = 409
 
     def __init__(self, error, problems):
         self.error = error
-        self.problems = list(problems)
+        self.problems, self.codes = [], []
         detail = {}
-        for field, message in self.problems:
-            detail.setdefault(field, []).append(ErrorDetail(message, code=error.code))
+        for field, message, *code in problems:
+            reported = api_code(code[0] if code else "", error)
+            self.problems.append((field, message))
+            self.codes.append(reported)
+            detail.setdefault(field, []).append(ErrorDetail(message, code=reported))
         super().__init__(detail=detail)
 
 
@@ -180,7 +198,7 @@ def clean_text(text, *, field="text"):
     """Sanitise ``text`` as the order text is: its structure (``E14027``) and size (``E14020``).
 
     For every text that can reach a signed page or the order text: the order text,
-    the diary entry and a shortcut's body (#3.1, #5.3).
+    the diary entry and a template's body (#3.1, #3.6, #5.3).
     """
     clean = rendering.sanitize_html(text, field=field)
     if len(clean.encode()) > conf.text_max_bytes():

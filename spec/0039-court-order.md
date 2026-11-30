@@ -6,7 +6,8 @@ Implemented, with the divergences and open follow-ups in *Implementation notes* 
 
 ## References
 
-- PRDs: `order-generation.md` v8.6 (`ORD-`, `ROL-`, `TXT-`, `SHC-`, `TIT-`, `OTY-`, `ITM-`, `VAR-`, `APL-`, `DFT-`, `SND-`, `PLC-`, `ATT-`, `NXT-`, `CLS-07`, `CLS-08`, `CLS-10`, `CLS-12`, `PND-`, `SGN-`, `CMP-`, `PUB-`, `DEN-`, `RZN-`, `RZT-`, §15, `ENH-`, `Q-12`), `order-template-catalogue.md` (order items, variables, combination restrictions, workflow trigger order, hearing purposes), `court-roles.md` (`RLE-`), `a-diary.md` (`ADY-05`, `ADY-09`), `signing-methods.md` (`SGM-`), `cognizance-cheat-sheet.md` (§6), `case-lifecycle.md` (§3, §5), `application-lifecycle.md` (`ALC-16`, `ALC-19`, `ALC-21`, `ALC-22`), `process.md` (`PRC-01`–`PRC-03`, `AUT-`), `pending-task-drafts.md` (§1–§3), `view-case.md` (§8), `pending-tasks.md`
+- PRDs: `order-generation.md` v8.6 (`ORD-`, `ROL-`, `TXT-`, `SHC-`, `TIT-`, `OTY-`, `ITM-`, `VAR-`, `APL-`, `DFT-`, `SND-`, `PLC-`, `ATT-`, `NXT-`, `CLS-07`, `CLS-08`, `CLS-10`, `CLS-12`, `PND-`, `SGN-`, `CMP-`, `PUB-`, `DEN-`, `RZN-`, `RZT-`, §15, `ENH-`, `Q-12`) and v8.16 for §5.1 *Templates* (`SHC-01`, `SHC-04`, `SHC-05`), `templates.md` v2.8 (`TMP-01`–`TMP-03`, `TMP-09`, `TMP-12`–`TMP-15`, `TMP-17`), `order-template-catalogue.md` (order items, variables — #10 *Issue of warrants* and #12 *Issue of notice* as of version 24 — combination restrictions, workflow trigger order, hearing purposes), `court-roles.md` (`RLE-`), `a-diary.md` (`ADY-05`, `ADY-09`), `signing-methods.md` (`SGM-`), `cognizance-cheat-sheet.md` (§6), `case-lifecycle.md` (§3, §5), `application-lifecycle.md` (`ALC-16`, `ALC-19`, `ALC-21`, `ALC-22`), `process.md` v14.11 (`PRC-01`–`PRC-03`, `PRC-06`, `TPL-03`, `TPL-04`, `AUT-`, §3.1 *Order item fields*), `pending-task-drafts.md` (§1–§3), `view-case.md` (§8), `pending-tasks.md`
+- Specs: [`0028`](0028-warrant-and-summons.md) §5.1 (a process item's values), §5.2 and §11.7 (its error codes): the convention this spec follows for every process item
 - Issue [#192](https://github.com/pucardotorg/dristi-be/issues/192): the order generation PRD's backend changes from v8.4 to v8.6
 
 > **Scope note.** An order is always an order **of one case**, and, when it is
@@ -69,11 +70,11 @@ The court screens make the work concrete.
 | --- | --- |
 | Header | cause title, case number, case stage; in a hearing, the item number on the day's board and the purpose; the order's type where the state has more than one; *Next case* (owned by [`0023`](0023-hearings.md) #6.4) |
 | **Order** view | one page as it will print: court heading, attendance lines, the typed text, the next hearing line, the signature block (*Magistrate · Not signed*) |
-| Editor | paragraphs, numbered and lettered lists, emphasis, tables; inserting the drafter's own shortcuts by name; *Shortcuts* dialog |
+| Editor | paragraphs, numbered and lettered lists, emphasis, tables; inserting the drafter's own templates with a typing shortcut; *Templates* dialog (`SHC-01`, `SHC-05`, `TMP-15`) |
 | Side panel | *Case file* (with *Link* on each document, unless the type forbids links), *Case history* (last order highlighted, filter to orders, each order's diary entry), *Data flags* |
 | **Order data** view | the order items (*Suggested*, search, categories), each with its fields; pending applications; the diary entry with *The [diary entry] and order text are the same*; the order text read only beside it |
 | Footer | *Saved*; **Send for signing** |
-| After sending | both views read only; where the shortcuts sat, the order's **signature** and **order data** status |
+| After sending | both views read only; where the templates sat, the order's **signature** and **order data** status |
 
 **Pending orders** — every order not yet triggered, for everyone on the court side (`PND-01`–`PND-08`).
 
@@ -126,7 +127,7 @@ Gujarat's Roznamas, because both are part of the order (`PUB-04`, §14.2 of the 
 * Keep every order's diary entry, list them together, and in Gujarat sign the Roznama of each normal order once the order is triggered.
 * Trigger each order item's workflow exactly once, in the configured order, through handlers registered by the owning modules.
 * Dispatch case-stage events and cancel open hearings for case-closing orders, after every other workflow.
-* Serve the order screen, Pending orders, the case's orders, the diary entries and each person's shortcuts, and the bulk actions of Pending orders and the cause list.
+* Serve the order screen, Pending orders, the case's orders, the diary entries and each person's templates, and the bulk actions of Pending orders and the cause list.
 * Expose REST APIs following [`0000`](0000-api-coding-spec.md), with registered error codes.
 
 ## Non-goals
@@ -137,7 +138,8 @@ Gujarat's Roznamas, because both are part of the order (`PUB-04`, §14.2 of the 
 * DSC signing and batch e-sign (`signing-methods.md` `SGM-02`, `SGM-04`); [`0015`](0015-cdac-esign.md) lists DSC as a non-goal.
 * A reading layer that turns order text into order items and fills their fields (`ITM-12`, `ENH-02`) — only the seam it will use, including unconfirmed items.
 * Compressed copies of PDFs for the side panel (`ENH-01`).
-* Sharing shortcuts and shortcut variables (`SHC-06a`, `SHC-08`).
+* Sharing templates, choosing their screens, and variables in the order text's templates (`templates.md` §4, `TMP-14`, `TMP-17`).
+* The Additional details templates of e-filing and bulk filing, their variables and the filer's default template (`TMP-06`–`TMP-08`, `TMP-13a`, `TMP-18`–`TMP-20`): one templates feature serves both, and it moves out of this module before those screens use it (*Implementation notes*).
 * The *Data flags* side-panel tab (`ORD-15`, not yet defined).
 * Notification copy (the PRD's master table).
 * Case outcome values beyond what an order item states (`case-lifecycle.md` §5, `OQ-2`).
@@ -152,7 +154,7 @@ Gujarat's Roznamas, because both are part of the order (`PUB-04`, §14.2 of the 
 ```text
 apps/orders/
 ├── apps.py                 # name = "apps.orders"; registers the ORDER esign authorizer
-├── models.py               # Order, OrderItem, OrderLinkedDocument, OrderShortcut,
+├── models.py               # Order, OrderItem, OrderLinkedDocument, TextTemplate,
 │                           # OrderType, OrderItemType, OrderItemCombinationRule,
 │                           # OrderWorkflowRun, OrderRoznama, OrderNumberCounter
 ├── enums.py
@@ -173,6 +175,7 @@ apps/orders/
 │   │                       # orders and Roznamas alike
 │   ├── live.py             # draft change feed (#5.4)
 │   ├── triggering.py       # workflow runs (#9)
+│   ├── templates.py        # a person's own templates (#3.6)
 │   └── bulk.py             # bulk items, text, next hearing (#10)
 ├── rendering.py            # the page and PDF renderer, one source (#5.3)
 ├── selectors.py            # pending lists, counts, case orders, diary entries,
@@ -248,15 +251,16 @@ spec does not depend on it.
 class ItemContext:
     case_id: UUID
     order_id: UUID
-    hearing_id: UUID | None  # the hearing the order is passed in
+    hearing_id: UUID | None  # the hearing the order is passed in; never a process's hearing
     target_type: str  # "" or "APPLICATION"
     target_id: UUID | None
+    listed_hearing_id: UUID | None  # the hearing the order lists; set for execute only
 
 
 @dataclass(frozen=True)
 class Problem:
-    field: str  # values.<key>, or target_id
-    code: str  # e.g. "REQUIRED", "NOT_A_WITNESS"
+    field: str  # values.<key>, values.recipients[i].<key>, or target_id
+    code: str  # this module's short code ("REQUIRED"), or the owning module's ("E12003")
     message: str
 
 
@@ -293,6 +297,8 @@ Rules:
 * `execute` is called once per item when the order is triggered (#9), in a Dramatiq actor, and must be **idempotent on `run_id`**: a redelivered run returns the first result.
 * `validate(…, complete=False)` checks shape on every save; `complete=True` adds the item-specific completeness checks at *Mark complete* (`CMP-02`). Mandatory fields of the catalogue are checked by this module before the handler is called (#6.3).
 * A handler reads its module's own data; it receives ids and values only, never an `Order` instance.
+* `hearing_id` is the hearing the order is passed in, which has just been held. A workflow tied to the next hearing — every process (`PRC-06`) — reads `listed_hearing_id` instead: the hearing the order's `HEARING` step confirmed (#9.2) when the order holds a date; else, outside a hearing, the case's scheduled hearing the order follows (`ORD-08`); else `None`, the case not being listed again. It is set only for `execute`, after the `HEARING` step, and is `None` before triggering. A handler never falls back to [`0023`](0023-hearings.md)'s `next_hearing(case)`, which returns a hearing still in progress first. Where the order holds a date its `HEARING` step has not confirmed, the item step fails (`HEARING_STEP_NOT_DONE`) rather than run.
+* A problem of the handler's own carries its module's registered error code — for the processes handler `E12002`–`E12006`, `E12017` and `E12020` ([`0028`](0028-warrant-and-summons.md) #11.7), with `field` under `values` — so the client can tell, for example, a channel not allowed (`E12003`) from a missing warrant type (`E12020`). This module reports it with that code (#11.6), and drops its own `REQUIRED` for a field the handler reports on, so one missing value is one problem (#6.3). This module's own checks (#6.3) and built-in handlers (#9.3), and a placeholder standing in for a module not built yet, use short codes such as `REQUIRED`, `INVALID` and `NOT_IN_CASE`, which are not registered and are reported as `E14011` or `E14012`.
 * `registry.register(handler)` refuses a second handler for a code. A system check fails when an active `OrderItemType` with `has_workflow = True` has no handler (`orders.E001`). Items with no workflow use the built-in no-op handler.
 
 ### 2. Court roles and settings
@@ -308,13 +314,13 @@ any holder can act (`RLE-02`, `RLE-05`). They are read through
 
 | Role | Actions in this module |
 | --- | --- |
-| `ORDER_DRAFTER` | create a draft; change its type; edit the text; edit the title; link documents; send for signing; move back to draft; discard; keep their own shortcuts; bulk text (`ROL-01`, `OTY-05`, `SHC-05`, `CLS-12`) |
+| `ORDER_DRAFTER` | create a draft; change its type; edit the text; edit the title; link documents; send for signing; move back to draft; discard; keep their own templates; bulk text (`ROL-01`, `OTY-05`, `SHC-05`, `CLS-12`) |
 | `ORDER_DATA_FILLER` | add, edit and remove order items; confirm items a reading layer added; set the diary entry; mark the order data complete and reopen it; edit the title; bulk order items; edit a Gujarat Roznama's text until it is signed (`ROL-02`, `ITM-10`, `ITM-12`, `PUB-04`, `RZN-04`) |
 | `NEXT_HEARING_SETTER` | set the next hearing or *Not listed again*, in the order or on the cause list, singly or in bulk (`ROL-03`, `PLC-04`, `CLS-10`) |
 | `ORDER_SIGNER` | sign orders; in Gujarat, sign Roznamas and edit their text until they are signed (`ROL-04`, `SGN-01`, `RZN-02`, `RZN-04`) |
 
-Shortcuts are personal: they need no role beyond the order drafter's, and a
-person sees and maintains only their own (`SHC-06`).
+Templates are personal: they need no role beyond the order drafter's, and a
+person sees and maintains only their own (`TMP-13`).
 
 Attendance is marked by an order data filler on [`0023`](0023-hearings.md)'s
 endpoint (#6.5 there). Starting, ending and passing over hearings is the
@@ -448,11 +454,12 @@ classDiagram
         +order FK
         +document_id
     }
-    class OrderShortcut {
+    class TextTemplate {
         +owner FK
         +name
         +body
-        +scope
+        +case_type
+        +screens
     }
     class OrderWorkflowRun {
         +order FK
@@ -475,7 +482,7 @@ classDiagram
 ```
 
 All models inherit `apps.core.models.BaseModel`. `Order`, `OrderItem`,
-`OrderRoznama`, `OrderShortcut` and the catalogue models also inherit
+`OrderRoznama`, `TextTemplate` and the catalogue models also inherit
 `BaseAuditableModel`.
 Every bounded enum is a `TextChoices` in `apps/orders/enums.py`.
 
@@ -619,19 +626,33 @@ Dismiss application). Rule 5 (no restriction) needs no row.
 order's case). `UniqueConstraint(order, document_id)`. `ORD-17`. Only on an
 order whose type allows links (`OTY-06`).
 
-#### 3.6 `OrderShortcut`
+#### 3.6 `TextTemplate`
+
+A template is a piece of saved text with a name, owned by the user who created
+it, inserted where they type (`templates.md`, `SHC-01`). On the order text it
+has no variables and is inserted with a typing shortcut: a key followed by its
+name (`TMP-15`, `TMP-17`).
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `owner` | `FK(User, on_delete=CASCADE, related_name="shortcuts")` | the person who created it; only they see and maintain it (`SHC-06`) |
-| `name` | `CharField(64)` | `^[a-z0-9][a-z0-9-]*$`; what the shortcut is called up by |
-| `body` | `TextField` | sanitised HTML, same allow-list and size limit as order text (`400 E14027`, `400 E14020`, `field = body`); may contain blanks (`SHC-03`) |
-| `scope` | `ArrayField(CharField(32))` | the screens it is offered on, e.g. `ORDER_TEXT`; a new shortcut's scope is the screen it was created on (`SHC-07`) |
+| `owner` | `FK(User, on_delete=CASCADE, related_name="text_templates")` | the person who created it; only they see, use and maintain it, on any device (`TMP-13`) |
+| `name` | `CharField(64)` | `^[a-z0-9][a-z0-9-]*$`; what the template is called up by (`TMP-01`) |
+| `body` | `TextField` | formatted text (`TMP-02`): sanitised HTML, same allow-list and size limit as order text (`400 E14027`, `400 E14020`, `field = body`) |
+| `case_type` | `CharField(32, blank=True)` | one case type, or empty for every case type (`TMP-09`); offered only in a case of that type (`TMP-12`) |
+| `screens` | `ArrayField(CharField(32))` | the screens it is offered on: the one it was created on, `ORDER_TEXT` here; set by the server, never chosen by the user (`TMP-14`) |
 
-`UniqueConstraint(owner, Lower("name"))`. Shortcuts have no workflow and no
-order data (`SHC-04`). Which keys call one up, and how a blank is marked, are
-the editor's (`SHC-01`, `SHC-03`). The model is not order-specific: other
-screens, advocates' included, use it with their own scope value (`SHC-07`).
+`UniqueConstraint(owner, Lower("name"))`. Templates have no workflow and no
+order data (`SHC-04`). Which key calls one up is the editor's (`TMP-15`). The
+order drafter adds, edits and deletes their templates from a *Templates* dialog
+(`SHC-05`, #11.2). `owner`, `case_type` and `screens` together are the
+template's scope (`TMP-03`).
+
+`templates.md` makes this one feature for the order text and the Additional
+details of e-filing and bulk filing (`TMP-17`–`TMP-19`). The model carries
+nothing order-specific, so those screens can use it with their own `screens`
+value. It lives in this module only until they do: they cannot import
+`apps.orders`, so it moves to a module of its own first (*Implementation
+notes*).
 
 #### 3.7 `OrderWorkflowRun`
 
@@ -956,8 +977,15 @@ Availability reasons owned by built-in rules:
 POST /api/v1/orders/{id}/items/
 If-Match: "d-6"
 {
-  "item_type": "ISSUE_OF_SUMMONS",
-  "values": { "party_names": ["9c42…"], "party_taking_steps": "COMPLAINANT", "...": "…" }
+  "item_type": "ISSUE_OF_WARRANTS",
+  "values": {
+    "recipients": [
+      { "recipient_type": "ACCUSED", "recipient_id": "9c42…", "party_taking_steps": "COMPLAINANT",
+        "channels": ["SMS", "RPAD"], "addresses": ["a1…"],
+        "new_destinations": [], "police_station": null }
+    ],
+    "warrant_type": "BAILABLE", "bond_amount": "10000.00", "sureties": 2
+  }
 }
 ```
 
@@ -970,7 +998,7 @@ way in, for a person, a preset, a bulk action or a later reading layer
 2. Item active and available (`409 E14008`, with the reason; `field = item_type`).
 3. Contextual items need a target the handler accepts (`400 E14010`, `field = target_id`, `ITM-04`).
 4. Combination rules against the items on the order (`409 E14009` with the configured message).
-5. Merge `handler.defaults()` under the given values (#6.3); validate shape (`400 E14011`, `field = values.<key>`).
+5. Merge `handler.defaults()` under the given values (#6.3); validate shape (`400 E14011`, `field = values.<key>`, or `values.recipients[i].<key>` for a process item's recipient), and the handler's `validate(complete=False)`, whose own codes are kept (#11.6).
 6. Append at the next `position`; recompute the title; bump `data_version`.
 
 An item that asks for nothing is added with empty values (`ITM-05`). The same
@@ -1005,11 +1033,12 @@ order item*:
 | `input` | Value | Source |
 | --- | --- | --- |
 | `TEXT`, `DATE`, `AMOUNT`, `ENUM` | string, ISO date, decimal string, option | typed |
+| `INTEGER` | a JSON whole number from 1 to 9999 — not a boolean, a decimal or a string | typed, e.g. a bailable warrant's number of sureties |
 | `MASTER` | a master-data code (`master` names the list) | dropdown |
 | `PARTY`, `PARTIES` | participant id(s), filtered by `party_types` | the case's people |
 | `HEARING_PURPOSE` | a purpose code | [`0023`](0023-hearings.md) purposes |
 | `RECORD` | — | read only, from the record or the target (`[Application Number]`, `[Original Hearing Date]`) |
-| `PROCESS_RECIPIENTS` | per recipient: channels, addresses, police station | owned by the processes handler (`PRC-03`, `AUT-`) |
+| `PROCESS_RECIPIENTS` | a list, one entry per person, in the shape [`0028`](0028-warrant-and-summons.md) #5.1 takes (below) | owned by the processes handler (`PRC-03`, `PRC-05`, `PRC-07`, `AUT-`) |
 
 Rules:
 
@@ -1017,6 +1046,44 @@ Rules:
 * Defaults come from the handler and are preselected, not silently stored: they are returned in the item and saved only with the item (`VAR-02`).
 * A party is defaulted only where the case has exactly one candidate of that kind; an application only where the item was reached from it (`VAR-03`, `AUT-05`, `AUT-06`).
 * `mandatory` fields are checked at *Mark complete*, not on save (`VAR-05`, `VAR-06`, `CMP-02`).
+* `mandatory` is true or false. A field mandatory only on a condition — a bailable warrant's bond amount — is `mandatory: false`, and the condition is the handler's to check in `validate(complete=True)`; the processes handler does so with `E12020` ([`0028`](0028-warrant-and-summons.md) #5.2). The schema has no conditional rule, so the same missing value is never reported twice.
+* A mandatory field the handler also reports on is reported once, with the handler's problem and code: this module's `REQUIRED` for that field is dropped. A warrant with no `warrant_type` is reported as the processes handler's `E12020` ([`0028`](0028-warrant-and-summons.md) #5.2), not also as `REQUIRED`; the field stays `mandatory: true`, so the screen still marks it. Until `apps.processes` registers, the placeholder leaves a missing warrant type to this module's check, which reports it as `REQUIRED` (`E14012`).
+
+**Process items.** Every item of the Process category — *Issue of summons*,
+*warrants*, *notice*, *proclamation*, *attachment* and *miscellaneous process* —
+follows [`0028`](0028-warrant-and-summons.md) #5.1, the convention for process
+items: one `PROCESS_RECIPIENTS` field keyed `recipients`, plus the item's other
+fields. There is no flat `party_names` or `party_taking_steps` field: the person,
+the party directed to take steps, the channels, the addresses and the police
+station can differ per person, so they are given per recipient.
+
+| Key in a `recipients` entry | Value | |
+| --- | --- | --- |
+| `recipient_type` | `ACCUSED`, `ACCUSED_PERSON_IN_CHARGE`, `WITNESS`, `COMPLAINANT` or `null` | the person's party type ([`0028`](0028-warrant-and-summons.md) #3.3); it sets the process's template (`TPL-01`). The handler's default gives it; whether the person may be named as that type is the processes handler's (`E12002`) |
+| `recipient_id` | the participant's id | required; a person at most once in the list |
+| `party_taking_steps` | `COMPLAINANT`, `ACCUSED` or `null` | `null` where the system works it out (`AUT-02`, `AUT-03`) |
+| `channels` | channel codes | at least one, at completion (`PRC-03`, `PRC-04`) |
+| `addresses` | address ids from the person's record | (`PRC-05`, `AUT-07`) |
+| `new_destinations` | `{ "kind", "value" }`: a mobile, email or postal address added on the order screen | saved to the person's record by the processes handler (`PRC-05`) |
+| `police_station` | a police-station code or `null` | for a police channel (`PRC-08`, `AUT-04`) |
+
+This module checks the shape only. Whether the person may be named, and whether
+the channels, destinations and police station hold, is the processes handler's
+(`E12002`–`E12006`, `E12017`). Keys this module does not know are left to it.
+
+The item's other fields reach the handler as given, at triggering, and are
+copied onto each process it starts (`process.md` §3.1, `TPL-03`, `TPL-04`):
+
+| Item | Field | `input` | `mandatory` | Notes |
+| --- | --- | --- | --- | --- |
+| *Issue of warrants* (catalogue #10) | `warrant_type` | `ENUM` `BAILABLE`, `NON_BAILABLE` | yes | sets the warrant's template (`TPL-01`) |
+| | `bond_amount` | `AMOUNT` | no | a bailable warrant only, and then mandatory: the handler's rule |
+| | `sureties` | `INTEGER` | no | a bailable warrant only, and then mandatory: the handler's rule |
+| *Issue of notice* (catalogue #12) | `notice_type` | `ENUM` `DELAY_CONDONATION` | yes | the only notice type, and the handler's default; more may be added to the options later |
+| *Issue of miscellaneous process* (catalogue #25) | `process_type_detail` | `MASTER` `process_types` | yes | the type of process |
+
+A non-bailable warrant with a bond amount or sureties is refused too, as
+[`0028`](0028-warrant-and-summons.md) #5.2 refuses it.
 
 #### 6.4 The next hearing
 
@@ -1084,7 +1151,7 @@ of every type shows its entry.
 `POST /orders/{id}/data/complete/`, order data filler, any time before
 triggering (`CMP-01`):
 
-1. Every catalogue-mandatory field answered and every handler's `validate(complete=True)` clean; otherwise `409 E14012` with each problem's item, `field` and message (`CMP-02`).
+1. Every catalogue-mandatory field answered and every handler's `validate(complete=True)` clean; otherwise `409 E14012` with each problem's item, `field` and message (`CMP-02`). A handler's problem keeps its own module's code (#1.2, #11.6).
 2. Where the order is already signed and holds a date, `listing.validate(order)` must pass (`409` with the [`0023`](0023-hearings.md) code).
 3. `data_complete = true`; complete *Fill order data* if open.
 4. Signed → trigger (#9).
@@ -1248,7 +1315,7 @@ Advance / Prepone or Postpone application, else `JUDICIAL_DIRECTION` and
 | Item | Handler owned by | What `execute` does |
 | --- | --- | --- |
 | Scheduling · Rescheduling of hearing date | here | done by the `HEARING` step; the item step is a no-op |
-| Issue of summons · warrants · notice · proclamation · attachment · miscellaneous process | `apps.processes` | starts one process per recipient, channel and address, with the hearing and the party taking steps (`PRC-01`, `PRC-02`) |
+| Issue of summons · warrants · notice · proclamation · attachment · miscellaneous process | `apps.processes` | starts one process per recipient, channel and destination, with each recipient's party taking steps and the item's other fields, e.g. a warrant's type, bond amount and sureties (`PRC-01`, `PRC-02`, `TPL-03`); its hearing is `ctx.listed_hearing_id`, never `ctx.hearing_id` (`PRC-06`, #1.2) — [`0028`](0028-warrant-and-summons.md) #5.3 |
 | Accept · Reject · Dismiss application · Acceptance of bail | `apps.applications` | records the decision and the linked order; on acceptance, triggers the application type's workflow (`ALC-16`, `ALC-19`); bail bond where the terms say so |
 | Bail | `apps.applications` | the bail workflow (catalogue #17) |
 | Mandatory submissions and responses | here | opens *Mandatory submission* for the directed party's side, due on the deadline, `reference = ("ORDER_ITEM", item_id)`; the submissions module completes it with `complete_for` |
@@ -1334,14 +1401,18 @@ of orders at the viewer's own stage, or none for a person with no move here
   "whose_move": "Awaiting signature by an order signer, and order data by an order data filler",
   "type": { "code": "NORMAL", "label": "Normal", "allows_linked_documents": true },
   "title": "Cognizance and other items",
-  "case": { "id": "…", "display_number": "ST/241/2026", "title": "…", "stage": { "key": "cognizance", "label": "Cognizance" } },
+  "case": { "id": "…", "display_number": "ST/241/2026", "title": "…", "case_type": "CHEQUE_BOUNCE",
+            "stage": { "key": "cognizance", "label": "Cognizance" } },
   "hearing": { "id": "…", "date": "2026-10-08", "sequence": 4, "purpose": { "code": "COGNIZANCE", "label": "Cognizance" } },
   "text": "<p>…</p>",
   "rendered_html": "<section class=\"order-page\">…</section>",
   "items": [
     { "id": "…", "position": 1, "item_type": { "code": "COGNIZANCE", "label": "Cognizance" }, "values": {}, "confirmed": true, "problems": [] },
-    { "id": "…", "position": 2, "item_type": { "code": "ISSUE_OF_SUMMONS", "label": "Issue of summons" },
-      "values": { "party_names": ["9c42…"] }, "problems": [ { "field": "values.channels", "code": "REQUIRED", "message": "…" } ] }
+    { "id": "…", "position": 2, "item_type": { "code": "ISSUE_OF_WARRANTS", "label": "Issue of warrants" },
+      "values": { "recipients": [ { "recipient_type": "ACCUSED", "recipient_id": "9c42…", "party_taking_steps": "COMPLAINANT", "channels": ["POLICE_ICOPS"] } ],
+                  "warrant_type": "BAILABLE" },
+      "problems": [ { "field": "values.recipients[0].police_station", "code": "E12005", "message": "…" },
+                    { "field": "values.bond_amount", "code": "E12020", "message": "…" } ] }
   ],
   "next_hearing": { "state": "LISTED", "date": "2026-11-03", "purpose": { "code": "APPEARANCE", "label": "Appearance" },
                     "entered_from": "CAUSE_LIST" },
@@ -1357,9 +1428,10 @@ of orders at the viewer's own stage, or none for a person with no move here
 }
 ```
 
-`problems` lists the item's missing mandatory fields, and an unconfirmed item
-or field, so the screen can say what is missing before *Mark complete*
-(`CMP-02`, `ITM-12`). `roznama` is present in Gujarat once a normal order is
+`problems` lists the item's missing mandatory fields, the handler's own
+problems with their module's codes (#1.2), and an unconfirmed item or field, so
+the screen can say what is missing before *Mark complete* (`CMP-02`, `ITM-12`).
+`case.case_type` picks the templates the order text offers (#3.6, `TMP-12`). `roznama` is present in Gujarat once a normal order is
 triggered: status, number and signed file. `allowed_actions` combines the
 status and the caller's roles (`ROL-06`).
 
@@ -1476,8 +1548,8 @@ with the `orders` tag, the `meta` envelope and the standard error shape.
 | PUT | `/hearings/{hearing_id}/next-hearing/` | the cause list's column (#10.5) | next hearing setter |
 | GET | `/diary-entries/` | #6.6 (`DEN-05`), paginated | court staff |
 | GET | `/order-items/` | the catalogue; with `?order=`, availability (#6.1); `?search=`, `?category=` | court staff |
-| GET / POST | `/shortcuts/?scope=ORDER_TEXT` | the caller's own shortcuts: list and search; add (`SHC-05`, `SHC-06`) | order drafter |
-| PATCH / DELETE | `/shortcuts/{id}/` | change, remove; owner only (`SHC-06`) | order drafter |
+| GET / POST | `/templates/?screen=ORDER_TEXT&case_type=&search=` | the caller's own templates: list — with `case_type`, those for it and for every case type (`TMP-12`) — and search; add, offered on the order text (`SHC-05`, `TMP-13`, `TMP-14`) | order drafter |
+| PATCH / DELETE | `/templates/{id}/` | change the name, text or case type, never the screens; remove; owner only (`SHC-05`, `TMP-13`, `TMP-14`) | order drafter |
 | GET | `/cases/{case_id}/orders/` | the case's orders, newest first (view case §8) | court staff; parties |
 
 #### 11.3 The case's orders
@@ -1502,7 +1574,7 @@ Baseline from [`0000`](0000-api-coding-spec.md) #6: `IsAuthenticated`,
 
 #### 11.5 Serializer responsibilities
 
-Serializers check shape only: UUIDs, dates, enum values, HTML size, shortcut
+Serializers check shape only: UUIDs, dates, enum values, HTML size, template
 name pattern, duplicate-free id lists. Availability, combinations, mandatory
 fields, lifecycle and roles are checked in the services under the order lock.
 `status`, `data_complete`, `number`, `order_date`, every `*_file_id`, every
@@ -1529,23 +1601,23 @@ before the first code is defined. (`11` is `apps.core`, spec 0030; `12` is
 | `E14008` | `ITEM_NOT_AVAILABLE` | 409 | item inactive or unavailable to the case; carries the reason (`ITM-03`); `field = item_type` |
 | `E14009` | `ITEM_COMBINATION_NOT_ALLOWED` | 409 | a combination rule is broken; message is the configured one (`ITM-07`) |
 | `E14010` | `ITEM_TARGET_INVALID` | 400 | contextual item without, or with an unacceptable, application; `field = target_id` |
-| `E14011` | `ITEM_VALUES_INVALID` | 400 | a value of the wrong shape, or half a next hearing; `field = values.<key>` |
-| `E14012` | `MANDATORY_FIELDS_MISSING` | 409 | mark complete with problems; carries them (`CMP-02`) |
+| `E14011` | `ITEM_VALUES_INVALID` | 400 | a value of the wrong shape, or half a next hearing; `field = values.<key>`; a handler's own problems keep their code (rules below) |
+| `E14012` | `MANDATORY_FIELDS_MISSING` | 409 | mark complete with problems; carries them, `field = items[<position>].<field>` (`CMP-02`); a handler's own problems keep their code (rules below) |
 | `E14013` | `ORDER_DATA_COMPLETE` | 409 | changing order data that is marked complete; reopen first |
 | `E14014` | `DIARY_ENTRY_LOCKED` | 409 | editing a diary entry after triggering where the state does not allow it, or after its Roznama is signed (#6.6) |
 | `E14015` | `SIGNATURE_NOT_VALID_FOR_ORDER` | 409 | confirming a transaction that is not a success, not this order's (or its Roznama's) current signing file, or not the caller's |
 | `E14016` | `ORDER_ALREADY_SIGNED` | 409 | move back to draft or reopen order data after signing |
 | `E14017` | `SIGNING_METHOD_NOT_ENABLED` | 400 | the method is not enabled for the state (`SGM-05`); `field = method` |
-| `E14018` | `SHORTCUT_NAME_TAKEN` | 409 | the caller already has a shortcut with that name; `field = name` |
+| `E14018` | `TEMPLATE_NAME_TAKEN` | 409 | the caller already has a template with that name; `field = name` |
 | `E14019` | `ROLE_REQUIRED` | 403 | the caller lacks the role the action needs in the courtroom |
-| `E14020` | `ORDER_TEXT_TOO_LARGE` | 400 | text (order text, diary entry, shortcut body) over `text_max_bytes`; `field` is the text's |
+| `E14020` | `ORDER_TEXT_TOO_LARGE` | 400 | text (order text, diary entry, template body) over `text_max_bytes`; `field` is the text's |
 | `E14021` | `DOCUMENT_NOT_ON_CASE` | 400 | linking a document that is not in the case file; `field = document_id` |
 | `E14022` | `BULK_TOO_LARGE` | 400 | more orders or listings than `bulk_max_orders` |
 | `E14023` | `LINKS_NOT_ALLOWED_FOR_TYPE` | 409 | linking a document to an order whose type allows none (`OTY-06`) |
 | `E14024` | `ORDER_TYPE_NOT_OFFERED` | 400 | a type the case's state does not offer; `field = order_type` |
 | `E14025` | `LINKED_DOCUMENTS_WOULD_BE_REMOVED` | 409 | changing to a type without links, without `remove_linked_documents`; carries the documents (`OTY-07`) |
 | `E14026` | `DIARY_ENTRY_IS_ORDER_TEXT` | 409 | a separate diary entry on a type that has none (`DEN-03`) |
-| `E14027` | `ORDER_TEXT_STRUCTURE_UNSUPPORTED` | 400 | text (order text, diary entry, shortcut body) with a list or table that is not at the top level — inside a list item, a cell, another list or formatting — with anything but items in a list or rows of cells in a table, with a list item outside a list, or with tables that would draw more than 10,000 cells in all (each row padded to its table's widest): the PDF draws only those, so the signed page would differ from the one the court saw (`ORD-13`); also a table of more than 20 columns, a block over about 500 lines, or nesting over 20 deep (#5.3); `field` is the text's |
+| `E14027` | `ORDER_TEXT_STRUCTURE_UNSUPPORTED` | 400 | text (order text, diary entry, template body) with a list or table that is not at the top level — inside a list item, a cell, another list or formatting — with anything but items in a list or rows of cells in a table, with a list item outside a list, or with tables that would draw more than 10,000 cells in all (each row padded to its table's widest): the PDF draws only those, so the signed page would differ from the one the court saw (`ORD-13`); also a table of more than 20 columns, a block over about 500 lines, or nesting over 20 deep (#5.3); `field` is the text's |
 | `E14028` | `ORDER_NOT_PRINTABLE` | 400 | the PDF to sign cannot be rendered: text saved before a limit of #5.3 that it breaks; `field = text` |
 | `E14029` | `BULK_ACROSS_COURTROOMS` | 400 | bulk order items on orders of more than one courtroom (#10.3); `field = order_ids` |
 
@@ -1553,6 +1625,7 @@ Rules:
 
 * Released codes never change meaning and are never reused.
 * [`0023`](0023-hearings.md) `E100xx` codes raised by `listing` pass through unchanged on the next hearing, send, sign and complete endpoints ([`0023`](0023-hearings.md) #7.7, #10.6).
+* A handler's problem carrying a registered code — the owning module's, e.g. [`0028`](0028-warrant-and-summons.md)'s `E12002`–`E12006`, `E12017`, `E12020` — is reported with that code as its `errors[].code`, under the item's `field`, in the `400 E14011` and `409 E14012` responses alike; the response's status stays the orders error's. A problem with a short code of this module's (#1.2) is reported as `E14011` or `E14012`. Clients branch on each entry's `code` ([`0000`](0000-api-coding-spec.md) #9.1).
 * Every endpoint declares its codes with `error_responses(...)` ([`0000`](0000-api-coding-spec.md) #10.1).
 * An order the caller may not see is `404 E00105`, never an orders code.
 
@@ -1594,7 +1667,7 @@ the badge are their notification.
 
 #### 12.3 Audit
 
-* `Order`, `OrderItem`, `OrderRoznama` and `OrderShortcut` carry `BaseAuditableModel` history: every type change, item change, status change, next-hearing change, diary-entry change and bulk text append, with the user.
+* `Order`, `OrderItem`, `OrderRoznama` and `TextTemplate` carry `BaseAuditableModel` history: every type change, item change, status change, next-hearing change, diary-entry change and bulk text append, with the user.
 * A text autosave (`PATCH /orders/{id}/text/`, every few seconds, `ORD-20`) writes no history row, unless it reopens order data marked complete (`SND-06`): a row holds the whole text (up to `orders.text_max_bytes`), so one per autosave would grow the history table by hundreds of rows per drafting session. The text as it stood is in the row of the next send, move back, sign, trigger or discard; the latest save's author and time are `text_saved_by` and `text_saved_at`.
 * `OrderWorkflowRun` rows are never deleted.
 * Orders are never deleted; discarding is a status.
@@ -1631,7 +1704,7 @@ formatter. No new environment variables. Nothing here is a secret.
 
 `orders_ordertype`, `orders_orderitemtype`, `orders_orderitemcombinationrule` and their
 many-to-many tables are added to `CACHALOT_ONLY_CACHABLE_TABLES`
-([`0012`](0012-redis-caching.md)). Orders, items, runs and shortcuts are not
+([`0012`](0012-redis-caching.md)). Orders, items, runs and templates are not
 cached.
 
 #### 12.7 Background processing
@@ -1656,19 +1729,19 @@ sweep_stranded_runs()             # #9.2; @cron("*/5 * * * *"), max_retries=0 (0
 * **Live view:** a save by one user appears on another's `/changes/` poll; `304` when nothing changed; `editing` names the last saver.
 * **Type:** preselected per state from a hearing, from application onboarding, otherwise Normal; Kerala offers Normal only; a type the state does not offer refused; changeable until signed only; changing to Roznama with links refused without `remove_linked_documents` and removes them with it; links refused on a Roznama-type order; a Roznama-type order refuses a separate diary entry.
 * **Title:** no items gives the type's default, one gives its label, more gives *{first} and other items*; follows type changes; never changes after an edit; fixed after triggering.
-* **Items:** availability reasons for each built-in rule and from a stub handler, unavailable items listed with their reason; each seeded combination rule refused with its message; contextual target required; defaults filled only with exactly one candidate; mandatory fields not checked on save but at mark complete; no edit while complete; removal closes the position gap; an unconfirmed item or field blocks mark complete until confirmed.
+* **Items:** availability reasons for each built-in rule and from a stub handler, unavailable items listed with their reason; each seeded combination rule refused with its message; contextual target required; defaults filled only with exactly one candidate; process items take one `recipients` entry per person in the shape of [`0028`](0028-warrant-and-summons.md) #5.1, refuse the old flat keys, a recipient twice and a recipient not in the case; `INTEGER` takes whole numbers from 1 only; a bailable warrant completes only with its bond amount and sureties, a non-bailable one only without; a mandatory field the handler also reports on is reported once, with the handler's code; `recipient_type` takes 0028's four types only; a notice defaults to its only notice type; mandatory fields not checked on save but at mark complete; no edit while complete; removal closes the position gap; an unconfirmed item or field blocks mark complete until confirmed.
 * **Next hearing:** hold on set, change on edit, release on *Not listed again* and on discard; outside a hearing, defaults to the listed hearing, a change adds a Rescheduling item and a return removes it, no listed hearing adds Scheduling; half an answer refused; a value set on the cause list shows on the order and the other way round; the cause-list column refused before the hearing starts (`E14004`) but the bulk action allowed; [`0023`](0023-hearings.md) errors and warnings passed through.
 * **Send and move back:** each precondition (`E14005`, `E14006`, `E14007`); tasks opened, completed and expired as #12.1; re-send resets complete data and keeps values; move back after signing refused.
 * **Signing:** method gate; authorizer refuses a direct e-sign for someone without the role or for an order not sent for signing; confirm refuses a pending transaction, another order's, another user's, or one from before a move back; confirm is idempotent; number allotted once and kept across retries; next-day confirm refused; a Roznama-type order numbered from the `ROZNAMA` series and headed *Roznama*.
 * **Gujarat Roznama:** created and listed only once its normal order is triggered; none for a Roznama-type order; signed by an order signer; signing triggers nothing; its text editable by an order data filler or order signer until signed and not after (`E14014`); an edit clears a signing begun on the old text; internal number from the `ROZNAMA` series.
-* **Triggering:** triggers by signature when complete and by completion when signed, exactly once under a race; attendance locked; runs written in phase order; hearing step first, closing items then stage step last; a redelivered actor skips done steps; a failed hearing step blocks the rest, another failure does not; admin retry; `order_triggered` once, on commit only.
-* **Handlers:** registry refuses duplicates; system check fails for a workflow item without a handler; built-in handlers for mandatory submission, cost (demand and task) and witness batta (task and confirm by the paying side only).
+* **Triggering:** triggers by signature when complete and by completion when signed, exactly once under a race; attendance locked; runs written in phase order; hearing step first, closing items then stage step last; a redelivered actor skips done steps; a failed hearing step blocks the rest, another failure does not; an item's `listed_hearing_id` is the hearing the `HEARING` step confirmed, not the hearing still in progress, else the case's scheduled hearing outside a hearing, else `None` when not listed again, and an item step fails rather than run before the `HEARING` step is done; admin retry; `order_triggered` once, on commit only.
+* **Handlers:** registry refuses duplicates; system check fails for a workflow item without a handler; a handler's registered error code is kept in `E14011` and `E14012` responses, a short code is not; built-in handlers for mandatory submission, cost (demand and task) and witness batta (task and confirm by the paying side only).
 * **Stage step:** each seeded `stage_event` dispatched once; `take_cognizance` completed by Cognizance and Dismiss case, not by Issue of notice; `cancel_open_hearings` for each `closes_case` item with its reason; no write to stage or `Case.status`.
 * **Diary entry:** same-as-text composes the text with attendance and next hearing lines in full; separate text kept; label per state; Kerala's A-Diary edit path turns the option off and never touches the order text; Punjab & Haryana's Summary fixed after triggering; `/diary-entries/` lists every type together, and in Gujarat both Roznama-type orders and Roznamas of normal orders.
 * **Pending orders:** tabs and counts; type on each row; Gujarat Roznamas listed from triggering until signed; default tab and badge by role; `my_action` per role; batched case summaries (query count for a page of 50).
 * **Cause list column:** `order_status_for_hearings` for a day in one query; an order sent for signing matches both of its stages.
 * **Bulk:** items added per order with each case's defaults, skipped orders reported; bulk text appends, creates drafts for started hearings, skips sent and unstarted; bulk next hearing keeps or sets purposes, skips sent orders, and reaches listings not yet started; bulk items never mark data complete; size limit.
-* **Shortcuts:** per person; name unique per owner case-insensitively; nobody else sees or changes them; offered only on screens in their scope.
+* **Templates:** per person; name unique per owner case-insensitively; nobody else sees or changes them; a template for one case type listed only with that case type, one for every case type always; offered on the screen it was created on, which an edit cannot change; the order detail carries the case type.
 * **Permissions:** each action allowed with its role in the courtroom and `403 E14019` without it, including a role held only in another courtroom; staff of another courtroom and outsiders `404 E00105`; parties see signed orders only.
 * **Seed:** `data/seed/core/orders/` loads with `--strict` and a second run changes nothing; the catalogue seeds exactly the items, categories, phases, `stage_event`s and `closes_case` values of #3.3, the combination rules of #3.4, and one `NORMAL` type for every state; every seeded `suggested_for_purposes` code is a seeded hearing purpose; every item with `has_workflow` has a handler.
 * **Isolation:** `apps.orders` does not import applications, processes, submissions or the A-Diary; `apps.cases`, `apps.hearings` and `apps.workflows` do not import `apps.orders`.
@@ -1709,8 +1782,10 @@ cd src && python manage.py check
 | 19 | Gujarat Roznama of a normal order | a second order / a field on the order / its own row | Its own row, `OrderRoznama`: it has its own number, signature and PDF, and signing it triggers nothing (`RZN-`) |
 | 20 | Where the next hearing is entered | court setting / one value, two places | One value per order, written from the order or the cause list (`PLC-04`); the setting is gone |
 | 21 | Live drafts | WebSocket / polling with versions | Polling `/changes/` with an `ETag`, as [`0023`](0023-hearings.md) does; push later (`DFT-02`) |
-| 22 | Shortcuts | per courtroom / per person | Per person, with a scope of screens, in a model other screens reuse (`SHC-06`, `SHC-07`) |
+| 22 | Templates (once shortcuts) | per courtroom / per person; a feature per screen / one feature | Per person, scoped by case type and by the screen it was created on, in one model every screen that has templates reuses (`TMP-03`, `TMP-13`, `TMP-14`, `TMP-17`–`TMP-19`) |
 | 23 | Reading layer | not modelled / modelled now | `READER` source and `confirmed` flags now, so it needs no migration (`ITM-12`) |
+| 24 | A process item's hearing | `ctx.hearing_id` / the handler reads the case's next hearing / `ctx.listed_hearing_id` | `listed_hearing_id`, worked out by this module from its own `HEARING` step: the order's own hearing has just been held, and [`0023`](0023-hearings.md)'s `next_hearing` returns it while it is still in progress (`PRC-06`) |
+| 25 | A field mandatory only on a condition | a conditional rule in `field_schema` / the handler's check | The handler's, in `validate(complete=True)`, with its own code (`E12020`): the owning module already enforces it, and one check reports it once. Where a field is both catalogue-mandatory and the handler's (a warrant's type), the handler's problem replaces `REQUIRED` |
 
 ---
 
@@ -1743,7 +1818,7 @@ cd src && python manage.py check
 * Compressed PDFs (`ENH-01`).
 * The *Data flags* tab.
 * Notification copy.
-* Sharing shortcuts, and variables in shortcuts (`SHC-06a`, `SHC-08`).
+* Sharing templates, choosing their screens, variables in the order text's templates, and the Additional details templates of e-filing and bulk filing (`templates.md` §4, `TMP-06`–`TMP-08`, `TMP-13a`, `TMP-18`–`TMP-20`).
 * Real-time push for live drafts.
 * Linking a correcting order to the order it corrects (`PUB-06`).
 
@@ -1760,19 +1835,23 @@ above is unchanged where the build follows it.
 * **Seeding, not migrations** (#3.11): the catalogue, order types and combination rules are TOML under `data/seed/core/orders/`, registered as `SeedSpec`s and loaded by `manage.py seed`.
 * **Error domain `14`**, not `11`: `11` is `apps.core` (`E11001` exists); `12` and `13` are claimed by specs 0028 and 0033.
 * `OrderItemCombinationRule.code` is added as the seed's natural key.
+* **Process items follow [`0028`](0028-warrant-and-summons.md) #5.1** (#6.2, #6.3, #10.2): one `recipients` field with an entry per person plus the item's other fields, replacing the flat `party_names` and `party_taking_steps`; *Issue of warrants* gains `warrant_type`, `bond_amount` and `sureties` and *Issue of notice* a `notice_type` of `DELAY_CONDONATION` (catalogue #10, #12); *Issue of miscellaneous process*'s `process_type` is `process_type_detail`. New input `INTEGER`; a conditional mandatory rule is the handler's (decision 25).
+* **`ItemContext.listed_hearing_id`** (#1.2, #9.3, decision 24): the hearing a process is linked to (`PRC-06`).
+* **A handler's own error code is kept** in `E14011` and `E14012` responses and in an item's `problems` (#1.2, #11.6).
+* **Shortcuts are templates** (#3.6, order-generation v8.16 §5.1, `templates.md`): `OrderShortcut` is `TextTemplate`, its `scope` is `screens`, set by the server; `case_type` is added; `/shortcuts/` is `/templates/`; `E14018` is `TEMPLATE_NAME_TAKEN` (unreleased, same number). Blanks (`SHC-03`) are gone. The order detail's `case` carries `case_type`.
 
 ### Built as specified
 
-Every model, the lifecycle table, drafting with presets, text sanitising (`nh3`) and the single renderer for page and PDF, the catalogue with availability and combination rules, order data with defaults and completion checks, the next hearing held through `apps.hearings`, send / move back / sign (Aadhaar e-sign, idempotent confirm checked against the current signing file) / mark complete / trigger exactly once under the order lock, numbering, the Gujarat Roznama, runs written in the trigger transaction and executed by an idempotent actor with blocking and retry, Pending orders and counts, the case's orders, diary entries, bulk items / text / next hearing, shortcuts, the live-view poll, the `ORDER` e-sign authorizer, admin, `E14001`-`E14029`, and `order_status_for_hearings`. The row-lock guarantees (#12.5) are tested on PostgreSQL only.
+Every model, the lifecycle table, drafting with presets, text sanitising (`nh3`) and the single renderer for page and PDF, the catalogue with availability and combination rules, order data with defaults and completion checks, the next hearing held through `apps.hearings`, send / move back / sign (Aadhaar e-sign, idempotent confirm checked against the current signing file) / mark complete / trigger exactly once under the order lock, numbering, the Gujarat Roznama, runs written in the trigger transaction and executed by an idempotent actor with blocking and retry, Pending orders and counts, the case's orders, diary entries, bulk items / text / next hearing, templates, the live-view poll, the `ORDER` e-sign authorizer, admin, `E14001`-`E14029`, and `order_status_for_hearings`. The row-lock guarantees (#12.5) are tested on PostgreSQL only.
 
 ### Divergences
 
 | Area | Spec | Build | Why |
 | --- | --- | --- | --- |
-| Arrays | `ArrayField` for `OrderType.preselect_from`, `OrderShortcut.scope` | `JSONField` lists; shortcut scope filtered in Python | local tests run on SQLite (`AGENTS.md`) |
+| Arrays | `ArrayField` for `OrderType.preselect_from`, `TextTemplate.screens` | `JSONField` lists; template screens filtered in Python | local tests run on SQLite (`AGENTS.md`) |
 | Extra fields | — | `Order.next_hearing_held`, `Order.text_saved_by/at`, `OrderType.diary_entry_in_a_diary` | whether a hold exists; the live view's `editing`; Kerala's A-Diary path versus Punjab & Haryana's fixed Summary after triggering (#6.6) |
 | Combination rule 2 | one rule, kinds `EXCLUSIVE` and `NO_REPEAT` | two rows, one per kind | a rule has one `kind`; `NO_REPEAT` is checked first so a repeat reads "twice" |
-| Handler contract | `ItemContext` of five ids; `unavailable_reason` returns text | adds `item_id` and `source`; returns `(code, message)` | the reason needs a code (#6.1); some items depend on who adds them |
+| Handler contract | `ItemContext` of six fields; `unavailable_reason` returns text | adds `item_id` and `source`; returns `(code, message)` | the reason needs a code (#6.1); some items depend on who adds them |
 | Scheduling / Rescheduling items | Rescheduling available outside a hearing when a hearing is scheduled | only the system adds them, from the next hearing; a person gets `E14008 FOLLOWS_NEXT_HEARING` | question 5 read as proposed: one source for the date |
 | Cognizance, Long Pending Register | `order_context` and the workflow stage | read from the case's own triggered orders | no `apps.workflows`; `Case` has no such flags |
 | `apps.cases` contracts | `order_context`, `case_documents`, `state_code`, `delay_applicable`, `record_outcome` | first four added as selectors; `order_context` has no *joined* or *examined* flags; `state_code` is `tenant.state_code`; `delay_applicable` reads the filing's `condonation_reason`; `record_outcome` is a stand-in | not modelled yet |
@@ -1784,13 +1863,16 @@ Every model, the lifecycle table, drafting with presets, text sanitising (`nh3`)
 | Cause-list column | 0023's `has_order` filter takes the stages | the selector exists; the filter is not wired | `apps.hearings` may not import `apps.orders` |
 | E-sign methods | enabled methods may include DSC | a method other than Aadhaar e-sign is refused by `/sign/`; DSC modules call `signing.record_signed_file` | DSC signing does not exist (question 2) |
 | Signer designation | from the role (`RLE-08`) | `Magistrate` | no designations yet |
-| Field values | `MASTER` lists and `PROCESS_RECIPIENTS` checked by the owner | `MASTER` is checked for shape only; recipients for shape, and channels at completion | no master-data store; `apps.processes` not built |
+| Field values | `MASTER` lists and `PROCESS_RECIPIENTS` checked by the owner | `MASTER` is checked for shape only. Until `apps.processes` registers its handler, a placeholder checks that each recipient is a party or witness of the case, and at completion that each has a channel and that a bailable warrant has its bond amount and sureties and a non-bailable one neither, with short codes (`NOT_IN_CASE`, `REQUIRED`, `NOT_ALLOWED`); its `execute` fails with `HANDLER_MODULE_NOT_AVAILABLE` | no master-data store; `apps.processes` not merged |
 | Esign tests | — | generic payloads use entity type `OTHER` | `ORDER` now has a real authorizer |
 
 ### Open follow-ups
 
-* **PRDs ahead of this spec.** The repo's `PRDs/` are v8.3; this spec cites v8.6; `origin/prds` is v8.9. v8.8 replaces *Accept application*, *Reject application*, *Acceptance of bail* and *Dismiss application* with one *Application action* (catalogue #27, combination rule 4 becomes one per application). The seed still has the four. Changing it is a seed change plus the applications handler; v8.7 and v8.9 (cause-list latency, load counts by purpose) belong to hearings.
+* **PRDs ahead of this spec.** The repo's `PRDs/` are v8.3; this spec cites v8.6, and v8.16 for §5.1 *Templates*; `origin/prds` is v8.16, with catalogue version 32. Not yet reflected: v8.11's `ORD-09`, which leaves when each item is offered to the catalogue's new *Logic* column (catalogue 26); catalogue 28–32's evidence-marking and witness-number items #28–#31; and the rest of v8.7–v8.15. v8.8 replaces *Accept application*, *Reject application*, *Acceptance of bail* and *Dismiss application* with one *Application action* (catalogue #27, combination rule 4 becomes one per application). The seed still has the four. Changing it is a seed change plus the applications handler; v8.7 and v8.9 (cause-list latency, load counts by purpose) belong to hearings.
 * Replace each stand-in in `ports.py` when its module lands, and register the real handlers from `AppConfig.ready()`.
+* **The processes handler** ([`0028`](0028-warrant-and-summons.md)), when it registers: pass `ctx.listed_hearing_id` to `start_from_order_item` as the round's hearing and drop its fallback to `next_hearing(case)`, which returns a hearing still in progress; return its refusals from `validate()` as `Problem`s with its own codes instead of raising on the first one; agree the notice type code `DELAY_CONDONATION`.
+* **Templates move to a module of their own** before e-filing and bulk filing use them for Additional details (`TMP-18`, `TMP-19`): those modules cannot import `apps.orders`. That module's spec owns variables, filling them and reporting the unfilled (`TMP-06`–`TMP-08`, `TMP-20`), the filer's default template (`TMP-13a`), its own API and roles; this module keeps the order text's checks on a template's body. One templates feature, not one per screen.
+* **Re-seeding** never overwrites an item's `field_schema` (#3.11): a database seeded before the process items took their [`0028`](0028-warrant-and-summons.md) shape keeps the old fields until they are edited in admin or the rows are seeded afresh.
 * Wire 0023's `has_order` filter to `selectors.order_status_for_hearings` through a registration in `apps.hearings`.
 * The A-Diary calls `services.diary.set_entry_text`; it is ready and unused.
 * DSC and bulk signing endpoints (#8.2), and the *Data flags* tab, are not built.

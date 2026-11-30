@@ -11,7 +11,7 @@ from . import views
 
 router = SimpleRouter()
 router.register("orders", views.OrderViewSet, basename="order")
-router.register("shortcuts", views.ShortcutViewSet, basename="shortcut")
+router.register("templates", views.TemplateViewSet, basename="template")
 
 urlpatterns = [
     path("order-items/", views.OrderItemCatalogueView.as_view(), name="order-items"),

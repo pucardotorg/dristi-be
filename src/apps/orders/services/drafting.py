@@ -13,7 +13,6 @@ from apps.hearings.services import listing
 
 from .. import errors, ports, rendering
 from ..enums import (
-    SHORTCUT_SCOPE_ORDER_TEXT,
     EnteredFrom,
     ItemSource,
     OrderStatus,
@@ -357,7 +356,6 @@ def change_type(order_id, type_code, *, actor, remove_linked_documents=False):
 
 __all__ = [
     "EnteredFrom",
-    "SHORTCUT_SCOPE_ORDER_TEXT",
     "append_text",
     "change_type",
     "create_in_hearing",
