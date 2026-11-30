@@ -5,7 +5,7 @@ import io
 import pytest
 from pypdf import PdfReader
 
-from apps.pdf.exceptions import PDFRenderError
+from apps.pdf.exceptions import PDFRenderError, PDFRequestDataError
 from apps.pdf.renderer import ImageData
 from apps.pdf.renderer.fonts import script_runs
 from apps.pdf.renderer.merge import merge, page_count, split
@@ -201,3 +201,176 @@ def test_merge_rejects_invalid_input():
         merge([simple_pdf(), b"not a pdf"])
     with pytest.raises(PDFRenderError):
         merge([])
+
+
+def test_signature_slots_two_to_a_row_report_where_each_box_is():
+    """One slot per signatory, two to a row; each box's position is reported (efiling DOC-02)."""
+    from apps.pdf.services.signing import prepare_for_signing
+
+    filler = [{"type": "paragraph", "text": "Affidavit text"}] * 45
+    signers = [{"key": f"s{i}", "name": f"Signer {i} <b>", "label": f"Role {i}"} for i in range(5)]
+    document = compose(
+        {"body": [*filler, {"type": "signatures", "source": "signers", "box_height": 60}]},
+        {"signers": signers},
+    )
+
+    pdf, anchors = PythonRenderer().render_with_anchors(document, {})
+
+    assert list(anchors) == [f"s{i}" for i in range(5)]
+    # Paired left and right on one line, the odd one out alone on its own row.
+    assert anchors["s0"]["y"] == anchors["s1"]["y"] and anchors["s0"]["x"] < anchors["s1"]["x"]
+    assert anchors["s2"]["y"] == anchors["s3"]["y"] < anchors["s1"]["y"]
+    assert anchors["s4"]["x"] == anchors["s0"]["x"]
+    text = text_of(pdf)
+    # Names come from request data and are escaped, never read as markup.
+    assert "Signer 0 <b>" in text and "Role 4" in text
+    for anchor in anchors.values():
+        assert anchor["height"] == 60
+        prepare_for_signing(pdf, dict(anchor))
+
+
+def test_signatures_block_needs_a_list_of_signatories():
+    with pytest.raises(Exception, match="not a list of signatories"):
+        compose({"body": [{"type": "signatures", "source": "signers"}]}, {"signers": "x"})
+
+
+def test_a_renderer_without_anchors_reports_none():
+    """The base renderer's ``render_with_anchors`` falls back to ``render`` with no anchors."""
+    from apps.pdf.renderer import PDFRenderer
+
+    class Plain(PDFRenderer):
+        def render(self, document, context):
+            return b"%PDF-plain"
+
+    assert Plain().render_with_anchors({}, {}) == (b"%PDF-plain", {})
+
+
+def test_signer_names_in_indic_scripts_use_script_fonts():
+    """A Malayalam or Devanagari signer name draws with its script's font, as body text does."""
+    malayalam, devanagari = "രാജേഷ് കുമാർ", "राजेश कुमार"
+    document = compose(
+        {"body": [{"type": "signatures", "source": "signers"}]},
+        {
+            "signers": [
+                {"key": "a", "name": malayalam, "label": "Complainant 1"},
+                {"key": "b", "name": devanagari, "label": "Complainant 2"},
+            ]
+        },
+    )
+
+    pdf, _ = PythonRenderer().render_with_anchors(document, {})
+
+    page = PdfReader(io.BytesIO(pdf)).pages[0]
+    fonts = {font.get_object()["/BaseFont"] for font in page["/Resources"]["/Font"].values()}
+    assert any("NotoSansMalayalam" in name for name in fonts)
+    assert any("NotoSansDevanagari" in name for name in fonts)
+    text = page.extract_text()
+    assert malayalam in text and devanagari in text
+    assert "\x00" not in text
+
+
+# -- composer edge cases ------------------------------------------------------
+
+
+def test_composer_refuses_a_loop_over_something_that_is_not_a_list():
+    with pytest.raises(PDFRequestDataError, match="is not a list"):
+        compose({"body": [{"type": "list", "source": "items"}]}, {"items": 5})
+
+
+def test_composer_treats_a_missing_loop_source_as_empty():
+    document = compose({"body": [{"type": "list", "source": "items"}]}, {"items": None})
+
+    assert document["sections"][0][0]["items"] == []
+
+
+def test_composer_refuses_an_image_source_that_is_not_an_image():
+    with pytest.raises(PDFRequestDataError, match="does not resolve to an image"):
+        compose({"body": [{"type": "image", "source": "seal"}]}, {"seal": "not-an-image"})
+
+
+def test_composer_draws_a_qr_from_a_value_and_checks_a_qr_source():
+    document = compose(
+        {"body": [{"type": "qr", "value": "https://x/{{ id }}", "size": 60}]}, {"id": "A1"}
+    )
+    block = document["sections"][0][0]
+    assert isinstance(block["image"], ImageData) and "value" not in block
+
+    with pytest.raises(PDFRequestDataError, match="does not resolve to a QR image"):
+        compose({"body": [{"type": "qr", "source": "code"}]}, {"code": "text"})
+
+
+def test_compose_many_needs_at_least_one_record():
+    from apps.pdf.services.composer import compose_many
+
+    with pytest.raises(PDFRequestDataError, match="no records"):
+        compose_many({"body": []}, [])
+
+
+def test_an_empty_document_still_renders_one_page():
+    pdf = render(doc())
+
+    assert len(PdfReader(io.BytesIO(pdf)).pages) == 1
+
+
+def test_merging_one_document_returns_it_unchanged():
+    single = simple_pdf()
+
+    assert merge([single]) is single
+
+
+def test_split_needs_at_least_one_page_per_part():
+    with pytest.raises(PDFRenderError, match="at least 1"):
+        split(simple_pdf(), 0)
+
+
+def test_an_unknown_font_family_is_refused():
+    from apps.pdf.renderer.fonts import register_family
+
+    with pytest.raises(KeyError, match="Unknown font family"):
+        register_family("no-such-font")
+
+
+def test_a_broken_filename_template_falls_back_to_the_key_and_entity():
+    from apps.pdf.services.config_loader import LoadedConfig
+    from apps.pdf.services.generator import document_filename
+
+    config = LoadedConfig("v", "case-complaint", 1, {"body": []}, {"filename": "{{ missing.x }}"})
+
+    name = document_filename(config, {"meta": {"entity_id": "C1"}}, suffix="part-1")
+
+    assert name == "case-complaint-C1-part-1.pdf"
+
+
+def test_a_format_config_the_composer_cannot_apply_is_a_configuration_error():
+    from apps.pdf.exceptions import PDFConfigurationError
+    from apps.pdf.services.config_loader import LoadedConfig
+    from apps.pdf.services.generator import render_variables
+
+    # A table without columns passes no schema here and breaks the composer.
+    config = LoadedConfig("v", "k", 1, {"body": [{"type": "table"}]}, {})
+
+    with pytest.raises(PDFConfigurationError, match="could not be applied"):
+        render_variables(config, [{}])
+
+
+def test_signature_names_are_bold_and_roles_take_the_label_style():
+    """As the efiling §16.9 sample: the signer's name in bold, the role in the label style."""
+    document = compose(
+        {
+            "styles": {"label": {"size": 7.5, "color": "#555555"}},
+            "body": [{"type": "signatures", "source": "s", "label_style": "label"}],
+        },
+        {"s": [{"key": "a", "name": "Rajesh Kumar", "label": "Complainant 1"}]},
+    )
+
+    pdf, _ = PythonRenderer().render_with_anchors(document, {})
+
+    found = {}
+
+    def visit(text, cm, tm, font, size):
+        if text.strip() and font:
+            found.setdefault(text.strip(), (font["/BaseFont"], round(size * tm[0], 1)))
+
+    PdfReader(io.BytesIO(pdf)).pages[0].extract_text(visitor_text=visit)
+    assert "Bold" in found["Rajesh Kumar"][0]
+    assert found["Complainant 1"][1] == 7.5
