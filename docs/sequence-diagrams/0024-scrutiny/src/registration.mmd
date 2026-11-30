@@ -1,0 +1,39 @@
+---
+config:
+  look: neo
+  theme: default
+  sequence:
+    mirrorActors: false
+    useMaxWidth: false
+    width: 190
+    height: 56
+    actorMargin: 120
+---
+sequenceDiagram
+    autonumber
+    participant CR as Case registerer
+    participant FE as Frontend
+    participant BE as Backend
+
+    CR->>FE: Register cases
+    FE->>BE: GET /registration/?search=&ordering=-waiting_days
+    BE-->>FE: 200 {count, next, previous, results: [{case_id, case_name,<br/>filing_number, advocates, days_since_submitted,<br/>days_since_cleared, open_items, courtroom: {id, name}, registration_type, round}]}
+    Note over FE,BE: 403 E09008 the caller registers at no court
+
+    CR->>FE: Open a forwarded case
+    FE->>BE: GET /registration/{case_id}/
+    BE-->>FE: 200 + ETag {case, summary, scrutiny, timeline,<br/>courtroom, courtrooms, registration_type, registration_types,<br/>open_items, allowed_actions, workflow_version}
+    Note over FE,BE: courtroom: Forward's choice (null if no longer active). Pre-select it, allow changing.<br/>courtrooms: the choices. Hide the picker when there is only one.<br/>allowed_actions: start, register, send_back
+
+    FE->>BE: POST /registration/{case_id}/start/
+    BE-->>FE: 200 {id, stage: REGISTRATION, number, started_by, started_at}
+
+    alt Register
+        FE->>BE: POST /registration/{case_id}/register/ If-Match<br/>{courtroom_id?, registration_type, acknowledge_open_items}
+        BE-->>FE: 200 + ETag {round, case_status: REGISTERED, case_number, workflow_version}<br/>400 E09017 courtroom, E09018 registration type<br/>409 E09006 open items not acknowledged, E09020 case number taken (retry)
+        Note over FE,BE: The courtroom set here is final. courtroom_id omitted keeps Forward's choice,<br/>else the only active courtroom.
+    else Send back (one comment, no flags)
+        FE->>BE: POST /registration/{case_id}/send-back/ If-Match<br/>{comment}
+        BE-->>FE: 200 + ETag {round, case_status: PENDING_CORRECTION, workflow_version}<br/>400 E09010 comment required, or flags sent
+    end
+    Note over FE,BE: Both decisions: 403 E09008 not allowed at this court, 412 E08005 stale If-Match<br/>FRONTEND: the magistrate's Register cases screen does this role.<br/>Its send back returns the case to SCRUTINY with a reason, the backend sends it to the ADVOCATE (mode ALL).<br/>No start call on that screen.

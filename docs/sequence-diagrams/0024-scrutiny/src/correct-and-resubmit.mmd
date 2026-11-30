@@ -1,0 +1,63 @@
+---
+config:
+  look: neo
+  theme: default
+  sequence:
+    mirrorActors: false
+    useMaxWidth: false
+    width: 190
+    height: 56
+    actorMargin: 120
+---
+sequenceDiagram
+    autonumber
+    participant AD as Advocate (filer)
+    participant FE as Frontend
+    participant BE as Backend
+
+    AD->>FE: Filings, Returned from scrutiny tab
+    FE->>BE: GET /cases/?status=PENDING_CORRECTION
+    BE-->>FE: 200 {count, next, previous, results: [{case_id, case_type, filing_number, status, ...}]}
+
+    AD->>FE: Fix defects (Scrutiny return screen)
+    FE->>BE: GET /cases/{case_id}/corrections/
+    BE-->>FE: 200 {open, mode: MARKED | ALL, round, comment,<br/>flags: [{id, target_type, target_ref, target_label, section_id, reason_code, note,<br/>status, auto_marked_by, response, open}], document_issues: [same shape]}
+    Note over FE,BE: MARKED: scrutiny send back, only flagged targets are editable.<br/>ALL: registration send back, comment set, everything except the oath is editable.
+    FE->>BE: GET /cases/{case_id}/
+    BE-->>FE: 200 full case (participants, evidence, documents, details)
+
+    opt Scrutiny history (no screen for it yet)
+        FE->>BE: GET /cases/{case_id}/scrutiny-history/
+        BE-->>FE: 200 {summary, entries} (no draft flags, no court-only notes)
+    end
+
+    loop Each raised item
+        alt Save correction
+            FE->>BE: PUT /cases/{case_id}/details/{section}/ {data}<br/>PATCH /case-evidence/{id}/ {evidence_info}<br/>PATCH /case-participants/{id}/
+            BE-->>FE: 200, flag becomes RESPONDED (CORRECTED, value_after)<br/>409 E07029 outside the correction scope (field = the part outside it)
+        else Replace this document
+            FE->>BE: POST /case-documents/{case_document_id}/replace/ (multipart) {file}
+            BE-->>FE: 201 {case_id, case_document_id, document_id, document_type,<br/>file_name, file_size, created_at}, flag becomes RESPONDED (REUPLOADED)<br/>409 E07029 document not flagged
+        else Keep as filed
+            FE->>BE: POST /cases/{case_id}/corrections/{flag_id}/explain/ {note}
+            BE-->>FE: 201 {kind: EXPLAINED, note, value_after: null, document_id: null,<br/>responded_at, contested: true}<br/>400 E09011 note required
+        end
+    end
+    Note over FE,BE: MARKED: a value changes if its field ref or its section is flagged.<br/>Adding / removing an item or changing a party needs the whole section flagged.<br/>FRONTEND: Keep as filed has no note box, but explain needs one (400 E09011).
+
+    AD->>FE: Send corrections back, confirm re-signing
+    FE->>BE: POST /cases/{case_id}/corrections/submit/
+    BE-->>FE: 200 {case_status: PENDING_SIGN, workflow_version}<br/>400 E07005 filing incomplete<br/>409 E09012 nothing answered (MARKED) or changed (ALL), E09001 no open round
+    Note over FE,BE: Every signature is cleared. Unanswered items travel to re-scrutiny.<br/>Explain and submit: 404 E00105 for anyone not on the filing side.
+
+    loop Sign the corrected complaint: each complainant / POA holder
+        FE->>BE: POST /cases/{case_id}/participants/{case_participant_id}/sign/<br/>{signature_document_id}
+        BE-->>FE: 200 {case_participant_id, signed_at}<br/>400 E07028 e-signed before this re-signing, 409 E07007 already signed
+    end
+
+    AD->>FE: Send (in the signing window, once everyone has signed)
+    FE->>BE: POST /cases/{case_id}/submit-for-payment/
+    BE-->>FE: 200 case {status: PENDING_PAYMENT}<br/>400 E07006 a signer has not signed (field = participants.{id})
+    FE->>BE: POST /cases/{case_id}/submit-for-scrutiny/
+    BE-->>FE: 200 case {status: UNDER_SCRUTINY}, round N+1 opens with carried items<br/>503 E09019 scrutiny not configured, case stays PENDING_PAYMENT (ask to try later)
+    Note over FE,BE: MISSING<br/>Bill is not recalculated, so a balance or new delay fee is never collected.<br/>FRONTEND: no payment step after correction, it goes straight to scrutiny.

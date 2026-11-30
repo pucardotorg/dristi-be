@@ -1,0 +1,46 @@
+---
+config:
+  look: neo
+  theme: default
+  sequence:
+    mirrorActors: false
+    useMaxWidth: false
+    width: 190
+    height: 56
+    actorMargin: 120
+---
+sequenceDiagram
+    autonumber
+    participant SO as Scrutiny officer
+    participant FE as Frontend
+    participant BE as Backend
+
+    loop Each field, section, document or oath
+        SO->>FE: Flag, note, Save flag / Save both
+        FE->>BE: POST /scrutiny/{case_id}/flags/<br/>{target_type: FIELD | SECTION | DOCUMENT | OATH,<br/>target_ref, note, reason_code,<br/>document_issue?: {document_id, reason_code, note}}
+        BE-->>FE: 201 {data: [{id, target_type, target_ref, target_label,<br/>note, reason_code, status: DRAFT, linked_flag, ...}]}
+    end
+    Note over FE,BE: 400 E09003 target, E09004 note, E09013 generated doc,<br/>E09016 oath, 409 E09009 already flagged<br/>403 E09008 not allowed this action at this court (every call below too)
+
+    opt Edit or Remove a flag
+        FE->>BE: PATCH /scrutiny/{case_id}/flags/{flag_id}/<br/>{note, reason_code}, or DELETE
+        BE-->>FE: 200 flag, or 204<br/>409 E09002 not a draft
+    end
+
+    opt Re-scrutiny: resolve a carried item
+        FE->>BE: POST /scrutiny/{case_id}/flags/{flag_id}/resolve/
+        BE-->>FE: 200 flag {status: RESOLVED}
+        Note over FE,BE: FRONTEND: no resolve action on the workbench yet.
+    end
+
+    alt Send back to advocate
+        FE->>BE: POST /scrutiny/{case_id}/send-back/<br/>If-Match, {}
+        BE-->>FE: 200 + ETag {round, case_status: PENDING_CORRECTION, workflow_version}<br/>400 E09005 no flags
+    else Forward (officer only)
+        FE->>BE: POST /scrutiny/{case_id}/forward/ If-Match<br/>{courtroom_id?, registration_type,<br/>acknowledge_open_items}
+        BE-->>FE: 200 + ETag {round, case_status: PENDING_REGISTRATION, workflow_version}
+    else Register case (holds both roles)
+        FE->>BE: POST /scrutiny/{case_id}/register/ If-Match<br/>{courtroom_id?, registration_type,<br/>acknowledge_open_items}
+        BE-->>FE: 200 + ETag {round, case_status: REGISTERED, case_number, workflow_version}<br/>409 E09020 case number taken (retry)
+    end
+    Note over FE,BE: courtroom_id: send the picked courtroom. Omitted, the pre-filled one (detail's courtroom)<br/>is used, else the only courtroom. Send back keeps the choice for the next round.<br/>400 E09017 no courtroom and none pre-filled, or not an active courtroom,<br/>E09018 registration type<br/>409 E09006 open items not acknowledged, E09007 other action<br/>412 E08005 stale If-Match<br/>FRONTEND: the decision dialog has the open-flags tick (acknowledge_open_items)<br/>but no courtroom or registration type picker. Frontend label: Forward to magistrate.
