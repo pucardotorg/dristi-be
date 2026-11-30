@@ -616,7 +616,6 @@ class TestDirectoryAndFlags:
         assert set(officer.actions.values_list("action", flat=True)) == {
             "scrutiny.flag",
             "scrutiny.send_back",
-            "scrutiny.choose_courtroom",
             "scrutiny.forward",
         }
         assert "skipped 0" in output

@@ -357,11 +357,13 @@ def test_actions_need_an_open_round_and_the_stage_actions(case, officer, registe
 def test_each_action_is_offered_on_its_own(case):
     round_ = open_round(case)
     assert selectors.allowed_actions(round_, {actions.SEND_BACK.code}) == ["start", "send_back"]
-    # Forward needs the courtroom choice that goes with it.
-    assert selectors.allowed_actions(round_, {actions.FORWARD.code}) == ["start"]
-    assert selectors.allowed_actions(
-        round_, {actions.FLAG.code, actions.FORWARD.code, actions.CHOOSE_COURTROOM.code}
-    ) == ["start", "flag", "forward"]
+    # Choosing the courtroom is part of Forward, not an action of its own (SCR-16).
+    assert selectors.allowed_actions(round_, {actions.FORWARD.code}) == ["start", "forward"]
+    assert selectors.allowed_actions(round_, {actions.FLAG.code, actions.FORWARD.code}) == [
+        "start",
+        "flag",
+        "forward",
+    ]
     # Registering alone is not a scrutiny duty.
     assert selectors.allowed_actions(round_, {actions.REGISTER.code}) == []
 

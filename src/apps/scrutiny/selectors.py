@@ -194,7 +194,7 @@ def allowed_actions(round_, held):
         if allowed(actions.SEND_BACK):
             offered.append("send_back")
         # Forward is never offered to someone who would forward to themselves (SCR-11).
-        if allowed(actions.FORWARD, actions.CHOOSE_COURTROOM):
+        if allowed(actions.FORWARD):
             offered.append("register" if allowed(actions.REGISTER) else "forward")
         stage = actions.SCRUTINY_STAGE
     else:

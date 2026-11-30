@@ -185,12 +185,13 @@ def test_flag_without_forward_is_not_offered_forward(case, establishment):
     assert code(excinfo) == "E09008"
 
 
-def test_forward_needs_the_courtroom_choice(case, establishment):
+def test_forward_alone_chooses_the_courtroom(case, establishment):
+    # Choosing the courtroom is part of Forward, not an action of its own (SCR-16).
     forwarder = make_user(actions.FORWARD, at=establishment)
-    assert "forward" not in offered(case, forwarder)
-    with pytest.raises(BusinessError) as excinfo:
-        rounds.forward(case.pk, forwarder)
-    assert code(excinfo) == "E09008"
+    assert offered(case, forwarder) == ["start", "forward"]
+    rounds.forward(case.pk, forwarder)
+    case.refresh_from_db()
+    assert case.court == establishment.children.get()
 
 
 def test_send_back_only_starts_scrutiny_but_not_registration(case, officer, establishment):

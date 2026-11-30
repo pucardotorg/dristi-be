@@ -11,7 +11,7 @@ question P-3.
 
 ## References
 
-- PRDs: `court-roles.md` (`RLE-00`–`RLE-09`, §2, §3), `account-creation-handover.md` (`REG-23a`, `REG-23b`, `REG-30`, `REG-31`, `REG-35`–`REG-38`, §6.1), `scrutiny-registration-handover.md` (§2, §4, `SCR-06`, `SCR-09`–`SCR-12`, `SCR-16`), `process-handover.md` (§2, §6.2), `pending-tasks-handover.md` (attribute 10), `efiling-handover.md` (§3, the ID card rule)
+- PRDs: `court-roles.md` (`RLE-00`–`RLE-09`, §2, §3), `account-creation-handover.md` (`REG-23a`, `REG-23b`, `REG-30`, `REG-31`, `REG-35`–`REG-38`, §6.1), `scrutiny-registration-handover.md` (§2, §4, `SCR-06`, `SCR-09`–`SCR-12`, `SCR-16` as of v3.8 on the `prds` branch, `f8b4338`), `process-handover.md` (§2, §6.2), `pending-tasks-handover.md` (attribute 10), `efiling-handover.md` (§3, the ID card rule)
 - Specs: [`0002`](0002-audit-fields-base-model.md), [`0004`](0004-simple-audit-history.md), [`0005`](0005-registration-and-login.md), [`0006`](0006-active-flag-model.md), [`0008`](0008-organization.md), [`0010`](0010-simple-requests-flow.md), [`0011`](0011-case-workflows.md) #7.3, #7.5, [`0024`](0024-scrutiny.md) §2.2, §2.5, [`0025`](0025-data-seeding-command.md)
 - Libraries considered: [`django-rules`](https://github.com/dfunckt/django-rules), [`drf-access-policy`](https://rsinger86.github.io/drf-access-policy/) — neither adopted (see Design decisions)
 
@@ -218,7 +218,6 @@ actions; each module's own spec settles them.
 | `requests.reject_registration`   | `ESTABLISHMENT` |        | Account approver      | `apps.dristi_requests` |
 | `scrutiny.flag`                  | `ESTABLISHMENT` |        | Scrutiny officer      | `apps.scrutiny`        |
 | `scrutiny.send_back`             | `ESTABLISHMENT` |        | Scrutiny officer      | `apps.scrutiny`        |
-| `scrutiny.choose_courtroom`      | `ESTABLISHMENT` |        | Scrutiny officer      | `apps.scrutiny`        |
 | `scrutiny.forward`               | `ESTABLISHMENT` |        | Scrutiny officer      | `apps.scrutiny`        |
 | `registration.register`          | `ESTABLISHMENT` |        | Case registerer       | `apps.scrutiny`        |
 | `registration.send_back`         | `ESTABLISHMENT` |        | Case registerer       | `apps.scrutiny`        |
@@ -252,6 +251,12 @@ on `main`, from 0024 (#10.1): **Start** (0024 §4.2), which claims the stage's
 task. It is the first step of the duty itself ("scrutinise a filed case",
 "register a case"), so a court cannot give it alone; it needs any action of
 that stage.
+
+Choosing the courtroom is not an action either. The scrutiny PRD (v3.8,
+`SCR-16`) makes it part of **Forward** and **Register**: it cannot be done
+apart from them, and neither can be done without it. So it comes with
+`scrutiny.forward` and `registration.register`; a separate action would only
+let a court build a role that can forward but never complete one.
 
 A feature no PRD asks for gets no action and no rule: it is removed. *Edit case
 title* (0024 §4.6) is the one case on `main` (#10.1).
@@ -704,7 +709,7 @@ round opens.
 **Steps that are not actions (#3.3)**
 
 * **Start** (0024 §4.2) uses `access.require_any` with the round's stage actions (`SCRUTINY_STAGE` / `REGISTRATION_STAGE` in `court_actions.py`).
-* **Forward** and **Register at Scrutiny** choose the courtroom (`SCR-16`), so each needs `scrutiny.choose_courtroom` as well as `scrutiny.forward`; Register at Scrutiny also needs `registration.register` at the same establishment (SCR-11).
+* **Forward** and **Register at Scrutiny** choose the courtroom (`SCR-16`, scrutiny PRD v3.8) under the actions they already need: `scrutiny.forward`, and for Register at Scrutiny `registration.register` too (SCR-11). There is no `scrutiny.choose_courtroom` (#3.3).
 * ***Edit case title*** (0024 §4.6) is removed, with `edit_title` in `allowed_actions`: no PRD asks for it and the frontend does not call it.
 
 **Lists**

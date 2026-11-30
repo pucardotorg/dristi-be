@@ -250,8 +250,8 @@ def _decide_at_scrutiny(
 ):
     with transaction.atomic():
         round_ = lock_open_round(case_id, RoundStage.SCRUTINY)
+        # Choosing the courtroom is part of Forward and Register (SCR-16): no action of its own.
         require(actor, round_, actions.FORWARD)
-        require(actor, round_, actions.CHOOSE_COURTROOM)
         # Whoever may also register at this establishment registers instead (SCR-11).
         if register != court.can(actor, actions.REGISTER, round_.establishment_id):
             raise BusinessError(errors.ACTION_NOT_FOR_ROLES)

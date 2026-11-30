@@ -14,9 +14,6 @@ FLAG = define("scrutiny.flag", EST, "Mark fields and documents as errors", group
 SEND_BACK = define(
     "scrutiny.send_back", EST, "Send a case back for correction", group="Scrutiny officer"
 )
-CHOOSE_COURTROOM = define(
-    "scrutiny.choose_courtroom", EST, "Choose the courtroom of a case", group="Scrutiny officer"
-)
 FORWARD = define(
     "scrutiny.forward", EST, "Forward a case for registration", group="Scrutiny officer"
 )
@@ -32,7 +29,7 @@ REGISTRATION_SEND_BACK = define(
 
 # The duty each stage belongs to. Start, which is not an action of its own,
 # needs any one of them (spec 0029 #3.3), and so does seeing the stage's list.
-SCRUTINY_STAGE = (FLAG, SEND_BACK, CHOOSE_COURTROOM, FORWARD)
+SCRUTINY_STAGE = (FLAG, SEND_BACK, FORWARD)
 REGISTRATION_STAGE = (REGISTER, REGISTRATION_SEND_BACK)
 # Any of these at the latest round's establishment lets a person read the case
 # in scrutiny (spec 0029 #10.1).
