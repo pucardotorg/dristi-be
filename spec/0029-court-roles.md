@@ -709,7 +709,7 @@ round opens.
 **Steps that are not actions (#3.3)**
 
 * **Start** (0024 §4.2) uses `access.require_any` with the round's stage actions (`SCRUTINY_STAGE` / `REGISTRATION_STAGE` in `court_actions.py`).
-* **Forward** and **Register at Scrutiny** choose the courtroom (`SCR-16`, scrutiny PRD v3.8) under the actions they already need: `scrutiny.forward`, and for Register at Scrutiny `registration.register` too (SCR-11). There is no `scrutiny.choose_courtroom` (#3.3).
+* **The courtroom** (`SCR-16`, scrutiny PRD v3.8) is chosen as part of Forward, Register at Scrutiny and Register at Registration, under the action each already needs: `scrutiny.forward`; `scrutiny.forward` and `registration.register` (SCR-11); `registration.register`. There is no `scrutiny.choose_courtroom` (#3.3).
 * ***Edit case title*** (0024 §4.6) is removed, with `edit_title` in `allowed_actions`: no PRD asks for it and the frontend does not call it.
 
 **Lists**

@@ -237,6 +237,32 @@ def test_registration_list_detail_and_register(case, officer, registerer):
     assert (response.status_code, response.json()["case_status"]) == (200, CaseStatus.REGISTERED)
 
 
+def test_register_changes_the_courtroom(case, officer, registerer, establishment):
+    first = add_courtroom(establishment, "Courtroom 1")
+    second = add_courtroom(establishment, "Courtroom 2")
+    client_for(officer).post(url(case, "forward"), {"courtroom_id": str(first.pk)}, format="json")
+    client = client_for(registerer)
+    detail = client.get(registration_url(case)).json()
+    assert detail["courtroom"]["id"] == str(first.pk)
+    assert {room["name"] for room in detail["courtrooms"]} == {
+        "Main courtroom",
+        "Courtroom 1",
+        "Courtroom 2",
+    }
+    for body in ({"courtroom_id": "not-a-uuid"}, {"courtroom_id": str(establishment.pk)}):
+        response = client.post(registration_url(case, "register"), body, format="json")
+        assert (response.status_code, list(error_codes(response))) == (400, ["courtroom_id"])
+    response = client.post(
+        registration_url(case, "register"), {"courtroom_id": str(second.pk)}, format="json"
+    )
+    assert (response.status_code, response.json()["round"]["courtroom_id"]) == (
+        200,
+        str(second.pk),
+    )
+    case.refresh_from_db()
+    assert case.court_id == second.pk
+
+
 def test_registration_detail_of_an_unforwarded_case(case, registerer):
     response = client_for(registerer).get(registration_url(case))
     assert response.status_code == 404
