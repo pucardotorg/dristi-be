@@ -1,0 +1,23 @@
+# Bank branches keyed by their IFSC, under the seeded Ernakulam district
+# (spec 0007 §8, issue #249). AUBL0002670 carries a branch ``address``;
+# SBIN0031601 does not — the attribute is defined but optional.
+# Requires locations.toml (the district) and the ``address`` attribute
+# definition to be seeded first.
+
+[seed]
+model = "locations.Location"
+
+[[rows]]
+code = "AUBL0002670"
+name = "AU SMALL FINANCE BANK - ERNAKULAM"
+short_name = "AUBL0002670"
+location_type = "bank"
+parent = "IN_KL_ERN"
+additional_attributes = { address = "Ground Floor, MG Road, Ernakulam, Kochi - 682035" }
+
+[[rows]]
+code = "SBIN0031601"
+name = "STATE BANK OF INDIA - KOCHI"
+short_name = "SBIN0031601"
+location_type = "bank"
+parent = "IN_KL_ERN"

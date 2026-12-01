@@ -1,0 +1,204 @@
+# Police stations for the suggestion flows (spec 0007 §9, issue #250).
+#
+#   IN_KL_TSR  Thrissur district: one active station (15996001), one inactive
+#              (15996002), and a pincode (PIN_680001) for the two-call
+#              pre-fill → suggestion sequence.
+#   IN_KL      a state-wide railway-police unit (15997001) that must not show
+#              up in a district's list.
+#   IN_KL_KZD  Kozhikode district with 25 active stations, so the dropdown
+#              page_size flow has a district that exceeds the default page.
+#
+# Requires locations.toml and the ``police_district`` attribute definition to
+# be seeded first.
+
+[seed]
+model = "locations.Location"
+
+[[rows]]
+code = "IN_KL_TSR"
+name = "Thrissur"
+location_type = "district"
+parent = "IN_KL"
+
+[[rows]]
+code = "IN_KL_KZD"
+name = "Kozhikode"
+location_type = "district"
+parent = "IN_KL"
+
+[[rows]]
+code = "15996001"
+name = "THRISSUR EAST"
+location_type = "police_station"
+parent = "IN_KL_TSR"
+additional_attributes = { police_district = "THRISSUR CITY" }
+
+[[rows]]
+code = "15996002"
+name = "THRISSUR WEST"
+location_type = "police_station"
+parent = "IN_KL_TSR"
+is_active = false
+additional_attributes = { police_district = "THRISSUR CITY" }
+
+[[rows]]
+code = "15997001"
+name = "RAILWAY POLICE THIRUVANANTHAPURAM"
+location_type = "police_station"
+parent = "IN_KL"
+
+[[rows]]
+code = "PIN_680001"
+name = "680001"
+location_type = "pincode"
+parent = "IN_KL_TSR"
+
+[[rows]]
+code = "15998001"
+name = "KOZHIKODE STATION 01"
+location_type = "police_station"
+parent = "IN_KL_KZD"
+
+[[rows]]
+code = "15998002"
+name = "KOZHIKODE STATION 02"
+location_type = "police_station"
+parent = "IN_KL_KZD"
+
+[[rows]]
+code = "15998003"
+name = "KOZHIKODE STATION 03"
+location_type = "police_station"
+parent = "IN_KL_KZD"
+
+[[rows]]
+code = "15998004"
+name = "KOZHIKODE STATION 04"
+location_type = "police_station"
+parent = "IN_KL_KZD"
+
+[[rows]]
+code = "15998005"
+name = "KOZHIKODE STATION 05"
+location_type = "police_station"
+parent = "IN_KL_KZD"
+
+[[rows]]
+code = "15998006"
+name = "KOZHIKODE STATION 06"
+location_type = "police_station"
+parent = "IN_KL_KZD"
+
+[[rows]]
+code = "15998007"
+name = "KOZHIKODE STATION 07"
+location_type = "police_station"
+parent = "IN_KL_KZD"
+
+[[rows]]
+code = "15998008"
+name = "KOZHIKODE STATION 08"
+location_type = "police_station"
+parent = "IN_KL_KZD"
+
+[[rows]]
+code = "15998009"
+name = "KOZHIKODE STATION 09"
+location_type = "police_station"
+parent = "IN_KL_KZD"
+
+[[rows]]
+code = "15998010"
+name = "KOZHIKODE STATION 10"
+location_type = "police_station"
+parent = "IN_KL_KZD"
+
+[[rows]]
+code = "15998011"
+name = "KOZHIKODE STATION 11"
+location_type = "police_station"
+parent = "IN_KL_KZD"
+
+[[rows]]
+code = "15998012"
+name = "KOZHIKODE STATION 12"
+location_type = "police_station"
+parent = "IN_KL_KZD"
+
+[[rows]]
+code = "15998013"
+name = "KOZHIKODE STATION 13"
+location_type = "police_station"
+parent = "IN_KL_KZD"
+
+[[rows]]
+code = "15998014"
+name = "KOZHIKODE STATION 14"
+location_type = "police_station"
+parent = "IN_KL_KZD"
+
+[[rows]]
+code = "15998015"
+name = "KOZHIKODE STATION 15"
+location_type = "police_station"
+parent = "IN_KL_KZD"
+
+[[rows]]
+code = "15998016"
+name = "KOZHIKODE STATION 16"
+location_type = "police_station"
+parent = "IN_KL_KZD"
+
+[[rows]]
+code = "15998017"
+name = "KOZHIKODE STATION 17"
+location_type = "police_station"
+parent = "IN_KL_KZD"
+
+[[rows]]
+code = "15998018"
+name = "KOZHIKODE STATION 18"
+location_type = "police_station"
+parent = "IN_KL_KZD"
+
+[[rows]]
+code = "15998019"
+name = "KOZHIKODE STATION 19"
+location_type = "police_station"
+parent = "IN_KL_KZD"
+
+[[rows]]
+code = "15998020"
+name = "KOZHIKODE STATION 20"
+location_type = "police_station"
+parent = "IN_KL_KZD"
+
+[[rows]]
+code = "15998021"
+name = "KOZHIKODE STATION 21"
+location_type = "police_station"
+parent = "IN_KL_KZD"
+
+[[rows]]
+code = "15998022"
+name = "KOZHIKODE STATION 22"
+location_type = "police_station"
+parent = "IN_KL_KZD"
+
+[[rows]]
+code = "15998023"
+name = "KOZHIKODE STATION 23"
+location_type = "police_station"
+parent = "IN_KL_KZD"
+
+[[rows]]
+code = "15998024"
+name = "KOZHIKODE STATION 24"
+location_type = "police_station"
+parent = "IN_KL_KZD"
+
+[[rows]]
+code = "15998025"
+name = "KOZHIKODE STATION 25"
+location_type = "police_station"
+parent = "IN_KL_KZD"

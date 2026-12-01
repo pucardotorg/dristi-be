@@ -1,0 +1,19 @@
+# A pincode whose parent is a state: model clean() rejects it ("A pincode must
+# be under a district."), so seeding skips it with a warning while the valid
+# row in the same file loads (spec 0025). Seeded inside LOC-SEED-6's test, not
+# by the module fixture.
+
+[seed]
+model = "locations.Location"
+
+[[rows]]
+code = "PIN_BAD"
+name = "999999"
+location_type = "pincode"
+parent = "IN_KL"
+
+[[rows]]
+code = "PIN_682002"
+name = "682002"
+location_type = "pincode"
+parent = "IN_KL_ERN"
