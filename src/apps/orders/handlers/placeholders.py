@@ -44,14 +44,21 @@ class ProcessPendingHandler(ModulePendingHandler):
     )
 
     def defaults(self, ctx):
-        """Every accused is a default recipient; the complainant takes steps (``AUT-05``, ``AUT-02``)."""
+        """The accused, where there is exactly one, with the complainant taking steps (``AUT-02``).
+
+        With several accused none is preselected: the recipient is chosen (``AUT-05``,
+        #6.3). Once the accused has joined, ``AUT-06`` preselects the one
+        witness not yet examined instead; joining and examination are not recorded
+        yet (``apps.cases.selectors.OrderContext``), so the accused rule always applies.
+        """
         from apps.cases.models import ParticipantRole
 
         from ..facts import order_context
 
         accused = order_context(ctx.case_id).of_role(ParticipantRole.ACCUSED)
-        if not accused:
+        if len(accused) != 1:
             return {}
+        (party,) = accused
         return {
             "recipients": [
                 {
@@ -59,7 +66,6 @@ class ProcessPendingHandler(ModulePendingHandler):
                     "recipient_type": "ACCUSED",
                     "party_taking_steps": "COMPLAINANT",
                 }
-                for party in accused
             ]
         }
 

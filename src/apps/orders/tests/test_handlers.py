@@ -174,13 +174,46 @@ def test_a_party_cannot_confirm_a_batta_on_an_order_that_is_not_yet_signed(
         items.confirm_paid(ready.pk, item.pk, user=complainant_user)
 
 
-def test_placeholder_defaults_name_every_accused(ready):
+def test_placeholder_defaults_name_the_only_accused(ready):
     handler = handlers.get("ISSUE_OF_SUMMONS")
     ctx = ItemContext(case_id=ready.case_id, order_id=ready.pk)
     (recipient,) = handler.defaults(ctx)["recipients"]
     assert set(recipient) == {"recipient_id", "recipient_type", "party_taking_steps"}
     assert recipient["recipient_type"] == "ACCUSED"
     assert recipient["party_taking_steps"] == "COMPLAINANT"
+
+
+def _second_accused(case):
+    from apps.cases.models import CaseParticipant, ParticipantRole
+    from apps.parties.models import Person
+
+    return CaseParticipant.objects.create(
+        case=case,
+        person=Person.objects.create(name="Second accused", phone_number="+919800000099"),
+        role=ParticipantRole.ACCUSED,
+        ordinal=2,
+        name_at_filing="Second accused",
+        is_party_in_person=True,
+        resides_within_jurisdiction=True,
+    )
+
+
+def test_no_accused_is_preselected_where_there_are_several(ready):
+    """AUT-05: with more than one accused the recipient is chosen, never preselected."""
+    _second_accused(ready.case)
+    ctx = ItemContext(case_id=ready.case_id, order_id=ready.pk)
+    for code in ("ISSUE_OF_SUMMONS", "ISSUE_OF_WARRANTS", "ISSUE_OF_PROCLAMATION"):
+        assert "recipients" not in handlers.get(code).defaults(ctx)
+    # The notice keeps its one notice type.
+    assert handlers.get("ISSUE_OF_NOTICE").defaults(ctx) == {"notice_type": "DELAY_CONDONATION"}
+
+
+def test_a_process_item_with_several_accused_waits_for_its_recipients(ready, staff):
+    """Saved with no recipient; Mark complete then asks for one (VAR-05)."""
+    _second_accused(ready.case)
+    item = items.add(ready.pk, "ISSUE_OF_SUMMONS", actor=staff)
+    assert "recipients" not in item.values
+    assert "values.recipients" in {p.field for p in items.item_problems(ready, item)}
 
 
 def test_a_notice_defaults_to_the_only_notice_type(ready):
