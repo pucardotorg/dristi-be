@@ -33,14 +33,11 @@ from django.utils import timezone
 
 from apps.api.errors import BusinessError, define
 from apps.cases import errors as case_errors
+from apps.cases.access import get_filing_side_case, get_viewable_case
 from apps.cases.models import Case, CaseDocument, CaseEvidence, CaseStatus
 from apps.cases.services import correction, numbering
 from apps.cases.services.case_types import EvidenceType, get_config
-from apps.cases.services.filing import (
-    get_filing_side_case,
-    get_viewable_case,
-    return_to_signing,
-)
+from apps.cases.services.filing import return_to_signing
 from apps.organizations import selectors as court
 
 from . import errors as scrutiny_errors
@@ -76,7 +73,7 @@ def workflow_version(case):
 def filing_side_case(case_id, user):
     """Return the case if ``user`` may read it as its filing side, or raise NotFound.
 
-    Staff holding ``cases.view_case`` may read it too.
+    The case's court staff may read it too (``RLE-06``, ``apps.cases.access``).
     """
     return get_viewable_case(case_id, user)
 
@@ -144,6 +141,18 @@ def courtrooms(establishment_id):
 def registration_types(establishment_id):
     """Return the state's registration types."""
     return REGISTRATION_TYPES
+
+
+def place_case(case, establishment_id):
+    """Record on ``case`` the establishment it was filed at (spec 0029 #10.3).
+
+    Its court staff read it from then on (``RLE-06``). An update, not a save:
+    this runs while a round opens on the case's own ``post_save``, and must not
+    open another or change the version the filer holds.
+    """
+    if case.establishment_id != establishment_id:
+        Case.objects.filter(pk=case.pk).update(establishment_id=establishment_id)
+        case.establishment_id = establishment_id
 
 
 def set_court(case, courtroom_id):

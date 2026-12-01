@@ -13,15 +13,19 @@ Scrutiny calls ``return_to_signing`` when the filer submits a correction, so
 the corrected case is signed again from scratch.
 
 The transitions live here rather than in the workflow service (spec 0021 §7,
-option a). Leaving ``DRAFT_IN_PROGRESS`` freezes the filing: every write in
-``services`` and ``participants`` is refused from then on.
+option a). The filer may change the filing until it is first paid for and
+filed: an edit in ``PENDING_SIGN`` or ``PENDING_PAYMENT`` sends the case back
+to ``DRAFT_IN_PROGRESS`` and clears every signature (``LIFE-13``,
+``services.reopen_for_editing``). Once filed, every write in ``services`` and
+``participants`` is refused, except a correction in scope while the case is
+``PENDING_CORRECTION``.
 """
 
 import re
 
 from django.core.cache import cache
 from django.db import transaction
-from django.db.models import Prefetch, Q
+from django.db.models import Prefetch
 from django.utils import timezone
 from rest_framework.exceptions import NotFound
 
@@ -32,9 +36,9 @@ from apps.parties.models import PAN_CIN_REQUIRED_MESSAGE
 from apps.pdf.services.documents import delete_documents
 
 from .. import errors
+from ..access import get_filing_side_case, get_viewable_case
 from ..models import (
     EVIDENCE_ORDERING,
-    FILING_SIDE_ROLES,
     PARTICIPANT_ORDERING,
     POA_MANDATE_ORDERING,
     POLICE_STATION_ROLES,
@@ -76,54 +80,6 @@ from .services import (
 from .signing import is_signer
 
 # Preview (spec 0021 §6.1, §6.2)
-
-
-def _filing_side(user):
-    """Match the cases ``user`` is on the filing side of.
-
-    The filer, an active complainant or POA holder who is the user, or an
-    active advocate of a complainant.
-    """
-    return (
-        Q(created_by=user)
-        | Q(
-            participants__person__user=user,
-            participants__is_active=True,
-            participants__role__in=FILING_SIDE_ROLES,
-        )
-        | Q(
-            representations__advocate__user=user,
-            representations__is_active=True,
-            representations__case_participant__role__in=FILING_SIDE_ROLES,
-        )
-    )
-
-
-def _find_case(found, case_id):
-    case = found.filter(pk=case_id).distinct().first()
-    if case is None:
-        raise NotFound("Case not found.")
-    return case
-
-
-def get_viewable_case(case_id, user):
-    """Return a case ``user`` may preview, or raise ``NotFound`` (spec 0021 §9.6).
-
-    The filing side and staff holding ``cases.view_case`` may. Anyone else,
-    the accused and witnesses included, is told the case does not exist.
-    """
-    if user.has_perm("cases.view_case"):
-        return _find_case(Case.objects.all(), case_id)
-    return _find_case(Case.objects.filter(_filing_side(user)), case_id)
-
-
-def get_filing_side_case(case_id, user):
-    """Return a case ``user`` may act on as its filing side, or raise ``NotFound``.
-
-    As ``get_viewable_case`` without the staff ``cases.view_case`` reading
-    access: viewing a case is no right to answer for its filer.
-    """
-    return _find_case(Case.objects.filter(_filing_side(user)), case_id)
 
 
 def get_preview(case_id, user):
@@ -837,19 +793,29 @@ def return_to_draft(case_id, user, reason):
                 f"Only a case in {CaseStatus.PENDING_SIGN} can return to "
                 f"{CaseStatus.DRAFT_IN_PROGRESS}; this one is {case.status}.",
             )
-        if ESignTransaction.objects.filter(
-            entity_type=EntityType.CASE_FILING.value,
-            entity_id=str(case.pk),
-            status__in=ACTIVE_STATUSES,
-        ).exists():
-            raise BusinessError(errors.SIGNING_IN_PROGRESS)
-        _clear_signatures(case, user)
-        case.status = CaseStatus.DRAFT_IN_PROGRESS
-        case.updated_by = user
-        case._change_reason = reason[:100]
-        case.save()
-        clear_preview_cache(case.pk)
+        reopen_as_draft(case, user, reason)
     return case
+
+
+def reopen_as_draft(case, user, reason):
+    """Move the locked ``case`` back to draft with no signatures (``LIFE-13``).
+
+    Shared by ``return_to_draft`` and by an edit made while the case waits for
+    signatures or payment (``services.reopen_for_editing``). Refused with
+    ``SIGNING_IN_PROGRESS`` while an e-signature on the case is under way.
+    """
+    if ESignTransaction.objects.filter(
+        entity_type=EntityType.CASE_FILING.value,
+        entity_id=str(case.pk),
+        status__in=ACTIVE_STATUSES,
+    ).exists():
+        raise BusinessError(errors.SIGNING_IN_PROGRESS)
+    _clear_signatures(case, user)
+    case.status = CaseStatus.DRAFT_IN_PROGRESS
+    case.updated_by = user
+    case._change_reason = reason[:100]
+    case.save()
+    clear_preview_cache(case.pk)
 
 
 def _clear_signatures(case, user=None):

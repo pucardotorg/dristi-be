@@ -39,6 +39,7 @@ from apps.pdf.services.documents import delete_documents, store_document, tags_f
 from apps.pdf.services.generator import document_filename, render_document_with_anchors
 
 from .. import errors
+from ..access import get_filing_side_case, get_viewable_case
 from ..models import (
     SIGNING_ROLES,
     Case,
@@ -60,8 +61,6 @@ from .case_types import (
 )
 from .filing import (
     _raise_not_ready,
-    get_filing_side_case,
-    get_viewable_case,
     preview_data,
     validation_errors,
 )

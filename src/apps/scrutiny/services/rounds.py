@@ -81,6 +81,7 @@ def open_round(case, visit_id=None, routing_reason=""):
         )
         if previous is not None:
             _carry_forward(previous, round_)
+        ports.place_case(case, establishment_id)
         ports.close_correction(case)
     return round_
 

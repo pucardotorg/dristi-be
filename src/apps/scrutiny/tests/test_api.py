@@ -1,7 +1,6 @@
 """Scrutiny, registration and filer-correction endpoints (spec 0024 #8, #10 API)."""
 
 import pytest
-from django.contrib.auth.models import Permission
 from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework.test import APIClient
 
@@ -372,12 +371,11 @@ def test_filer_history_and_access(case, officer, filer):
         assert stranger.get(path).status_code == 404
 
 
-def test_case_viewers_cannot_act_for_the_filer(case, officer):
+def test_court_readers_cannot_act_for_the_filer(case, officer):
     flag = draft_field(case, officer, "CHQ-3[0]")[0]
     client_for(officer).post(url(case, "send-back"))
-    viewer = make_user()
-    viewer.user_permissions.add(Permission.objects.get(codename="view_case"))
-    client = client_for(viewer)
+    # The officer reads the case as its court staff (RLE-06), but is not its filing side.
+    client = client_for(officer)
     assert client.get(filer_url(case, "corrections")).status_code == 200
     explain = filer_url(case, "corrections", str(flag.pk), "explain")
     for response in (

@@ -300,6 +300,7 @@ def place_at(case, establishment):
     case at a second establishment is placed there by hand.
     """
     ScrutinyRound.objects.filter(case=case, decision="").update(establishment_id=establishment.pk)
+    ports.place_case(case, establishment.pk)
     return case
 
 

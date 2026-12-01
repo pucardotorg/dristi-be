@@ -6,6 +6,7 @@ import pytest
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.urls import reverse
+from django.utils import timezone
 
 from apps.address.models import Address
 from apps.cases.models import (
@@ -20,7 +21,7 @@ from apps.cases.models import (
     Representation,
     Witness,
 )
-from apps.cases.services import services
+from apps.cases.services import contacts, services
 from apps.parties.models import (
     PAN_CIN_REQUIRED_MESSAGE,
     Institution,
@@ -1243,8 +1244,97 @@ class TestUpdate:
         assert response.json()["email_addresses"] == ["rajesh.k@example.com", "rk@example.com"]
         assert response.json()["mobile_numbers"] == [MOBILE]
         assert Person.objects.get(pk=body["person_id"]).email_address == "rajesh@example.com"
-        replaced = CaseContact.objects.get(value="rajesh@example.com")
-        assert replaced.is_active is False
+        # A draft's contacts are a working copy: the row takes the new value in place.
+        assert not CaseContact.objects.filter(value="rajesh@example.com").exists()
+        assert not CaseContact.objects.filter(case_id=draft, is_active=False).exists()
+
+    def test_a_draft_rewrites_its_rows_in_place(self, client, draft):
+        body = add(
+            client, draft, person=PERSON, email_addresses=["a@example.com", "b@example.com"]
+        ).json()
+        rows = {
+            row.value: row.pk
+            for row in CaseContact.objects.filter(case_id=draft, contact_type=ContactType.EMAIL)
+        }
+
+        response = patch(
+            client,
+            body["case_participant_id"],
+            {"email_addresses": ["b@example.com", "c@example.com"]},
+        )
+
+        assert response.status_code == 200, response.json()
+        after = CaseContact.objects.filter(case_id=draft, contact_type=ContactType.EMAIL)
+        assert [(row.ordinal, row.value) for row in after.order_by("ordinal")] == [
+            (1, "b@example.com"),
+            (2, "c@example.com"),
+        ]
+        # The row holding b moved; the row that held a now holds c. No row was added.
+        assert after.get(value="b@example.com").pk == rows["b@example.com"]
+        assert after.get(value="c@example.com").pk == rows["a@example.com"]
+
+    def test_a_draft_reorders_a_list_in_place(self, client, draft):
+        body = add(
+            client, draft, person=PERSON, email_addresses=["a@example.com", "b@example.com"]
+        ).json()
+        before = set(CaseContact.objects.filter(case_id=draft).values_list("pk", flat=True))
+
+        response = patch(
+            client,
+            body["case_participant_id"],
+            {"email_addresses": ["b@example.com", "a@example.com"]},
+        )
+
+        assert response.json()["email_addresses"] == ["b@example.com", "a@example.com"]
+        assert set(CaseContact.objects.filter(case_id=draft).values_list("pk", flat=True)) == before
+
+    def test_a_shorter_list_deletes_the_rows_left_over(self, client, draft):
+        body = add(
+            client, draft, person=PERSON, email_addresses=["a@example.com", "b@example.com"]
+        ).json()
+
+        patch(client, body["case_participant_id"], {"email_addresses": ["b@example.com"]})
+
+        emails = CaseContact.objects.filter(case_id=draft, contact_type=ContactType.EMAIL)
+        assert [(row.ordinal, row.value, row.is_active) for row in emails] == [
+            (1, "b@example.com", True)
+        ]
+
+    def test_a_changed_address_points_the_same_row_at_another_address(self, client, draft):
+        body = add(client, draft, person=PERSON).json()
+        row = CaseContact.objects.get(case_id=draft, contact_type=ContactType.ADDRESS)
+        old_address = row.address
+
+        response = patch(
+            client,
+            body["case_participant_id"],
+            {"addresses": [{**ADDRESS_DEFAULTS, "line1": "12 New Street"}]},
+        )
+
+        assert response.status_code == 200, response.json()
+        row.refresh_from_db()
+        assert row.is_active and row.address.line1 == "12 New Street"
+        # The address row itself is never changed: it may be shared.
+        old_address.refresh_from_db()
+        assert old_address.line1 == ADDRESS_DEFAULTS["line1"]
+
+    def test_a_filed_case_keeps_its_replaced_rows(self, client, draft):
+        body = add(client, draft, person=PERSON, email_addresses=["rajesh@example.com"]).json()
+        # In correction, after filing: the old rows stay as the record of what was filed.
+        Case.objects.filter(pk=draft).update(filed_at=timezone.now())
+        case = Case.objects.get(pk=draft)
+        participant = CaseParticipant.objects.get(pk=body["case_participant_id"])
+
+        with transaction.atomic():
+            contacts.replace_contacts(
+                case,
+                case.created_by,
+                {"email_addresses": ["rk@example.com"]},
+                participant=participant,
+            )
+
+        assert CaseContact.objects.get(value="rajesh@example.com").is_active is False
+        assert CaseContact.objects.get(value="rk@example.com").is_active is True
 
     def test_a_list_sent_unchanged_keeps_its_rows(self, client, draft):
         body = add_complainant(client, draft)
@@ -1900,7 +1990,7 @@ class TestAccess:
 
     def test_submitted_case_cannot_change(self, client, draft):
         body = add_complainant(client, draft)
-        Case.objects.filter(pk=draft).update(status=CaseStatus.PENDING_SIGN)
+        Case.objects.filter(pk=draft).update(status=CaseStatus.UNDER_SCRUTINY)
 
         assert add(client, draft, person=PERSON).status_code == 409
         assert (
@@ -2140,7 +2230,7 @@ class TestPoaAccess:
         complainant = add_complainant(client, draft)
         created = add_poa_holder(client, draft, [complainant["case_participant_id"]]).json()
         mandate_id = created["poa_mandate_ids"][0]
-        Case.objects.filter(pk=draft).update(status=CaseStatus.PENDING_SIGN)
+        Case.objects.filter(pk=draft).update(status=CaseStatus.UNDER_SCRUTINY)
 
         assert (
             add_poa_holder(client, draft, [complainant["case_participant_id"]]).status_code == 409
@@ -2393,7 +2483,7 @@ class TestRepresentationAccess:
     def test_submitted_case_cannot_change(self, client, make_user, draft):
         complainant = add_complainant(client, draft)["case_participant_id"]
         created = add_advocate(client, draft, make_advocate(make_user).pk, [complainant]).json()
-        Case.objects.filter(pk=draft).update(status=CaseStatus.PENDING_SIGN)
+        Case.objects.filter(pk=draft).update(status=CaseStatus.UNDER_SCRUTINY)
 
         other = make_advocate(make_user)
         assert add_advocate(client, draft, other.pk, [complainant]).status_code == 409

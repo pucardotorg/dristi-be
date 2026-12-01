@@ -83,6 +83,11 @@ class Case(BaseModel, BaseAuditableModel):
         blank=True,
         related_name="cases",
     )
+    # The court establishment the filed case went to (spec 0029 #10.3, RLE-06).
+    # Set by scrutiny when the case enters its first round; empty on a draft.
+    # Its court staff read the case until a courtroom is chosen. An id, as on
+    # ``ScrutinyRound``: the establishment is the deployment's configured one.
+    establishment_id = models.UUIDField(null=True, blank=True, db_index=True)
     filed_at = models.DateTimeField(null=True, blank=True)
     registered_at = models.DateTimeField(null=True, blank=True)
     # The sworn affidavit filed with the complaint: rich-text editor output,

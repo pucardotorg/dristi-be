@@ -5,8 +5,11 @@ participant (and, for the person acting for an institution, the institution
 too); an institution's own rows carry the institution and no participant, so
 a shared institution keeps separate contacts in every case.
 
-A list sent in a party write replaces the owner's active rows of that type:
-the old rows are deactivated, one save each, so they stay in history.
+A list sent in a party write replaces the owner's active rows of that type.
+Until the case is first filed its rows are a working copy, changed in place
+(``is_working_copy``); once filed, only a correction writes, and the old rows
+are deactivated and new ones created. ``Address`` rows themselves are never
+changed: identical addresses share one row (spec 0020 §7).
 """
 
 from collections import defaultdict
@@ -127,20 +130,77 @@ def replace_contacts(case, user, lists, *, participant=None, institution=None, p
         wanted_keys = [item.pk if key == "address_id" else item for item in wanted]
         if [getattr(row, key) for row in current] == wanted_keys:
             continue
+        new_row = {
+            "case": case,
+            "case_participant": participant,
+            "institution": institution,
+            "contact_type": contact_type,
+        }
+        if is_working_copy(case):
+            _rewrite_in_place(current, wanted_keys, key, user, new_row)
+            continue
         for row in current:
             deactivate(row, user)
-        for ordinal, item in enumerate(wanted, start=1):
-            row = CaseContact(
-                case=case,
-                case_participant=participant,
-                institution=institution,
-                contact_type=contact_type,
-                ordinal=ordinal,
-                created_by=user,
-                updated_by=user,
-                **({"address": item} if key == "address_id" else {"value": item}),
+        for ordinal, item_key in enumerate(wanted_keys, start=1):
+            validated_save(
+                CaseContact(
+                    **new_row, ordinal=ordinal, created_by=user, updated_by=user, **{key: item_key}
+                )
             )
-            validated_save(row)
+
+
+def is_working_copy(case):
+    """Whether the case's contacts are changed in place: it has never been filed."""
+    return case.filed_at is None
+
+
+def drop(case, row, user):
+    """Remove one contact: deleted on a case never filed, else deactivated and kept."""
+    if is_working_copy(case):
+        row.delete()
+    else:
+        deactivate(row, user)
+
+
+# Where a row moving to a new position waits, so two rows never hold one
+# position at once (the ordinal is unique per owner and type).
+_PARKED_ORDINAL = 1000
+
+
+def _rewrite_in_place(current, wanted_keys, key, user, new_row):
+    """Make ``current`` hold ``wanted_keys`` in order, reusing rows (``key`` is
+    ``value`` or ``address_id``).
+
+    A row already holding a wanted value keeps it and only moves; the others
+    take the remaining values; rows left over are deleted and missing ones
+    created. Each value is held by at most one row throughout, so the
+    per-owner uniqueness of values holds at every save; ordinals that change
+    are parked first, so it holds for positions too.
+    """
+    kept = {getattr(row, key): row for row in current if getattr(row, key) in wanted_keys}
+    spare = [row for row in current if getattr(row, key) not in kept]
+    planned = []  # (row or None, ordinal, key value)
+    for ordinal, item_key in enumerate(wanted_keys, start=1):
+        row = kept.get(item_key) or (spare.pop(0) if spare else None)
+        planned.append((row, ordinal, item_key))
+    for row in spare:
+        row.delete()
+    moving = [(row, ordinal) for row, ordinal, _ in planned if row and row.ordinal != ordinal]
+    for index, (row, _) in enumerate(moving):
+        row.ordinal = _PARKED_ORDINAL + index
+        row.save(update_fields=["ordinal", "updated_at"])
+    for row, ordinal, item_key in planned:
+        if row is None:
+            validated_save(
+                CaseContact(
+                    **new_row, ordinal=ordinal, created_by=user, updated_by=user, **{key: item_key}
+                )
+            )
+        elif (row.ordinal, getattr(row, key)) != (ordinal, item_key):
+            row.ordinal = ordinal
+            setattr(row, key, item_key)
+            row.updated_by = user
+            validated_save(row, update_fields=["ordinal", key, "updated_by", "updated_at"])
 
 
 # Pass to ``set_permanent_address`` to keep the stored one, unless it is now the first address.
@@ -173,8 +233,13 @@ def set_permanent_address(case, user, participant, address):
         wanted_id = None
     if (current.address_id if current else None) == wanted_id:
         return
+    if current is not None and wanted_id is not None and is_working_copy(case):
+        current.address_id = wanted_id
+        current.updated_by = user
+        validated_save(current, update_fields=["address", "updated_by", "updated_at"])
+        return
     if current is not None:
-        deactivate(current, user)
+        drop(case, current, user)
     if wanted_id is not None:
         validated_save(
             CaseContact(
@@ -220,7 +285,7 @@ def move_institution_contacts(case, user, old_institution_id, institution, *, re
         if row.case_participant_id is None:
             key = row.value or row.address_id
             if contact_type in replaced or key in taken.get(contact_type, ()):
-                deactivate(row, user)
+                drop(case, row, user)
                 continue
             taken.setdefault(contact_type, set()).add(key)
             row.ordinal = next_ordinal.get(contact_type, 1)

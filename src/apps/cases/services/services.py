@@ -33,6 +33,7 @@ from apps.api.errors import BusinessError
 from apps.files import documents
 
 from .. import errors
+from ..access import get_viewable_case
 from ..models import (
     Case,
     CaseDocument,
@@ -196,7 +197,12 @@ def _first_participant_name(role):
 
 
 def get_case(case_id, user):
-    """Return ``user``'s case, or raise ``NotFound``. Other users' cases are not found."""
+    """Return the case ``user`` filed, or raise ``NotFound``. Other users' cases are not found.
+
+    For changing the filing: only the filer may (spec 0021). To read a case,
+    use ``access.get_viewable_case``, which also lets in its filing side and
+    its court staff.
+    """
     case = _get_owned_case(case_id, user)
     if case is None:
         raise NotFound("Case not found.")
@@ -274,14 +280,44 @@ def get_or_create_case(case_or_draft_id, user):
     return case
 
 
-def ensure_editable(case):
-    """Raise ``CASE_NOT_EDITABLE`` unless the case is a draft or sent back for correction.
+# Editable: a draft, and a case sent back for correction (writes in scope only).
+EDITABLE_STATUSES = (CaseStatus.DRAFT_IN_PROGRESS, CaseStatus.PENDING_CORRECTION)
+# Also editable until the case is first paid for and filed: an edit sends it
+# back to draft first (``reopen_for_editing``). A corrected case waiting to be
+# signed or paid again is not: its changes were limited to the correction scope.
+REOPENED_BY_EDIT = (CaseStatus.PENDING_SIGN, CaseStatus.PENDING_PAYMENT)
 
-    A case in correction takes only writes inside its scope: each write
-    checks that with ``correction.check_write`` once the case is locked.
+
+def _reopens_on_edit(case):
+    return case.status in REOPENED_BY_EDIT and case.filed_at is None
+
+
+def ensure_editable(case):
+    """Raise ``CASE_NOT_EDITABLE`` unless the filer may still change the case.
+
+    That is a draft; a case waiting for signatures or payment that has never
+    been filed, which an edit sends back to draft (``reopen_for_editing``); and
+    a case sent back for correction, which takes only writes inside its scope
+    (each write checks that with ``correction.check_write`` once locked).
     """
-    if case.status not in (CaseStatus.DRAFT_IN_PROGRESS, CaseStatus.PENDING_CORRECTION):
+    if case.status not in EDITABLE_STATUSES and not _reopens_on_edit(case):
         raise BusinessError(errors.CASE_NOT_EDITABLE)
+
+
+def reopen_for_editing(case, user):
+    """Send the locked ``case`` back to draft if it is waiting for signatures or payment.
+
+    Only before the case is first filed. Any edit invalidates every signature
+    (efiling ``LIFE-13``), so they are cleared and the signing package
+    superseded, as ``filing.return_to_draft`` does; the filing is then checked
+    and signed again from ``submit-for-signing``. Refused while a signature is
+    being made, so none completes against a changed filing. A no-op otherwise.
+    """
+    if not _reopens_on_edit(case):
+        return
+    from .filing import reopen_as_draft
+
+    reopen_as_draft(case, user, "Edited after submitting for signing")
 
 
 def lock_case(case):
@@ -304,6 +340,7 @@ def editing(case, user):
     with transaction.atomic():
         case = lock_case(case)
         ensure_editable(case)
+        reopen_for_editing(case, user)
         yield case
         touch(case, user)
 
@@ -314,6 +351,7 @@ def editing_or_creating(case_or_draft_id, user):
     with transaction.atomic():
         case = lock_case(get_or_create_case(case_or_draft_id, user))
         ensure_editable(case)
+        reopen_for_editing(case, user)
         yield case
         touch(case, user)
 
@@ -735,13 +773,13 @@ def save_affidavit(case_or_draft_id, user, affidavit):
 
 
 def get_details(case_id, user):
-    """Return every details section of ``user``'s case."""
-    return get_detail_sections(get_case(case_id, user))
+    """Return every details section of a case ``user`` may read."""
+    return get_detail_sections(get_viewable_case(case_id, user))
 
 
 def get_details_section(case_id, user, section):
-    """Return one details section of ``user``'s case; ``{}`` before it is first saved."""
-    case = get_case(case_id, user)
+    """Return one details section of a case ``user`` may read; ``{}`` before it is first saved."""
+    case = get_viewable_case(case_id, user)
     _require_allowed(section, get_config(case.case_type).sections, "section", case.case_type)
     return get_detail_sections(case)[section]
 
