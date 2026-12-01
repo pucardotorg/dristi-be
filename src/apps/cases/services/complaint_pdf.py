@@ -533,4 +533,7 @@ def superseded_file_ids(package):
     while current in signed and signed[current] not in ids:
         current = signed[current]
         ids.append(current)
+    # A physically signed copy is the current file without any e-sign behind it.
+    if package.current_file_id:
+        ids.append(str(package.current_file_id))
     return list(dict.fromkeys(ids))

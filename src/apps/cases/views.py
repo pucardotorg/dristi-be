@@ -14,7 +14,9 @@ from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema
 from rest_framework import generics, status
 from rest_framework.exceptions import NotFound
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
+from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
+from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 
 from apps.api import errors as api_errors
@@ -63,18 +65,30 @@ from .serializers import (
     EvidenceUpdateSerializer,
     ParticipantCreateSerializer,
     ParticipantUpdateSerializer,
+    PhysicalUploadRequestSerializer,
     PoaHolderCreatedSerializer,
     PoaHolderCreateSerializer,
     PoaMandateSerializer,
     RepresentationSerializer,
     ReturnToDraftSerializer,
     SignatureSerializer,
+    SignConfirmCodeSerializer,
+    SignConfirmSerializer,
     SignedSerializer,
+    SubmitForSigningSerializer,
     UpfrontProcessesInputSerializer,
     UpfrontProcessesSerializer,
     WitnessCreateSerializer,
 )
-from .services import case_types, complaint_pdf, fees, filing, participants, services
+from .services import (
+    case_types,
+    complaint_pdf,
+    fees,
+    filing,
+    participants,
+    physical_sign,
+    services,
+)
 from .services.case_types import DocumentType
 from .services.contacts import load_contacts
 
@@ -900,15 +914,38 @@ class _CaseTransitionView(APIView):
         return Response(CaseSerializer(case).data)
 
 
-@_transition_schema(
-    errors.FILING_INCOMPLETE.example(
-        "At least one active accused is required.", field="participants.accused"
+@extend_schema_view(
+    post=extend_schema(
+        tags=TAGS,
+        request=SubmitForSigningSerializer,
+        responses={
+            200: CaseSerializer,
+            **error_responses(
+                errors.INVALID_STATUS_TRANSITION,
+                errors.FILING_INCOMPLETE.example(
+                    "At least one active accused is required.", field="participants.accused"
+                ),
+            ),
+        },
     )
 )
 class SubmitForSigningView(_CaseTransitionView):
-    """POST /cases/{case_id}/submit-for-signing — a complete draft moves to PENDING_SIGN."""
+    """POST /cases/{case_id}/submit-for-signing — a complete draft moves to PENDING_SIGN.
+
+    Body (optional): ``{"signing_option": "DIGITAL" | "PHYSICAL"}``, how every
+    party will sign (efiling SIG-04); ``DIGITAL`` when left out.
+    """
 
     transition = filing.submit_for_signing
+
+    def post(self, request, case_id):
+        """Freeze the draft for signing with the chosen signing option."""
+        serializer = SubmitForSigningSerializer(data=request.data or {})
+        serializer.is_valid(raise_exception=True)
+        case = filing.submit_for_signing(
+            case_id, request.user, serializer.validated_data["signing_option"]
+        )
+        return Response(CaseSerializer(case).data)
 
 
 @_transition_schema(
@@ -1148,4 +1185,152 @@ class ReturnToDraftView(APIView):
         serializer = ReturnToDraftSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         case = filing.return_to_draft(case_id, request.user, serializer.validated_data["reason"])
+        return Response(CaseSerializer(case).data)
+
+
+# Signing on paper (efiling SIG-01/02, SIG-04, SIG-05, SIG-10)
+
+
+class SignConfirmThrottle(AnonRateThrottle):
+    """Per-IP limit on the open confirmation endpoints (the code's own attempt limit applies too)."""
+
+    scope = "case_sign_confirm"
+
+    def get_rate(self):
+        """30 requests a minute per client."""
+        return "30/min"
+
+
+@extend_schema(tags=TAGS)
+class SwitchToPhysicalView(APIView):
+    """POST /cases/{case_id}/signing-option/physical — sign on paper instead.
+
+    Only while the case is pending signature and nobody has signed digitally.
+    """
+
+    @extend_schema(
+        tags=TAGS,
+        request=None,
+        responses={
+            200: CaseSerializer,
+            **error_responses(errors.INVALID_STATUS_TRANSITION, errors.WRONG_SIGNING_OPTION),
+        },
+    )
+    def post(self, request, case_id):
+        """Switch the case's signing option to ``PHYSICAL``."""
+        case = physical_sign.switch_to_physical(case_id, request.user)
+        return Response(CaseSerializer(case).data)
+
+
+@extend_schema(tags=TAGS)
+class PhysicalUploadView(APIView):
+    """POST /cases/{case_id}/complaint-pdf/physical-upload — the physically signed copy."""
+
+    parser_classes = [MultiPartParser, FormParser]
+
+    @extend_schema(
+        tags=TAGS,
+        request=PhysicalUploadRequestSerializer,
+        responses={
+            200: ComplaintSigningPackageSerializer,
+            **error_responses(
+                errors.INVALID_STATUS_TRANSITION,
+                errors.WRONG_SIGNING_OPTION,
+                pdf_errors.STORAGE_UNAVAILABLE,
+            ),
+        },
+    )
+    def post(self, request, case_id):
+        """Store the signed copy and send every signatory a confirmation code by SMS.
+
+        Uploading again replaces the copy and every confirmation starts over.
+        """
+        serializer = PhysicalUploadRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        package = physical_sign.upload_signed_copy(
+            case_id, request.user, data["file"], data["reason"], data["reason_note"]
+        )
+        return Response(
+            ComplaintSigningPackageSerializer(package, context={"request": request}).data
+        )
+
+
+@extend_schema(tags=TAGS)
+class PhysicalSignSendCodeView(APIView):
+    """POST /cases/{case_id}/physical-sign/send-otp — send a signatory a new code.
+
+    Open without login: the signatory reaches it from the SMS link (SIG-05).
+    """
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    throttle_classes = [SignConfirmThrottle]
+    parser_classes = JSON_ONLY
+
+    @extend_schema(
+        tags=TAGS,
+        request=SignConfirmCodeSerializer,
+        responses={
+            202: None,
+            **error_responses(
+                errors.SIGN_CONFIRMATION_INVALID.example(field="case_participant_id"),
+                errors.SIGNED_COPY_NOT_UPLOADED,
+                errors.ALREADY_CONFIRMED,
+                errors.WRONG_SIGNING_OPTION,
+            ),
+        },
+    )
+    def post(self, request, case_id):
+        """Send the code to the mobile number entered for the signatory on the case."""
+        from apps.users.services.otp import ResendTooSoonError
+        from apps.users.views import OTPResendThrottled
+
+        serializer = SignConfirmCodeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            physical_sign.send_code(case_id, str(serializer.validated_data["case_participant_id"]))
+        except ResendTooSoonError as exc:
+            raise OTPResendThrottled(wait=exc.retry_after) from exc
+        return Response(
+            {"detail": "A code has been sent to the signatory's mobile number."},
+            status=status.HTTP_202_ACCEPTED,
+        )
+
+
+@extend_schema(tags=TAGS)
+class PhysicalSignConfirmView(APIView):
+    """POST /cases/{case_id}/physical-sign/confirm — a signatory confirms with their code.
+
+    Open without login: the code proves the signatory's number (SIG-05). The
+    last confirmation moves the case to payment.
+    """
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    throttle_classes = [SignConfirmThrottle]
+    parser_classes = JSON_ONLY
+
+    @extend_schema(
+        tags=TAGS,
+        request=SignConfirmSerializer,
+        responses={
+            200: CaseSerializer,
+            **error_responses(
+                errors.SIGN_CONFIRMATION_INVALID.example(field="otp"),
+                errors.SIGNED_COPY_NOT_UPLOADED,
+                errors.ALREADY_CONFIRMED,
+                errors.WRONG_SIGNING_OPTION,
+            ),
+        },
+    )
+    def post(self, request, case_id):
+        """Record the signatory's confirmation; returns the case and its new status."""
+        serializer = SignConfirmSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        case, _ = physical_sign.confirm(
+            case_id,
+            str(serializer.validated_data["case_participant_id"]),
+            serializer.validated_data["otp"],
+        )
         return Response(CaseSerializer(case).data)

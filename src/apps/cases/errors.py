@@ -135,3 +135,11 @@ UPFRONT_NOT_OFFERED = define(
 UPFRONT_SELECTION_INVALID = define("E07042", "This upfront process choice cannot be billed.")
 # The filing bill is open and unpaid; it is paid through apps.payments.
 PAYMENT_PENDING = define("E07043", "The filing fee has not been paid yet.", status=409)
+
+# Physical signing (efiling SIG-01/02, SIG-04, SIG-05, SIG-10).
+WRONG_SIGNING_OPTION = define(
+    "E07043", "This step does not apply to how this case is being signed.", status=409
+)
+SIGNED_COPY_NOT_UPLOADED = define("E07044", "Upload the physically signed copy first.", status=409)
+SIGN_CONFIRMATION_INVALID = define("E07045", "The code is wrong or has expired.")
+ALREADY_CONFIRMED = define("E07046", "This signatory has already confirmed.", status=409)

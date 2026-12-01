@@ -36,6 +36,26 @@ urlpatterns = [
         name="case-complaint-signing",
     ),
     path(
+        "cases/<uuid:case_id>/signing-option/physical/",
+        views.SwitchToPhysicalView.as_view(),
+        name="case-signing-option-physical",
+    ),
+    path(
+        "cases/<uuid:case_id>/complaint-pdf/physical-upload/",
+        views.PhysicalUploadView.as_view(),
+        name="case-physical-upload",
+    ),
+    path(
+        "cases/<uuid:case_id>/physical-sign/send-otp/",
+        views.PhysicalSignSendCodeView.as_view(),
+        name="case-physical-sign-send-otp",
+    ),
+    path(
+        "cases/<uuid:case_id>/physical-sign/confirm/",
+        views.PhysicalSignConfirmView.as_view(),
+        name="case-physical-sign-confirm",
+    ),
+    path(
         "cases/<uuid:case_id>/return-to-draft/",
         views.ReturnToDraftView.as_view(),
         name="case-return-to-draft",

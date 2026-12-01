@@ -39,8 +39,10 @@ from .models import (
     ComplaintSigningPackage,
     ContactType,
     ParticipantRole,
+    PhysicalSignReason,
     PoaMandate,
     Representation,
+    SigningOption,
     UpfrontProcessType,
     Witness,
     WitnessSide,
@@ -177,6 +179,7 @@ class CaseSerializer(serializers.ModelSerializer):
             "case_number",
             "cnr_number",
             "status",
+            "signing_option",
             "court_id",
             "filed_at",
             "registered_at",
@@ -1227,6 +1230,31 @@ class SignaturePlaceholderSerializer(serializers.Serializer):
     reason = serializers.CharField()
 
 
+class PhysicalUploadSerializer(serializers.ModelSerializer):
+    """A physically signed copy: why digital signing was not used, when, who confirmed."""
+
+    reason = serializers.CharField(source="physical_reason", read_only=True)
+    reason_note = serializers.CharField(source="physical_reason_note", read_only=True)
+    uploaded_by_id = serializers.UUIDField(source="physical_uploaded_by_id", read_only=True)
+    uploaded_at = serializers.DateTimeField(source="physical_uploaded_at", read_only=True)
+    confirmed_participant_ids = serializers.ListField(
+        source="physical_confirmed", child=serializers.UUIDField(), read_only=True
+    )
+
+    class Meta:
+        """Meta options."""
+
+        model = ComplaintSigningPackage
+        fields = [
+            "reason",
+            "reason_note",
+            "uploaded_by_id",
+            "uploaded_at",
+            "confirmed_participant_ids",
+        ]
+        read_only_fields = fields
+
+
 class ComplaintSigningPackageSerializer(serializers.ModelSerializer):
     """The complaint PDF every signer of this round signs, and where each signs.
 
@@ -1239,6 +1267,8 @@ class ComplaintSigningPackageSerializer(serializers.ModelSerializer):
     complaint_file_id = serializers.UUIDField(read_only=True)
     signing_file_id = serializers.UUIDField(read_only=True)
     current_file_id = serializers.UUIDField(read_only=True)
+    signing_option = serializers.CharField(source="case.signing_option", read_only=True)
+    physical_upload = serializers.SerializerMethodField()
     signatories = serializers.SerializerMethodField()
     signature_placeholders = serializers.SerializerMethodField()
 
@@ -1255,6 +1285,8 @@ class ComplaintSigningPackageSerializer(serializers.ModelSerializer):
             "current_file_id",
             "page_count",
             "affidavit_page",
+            "signing_option",
+            "physical_upload",
             "signatories",
             "signature_placeholders",
             "created_at",
@@ -1287,6 +1319,13 @@ class ComplaintSigningPackageSerializer(serializers.ModelSerializer):
             for row in package.signatories
         ]
         return SignatorySerializer(rows, many=True).data
+
+    @extend_schema_field(PhysicalUploadSerializer(allow_null=True))
+    def get_physical_upload(self, package):
+        """The physically signed copy and who has confirmed it; ``null`` until uploaded."""
+        if not package.physical_uploaded_at:
+            return None
+        return PhysicalUploadSerializer(package).data
 
     @extend_schema_field(SignaturePlaceholderSerializer(many=True))
     def get_signature_placeholders(self, package):
@@ -1447,3 +1486,48 @@ class CaseFeesSerializer(serializers.Serializer):
     amount_due = serializers.DecimalField(max_digits=18, decimal_places=2, coerce_to_string=True)
     problems = ProblemSerializer(many=True)
     demand = FilingDemandSerializer(allow_null=True)
+
+
+class SubmitForSigningSerializer(serializers.Serializer):
+    """Body of POST /cases/{id}/submit-for-signing: how every party will sign (SIG-04)."""
+
+    signing_option = serializers.ChoiceField(
+        choices=SigningOption.choices, required=False, default=SigningOption.DIGITAL
+    )
+
+
+class PhysicalUploadRequestSerializer(serializers.Serializer):
+    """Multipart body of POST /cases/{id}/complaint-pdf/physical-upload."""
+
+    file = UploadField()
+    reason = serializers.ChoiceField(choices=PhysicalSignReason.choices)
+    reason_note = serializers.CharField(
+        max_length=500, required=False, allow_blank=True, default=""
+    )
+
+    def validate_file(self, upload):
+        """Accept a real PDF within the size limit: the signed copy of the complaint PDF."""
+        error = documents.document_error(
+            upload, {"application/pdf": documents.ACCEPTED_FORMATS["application/pdf"]}
+        )
+        if error:
+            raise serializers.ValidationError(error)
+        return upload
+
+    def validate(self, attrs):
+        """``Something else`` needs a note saying what (SIG-10)."""
+        if attrs["reason"] == PhysicalSignReason.OTHER and not attrs.get("reason_note", "").strip():
+            raise api_errors.REQUIRED.validation_error({"reason_note": ["Say why."]})
+        return attrs
+
+
+class SignConfirmCodeSerializer(serializers.Serializer):
+    """Body of POST /cases/{id}/physical-sign/send-otp: which signatory gets a new code."""
+
+    case_participant_id = serializers.UUIDField()
+
+
+class SignConfirmSerializer(SignConfirmCodeSerializer):
+    """Body of POST /cases/{id}/physical-sign/confirm: a signatory's code."""
+
+    otp = serializers.CharField(max_length=12)

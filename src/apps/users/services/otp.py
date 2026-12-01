@@ -26,6 +26,9 @@ class Purpose:
     REGISTER = "register"
     LOGIN = "login"
     PASSWORD_RESET = "password_reset"
+    # A signatory confirming a physically signed filing (efiling SIG-05). Not
+    # in CHOICES: the public OTP endpoint never issues it; apps.cases does.
+    CASE_SIGN_CONFIRM = "case_sign_confirm"
 
     CHOICES = (REGISTER, LOGIN, PASSWORD_RESET)
 
@@ -34,6 +37,7 @@ MESSAGE_KEYS = {
     Purpose.REGISTER: "ACCOUNT_REGISTRATION_OTP_SMS",
     Purpose.LOGIN: "ACCOUNT_LOGIN_OTP_SMS",
     Purpose.PASSWORD_RESET: "ACCOUNT_PASSWORD_RESET_OTP_SMS",
+    Purpose.CASE_SIGN_CONFIRM: "CASE_FILING_MOBILE_VERIFICATION_OTP_SMS",
 }
 
 
@@ -69,7 +73,7 @@ def _digest(code: str) -> str:
     ).hexdigest()
 
 
-def issue_otp(mobile_number: str, purpose: str) -> None:
+def issue_otp(mobile_number: str, purpose: str, context: dict | None = None) -> None:
     """Send a code, or raise `ResendTooSoonError` if one went out inside the cooldown.
 
     The presence of the cooldown key *is* the cooldown. `cache.add` writes only
@@ -94,7 +98,10 @@ def issue_otp(mobile_number: str, purpose: str) -> None:
     cache.delete(_attempts_key(purpose, mobile_number))
 
     try:
-        _send_sms(mobile_number, code, purpose)
+        if context:
+            _send_sms(mobile_number, code, purpose, context)
+        else:
+            _send_sms(mobile_number, code, purpose)
     except Exception:
         cache.delete(key)
         raise
@@ -137,7 +144,7 @@ def _record_failed_attempt(mobile_number: str, purpose: str) -> None:
         cache.delete_many([_code_key(purpose, mobile_number), key])
 
 
-def _send_sms(mobile_number: str, code: str, purpose: str) -> None:
+def _send_sms(mobile_number: str, code: str, purpose: str, context: dict | None = None) -> None:
     """Hand the code to the messaging app for delivery.
 
     `enqueue_sms` writes a MessageLog row and hands the work to a Dramatiq
@@ -147,6 +154,6 @@ def _send_sms(mobile_number: str, code: str, purpose: str) -> None:
     enqueue_sms(
         message_key=MESSAGE_KEYS[purpose],
         recipient={"phone_number": mobile_number},
-        context={"otp": code},
+        context={**(context or {}), "otp": code},
     )
     logger.info("OTP queued for %s (%s)", mobile_number, purpose)

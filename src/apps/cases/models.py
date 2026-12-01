@@ -52,6 +52,28 @@ class CaseStatus(models.TextChoices):
 JOINABLE_STATUSES = (CaseStatus.REGISTERED,)
 
 
+class SigningOption(models.TextChoices):
+    """How the filing is signed, chosen at submit-for-signing (efiling ``SIG-01/02``).
+
+    Every party signs the same way (``SIG-04``): digitally (Aadhaar e-sign or
+    DSC, through ``apps.esign``), or on a printed copy the filer uploads, each
+    signer then confirming by phone OTP (``SIG-05``).
+    """
+
+    DIGITAL = "DIGITAL", "Digital signing"
+    PHYSICAL = "PHYSICAL", "Upload a physically signed copy"
+
+
+class PhysicalSignReason(models.TextChoices):
+    """Why digital signing did not work, asked before an upload (efiling ``SIG-10``)."""
+
+    OTP_NOT_RECEIVED = "OTP_NOT_RECEIVED", "The OTP didn't arrive"
+    DSC_NOT_WORKING = "DSC_NOT_WORKING", "The DSC isn't working"
+    OTHER_PARTY_CANNOT_SIGN = "OTHER_PARTY_CANNOT_SIGN", "Another party can't sign digitally"
+    SERVICE_NOT_RESPONDING = "SERVICE_NOT_RESPONDING", "The signing service isn't responding"
+    OTHER = "OTHER", "Something else"
+
+
 class Case(BaseModel, BaseAuditableModel):
     """One filing: only what every dispute type shares (spec 0020 §8).
 
@@ -88,6 +110,11 @@ class Case(BaseModel, BaseAuditableModel):
     # The sworn affidavit filed with the complaint: rich-text editor output,
     # stored as sent and sanitized wherever it is rendered.
     affidavit = models.TextField(null=True, blank=True)
+    # Chosen at submit-for-signing, cleared when the case returns to draft or
+    # to signing after a correction, so each round chooses again (SIG-07).
+    signing_option = models.CharField(
+        max_length=16, choices=SigningOption.choices, null=True, blank=True
+    )
 
     class Meta(BaseModel.Meta):
         """Meta options."""
@@ -1222,6 +1249,20 @@ class ComplaintSigningPackage(BaseModel):
     signatories = models.JSONField(default=list, blank=True)
     placeholders = models.JSONField(default=dict, blank=True)
     document_ids = models.JSONField(default=list, blank=True)
+    # A physically signed copy (``SigningOption.PHYSICAL``): the scan the filer
+    # uploaded becomes ``current_file``; why digital signing was not used and
+    # when it was uploaded are shown at scrutiny (efiling SIG-10, SCR-15).
+    physical_reason = models.CharField(
+        max_length=32, choices=PhysicalSignReason.choices, blank=True, default=""
+    )
+    physical_reason_note = models.CharField(max_length=500, blank=True, default="")
+    physical_uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    physical_uploaded_at = models.DateTimeField(null=True, blank=True)
+    # The signatories (``case_participant_id``) who confirmed the upload by
+    # phone OTP. Reset on every new upload: each confirms the copy they signed.
+    physical_confirmed = models.JSONField(default=list, blank=True)
 
     class Meta(BaseModel.Meta):
         """Meta options."""

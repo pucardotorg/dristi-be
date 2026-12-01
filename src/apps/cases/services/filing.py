@@ -57,6 +57,7 @@ from ..models import (
     ParticipantRole,
     PoaMandate,
     Representation,
+    SigningOption,
     SigningPackageStatus,
     has_visible_text,
     scan_type_message,
@@ -691,15 +692,22 @@ def _upfront_problems(case):
 # Status transitions (spec 0021 §7)
 
 
-def submit_for_signing(case_id, user):
-    """Freeze a complete draft for signing."""
+def submit_for_signing(case_id, user, signing_option=SigningOption.DIGITAL):
+    """Freeze a complete draft for signing, recording how every party will sign (SIG-04)."""
 
     def check(case):
         problems = validation_errors(case)
         if problems:
             _raise_not_ready(errors.FILING_INCOMPLETE, problems)
 
-    return _transition(case_id, user, CaseStatus.DRAFT_IN_PROGRESS, CaseStatus.PENDING_SIGN, check)
+    return _transition(
+        case_id,
+        user,
+        CaseStatus.DRAFT_IN_PROGRESS,
+        CaseStatus.PENDING_SIGN,
+        check,
+        signing_option=signing_option,
+    )
 
 
 def _check_signed(case):
@@ -818,6 +826,9 @@ def record_signature(case_id, case_participant_id, user, signature_document_id):
     When it was signed is that transaction's ``completed_at``, set on the
     returned participant as ``signed_at``; it is not stored again here.
 
+    Digital signing only: a physically signed case is signed by uploading
+    the copy and each signer confirming (``physical_sign``).
+
     Every signer signs the same complaint PDF, each on top of the previous
     signer's copy: the transaction must have signed the open signing package's
     current file, which then becomes the newly signed one. The last signature
@@ -842,6 +853,8 @@ def record_signature(case_id, case_participant_id, user, signature_document_id):
                 f"Signatures are recorded only while the case is {CaseStatus.PENDING_SIGN}; "
                 f"this one is {case.status}.",
             )
+        if case.signing_option == SigningOption.PHYSICAL:
+            raise BusinessError(errors.WRONG_SIGNING_OPTION)
         if participant is None:
             raise NotFound("Case participant not found.")
         if participant.role not in SIGNING_ROLES:
@@ -922,6 +935,7 @@ def return_to_draft(case_id, user, reason):
             raise BusinessError(errors.SIGNING_IN_PROGRESS)
         _clear_signatures(case, user)
         case.status = CaseStatus.DRAFT_IN_PROGRESS
+        case.signing_option = None
         case.updated_by = user
         case._change_reason = reason[:100]
         case.save()
@@ -979,6 +993,9 @@ def return_to_signing(case):
         _raise_not_ready(errors.FILING_INCOMPLETE, problems)
     _clear_signatures(case)
     case.status = CaseStatus.PENDING_SIGN
+    # Re-signing after a send-back chooses the signing option again (SIG-07);
+    # digital until the filer chooses otherwise.
+    case.signing_option = SigningOption.DIGITAL
     case.save()
     clear_preview_cache(case.pk)
 
