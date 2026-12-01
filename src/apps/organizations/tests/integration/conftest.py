@@ -83,6 +83,16 @@ def admin_client(db):
     return client
 
 
+# The organization admin's read-only inlines (staff, role assignments). Django
+# refuses the form without each inline's management fields, which a browser
+# always sends; read-only inlines submit no rows.
+ORGANIZATION_INLINES = {
+    f"{prefix}-{key}": "0"
+    for prefix in ("staff_assignments", "role_assignments")
+    for key in ("TOTAL_FORMS", "INITIAL_FORMS")
+}
+
+
 def organization_form_data(organization, **overrides):
     """The change/add-form POST body for an organization, with overrides.
 
@@ -90,6 +100,7 @@ def organization_form_data(organization, **overrides):
     unchecked checkbox.
     """
     data = {
+        **ORGANIZATION_INLINES,
         "code": organization.code,
         "organization_type": organization.organization_type,
         "name": organization.name,
