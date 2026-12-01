@@ -83,6 +83,23 @@ def admin_client(db):
     return client
 
 
+def inline_management_data(organization=None):
+    """The management forms of the read-only staff and role inlines (spec 0029 §9.1).
+
+    The admin page always submits these hidden fields; without them Django
+    reports the inline formsets as tampered with and re-renders the form.
+    """
+    counts = {
+        "staff_assignments": organization.staff_assignments.count() if organization else 0,
+        "role_assignments": organization.role_assignments.count() if organization else 0,
+    }
+    data = {}
+    for prefix, count in counts.items():
+        data[f"{prefix}-TOTAL_FORMS"] = str(count)
+        data[f"{prefix}-INITIAL_FORMS"] = str(count)
+    return data
+
+
 def organization_form_data(organization, **overrides):
     """The change/add-form POST body for an organization, with overrides.
 
@@ -90,6 +107,7 @@ def organization_form_data(organization, **overrides):
     unchecked checkbox.
     """
     data = {
+        **inline_management_data(organization),
         "code": organization.code,
         "organization_type": organization.organization_type,
         "name": organization.name,

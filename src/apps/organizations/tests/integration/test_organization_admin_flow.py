@@ -10,11 +10,12 @@ from django.urls import reverse
 from apps.locations.models import Location
 from apps.organizations.models import Organization
 
-from .conftest import organization_form_data
+from .conftest import inline_management_data, organization_form_data
 
 pytestmark = pytest.mark.django_db
 
 ADD_FORM = {
+    **inline_management_data(),
     "code": "NEW_ORG",
     "organization_type": "district_court",
     "name": "New Organization",
