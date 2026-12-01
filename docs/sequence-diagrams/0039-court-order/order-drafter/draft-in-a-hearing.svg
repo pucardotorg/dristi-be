@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg id="export-ruzinri" width="2134.5" xmlns="http://www.w3.org/2000/svg" height="6849" viewBox="-50 -10 2134.5 6849" role="img" aria-roledescription="sequence" aria-label="Mermaid Sequence diagram: follows type, unsent number cleared,&lt;br/&gt;text_version + 1 (heading changes)" xmlns:xlink="http://www.w3.org/1999/xlink"><style>
+<svg id="export-ruzinri" width="2134.5" xmlns="http://www.w3.org/2000/svg" height="6849" viewBox="-50 -10 2134.5 6849" role="img" aria-roledescription="sequence" aria-label="Mermaid Sequence diagram: follows type, unsent number cleared,&lt;br/&gt;text_version + 1 (heading changes)" xmlns:xlink="http://www.w3.org/1999/xlink">
+<rect x="-50" y="-10" width="2134.5" height="6849" fill="#121212"/><style>
   text, .label, .nodeLabel, .edgeLabel, .cluster-label, .titleText,
   foreignObject div, foreignObject span, foreignObject p {
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
