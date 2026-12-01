@@ -14,6 +14,19 @@ from .checks.contracts import ContractError
 from .enums import Decision
 from .models import ScrutinyFlag, ScrutinyFlagResponse, ScrutinyRound, ScrutinyRuleBinding
 
+# Why the active ROUTING binding is kept: without it every submission is refused (E09019).
+_ROUTES_EVERY_CASE = (
+    "it decides which court every new case goes to, and without it all case submissions fail."
+)
+ROUTING_BINDING_NOT_DEACTIVATED = (
+    f"This binding can't be deactivated: {_ROUTES_EVERY_CASE} "
+    "To send cases to a different court, change the rule code instead."
+)
+ROUTING_BINDING_DECISION_KEPT = (
+    f"This binding's decision can't be changed: {_ROUTES_EVERY_CASE} "
+    "Add a separate binding for other decisions."
+)
+
 
 class ScrutinyRuleBindingAdminForm(forms.ModelForm):
     """Refuses an active binding whose rule cannot be dry-run on its decision's sample.
@@ -34,6 +47,12 @@ class ScrutinyRuleBindingAdminForm(forms.ModelForm):
 
     def clean(self):
         cleaned = super().clean()
+        # The instance still holds the saved values until _post_clean().
+        if routing.is_routing_binding(self.instance):
+            if cleaned.get("decision") != Decision.ROUTING:
+                raise forms.ValidationError({"decision": ROUTING_BINDING_DECISION_KEPT})
+            if not cleaned.get("is_active"):
+                raise forms.ValidationError({"is_active": ROUTING_BINDING_NOT_DEACTIVATED})
         rule_code = cleaned.get("rule_code")
         # An inactive binding resolves nowhere, so it may point at a parked rule.
         if not cleaned.get("is_active") or not rule_code or "rule_code" in self.errors:
@@ -64,6 +83,12 @@ class ScrutinyRuleBindingAdmin(AuditUserAdminMixin, SimpleHistoryAdmin):
         (None, {"fields": ("decision", "organization", "rule_code", "note", "is_active")}),
         ("Audit", {"fields": ("id", "created_at", "updated_at", "created_by", "updated_by")}),
     )
+
+    def has_delete_permission(self, request, obj=None):
+        """Hide delete for the active ROUTING binding, here and in the bulk delete action."""
+        if obj is not None and routing.is_routing_binding(obj):
+            return False
+        return super().has_delete_permission(request, obj)
 
     def save_model(self, request, obj, form, change):
         """Save, then show the author what the dry run returned."""

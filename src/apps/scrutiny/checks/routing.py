@@ -121,6 +121,26 @@ def check_rule_edit(rule, original_code):
         raise ValidationError({"rule_expression": f"{bound} {exc}"}) from exc
 
 
+def check_rule_delete(rule):
+    """Return why ``rule`` may not be deleted in admin: it is the bound ROUTING rule.
+
+    Registered with ``apps.core.rules.forms.register_delete_check``.
+    """
+    binding = resolve_binding(Decision.ROUTING, None)
+    if binding is not None and binding.rule_code == rule.code:
+        return f"Bound to {Decision.ROUTING}: bind another rule before deleting it."
+    return None
+
+
+def is_routing_binding(binding):
+    """Whether ``binding`` is the active ROUTING binding, the one every filed case goes by.
+
+    The binding admin refuses to deactivate, re-purpose or delete it, which
+    would refuse every submission (``E09019``); its rule is changed instead.
+    """
+    return binding.pk is not None and binding == resolve_binding(Decision.ROUTING, None)
+
+
 def _dry_run_rule(rule, payload=None):
     # ``rule`` may be unsaved: the admin checks an edit before it is stored.
     return _evaluate(

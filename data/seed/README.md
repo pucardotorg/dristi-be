@@ -211,8 +211,17 @@ and a national-default `scrutiny.ScrutinyRuleBinding` with
 deployment: each state adds its own pair in its folder, next to the
 organizations it names. Without one, every submission for scrutiny is refused
 (`503 E09019`), and `manage.py check --database` warns (`scrutiny.W002`).
-Change where cases go in admin afterwards; the admin refuses an edit that
-leaves the rule naming no active court establishment.
+Change where cases go in admin afterwards, by editing the bound rule or
+pointing the binding at another rule. The admin refuses only these:
+
+- **The binding:** saving it with a rule that names no active court
+  establishment; deactivating it, changing its decision, or deleting it.
+- **The bound rule:** an edit after which it names no active court
+  establishment; renaming, deactivating or deleting it.
+
+Nothing guards the establishment itself: changing its code or deactivating it
+in organizations, like any change made outside admin, is caught only by
+`manage.py check --database` (`scrutiny.E003`), which `migrate` also runs.
 
 ## Loading pincodes
 

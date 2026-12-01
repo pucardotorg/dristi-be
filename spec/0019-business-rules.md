@@ -845,7 +845,10 @@ order:
    `ValidationError` to refuse an edit that breaks how that module uses the rule
    — for example scrutiny's `ROUTING` rule (0024 #2.5), where a broken rule would
    refuse every filing. Core never names a consumer. Step 5 needs no sample, so
-   it runs before step 4 and even when step 4 is optional.
+   it runs before step 4 and even when step 4 is optional. Likewise a check
+   registered with `register_delete_check()` gets the rule and returns why it
+   must be kept, or None; the admin then offers no delete for it, singly or in
+   the bulk action.
 
 For step 4 the form exposes a non-model textarea, `test_input`, holding a sample
 payload:

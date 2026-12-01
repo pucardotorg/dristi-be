@@ -389,11 +389,14 @@ cases go in admin, without a release.
   returns its one establishment (`RLE-00`); the inputs are for spec 0029 P-2.
   The national-default binding is seeded per state, not in `data/seed/core`,
   and is the only `ROUTING` binding (#2.4).
-* **Guarded edits.** Saving the binding dry-runs its rule (#2.4). The bound rule
-  is re-checked when it is edited in the business-rule admin (0019 #9.1 step 5):
+* **Guarded edits.** Saving the binding dry-runs its rule (#2.4); the active
+  binding cannot be deactivated, given another decision or deleted in admin
+  (another rule is bound by changing its `rule_code`). The bound rule is
+  re-checked when it is edited in the business-rule admin (0019 #9.1 step 5):
   renaming or deactivating it, or an edit after which the sample no longer names
-  an active court establishment, is refused. Changing the establishment itself
-  (deactivating it in organizations) is caught only by the startup checks below.
+  an active court establishment, is refused, and it cannot be deleted. Changing
+  the establishment itself (its code, or deactivating it in organizations) is
+  caught only by the startup checks below.
 * **Once.** Evaluated when a case's first round opens; a case returning to a
   stage keeps its round's establishment, so a changed rule affects new cases only.
 * **Fails closed.** No binding, a missing rule, an evaluation or contract
@@ -1109,7 +1112,7 @@ change.
 * **Oath:** absent where `oathRequired` is off (`E09016` on flagging); one entry per complainant with who recorded it and when; flagged one at a time; only flagged oaths are in the correction scope; a Registration send back does not reopen the oath; an unflagged oath shows as carried over in the next round.
 * **Paper upload reason:** shown only for a case signed by upload.
 * **Checks rule:** binding on the establishment beats the High Court, which beats the national default; each seeded check fires on its fixture, including *Presented after validity — valid until …* under the presentation date; output validated twice; failure degrades to `CHECKS_UNAVAILABLE` without blocking the screen; admin refuses a binding whose rule fails the dry run; `scrutiny_check_policies` reports unbound establishments.
-* **Routing rule (#2.5):** the first round goes where the bound rule names; later rounds keep it after the rule changes; no binding, an unknown code, a courtroom's code or a malformed result refuse with `503 E09019` and leave the case in `PENDING_PAYMENT`; admin refuses a `ROUTING` binding naming no active establishment or scoped to an organization; the business-rule admin refuses renaming, deactivating or breaking the bound rule; `W002`, `E003`, `W003` fire; the policy command reports a missing `ROUTING` binding.
+* **Routing rule (#2.5):** the first round goes where the bound rule names; later rounds keep it after the rule changes; no binding, an unknown code, a courtroom's code or a malformed result refuse with `503 E09019` and leave the case in `PENDING_PAYMENT`; admin refuses a `ROUTING` binding naming no active establishment or scoped to an organization; the binding admin refuses deactivating, re-purposing or deleting the active `ROUTING` binding; the business-rule admin refuses renaming, deactivating, breaking or deleting the bound rule; `W002`, `E003`, `W003` fire; the policy command reports a missing `ROUTING` binding.
 * **Boundaries:** no rule or setting can grant an action, change where a case is registered, widen the correction scope, or make an alert block.
 * **Send back:** raises every draft; scope contains exactly the targets, chain dates and delay fields; case moves to `pending_correction`; *Correct defects* opens; draft flags never visible to the filer before it.
 * **Responses:** field change → `CORRECTED`; document replacement → `REUPLOADED`; explain → `EXPLAINED` shown as contested; multiple edits keep the last.

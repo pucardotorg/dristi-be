@@ -32,6 +32,28 @@ def register_save_check(check):
     return check
 
 
+# Checks a consuming module registers to keep a rule it depends on from being
+# deleted in admin (spec 0019 #9.1 step 5). Each is called with the rule and
+# returns why it must be kept, or None.
+_DELETE_CHECKS = []
+
+
+def register_delete_check(check):
+    """Run ``check(rule)`` before a rule is deleted in admin; a reason it returns refuses it."""
+    if check not in _DELETE_CHECKS:
+        _DELETE_CHECKS.append(check)
+    return check
+
+
+def delete_refusal(rule):
+    """Return the first registered reason ``rule`` may not be deleted, or None."""
+    for check in _DELETE_CHECKS:
+        reason = check(rule)
+        if reason:
+            return reason
+    return None
+
+
 def json_equal(left, right):
     """Compare two JSON values strictly: ``True`` is not ``1``, but ``500`` is ``500.0``."""
     if isinstance(left, bool) or isinstance(right, bool):

@@ -500,3 +500,77 @@ class TestPolicyReport:
         with pytest.raises(CommandError):
             call_command("scrutiny_check_policies")
         assert "DRY_RUN_FAILED ROUTING @ national default" in capsys.readouterr().out
+
+
+class TestRoutingKept:
+    """Admin keeps the ROUTING binding and its rule: losing either refuses every filing (#2.5)."""
+
+    @pytest.fixture
+    def binding(self):
+        route_to(make_establishment("EST_R", "Routed court"))
+        return ScrutinyRuleBinding.objects.get(decision=Decision.ROUTING, is_active=True)
+
+    def edit(self, admin_client, binding, **overrides):
+        data = {"decision": "ROUTING", "rule_code": binding.rule_code, "is_active": "on"}
+        data.update(overrides)
+        data = {key: value for key, value in data.items() if value is not None}
+        url = reverse("admin:scrutiny_scrutinyrulebinding_change", args=[binding.pk])
+        return admin_client.post(url, data)
+
+    def delete(self, admin_client, model, obj):
+        url = reverse(f"admin:{model}_delete", args=[obj.pk])
+        return admin_client.post(url, {"post": "yes"})
+
+    def test_refuses_deactivating_the_binding(self, admin_client, binding):
+        response = self.edit(admin_client, binding, is_active=None)
+        assert response.status_code == 200
+        assert "is_active" in response.context["adminform"].form.errors
+        assert routing.routed_establishment().code == "EST_R"
+
+    def test_refuses_changing_its_decision(self, admin_client, binding):
+        response = self.edit(admin_client, binding, decision="CHECKS")
+        assert response.status_code == 200
+        assert "decision" in response.context["adminform"].form.errors
+
+    def test_accepts_binding_another_rule(self, admin_client, binding):
+        other = make_establishment("EST_O", "Other court")
+        rule = BusinessRule.objects.get(code=ROUTING_RULE)
+        rule.pk, rule.code = None, "SCRUTINY_ROUTING_OTHER"
+        rule.rule_expression = json.dumps({"establishment": other.code})
+        rule.save()
+        response = self.edit(admin_client, binding, rule_code="SCRUTINY_ROUTING_OTHER")
+        assert response.status_code == 302
+        assert routing.routed_establishment() == other
+
+    def test_refuses_deleting_the_binding(self, admin_client, binding):
+        response = self.delete(admin_client, "scrutiny_scrutinyrulebinding", binding)
+        assert response.status_code == 403
+        assert ScrutinyRuleBinding.objects.filter(pk=binding.pk).exists()
+
+    def test_bulk_delete_keeps_the_binding(self, admin_client, binding):
+        admin_client.post(
+            reverse("admin:scrutiny_scrutinyrulebinding_changelist"),
+            {"action": "delete_selected", "_selected_action": [binding.pk], "post": "yes"},
+        )
+        assert ScrutinyRuleBinding.objects.filter(pk=binding.pk).exists()
+
+    def test_an_inactive_routing_binding_may_go(self, admin_client, binding):
+        parked = ScrutinyRuleBinding.objects.create(
+            decision=Decision.ROUTING, rule_code="SCRUTINY_ROUTING_OLD", is_active=False
+        )
+        assert self.edit(admin_client, parked, is_active=None).status_code == 302
+        assert self.delete(admin_client, "scrutiny_scrutinyrulebinding", parked).status_code == 302
+        assert not ScrutinyRuleBinding.objects.filter(pk=parked.pk).exists()
+
+    def test_refuses_deleting_the_bound_rule(self, admin_client, binding):
+        rule = BusinessRule.objects.get(code=ROUTING_RULE)
+        response = self.delete(admin_client, "core_businessrule", rule)
+        assert response.status_code == 403
+        assert BusinessRule.objects.filter(pk=rule.pk).exists()
+
+    def test_an_unbound_rule_may_be_deleted(self, admin_client, binding):
+        rule = BusinessRule.objects.get(code=ROUTING_RULE)
+        rule.pk, rule.code = None, "SCRUTINY_ROUTING_SPARE"
+        rule.save()
+        assert self.delete(admin_client, "core_businessrule", rule).status_code == 302
+        assert not BusinessRule.objects.filter(code="SCRUTINY_ROUTING_SPARE").exists()
