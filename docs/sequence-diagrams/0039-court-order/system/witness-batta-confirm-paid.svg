@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg id="export-ow5brol" width="1406.5" xmlns="http://www.w3.org/2000/svg" height="745" viewBox="-50 -10 1406.5 745" role="img" aria-roledescription="sequence" aria-label="Mermaid Sequence diagram" xmlns:xlink="http://www.w3.org/1999/xlink"><style>
+<svg id="export-ow5brol" width="1406.5" xmlns="http://www.w3.org/2000/svg" height="745" viewBox="-50 -10 1406.5 745" role="img" aria-roledescription="sequence" aria-label="Mermaid Sequence diagram" xmlns:xlink="http://www.w3.org/1999/xlink">
+<rect x="-50" y="-10" width="1406.5" height="745" fill="#121212"/><style>
   text, .label, .nodeLabel, .edgeLabel, .cluster-label, .titleText,
   foreignObject div, foreignObject span, foreignObject p {
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
