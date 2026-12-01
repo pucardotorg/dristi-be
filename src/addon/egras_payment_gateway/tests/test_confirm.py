@@ -72,7 +72,8 @@ def test_nothing_changes_without_asking_egras(api, payment):
     payment.refresh_from_db()
     assert payment.status == PaymentStatus.PENDING
     assert payment.demand.paid_amount == Decimal("0.00")
-    assert payment.poll_count == 1  # recorded as a poll, so the poller backs off
+    assert payment.last_polled_at is not None  # the poller does not re-check at once
+    assert payment.poll_count == 0  # nor does it back off further
 
 
 def test_egras_pending_stays_pending(api, payment):

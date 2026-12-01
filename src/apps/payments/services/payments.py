@@ -23,7 +23,7 @@ from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.db import IntegrityError, connection, transaction
-from django.db.models import F, Q
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.api import errors as api_errors
@@ -1307,16 +1307,18 @@ class PaymentService:
         ):
             return False
 
-        # Claim the check and record it as a poll in one conditional UPDATE, so
-        # concurrent requests make one provider call and the poller's backoff
-        # (spec 0017 #9.7) counts it.
+        # Claim the check in one conditional UPDATE, so concurrent requests make
+        # one provider call. Only ``last_polled_at`` is set: the poller does not
+        # re-check at once, but ``poll_count`` (the poller's backoff exponent,
+        # spec 0017 #9.7) is left to the poller, so a payer refreshing the
+        # return page never stretches out the poller's next check.
         now = timezone.now()
         recent = now - timedelta(seconds=conf.confirm_min_interval_seconds())
         group = cls.provider_group(payment)
         claimed = (
             Payment.objects.filter(pk__in=[p.pk for p in group], status=PaymentStatus.PENDING)
             .filter(Q(last_polled_at__isnull=True) | Q(last_polled_at__lte=recent))
-            .update(last_polled_at=now, poll_count=F("poll_count") + 1)
+            .update(last_polled_at=now)
         )
         if not claimed:
             return False

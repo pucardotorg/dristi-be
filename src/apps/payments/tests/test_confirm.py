@@ -7,6 +7,7 @@ field, never the message (spec 0000 #13).
 
 import uuid
 from datetime import timedelta
+from unittest.mock import patch
 
 import pytest
 from django.core.cache import cache
@@ -100,22 +101,48 @@ class TestConfirmPayment:
         detail = api.get(reverse("payments-payment-detail", kwargs={"payment_id": payment.pk}))
         assert without_meta(body) == without_meta(detail.json())
 
-    def test_records_the_check_as_a_poll(self, api, payment):
+    def test_records_when_it_was_checked_not_a_poll(self, api, payment):
+        """``poll_count`` is the poller's backoff exponent; confirm leaves it alone."""
         answer(payment, ProviderOutcome.PENDING, amount=None)
         before = timezone.now()
         assert api.post(confirm_url(payment)).json()["status"] == PaymentStatus.PENDING
         payment.refresh_from_db()
-        assert payment.poll_count == 1
+        assert payment.poll_count == 0
         assert payment.last_polled_at >= before
 
-    def test_poller_backs_off_after_a_confirm(self, api, payment, settings):
-        """The poller's backoff counts the payer's check (spec 0017 #9.7)."""
+    def test_poller_waits_one_interval_after_a_confirm(self, api, payment, settings):
+        """The poller does not re-check at once, nor back off further (spec 0017 #9.7)."""
         settings.PAYMENT_STATUS_POLL_INTERVAL_SECONDS = 60
         answer(payment, ProviderOutcome.PENDING, amount=None)
         api.post(confirm_url(payment))
         payment.refresh_from_db()
-        assert polling.next_poll_at(payment) == payment.last_polled_at + timedelta(seconds=120)
-        assert polling.due_payments(now=payment.last_polled_at + timedelta(seconds=61)) == []
+        assert polling.next_poll_at(payment) == payment.last_polled_at + timedelta(seconds=60)
+        assert polling.due_payments(now=payment.last_polled_at + timedelta(seconds=59)) == []
+        assert polling.due_payments(now=payment.last_polled_at + timedelta(seconds=61)) == [payment]
+
+    def test_repeated_confirms_do_not_delay_the_poller(self, payment, user, settings):
+        """A payer refreshing the return page while e-GRAS says Pending, then leaving.
+
+        Five confirms 30 s apart must not push the poller's next check out by
+        2**5 intervals: the late success is still picked up one interval later.
+        """
+        settings.PAYMENT_STATUS_POLL_INTERVAL_SECONDS = 300
+        settings.PAYMENT_STATUS_POLL_MAX_INTERVAL_SECONDS = 21600
+        settings.PAYMENT_CONFIRM_MIN_INTERVAL_SECONDS = 30
+        answer(payment, ProviderOutcome.PENDING, amount=None)
+        last = None
+        for n in range(5):
+            last = payment.initiated_at + timedelta(minutes=2, seconds=30 * n)
+            with patch("django.utils.timezone.now", return_value=last):
+                assert PaymentService.request_status_check(payment, actor=user) is True
+        payment.refresh_from_db()
+        assert payment.poll_count == 0
+        assert polling.next_poll_at(payment) == last + timedelta(minutes=5)
+
+        answer(payment)  # the bank settles after the payer has left
+        assert polling.poll_pending_payments(now=last + timedelta(minutes=5, seconds=1)) == 1
+        payment.refresh_from_db()
+        assert payment.status == PaymentStatus.SUCCESS
 
     def test_provider_failure_fails_the_payment(self, api, payment):
         answer(payment, ProviderOutcome.FAILED, amount=None)
@@ -182,8 +209,6 @@ class TestNoProviderCall:
         assert response.status_code == 200
         assert response.json()["status"] == PaymentStatus.PENDING
         assert FakeProvider.fetch_calls == [payment.provider_payment_id]
-        payment.refresh_from_db()
-        assert payment.poll_count == 1
 
     def test_checked_again_once_the_interval_has_passed(self, api, payment, settings):
         settings.PAYMENT_CONFIRM_MIN_INTERVAL_SECONDS = 30
@@ -217,7 +242,7 @@ class TestProviderTrouble:
         assert response.status_code == 200
         assert response.json()["status"] == PaymentStatus.PENDING
         payment.refresh_from_db()
-        assert payment.poll_count == 1
+        assert payment.last_polled_at is not None and payment.poll_count == 0
 
     def test_provider_bug_leaves_it_pending(self, api, payment):
         FakeProvider.fetch_error = RuntimeError("bug")
@@ -310,7 +335,10 @@ class TestConfirmBatch:
 
     def test_records_the_check_on_every_payment(self, api, batch):
         api.post(batch_confirm_url(batch[0].batch_id))
-        assert set(Payment.objects.values_list("poll_count", flat=True)) == {1}
+        checked = set(Payment.objects.values_list("last_polled_at", "poll_count"))
+        assert len(checked) == 1
+        [(last_polled_at, poll_count)] = checked
+        assert last_polled_at is not None and poll_count == 0
 
     def test_terminal_batch_is_returned_as_is(self, api, batch):
         PaymentService.cancel_payment(batch[0])
