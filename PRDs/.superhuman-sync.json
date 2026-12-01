@@ -14,10 +14,10 @@
     "efiling.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-O7TYrxMn-4",
       "title": "E-Filing",
-      "contentHash": "c607a15a63cd",
-      "pageUpdatedAt": 1795857925.728,
+      "contentHash": "7e5edc023cd9",
+      "pageUpdatedAt": 1796095850.417,
       "calloutElementId": "cl-sUwstgBvn-",
-      "note": "2026-11-10: patched in place (table cells and text blocks), no rebuild; sections hashes not recomputed. 2026-11-17 v50.16: Status line, callout and DCM-12 cells (grid-TpBE7PtM6j) patched in place. 2026-11-18 v50.17: Status line, callout, §5 police-station sentence, §8 persons-responsible line (new block), §20.2 batch 21 patched; ACC-3 row deleted and ACC-14 cell updated (grid-FAAg6kHyer); WIT-8 row added (grid-s22EreNnJR). 2026-11-19: patched in place to v50.19 (ACC-6/7, ACC-16/17, JUR-7/8, missing contacts, batch 22). Hash is of the committed file; the working copy also holds uncommitted PSS Act edits (v50.18) from another session, not synced. 2026-11-23: NOT synced. The page was edited on 2026-11-19 20:36 IST by Ashish Yadav (ashish.y@beehyv.com), after the last recorded sync; local is at v50.33 (PSS Act scope, LIT-2/LIT-17, date and IFSC validations, Visible-when wording, tooltips, JUR-9/11, synopsis field IDs). Resolve with the owner before overwriting. 2026-11-23 (later): owner approved overwriting Ashish Yadav's 2026-11-19 page edit. Patched in place to v50.33: status line and callout (v50.18 entry added too), §1 scope, CHQ-11, §11 delay paragraph, §14 natively-digital paragraph, §16.1 printed labels rebuilt as new blocks; cells changed in the LIT, ADV, ACC, CHQ, LDN, JUR, DCM-5 and SYN grids (single-code cells written as plain text, since one code mark is stored literally). `sections` not recorded. 2026-11-27: patched in place to v50.34 (Status line, callout, PRY-1 Type cell in grid-UGBc7eKxqI). 2026-11-28: patched in place to v50.36 (status, callout, §16.4 rows 1.2/1.3/2.1–2.4/3.2, §16.8 ACC-14…23 row, §16.9 link/case table/what-to-look-at, §20.2 batch 23)."
+      "note": "2026-11-10: patched in place (table cells and text blocks), no rebuild; sections hashes not recomputed. 2026-11-17 v50.16: Status line, callout and DCM-12 cells (grid-TpBE7PtM6j) patched in place. 2026-11-18 v50.17: Status line, callout, §5 police-station sentence, §8 persons-responsible line (new block), §20.2 batch 21 patched; ACC-3 row deleted and ACC-14 cell updated (grid-FAAg6kHyer); WIT-8 row added (grid-s22EreNnJR). 2026-11-19: patched in place to v50.19 (ACC-6/7, ACC-16/17, JUR-7/8, missing contacts, batch 22). Hash is of the committed file; the working copy also holds uncommitted PSS Act edits (v50.18) from another session, not synced. 2026-11-23: NOT synced. The page was edited on 2026-11-19 20:36 IST by Ashish Yadav (ashish.y@beehyv.com), after the last recorded sync; local is at v50.33 (PSS Act scope, LIT-2/LIT-17, date and IFSC validations, Visible-when wording, tooltips, JUR-9/11, synopsis field IDs). Resolve with the owner before overwriting. 2026-11-23 (later): owner approved overwriting Ashish Yadav's 2026-11-19 page edit. Patched in place to v50.33: status line and callout (v50.18 entry added too), §1 scope, CHQ-11, §11 delay paragraph, §14 natively-digital paragraph, §16.1 printed labels rebuilt as new blocks; cells changed in the LIT, ADV, ACC, CHQ, LDN, JUR, DCM-5 and SYN grids (single-code cells written as plain text, since one code mark is stored literally). `sections` not recorded. 2026-11-27: patched in place to v50.34 (Status line, callout, PRY-1 Type cell in grid-UGBc7eKxqI). 2026-11-28: patched in place to v50.36 (status, callout, §16.4 rows 1.2/1.3/2.1–2.4/3.2, §16.8 ACC-14…23 row, §16.9 link/case table/what-to-look-at, §20.2 batch 23). 2026-12-01: patched in place to v50.37 (status, callout, §16.5 cover row in grid-cwdaKe_cJN, §16.8 row in grid-6YdSR6hTWf)."
     },
     "case-numbers.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-w5J9rG6X75",
@@ -413,8 +413,8 @@
     "order-generation.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-TBFFzPbig0",
       "title": "Order Generation",
-      "contentHash": "2e3a823e1531",
-      "pageUpdatedAt": 1795776786.997,
+      "contentHash": "6736039ace0f",
+      "pageUpdatedAt": 1796095857.932,
       "calloutElementId": "eca-DluhcPwJvd",
       "sections": [
         {
@@ -518,16 +518,16 @@
           "hash": "9e1da0487ee1"
         }
       ],
-      "note": "2026-11-03: patched in place to v8.6 (status, callout, §1/§6/§5.2 text; changed tables replaced whole — 1.1, out of scope, §3, §4, §5, 5.1, 5.2+5.3, 6.1, §7, §8, §9, 10.1, §11, §13, §14+14.1–14.3; §16 Enhancements and §17 Open questions added). Live view: Pending tasks (Court Side) — Order generation, table-PXd-K2TdnW, untouched. `sections` not refreshed. 2026-11-03 later: TXT-03 cell in grid-nro-qgW8LW and status patched. 2026-11-06: patched in place to v8.7 (status, callout, §10.1 intro; HRG-10 and CLS-06 cells updated; CLS-14 row added to grid-uCDhnjzU0v, its ID cell carries a trailing zero-width italic character so the ID stays monospace). `sections` still not refreshed. 2026-11-10: patched in place to v8.8 (Status line, callout, §1.1 Order items cell); comments kept. 2026-11-20: patched in place to v8.9 (Status line, callout; NXT table grid-QthE4Gb6jz: NXT-12 reworded, italic reason row and NXT-12a added, NXT-13–15 shifted down by rewriting rows). `sections` still not refreshed. 2026-11-27: v8.10 patched in place (ORD-09, ITM-04 cells; Status and callout by text replace). 2026-11-27: patched in place for the catalogue's (26)-(27) round (table cells via table_rows_manage, changed blocks replaced, Status and callout by text replace). 2026-11-27: patched in place to v8.16 (Status line, callout, §5.1 heading, §4 sketch line, ROL-01, TXT-03; §5.1 grid-M2dJ5FrQ5E: SHC-01/04/05 rewritten, SHC-03/06/06a/07/08 rows deleted; SHC-05 Templates written unbolded since one bold mark is stored literally)."
+      "note": "2026-11-03: patched in place to v8.6 (status, callout, §1/§6/§5.2 text; changed tables replaced whole — 1.1, out of scope, §3, §4, §5, 5.1, 5.2+5.3, 6.1, §7, §8, §9, 10.1, §11, §13, §14+14.1–14.3; §16 Enhancements and §17 Open questions added). Live view: Pending tasks (Court Side) — Order generation, table-PXd-K2TdnW, untouched. `sections` not refreshed. 2026-11-03 later: TXT-03 cell in grid-nro-qgW8LW and status patched. 2026-11-06: patched in place to v8.7 (status, callout, §10.1 intro; HRG-10 and CLS-06 cells updated; CLS-14 row added to grid-uCDhnjzU0v, its ID cell carries a trailing zero-width italic character so the ID stays monospace). `sections` still not refreshed. 2026-11-10: patched in place to v8.8 (Status line, callout, §1.1 Order items cell); comments kept. 2026-11-20: patched in place to v8.9 (Status line, callout; NXT table grid-QthE4Gb6jz: NXT-12 reworded, italic reason row and NXT-12a added, NXT-13–15 shifted down by rewriting rows). `sections` still not refreshed. 2026-11-27: v8.10 patched in place (ORD-09, ITM-04 cells; Status and callout by text replace). 2026-11-27: patched in place for the catalogue's (26)-(27) round (table cells via table_rows_manage, changed blocks replaced, Status and callout by text replace). 2026-11-27: patched in place to v8.16 (Status line, callout, §5.1 heading, §4 sketch line, ROL-01, TXT-03; §5.1 grid-M2dJ5FrQ5E: SHC-01/04/05 rewritten, SHC-03/06/06a/07/08 rows deleted; SHC-05 Templates written unbolded since one bold mark is stored literally). 2026-12-01: patched in place to v8.17 (status, callout, ORD-13 cell in grid-zXqS8IMZCA)."
     },
     "application-lifecycle.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-yA8zFlV5mk",
       "title": "Application Lifecycle",
-      "contentHash": "13e698fe21fe",
-      "pageUpdatedAt": 1796011811.08,
+      "contentHash": "c27d86fdb998",
+      "pageUpdatedAt": 1796095782.046,
       "calloutElementId": "cl-QKAlG9nMxl",
       "sections": [],
-      "note": "Force-synced (cleared and rebuilt) 2026-11-10 at v38, with the owner's go-ahead; comments discarded. Diagram is an image block uploaded from application-reference/application-lifecycle-states.png (the relative image link in the markdown is not pushed as text). The Status block is split across three page blocks. `sections` not recorded: the next sync must rebuild or patch by hand. Patched 2026-11-10 later the same day: Status block, Users and actions, step 2, step 4, Application attributes and Enhancements replaced as whole sections (Application action, Outcome). Patched again the same day: Status block, Users and actions, step 2 and step 4 replaced (\"order item linked to the application\" wording restored). Patched 2026-11-11 at v40: ALC-23, ALC-28, status-table row, Q-16 (table cells), Users and actions bullet and new line, PoA Change template line, Status block and callout. `sections` still not recorded. Patched 2026-11-20 at v41: Application onboarder removed — Status block and callout, Users and actions bullet deleted, cells ALC-03, ALC-04, ALC-09, ALC-10, ALC-15, ALC-21, ALC-22, ALC-25, workflow table step 2 and four status-table Actor cells. `sections` still not recorded. Patched 2026-11-29 at v42: Status block and callout; cl-ni9LNzccP0 and Expiry heading text; ALC-16, ALC-30, status-table Expiry row and Signed Application cells (Signed Application ALC-28 now plain text, not monospace); everything from \"## Application types\" through Enhancements deleted and reinserted from the file as three markdown chunks (new grids); Open questions table replaced. Diagram image and live views untouched. `sections` still not recorded. Patched 2026-11-30 at v43: Status and callout; \"Reason for rescheduling — other\" row added to grid-n4xXnEfRU7 (Advance) and grid-hvqTnfvK11 (Postpone) by rewriting the last row and appending the date row. Patched 2026-11-30 at v44: Status and callout; \"Four fields…\" paragraph (cl-nrloNPUX2d) text; Application template section inserted after cl-ZXVix9R3J8 (heading cl-f9_Nr861-6, mock-up as code block ecb-fAGq-UPvoP). Patched 2026-11-30 at v45: Status and callout; Case Transfer States cell (grid--PtHbIhqS5)."
+      "note": "Force-synced (cleared and rebuilt) 2026-11-10 at v38, with the owner's go-ahead; comments discarded. Diagram is an image block uploaded from application-reference/application-lifecycle-states.png (the relative image link in the markdown is not pushed as text). The Status block is split across three page blocks. `sections` not recorded: the next sync must rebuild or patch by hand. Patched 2026-11-10 later the same day: Status block, Users and actions, step 2, step 4, Application attributes and Enhancements replaced as whole sections (Application action, Outcome). Patched again the same day: Status block, Users and actions, step 2 and step 4 replaced (\"order item linked to the application\" wording restored). Patched 2026-11-11 at v40: ALC-23, ALC-28, status-table row, Q-16 (table cells), Users and actions bullet and new line, PoA Change template line, Status block and callout. `sections` still not recorded. Patched 2026-11-20 at v41: Application onboarder removed — Status block and callout, Users and actions bullet deleted, cells ALC-03, ALC-04, ALC-09, ALC-10, ALC-15, ALC-21, ALC-22, ALC-25, workflow table step 2 and four status-table Actor cells. `sections` still not recorded. Patched 2026-11-29 at v42: Status block and callout; cl-ni9LNzccP0 and Expiry heading text; ALC-16, ALC-30, status-table Expiry row and Signed Application cells (Signed Application ALC-28 now plain text, not monospace); everything from \"## Application types\" through Enhancements deleted and reinserted from the file as three markdown chunks (new grids); Open questions table replaced. Diagram image and live views untouched. `sections` still not recorded. Patched 2026-11-30 at v43: Status and callout; \"Reason for rescheduling — other\" row added to grid-n4xXnEfRU7 (Advance) and grid-hvqTnfvK11 (Postpone) by rewriting the last row and appending the date row. Patched 2026-11-30 at v44: Status and callout; \"Four fields…\" paragraph (cl-nrloNPUX2d) text; Application template section inserted after cl-ZXVix9R3J8 (heading cl-f9_Nr861-6, mock-up as code block ecb-fAGq-UPvoP). Patched 2026-11-30 at v45: Status and callout; Case Transfer States cell (grid--PtHbIhqS5). Patched 2026-12-01 at v48 (v46–v48): Status and callout; Exemption Application heading and type row; Interim Compensation row appended at the END of grid--PtHbIhqS5 (after Objection, unlike the file) and its fields section inserted after Reopen Evidence; ALC-36 and Q-15 cells rewritten; template code block replaced (new block, heading line is [court heading]); [court heading] bullet replaced."
     },
     "court-roles.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-QZMTyidPZD",
@@ -1128,8 +1128,8 @@
     "payment-settlement-systems-act.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-hEU_AKNZ_Z",
       "title": "Payment and Settlement Systems Act Cases",
-      "contentHash": "9907a3a92765",
-      "pageUpdatedAt": 1795858267.438,
+      "contentHash": "a3d93dabc060",
+      "pageUpdatedAt": 1796095867.535,
       "calloutElementId": "cl-8kTOmx76kL",
       "sections": [
         {
@@ -1227,7 +1227,8 @@
           "elementId": "table-jcYsLJ2peZ",
           "hash": null
         }
-      ]
+      ],
+      "note": "2026-12-01: patched in place to v1.48 (status, callout, Court heading row in grid-M5jl7O82lE). `sections` not recorded."
     },
     "e-post.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-mzCQ8BW4Ux",
@@ -1320,6 +1321,86 @@
       "contentHash": "eed26e240d32",
       "pageUpdatedAt": 1795776979.89,
       "note": "2026-11-27: created (callout, two markdown chunks, four live views). The PRDs columns of the master tables have no `templates` option yet, so the views match nothing. `sections` not recorded."
+    },
+    "state-configuration.md": {
+      "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-UzQW1tmB2Z",
+      "title": "State Configuration",
+      "contentHash": "9dad35283904",
+      "pageUpdatedAt": 1796095981.244,
+      "calloutElementId": "cl-p--ohQQpWL",
+      "sections": [
+        {
+          "key": "# State configuration",
+          "elementId": "cl-PYKkMsL3Cj",
+          "hash": "9f497a6d3f0d"
+        },
+        {
+          "key": "## 1. Differences owned by other PRDs",
+          "elementId": "cl-i34IkG9V4D",
+          "hash": "70efa7d7e172"
+        },
+        {
+          "key": "## 2. Court heading",
+          "elementId": "cl-rAr7p_Oqdk",
+          "hash": "2afeb150e1a2"
+        },
+        {
+          "key": "## 3. Languages",
+          "elementId": "cl-LWXs0QB8TG",
+          "hash": "95355072db62"
+        },
+        {
+          "key": "## Linked records",
+          "elementId": "cl-mdmCUHrVnH",
+          "hash": "8e4fa9bcaf13"
+        },
+        {
+          "key": "view:name: Pending tasks (Court Side) — State Configuration",
+          "elementId": "table-WUN8yqQJeq",
+          "hash": "8f7fd75d016f"
+        },
+        {
+          "key": "### Pending tasks (Citizen-Side)",
+          "elementId": "cl-Ev3nEeMJKc",
+          "hash": "20c1668ccaf5"
+        },
+        {
+          "key": "view:name: Pending tasks (Citizen-Side) — State Configuration",
+          "elementId": "table-MdzdZW9EIC",
+          "hash": "ab5d4cc1b43b"
+        },
+        {
+          "key": "### Notifications",
+          "elementId": "cl-sUyreoI5Vb",
+          "hash": "65ac5c2cf5a5"
+        },
+        {
+          "key": "view:name: Notifications — State Configuration",
+          "elementId": "table-fHxecI7MlL",
+          "hash": "67d7455ae73e"
+        },
+        {
+          "key": "### Events",
+          "elementId": "cl-9rhK694vZo",
+          "hash": "72199396868f"
+        },
+        {
+          "key": "view:name: Events — State Configuration",
+          "elementId": "table-zVfgDD9uKZ",
+          "hash": "2656f133bcd0"
+        },
+        {
+          "key": "---",
+          "elementId": "edl-TSNUxEB-Xx",
+          "hash": "cb3f91d54eee"
+        },
+        {
+          "key": "## 4. Open questions",
+          "elementId": "cl-GiVtllYLzC",
+          "hash": "a25d08beda3d"
+        }
+      ],
+      "note": "Created 2026-12-01. The final \"---\" and \"## 4. Open questions\" chunks were inserted as one block (starts at edl-TSNUxEB-Xx). Four live views created; the empty \"### \" lines the view inserts left were deleted."
     }
   },
   "prdsTableUri": "superhuman://docs/KtL_rwN6Qw/pages/section-WnGJlAWqcu/tables/grid-3QCTt30e1H"
