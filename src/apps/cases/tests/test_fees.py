@@ -1,0 +1,657 @@
+"""The filing bill: drawn from each state's rules, raised as a demand, paid, filed.
+
+Amounts are payment-logic.md v2.7's; the bill is efiling.md §19.
+"""
+
+import datetime
+from decimal import Decimal
+
+import pytest
+from django.urls import reverse
+
+from apps.api.errors import BusinessError
+from apps.cases.models import (
+    Case,
+    CaseEvidence,
+    CaseParticipant,
+    CaseStatus,
+    ComplaintSigningPackage,
+    FilingDemand,
+    FilingDemandStatus,
+    ParticipantRole,
+    SigningPackageStatus,
+    UpfrontProcessChoice,
+)
+from apps.cases.services import fee_rules, fees, filing
+from apps.core.models import BusinessRule
+from apps.parties.models import Person
+from apps.parties.tests.factories import ADDRESS_DEFAULTS
+from apps.payments.enums import DemandStatus
+from apps.payments.models import Demand
+from apps.payments.services import DemandService
+
+from .conftest import error_codes
+from .fees_factories import pay_demand, seed_fee_rules
+from .test_filing import (
+    JURISDICTION,
+    make_complete_case,
+    open_signing_package,
+    sign,
+    signed_document,
+    submit,
+)
+from .test_participants import add_advocate, make_advocate
+
+pytestmark = pytest.mark.django_db
+
+SECOND_ADDRESS = {**ADDRESS_DEFAULTS, "line1": "22 Market Road", "pincode": "682002"}
+
+
+def bill(client, case_id):
+    response = client.get(reverse("case-fees", args=[case_id]))
+    assert response.status_code == 200, response.json()
+    return response.json()
+
+
+def lines_by_charge(body):
+    found = {}
+    for line in body["lines"]:
+        found.setdefault(line["charge_type"], []).append(line)
+    return found
+
+
+def upfront(client, case_id):
+    response = client.get(reverse("case-upfront-processes", args=[case_id]))
+    assert response.status_code == 200, response.json()
+    return response.json()
+
+
+def choose(client, case_id, *processes):
+    return client.put(
+        reverse("case-upfront-processes", args=[case_id]),
+        {"processes": list(processes)},
+        format="json",
+    )
+
+
+def accused_of(case_id):
+    return CaseParticipant.objects.active().get(case_id=case_id, role=ParticipantRole.ACCUSED)
+
+
+def complainant_of(case_id, ordinal=1):
+    return CaseParticipant.objects.active().get(
+        case_id=case_id, role=ParticipantRole.COMPLAINANT, ordinal=ordinal
+    )
+
+
+def represent(client, make_user, case_id, count=1, ordinal=1):
+    """Give complainant ``ordinal`` ``count`` advocates; they are no longer in person."""
+    complainant = complainant_of(case_id, ordinal)
+    CaseParticipant.objects.filter(pk=complainant.pk).update(
+        is_party_in_person=False, party_in_person_affidavit=None
+    )
+    for _ in range(count):
+        advocate = make_advocate(make_user)
+        response = add_advocate(client, case_id, advocate.pk, [str(complainant.pk)])
+        assert response.status_code == 201, response.json()
+
+
+def set_cheque_amount(case_id, amount):
+    cheque = CaseEvidence.objects.get(case_id=case_id, evidence_type="CHEQUE")
+    cheque.evidence_info = {**cheque.evidence_info, "amount": amount}
+    cheque.save(update_fields=["evidence_info"])
+
+
+# JURISDICTION's cause of action: a day within the month after it is in time.
+CAUSE_OF_ACTION = datetime.date.fromisoformat(JURISDICTION["cause_of_action_date"])
+IN_TIME = CAUSE_OF_ACTION + datetime.timedelta(days=5)
+LATE = CAUSE_OF_ACTION + datetime.timedelta(days=60)
+
+
+@pytest.fixture(autouse=True)
+def today(monkeypatch):
+    """Draw every bill on a day the fixture case is in time; ``make_late`` moves it."""
+    clock = {"today": IN_TIME}
+    monkeypatch.setattr(fees.timezone, "localdate", lambda *args, **kwargs: clock["today"])
+    return clock
+
+
+def complete(client, case_id, pdf):
+    """A complete case filed in time: delay condonation does not apply (JUR-11)."""
+    return make_complete_case(client, case_id, pdf)
+
+
+def make_late(today):
+    """Draw the bill more than a month after the cause of action (REF-04, JUR-11)."""
+    today["today"] = LATE
+
+
+def signed_case(client, user, draft, pdf):
+    """A complete case its one signer has just signed: pending payment, bill raised."""
+    complainant = complete(client, draft, pdf)
+    Person.objects.filter(pk=complainant["person_id"]).update(user=user)
+    assert submit(client, draft, "signing").status_code == 200
+    open_signing_package(user, draft)
+    response = sign(client, draft, complainant["case_participant_id"], signed_document(user, draft))
+    assert response.status_code == 200, response.json()
+    return complainant
+
+
+class TestKeralaBill:
+    """payment-logic.md §3.1: Kerala, upfront process payment on."""
+
+    def test_a_party_in_person_pays_no_advocate_heads(self, client, draft, pdf):
+        complete(client, draft, pdf)
+
+        body = bill(client, draft)
+
+        # PMT-02: no advocate, so only the complaint fee and the default rounds:
+        # one summons and one warrant, no notice while no delay (PAY-11).
+        assert sorted(lines_by_charge(body)) == ["COMPLAINT_FEE", "PROCESS_COURT_FEE"]
+        (complaint,) = lines_by_charge(body)["COMPLAINT_FEE"]
+        assert complaint["amount"] == "250.00"  # cheque of 50,000: the first slab
+        summons, warrant = lines_by_charge(body)["PROCESS_COURT_FEE"]
+        assert summons["description"].startswith("Summons — Accused #1")
+        assert warrant["description"].startswith("Warrant — Accused #1")
+        assert summons["quantity_breakdown"] == {"addresses": 1, "rounds": 1}
+        assert (summons["unit_amount"], summons["amount"]) == ("2.00", "2.00")
+        assert body["total_amount"] == body["amount_due"] == "254.00"
+        assert (body["already_paid"], body["demand"], body["problems"]) == ("0.00", None, [])
+
+    def test_advocate_heads_and_caps_per_complainant(self, client, make_user, draft, pdf):
+        complete(client, draft, pdf)
+        represent(client, make_user, draft, count=4)
+
+        found = lines_by_charge(bill(client, draft))
+
+        assert found["COURT_FEE"][0]["amount"] == "12.50"
+        assert found["LEGAL_BENEFIT_FEE"][0]["amount"] == "12.50"
+        assert found["ADVOCATE_CLERK_WELFARE_FUND"][0]["amount"] == "20.00"
+        # 4 advocates, capped at 3 per complainant: 300 and 75.
+        (welfare,) = found["ADVOCATE_WELFARE_FUND"]
+        assert (welfare["quantity_breakdown"], welfare["amount"]) == ({"advocates": 3}, "300.00")
+        assert welfare["account_head"] == "8031-00-102-94-07-00-00-N-V"
+        assert found["STIPEND_STAMP"][0]["amount"] == "75.00"
+
+    @pytest.mark.parametrize(
+        ("amount", "fee"),
+        [
+            (50000, "250.00"),
+            (50000.01, "500.00"),
+            (200000, "500.00"),
+            (500000, "750.00"),
+            (1000000, "1000.00"),
+            (2000000, "2000.00"),
+            (5000000, "5000.00"),
+            (5000000.01, "10000.00"),
+        ],
+    )
+    def test_complaint_fee_slab_on_the_cheque_total(self, client, draft, pdf, amount, fee):
+        complete(client, draft, pdf)
+        set_cheque_amount(draft, amount)
+
+        (line,) = lines_by_charge(bill(client, draft))["COMPLAINT_FEE"]
+
+        assert line["amount"] == fee
+
+    def test_delay_condonation_adds_its_fee_and_a_notice_round(self, client, draft, pdf, today):
+        complete(client, draft, pdf)
+        make_late(today)
+
+        found = lines_by_charge(bill(client, draft))
+
+        assert found["DELAY_CONDONATION_FEE"][0]["amount"] == "20.00"
+        # PAY-11: Kerala's notice defaults to 1 round once DCA applies.
+        assert [line["description"].split(" — ")[0] for line in found["PROCESS_COURT_FEE"]] == [
+            "Summons",
+            "Warrant",
+            "Notice",
+        ]
+
+
+class TestUpfrontProcesses:
+    def test_defaults_go_to_every_address(self, client, draft, pdf):
+        complete(client, draft, pdf)
+        accused = accused_of(draft)
+
+        body = upfront(client, draft)
+
+        assert body["offered"] is True
+        assert [o["process_type"] for o in body["process_types"]] == [
+            "SUMMONS",
+            "WARRANT",
+            "NOTICE",
+        ]
+        (row,) = body["accused"]
+        assert row["case_participant_id"] == str(accused.pk)
+        summons = row["processes"][0]
+        assert (summons["rounds"], summons["is_default"]) == (1, True)
+        assert summons["address_ids"] == [row["addresses"][0]["address_id"]]
+
+    def test_rounds_and_addresses_are_charged_per_accused(self, client, draft, pdf):
+        complete(client, draft, pdf)
+        accused = accused_of(draft)
+        response = client.patch(
+            reverse("case-participant-detail", args=[accused.pk]),
+            {"addresses": [ADDRESS_DEFAULTS, SECOND_ADDRESS]},
+            format="json",
+        )
+        assert response.status_code == 200, response.json()
+        addresses = upfront(client, draft)["accused"][0]["addresses"]
+
+        response = choose(
+            client,
+            draft,
+            {
+                "case_participant_id": str(accused.pk),
+                "process_type": "SUMMONS",
+                "rounds": 3,
+                "address_ids": [a["address_id"] for a in addresses],
+            },
+            {"case_participant_id": str(accused.pk), "process_type": "WARRANT", "rounds": 0},
+        )
+
+        assert response.status_code == 200, response.json()
+        (summons,) = lines_by_charge(bill(client, draft))["PROCESS_COURT_FEE"]
+        # PAY-13: rate x addresses x rounds.
+        assert summons["quantity_breakdown"] == {"addresses": 2, "rounds": 3}
+        assert (summons["quantity"], summons["amount"]) == ("6.00", "12.00")
+
+    @pytest.mark.parametrize(
+        ("change", "field"),
+        [
+            ({"rounds": 0}, "rounds"),  # Kerala's summons is 1-4 (PAY-10)
+            ({"rounds": 5}, "rounds"),
+            ({"process_type": "PROCLAMATION"}, "process_type"),  # not offered (PMT-08)
+            ({"address_ids": []}, "address_ids"),  # PAY-12
+            ({"address_ids": ["00000000-0000-0000-0000-000000000000"]}, "address_ids"),
+        ],
+    )
+    def test_a_choice_that_cannot_be_billed_is_refused(self, client, draft, pdf, change, field):
+        complete(client, draft, pdf)
+        accused = accused_of(draft)
+        address = upfront(client, draft)["accused"][0]["addresses"][0]["address_id"]
+        choice = {
+            "case_participant_id": str(accused.pk),
+            "process_type": "SUMMONS",
+            "rounds": 1,
+            "address_ids": [address],
+            **change,
+        }
+
+        response = choose(client, draft, choice)
+
+        assert error_codes(response) == {f"processes[0].{field}": ["E07042"]}
+        assert not UpfrontProcessChoice.objects.exists()
+
+    def test_only_an_accused_takes_processes(self, client, draft, pdf):
+        complete(client, draft, pdf)
+
+        response = choose(
+            client,
+            draft,
+            {
+                "case_participant_id": str(complainant_of(draft).pk),
+                "process_type": "SUMMONS",
+                "rounds": 1,
+            },
+        )
+
+        assert error_codes(response) == {"processes[0].case_participant_id": ["E07042"]}
+
+    def test_a_submitted_case_cannot_change_them(self, client, draft, pdf):
+        complete(client, draft, pdf)
+        submit(client, draft, "signing")
+
+        response = choose(
+            client,
+            draft,
+            {
+                "case_participant_id": str(accused_of(draft).pk),
+                "process_type": "WARRANT",
+                "rounds": 0,
+            },
+        )
+
+        assert error_codes(response) == {None: ["E07001"]}
+
+    def test_another_users_case_is_not_found(self, client, client_for, other_user, draft, pdf):
+        complete(client, draft, pdf)
+
+        assert client_for(other_user).get(reverse("case-fees", args=[draft])).status_code == 404
+        response = client_for(other_user).get(reverse("case-upfront-processes", args=[draft]))
+        assert response.status_code == 404
+
+    def test_a_removed_address_blocks_signing_until_chosen_again(self, client, draft, pdf):
+        complete(client, draft, pdf)
+        accused = accused_of(draft)
+        UpfrontProcessChoice.objects.create(
+            case_id=draft,
+            case_participant=accused,
+            process_type="SUMMONS",
+            rounds=1,
+            address_ids=["00000000-0000-0000-0000-000000000000"],
+        )
+
+        response = submit(client, draft, "signing")
+
+        field = f"upfront_processes.{accused.pk}.SUMMONS"
+        assert error_codes(response) == {field: ["E07005"]}
+        assert bill(client, draft)["problems"][0]["field"] == field
+
+
+class TestOtherStates:
+    """One deployment per state: each seeds only its own rules."""
+
+    def test_gujarat(self, client, make_user, draft, pdf):
+        seed_fee_rules("gujarat")
+        complete(client, draft, pdf)
+        represent(client, make_user, draft, count=2)
+
+        body = bill(client, draft)
+
+        found = lines_by_charge(body)
+        assert sorted(found) == [
+            "ADVOCATE_WELFARE_FUND",
+            "AFFIDAVIT_FEE",
+            "COURT_FEE",
+            "VAKALATNAMA_FEE",
+        ]
+        assert found["COURT_FEE"][0]["amount"] == "3.00"
+        assert found["ADVOCATE_WELFARE_FUND"][0]["amount"] == "20.00"  # whatever the count
+        assert found["VAKALATNAMA_FEE"][0]["amount"] == "4.00"  # 2 per advocate
+        # The sworn affidavit: no party in person left, none uploaded.
+        assert found["AFFIDAVIT_FEE"][0]["quantity_breakdown"] == {"affidavits": 1}
+        # PMT-14: no upfront process payment, so no process lines and no step.
+        body = upfront(client, draft)
+        assert (body["offered"], body["process_types"], body["accused"]) == (False, [], [])
+        response = choose(
+            client,
+            draft,
+            {
+                "case_participant_id": str(accused_of(draft).pk),
+                "process_type": "SUMMONS",
+                "rounds": 1,
+            },
+        )
+        assert error_codes(response) == {None: ["E07041"]}
+
+    def test_punjab_haryana(self, client, make_user, draft, pdf, today):
+        seed_fee_rules("punjab_haryana")
+        complete(client, draft, pdf)
+        represent(client, make_user, draft, count=3)
+        make_late(today)
+
+        found = lines_by_charge(bill(client, draft))
+
+        assert found["COURT_FEE"][0]["account_head"] == "0030-01-101-99-51"
+        assert found["ADVOCATE_WELFARE_FUND"][0]["amount"] == "50.00"
+        assert found["VAKALATNAMA_FEE"][0]["amount"] == "6.00"
+        assert found["DELAY_CONDONATION_FEE"][0]["amount"] == "20.00"
+        # PMT-09: Talwana, flat, whatever the accused and addresses.
+        assert found["TALWANA_FEE"][0]["amount"] == "50.00"
+        assert "PROCESS_COURT_FEE" not in found
+
+
+class TestPayment:
+    def test_signing_raises_the_bill_and_payment_files_the_case(self, client, user, draft, pdf):
+        signed_case(client, user, draft, pdf)
+        case = Case.objects.get(pk=draft)
+        filing_demand = FilingDemand.objects.get(case=case)
+        demand = Demand.objects.get(pk=filing_demand.demand_id)
+
+        assert case.status == CaseStatus.PENDING_PAYMENT
+        assert (demand.reference_type, demand.reference_id) == ("CASE_FILING", str(case.pk))
+        assert demand.total_amount == Decimal("254.00")
+        # Raised with no actor: nobody can cancel it over REST (spec 0017 #13).
+        assert demand.created_by_id is None
+        assert demand.user_id == user.pk
+
+        pay_demand(demand.pk, user)
+
+        case.refresh_from_db()
+        filing_demand.refresh_from_db()
+        assert case.status == CaseStatus.UNDER_SCRUTINY
+        assert case.filed_at
+        assert filing_demand.status == FilingDemandStatus.PAID
+
+    def test_the_demand_is_payable_through_the_payments_api(self, client, user, draft, pdf):
+        signed_case(client, user, draft, pdf)
+        demand_id = bill(client, draft)["demand"]["demand_id"]
+
+        response = client.get(f"/api/v1/payments/demands/{demand_id}/")
+
+        assert response.status_code == 200, response.json()
+        assert response.json()["due_amount"] == "254.00"
+
+    def test_a_part_payment_does_not_file_the_case(self, client, user, draft, pdf):
+        signed_case(client, user, draft, pdf)
+        demand = Demand.objects.get(pk=FilingDemand.objects.get(case_id=draft).demand_id)
+        item = demand.items.order_by("position").first()
+        from apps.payments.services import PaymentService
+        from apps.payments.tasks import notify_payment_completed
+
+        payment = PaymentService.create_payment(
+            demand=demand, demand_item_ids=[item.pk], client_request_id="part", actor=user
+        ).payment
+        PaymentService.confirm_payment(payment)
+        notify_payment_completed(str(payment.pk))
+
+        assert Case.objects.get(pk=draft).status == CaseStatus.PENDING_PAYMENT
+        assert submit(client, draft, "scrutiny").status_code == 409
+
+    def test_the_receiver_is_idempotent(self, client, user, draft, pdf):
+        signed_case(client, user, draft, pdf)
+        demand_id = FilingDemand.objects.get(case_id=draft).demand_id
+        pay_demand(demand_id, user)
+
+        assert fees.on_payment_completed(demand_id, True) is False
+        assert Case.objects.get(pk=draft).status == CaseStatus.UNDER_SCRUTINY
+
+    def test_a_demand_the_case_did_not_raise_is_ignored(self, client, user, draft, pdf):
+        signed_case(client, user, draft, pdf)
+        other = DemandService.raise_demand(
+            case=draft,
+            reference_type="CASE_FILING",
+            reference_id=str(draft),
+            items=[{"charge_type": "COURT_FEE", "description": "x", "unit_amount": "1"}],
+        )
+        pay_demand(other.pk, user)
+
+        assert Case.objects.get(pk=draft).status == CaseStatus.PENDING_PAYMENT
+
+    def test_scrutiny_follows_a_lost_payment_notice(self, client, user, draft, pdf):
+        signed_case(client, user, draft, pdf)
+        demand = Demand.objects.get(pk=FilingDemand.objects.get(case_id=draft).demand_id)
+        from apps.payments.services import PaymentService
+
+        payment = PaymentService.create_payment(
+            demand=demand,
+            demand_item_ids=list(demand.items.values_list("pk", flat=True)),
+            client_request_id="lost",
+            actor=user,
+        ).payment
+        PaymentService.confirm_payment(payment)  # the notice never runs
+
+        response = submit(client, draft, "scrutiny")
+
+        assert response.status_code == 200, response.json()
+        assert response.json()["status"] == "UNDER_SCRUTINY"
+        assert FilingDemand.objects.get(case_id=draft).status == FilingDemandStatus.PAID
+
+    def test_nothing_due_skips_payment(self, client, user, draft, pdf):
+        rule = BusinessRule.objects.get(code="FILING_FEES")
+        rule.rule_expression = rule.rule_expression.replace(
+            '"value": "filter(flatten(', '"value": "filter(0 > 1 ? flatten(', 1
+        ).replace(']), #.unit_amount > 0)"', ']) : [], #.unit_amount > 0)"', 1)
+        rule.save()
+
+        signed_case(client, user, draft, pdf)
+
+        case = Case.objects.get(pk=draft)
+        assert case.status == CaseStatus.UNDER_SCRUTINY
+        assert not FilingDemand.objects.filter(case=case).exists()
+
+    def test_unreadable_rules_keep_the_signature_and_wait(self, client, user, draft, pdf):
+        complainant = complete(client, draft, pdf)
+        Person.objects.filter(pk=complainant["person_id"]).update(user=user)
+        submit(client, draft, "signing")
+        open_signing_package(user, draft)
+        BusinessRule.objects.filter(code="FILING_FEES").update(is_active=False)
+
+        response = sign(
+            client, draft, complainant["case_participant_id"], signed_document(user, draft)
+        )
+
+        assert response.status_code == 200
+        assert Case.objects.get(pk=draft).status == CaseStatus.PENDING_PAYMENT
+        assert not FilingDemand.objects.exists()
+        retry = submit(client, draft, "payment")
+        assert error_codes(retry) == {None: ["E07040"]}
+        BusinessRule.objects.filter(code="FILING_FEES").update(is_active=True)
+        assert submit(client, draft, "payment").status_code == 200
+        assert FilingDemand.objects.filter(case_id=draft, status="OPEN").exists()
+
+    def test_payment_can_be_asked_for_by_a_complainant(
+        self, client, client_for, make_user, user, draft, pdf
+    ):
+        complainant = signed_case(client, user, draft, pdf)
+        FilingDemand.objects.filter(case_id=draft).delete()
+        other = make_user()
+        Person.objects.filter(pk=complainant["person_id"]).update(user=other)
+
+        response = submit(client_for(other), draft, "payment")
+
+        assert response.status_code == 200, response.json()
+        assert FilingDemand.objects.filter(case_id=draft, status="OPEN").exists()
+
+    def test_a_cancelled_bill_is_raised_again(self, client, user, draft, pdf):
+        signed_case(client, user, draft, pdf)
+        filing_demand = FilingDemand.objects.get(case_id=draft)
+        DemandService.cancel_demand(Demand.objects.get(pk=filing_demand.demand_id))
+
+        assert submit(client, draft, "scrutiny").status_code == 409
+        assert submit(client, draft, "payment").status_code == 200
+
+        filing_demand.refresh_from_db()
+        assert filing_demand.status == FilingDemandStatus.CANCELLED
+        assert FilingDemand.objects.filter(case_id=draft, status="OPEN").count() == 1
+
+    def test_the_bill_after_payment_shows_it_paid(self, client, user, draft, pdf):
+        signed_case(client, user, draft, pdf)
+        before = bill(client, draft)
+
+        pay_demand(before["demand"]["demand_id"], user)
+
+        after = bill(client, draft)
+        assert (after["amount_due"], after["already_paid"]) == ("0.00", before["total_amount"])
+        assert after["demand"] is None
+
+
+class TestResubmission:
+    """LIFE-12: recalculated; an increase is collected, otherwise payment is skipped."""
+
+    def correct(self, case_id):
+        case = Case.objects.get(pk=case_id)
+        case.status = CaseStatus.PENDING_CORRECTION
+        case.save()
+        return case
+
+    def resign(self, client, user, case_id, complainant):
+        case = Case.objects.get(pk=case_id)
+        filing.return_to_signing(case)
+        open_signing_package(user, case_id)
+        response = sign(
+            client, case_id, complainant["case_participant_id"], signed_document(user, case_id)
+        )
+        assert response.status_code == 200, response.json()
+
+    def test_only_the_increase_is_collected(self, client, user, draft, pdf):
+        complainant = signed_case(client, user, draft, pdf)
+        pay_demand(FilingDemand.objects.get(case_id=draft).demand_id, user)
+        self.correct(draft)
+        set_cheque_amount(draft, 150000)  # complaint fee 250 -> 500
+
+        assert bill(client, draft)["amount_due"] == "250.00"
+        self.resign(client, user, draft, complainant)
+
+        second = FilingDemand.objects.get(case_id=draft, status=FilingDemandStatus.OPEN)
+        demand = Demand.objects.get(pk=second.demand_id)
+        assert demand.total_amount == Decimal("250.00")
+        (item,) = demand.items.all()
+        assert (item.charge_type, item.metadata["already_paid"]) == ("COMPLAINT_FEE", "250.00")
+        pay_demand(demand.pk, user)
+        assert Case.objects.get(pk=draft).status == CaseStatus.UNDER_SCRUTINY
+
+    def test_no_increase_skips_payment(self, client, user, draft, pdf):
+        complainant = signed_case(client, user, draft, pdf)
+        pay_demand(FilingDemand.objects.get(case_id=draft).demand_id, user)
+        self.correct(draft)
+
+        self.resign(client, user, draft, complainant)
+
+        case = Case.objects.get(pk=draft)
+        assert case.status == CaseStatus.UNDER_SCRUTINY
+        assert FilingDemand.objects.filter(case=case).count() == 1
+
+
+class TestFeeRuleContract:
+    def test_every_state_rule_keeps_the_contract(self):
+        for state in ("kerala", "gujarat", "punjab_haryana"):
+            seed_fee_rules(state)
+            for code, schema_in, schema_out in (
+                (
+                    fee_rules.UPFRONT_RULE,
+                    fee_rules.UPFRONT_INPUT_SCHEMA,
+                    fee_rules.UPFRONT_OUTPUT_SCHEMA,
+                ),
+                (fee_rules.FEES_RULE, fee_rules.FEES_INPUT_SCHEMA, fee_rules.FEES_OUTPUT_SCHEMA),
+            ):
+                rule = BusinessRule.objects.get(code=code)
+                assert (rule.rule_input_schema, rule.rule_output_schema) == (
+                    schema_in,
+                    schema_out,
+                ), (state, code)
+
+    def test_a_result_breaking_the_contract_is_refused(self, monkeypatch):
+        monkeypatch.setattr(
+            fee_rules.BusinessRuleService,
+            "evaluate",
+            lambda code, facts: {"result": {"lines": [{"charge_type": "COURT_FEE"}]}},
+        )
+
+        with pytest.raises(BusinessError) as excinfo:
+            fee_rules.fee_lines(
+                {
+                    "case_type": "CHEQUE_BOUNCE",
+                    "advocate_count": 0,
+                    "complainants": [],
+                    "cheque_total": 0,
+                    "delay_condonation": False,
+                    "affidavit_count": 0,
+                    "processes": [],
+                }
+            )
+
+        assert excinfo.value.error.code == "E07040"
+
+    def test_an_unknown_charge_type_is_refused(self, client, draft, pdf, monkeypatch):
+        complete(client, draft, pdf)
+        monkeypatch.setattr(
+            fee_rules,
+            "fee_lines",
+            lambda facts: [{"charge_type": "MADE_UP", "description": "x", "unit_amount": 1}],
+        )
+
+        response = client.get(reverse("case-fees", args=[draft]))
+
+        assert error_codes(response) == {None: ["E07040"]}
+
+
+def test_a_signing_package_is_completed_before_payment(client, user, draft, pdf):
+    signed_case(client, user, draft, pdf)
+
+    package = ComplaintSigningPackage.objects.get(case_id=draft)
+    assert package.status == SigningPackageStatus.COMPLETE
+    assert FilingDemand.objects.get(case_id=draft).signing_round == package.signing_round
+    assert Demand.objects.get().status == DemandStatus.RAISED

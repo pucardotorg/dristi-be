@@ -1379,3 +1379,98 @@ class CaseEvidence(BaseModel, BaseActivatableModel, BaseAuditableModel):
                 case_errors.SCAN_ALREADY_LINKED, case_errors.SCAN_ALREADY_LINKED.message
             )
         return None
+
+
+class UpfrontProcessType(models.TextChoices):
+    """The process types a filer may pay for at filing (payment-logic.md §2, §3).
+
+    Which of them a state offers, and their rounds, come from its fee rule;
+    a state that offers none has no upfront process payment step (``PMT-06``).
+    """
+
+    SUMMONS = "SUMMONS", "Summons"
+    WARRANT = "WARRANT", "Warrant"
+    NOTICE = "NOTICE", "Notice"
+    PROCLAMATION = "PROCLAMATION", "Proclamation"
+    ATTACHMENT = "ATTACHMENT", "Attachment"
+    CUSTOM = "CUSTOM", "Custom process"
+
+
+class UpfrontProcessChoice(BaseModel, BaseAuditableModel):
+    """How many rounds of one process the filer prepays for one accused (efiling §19.2).
+
+    Chosen per accused, independently (``PAY-10``), at the addresses selected
+    for it (``PAY-12``); every address is one the accused has on the case. A
+    process type with no row is billed at the state's default when the bill is
+    drawn (``PAY-11``), so a default that depends on the case, such as Kerala's
+    notice on delay condonation, follows the case until the filer chooses.
+    Saved only while the case is a draft or in correction, like the rest of
+    the filing.
+    """
+
+    case = models.ForeignKey(Case, on_delete=models.CASCADE, related_name="upfront_processes")
+    case_participant = models.ForeignKey(
+        CaseParticipant, on_delete=models.CASCADE, related_name="upfront_processes"
+    )
+    process_type = models.CharField(max_length=32, choices=UpfrontProcessType.choices)
+    rounds = models.PositiveSmallIntegerField()
+    # Ids of the accused's ``Address`` rows the process goes to, in order.
+    address_ids = models.JSONField(default=list, blank=True)
+
+    class Meta(BaseModel.Meta):
+        """Meta options."""
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["case_participant", "process_type"],
+                name="cases_upfront_process_unique_type",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.process_type} x{self.rounds} for {self.case_participant_id}"
+
+
+class FilingDemandStatus(models.TextChoices):
+    """Where one filing bill stands, as the case sees it."""
+
+    # Raised and not yet fully paid; the case waits in PENDING_PAYMENT.
+    OPEN = "OPEN", "Open"
+    # Fully paid; the case has moved on to scrutiny.
+    PAID = "PAID", "Paid"
+    # Cancelled unpaid: the draft was deleted, or the bill was raised again.
+    CANCELLED = "CANCELLED", "Cancelled"
+
+
+class FilingDemand(BaseModel, BaseAuditableModel):
+    """One filing bill the case raised with ``apps.payments`` (efiling §19, ``LIFE-12``).
+
+    The first is raised when the last signer signs; each later one after a
+    correction, for the increase only. ``demand_id`` is how the case knows a
+    paid demand is its own (spec 0017 #14): a plain id, as payments owns the
+    demand. ``lines`` is the bill as it was drawn, kept for the record.
+    """
+
+    case = models.ForeignKey(Case, on_delete=models.CASCADE, related_name="filing_demands")
+    demand_id = models.UUIDField(unique=True)
+    signing_round = models.PositiveIntegerField()
+    total_amount = models.DecimalField(max_digits=18, decimal_places=2)
+    status = models.CharField(
+        max_length=16, choices=FilingDemandStatus.choices, default=FilingDemandStatus.OPEN
+    )
+    lines = models.JSONField(default=list, blank=True)
+
+    class Meta(BaseModel.Meta):
+        """Meta options."""
+
+        constraints = [
+            # One bill open at a time: the case waits on it alone.
+            models.UniqueConstraint(
+                fields=["case"],
+                condition=Q(status=FilingDemandStatus.OPEN),
+                name="cases_filing_demand_single_open",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Filing demand {self.demand_id} for {self.case_id} ({self.status})"

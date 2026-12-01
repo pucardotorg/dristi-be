@@ -41,6 +41,7 @@ from .models import (
     ParticipantRole,
     PoaMandate,
     Representation,
+    UpfrontProcessType,
     Witness,
     WitnessSide,
 )
@@ -1307,3 +1308,142 @@ class ReturnToDraftSerializer(serializers.Serializer):
     """Body of POST /cases/{id}/return-to-draft: why the filing is reopened."""
 
     reason = serializers.CharField(max_length=500)
+
+
+# Filing fees (efiling §19, payment-logic.md)
+
+
+class FeeLineSerializer(serializers.Serializer):
+    """One line of the filing bill, as rate x factors (efiling ``PAY-13``).
+
+    Amounts are strings, never JSON numbers (spec 0017 #16).
+    """
+
+    charge_type = serializers.CharField()
+    description = serializers.CharField()
+    quantity = serializers.DecimalField(max_digits=10, decimal_places=2, coerce_to_string=True)
+    unit_amount = serializers.DecimalField(max_digits=18, decimal_places=2, coerce_to_string=True)
+    amount = serializers.DecimalField(max_digits=18, decimal_places=2, coerce_to_string=True)
+    quantity_breakdown = serializers.SerializerMethodField()
+    account_head = serializers.CharField()
+
+    @extend_schema_field({"type": "object", "additionalProperties": {"type": "integer"}})
+    def get_quantity_breakdown(self, line) -> dict:
+        """Return the factors behind the quantity, such as addresses and rounds."""
+        return line["metadata"].get("quantity_breakdown", {})
+
+
+class UpfrontProcessOptionSerializer(serializers.Serializer):
+    """A process type the state offers for upfront payment, and its rounds (``PAY-10``)."""
+
+    process_type = serializers.CharField()
+    label = serializers.CharField()
+    min_rounds = serializers.IntegerField()
+    max_rounds = serializers.IntegerField()
+    default_rounds = serializers.IntegerField()
+
+
+class UpfrontProcessSerializer(serializers.Serializer):
+    """The rounds of one process paid upfront for one accused (efiling §19.2).
+
+    ``is_default`` is true until the filer chooses: the state's default rounds,
+    at every address of the accused.
+    """
+
+    case_participant_id = serializers.UUIDField(source="participant.pk")
+    accused_ordinal = serializers.IntegerField(source="participant.ordinal")
+    process_type = serializers.CharField(source="option.process_type")
+    rounds = serializers.IntegerField()
+    address_ids = serializers.SerializerMethodField()
+    is_default = serializers.BooleanField()
+
+    @extend_schema_field(serializers.ListField(child=serializers.UUIDField()))
+    def get_address_ids(self, entry) -> list:
+        """Return the ids of the addresses the process goes to."""
+        return [str(address.pk) for address in entry["addresses"]]
+
+
+class UpfrontAddressSerializer(serializers.Serializer):
+    """An address of an accused a process can go to."""
+
+    address_id = serializers.UUIDField(source="pk")
+    line1 = serializers.CharField()
+    city = serializers.CharField()
+    district = serializers.CharField()
+    state = serializers.CharField()
+    pincode = serializers.CharField()
+    police_station = serializers.CharField()
+
+
+class UpfrontAccusedSerializer(serializers.Serializer):
+    """An accused, the addresses a process to them can go to, and their choices."""
+
+    case_participant_id = serializers.UUIDField(source="participant.pk")
+    ordinal = serializers.IntegerField(source="participant.ordinal")
+    name = serializers.CharField(allow_null=True)
+    addresses = UpfrontAddressSerializer(many=True)
+    processes = UpfrontProcessSerializer(many=True)
+
+
+class UpfrontProcessesSerializer(serializers.Serializer):
+    """Response of GET and PUT /cases/{id}/upfront-processes."""
+
+    case_id = serializers.UUIDField()
+    offered = serializers.BooleanField()
+    process_types = UpfrontProcessOptionSerializer(many=True)
+    accused = UpfrontAccusedSerializer(many=True)
+
+
+class UpfrontProcessInputSerializer(serializers.Serializer):
+    """One choice in PUT /cases/{id}/upfront-processes."""
+
+    case_participant_id = serializers.UUIDField()
+    process_type = serializers.ChoiceField(choices=UpfrontProcessType.choices)
+    rounds = serializers.IntegerField(min_value=0, max_value=32767)
+    address_ids = serializers.ListField(child=serializers.UUIDField(), required=False, default=list)
+
+
+class UpfrontProcessesInputSerializer(serializers.Serializer):
+    """Body of PUT /cases/{id}/upfront-processes: the choices to set.
+
+    An accused and process type left out keeps what it has.
+    """
+
+    processes = UpfrontProcessInputSerializer(many=True, allow_empty=False)
+
+
+class FilingDemandSerializer(serializers.Serializer):
+    """The filing bill raised with ``apps.payments``, paid at ``/payments/demands/{demand_id}``."""
+
+    demand_id = serializers.UUIDField()
+    demand_number = serializers.CharField()
+    status = serializers.CharField()
+    total_amount = serializers.DecimalField(max_digits=18, decimal_places=2, coerce_to_string=True)
+    paid_amount = serializers.DecimalField(max_digits=18, decimal_places=2, coerce_to_string=True)
+    due_amount = serializers.DecimalField(max_digits=18, decimal_places=2, coerce_to_string=True)
+
+
+class ProblemSerializer(serializers.Serializer):
+    """Something that keeps a line off the bill, on the part of the filing it concerns."""
+
+    field = serializers.CharField()
+    message = serializers.CharField()
+
+
+class CaseFeesSerializer(serializers.Serializer):
+    """Response of GET /cases/{id}/fees: the bill as it stands, and the demand raised for it.
+
+    ``lines`` is the whole bill, ``amount_due`` what is left to pay once
+    earlier payments are netted off (``LIFE-12``). ``demand`` is the open bill
+    to pay, once the case is pending payment; null otherwise.
+    """
+
+    case_id = serializers.UUIDField()
+    case_status = serializers.CharField()
+    currency = serializers.CharField()
+    lines = FeeLineSerializer(many=True)
+    total_amount = serializers.DecimalField(max_digits=18, decimal_places=2, coerce_to_string=True)
+    already_paid = serializers.DecimalField(max_digits=18, decimal_places=2, coerce_to_string=True)
+    amount_due = serializers.DecimalField(max_digits=18, decimal_places=2, coerce_to_string=True)
+    problems = ProblemSerializer(many=True)
+    demand = FilingDemandSerializer(allow_null=True)

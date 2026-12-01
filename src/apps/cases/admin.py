@@ -13,8 +13,10 @@ from .models import (
     CaseNumberSeries,
     CaseParticipant,
     ChequeBounceCase,
+    FilingDemand,
     PoaMandate,
     Representation,
+    UpfrontProcessChoice,
     Witness,
 )
 
@@ -174,3 +176,38 @@ class CaseEvidenceAdmin(AuditUserAdminMixin, SimpleHistoryAdmin):
     list_filter = ("evidence_type", "is_active")
     raw_id_fields = ("case", "case_document")
     readonly_fields = ("id", "created_at", "updated_at")
+
+
+@admin.register(UpfrontProcessChoice)
+class UpfrontProcessChoiceAdmin(AuditUserAdminMixin, SimpleHistoryAdmin):
+    """The filer's upfront process rounds per accused (efiling §19.2)."""
+
+    list_display = ("case", "case_participant", "process_type", "rounds", "updated_at")
+    list_filter = ("process_type",)
+    raw_id_fields = ("case", "case_participant")
+    readonly_fields = ("id", "created_at", "updated_at")
+
+
+@admin.register(FilingDemand)
+class FilingDemandAdmin(AuditUserAdminMixin, SimpleHistoryAdmin):
+    """Read-only record of the filing bills a case raised; payments owns the money."""
+
+    list_display = ("case", "demand_id", "signing_round", "total_amount", "status", "created_at")
+    list_filter = ("status",)
+    search_fields = ("case__id", "case__filing_number", "demand_id")
+    raw_id_fields = ("case",)
+    readonly_fields = (
+        "id",
+        "case",
+        "demand_id",
+        "signing_round",
+        "total_amount",
+        "status",
+        "lines",
+        "created_at",
+        "updated_at",
+    )
+
+    def has_add_permission(self, request):
+        """Bills are raised by the filing flow only."""
+        return False

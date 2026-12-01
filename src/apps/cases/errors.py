@@ -120,3 +120,18 @@ SIGNED_OLDER_VERSION = define(
 SIGNING_IN_PROGRESS = define(
     "E07039", "A signature on this case is in progress; try again once it finishes.", status=409
 )
+
+# Filing fees (efiling §19, payment-logic.md)
+# The state's fee rules are missing, inactive or broken: the bill cannot be
+# drawn, so the case does not move on unpaid.
+FILING_FEES_NOT_CONFIGURED = define(
+    "E07040", "Filing fees cannot be worked out right now; try again later.", status=503
+)
+# Upfront process payment is off in this state (payment-logic.md PMT-06).
+UPFRONT_NOT_OFFERED = define(
+    "E07041", "Upfront process payment is not offered in this state.", status=409
+)
+# A choice of rounds or addresses that cannot be billed (efiling PAY-10, PAY-12).
+UPFRONT_SELECTION_INVALID = define("E07042", "This upfront process choice cannot be billed.")
+# The filing bill is open and unpaid; it is paid through apps.payments.
+PAYMENT_PENDING = define("E07043", "The filing fee has not been paid yet.", status=409)

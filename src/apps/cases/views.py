@@ -49,6 +49,7 @@ from .serializers import (
     CaseDocumentUpdateSerializer,
     CaseDocumentUploadSerializer,
     CaseEvidenceSerializer,
+    CaseFeesSerializer,
     CaseListItemSerializer,
     CaseParticipantSerializer,
     CasePreviewSerializer,
@@ -69,9 +70,11 @@ from .serializers import (
     ReturnToDraftSerializer,
     SignatureSerializer,
     SignedSerializer,
+    UpfrontProcessesInputSerializer,
+    UpfrontProcessesSerializer,
     WitnessCreateSerializer,
 )
-from .services import case_types, complaint_pdf, filing, participants, services
+from .services import case_types, complaint_pdf, fees, filing, participants, services
 from .services.case_types import DocumentType
 from .services.contacts import load_contacts
 
@@ -909,19 +912,102 @@ class SubmitForSigningView(_CaseTransitionView):
 
 
 @_transition_schema(
-    errors.SIGNATURES_PENDING.example("Complainant #1 has not signed.", field="participants.<id>")
+    errors.SIGNATURES_PENDING.example("Complainant #1 has not signed.", field="participants.<id>"),
+    errors.UPFRONT_SELECTION_INVALID.example(
+        "Summons for Accused #1: select at least one address.",
+        field="upfront_processes.<case_participant_id>.SUMMONS",
+    ),
+    errors.FILING_FEES_NOT_CONFIGURED,
 )
 class SubmitForPaymentView(_CaseTransitionView):
-    """POST /cases/{case_id}/submit-for-payment — once every signer has signed."""
+    """POST /cases/{case_id}/submit-for-payment — move to payment and raise the bill.
+
+    The last signature does this by itself; this asks again (the bill is raised
+    once). With nothing due the case goes straight to UNDER_SCRUTINY. The bill
+    is paid through ``/payments/demands/{demand_id}/payments/``; ``GET
+    /cases/{case_id}/fees`` gives the demand.
+    """
 
     transition = filing.submit_for_payment
 
 
-@_transition_schema()
+@_transition_schema(errors.PAYMENT_PENDING, errors.FILING_FEES_NOT_CONFIGURED)
 class SubmitForScrutinyView(_CaseTransitionView):
-    """POST /cases/{case_id}/submit-for-scrutiny — the case is filed and goes to scrutiny."""
+    """POST /cases/{case_id}/submit-for-scrutiny — a paid case is filed and goes to scrutiny.
+
+    Payment moves the case by itself; this asks again, and is refused while
+    the bill is unpaid.
+    """
 
     transition = filing.submit_for_scrutiny
+
+
+@extend_schema(tags=TAGS)
+class CaseFeesView(APIView):
+    """GET /cases/{case_id}/fees — the filing bill and the demand raised for it."""
+
+    @extend_schema(
+        tags=TAGS,
+        responses={200: CaseFeesSerializer, **error_responses(errors.FILING_FEES_NOT_CONFIGURED)},
+    )
+    def get(self, request, case_id):
+        """Return the bill as it stands now, line by line as rate x factors (efiling ``PAY-13``).
+
+        ``amount_due`` is what is left once earlier payments are netted off;
+        ``demand`` is the open bill to pay, once the case is pending payment.
+        """
+        return Response(CaseFeesSerializer(fees.fees_for(case_id, request.user)).data)
+
+
+@extend_schema(tags=TAGS)
+class CaseUpfrontProcessesView(APIView):
+    """GET /cases/{case_id}/upfront-processes — upfront process choices. PUT — set some."""
+
+    parser_classes = JSON_ONLY
+
+    @extend_schema(
+        tags=TAGS,
+        responses={
+            200: UpfrontProcessesSerializer,
+            **error_responses(errors.FILING_FEES_NOT_CONFIGURED),
+        },
+    )
+    def get(self, request, case_id):
+        """Return what the state offers, and each accused's rounds and addresses (efiling §19.2).
+
+        A process type the filer has not chosen shows the state's default,
+        at every address of the accused (``is_default``).
+        """
+        data = fees.upfront_processes_for(case_id, request.user)
+        return Response(UpfrontProcessesSerializer(data).data)
+
+    @extend_schema(
+        tags=TAGS,
+        request=UpfrontProcessesInputSerializer,
+        responses={
+            200: UpfrontProcessesSerializer,
+            **error_responses(
+                errors.UPFRONT_SELECTION_INVALID.example(
+                    "Choose between 1 and 4 rounds.", field="processes[0].rounds"
+                ),
+                errors.UPFRONT_NOT_OFFERED,
+                errors.CASE_NOT_EDITABLE,
+                errors.FIELD_NOT_OPEN_FOR_CORRECTION,
+                errors.FILING_FEES_NOT_CONFIGURED,
+            ),
+        },
+    )
+    def put(self, request, case_id):
+        """Set the rounds and addresses of the processes sent; the rest keep theirs.
+
+        Only while the case is a draft, or in correction with the accused open.
+        """
+        serializer = UpfrontProcessesInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = fees.set_upfront_processes(
+            case_id, request.user, serializer.validated_data["processes"]
+        )
+        return Response(UpfrontProcessesSerializer(data).data)
 
 
 @extend_schema(tags=TAGS)

@@ -1604,6 +1604,10 @@ Anything else is refused with `409 Conflict` and `E07029`, on the request field 
 | `E07033` | 400 | The person is already a witness for this side. |
 | `E07034` | 400 | A mobile number, email or address is given more than once in one list (spec 0020 §4.6). |
 | `E07035` | 400 | The document is already the scan of another active evidence item; each item has its own (spec 0020 §11.4). |
+| `E07040` | 503 | The state's filing fee rules are missing, inactive or broken, so the bill cannot be drawn (§8.1). The case does not move on unpaid. |
+| `E07041` | 409 | Upfront process payment is not offered in this state (payment-logic.md `PMT-06`). |
+| `E07042` | 400 | An upfront process choice cannot be billed: rounds outside the state's range, a process type not offered, an address that is not the accused's, or none selected (`PAY-10`, `PAY-12`). On the request field (`processes[0].rounds`), or as `E07005` on `upfront_processes.<case_participant_id>.<PROCESS_TYPE>` in the completeness check. |
+| `E07043` | 409 | Submit for scrutiny: the filing bill is not paid yet (§8.1). |
 
 A details section or `evidence_info` that breaks its schema is reported with common codes (`E00004` blank text, `E00012` wrong type, `E00005` value not allowed, `E00001` otherwise), each on the path to the offending value, such as `evidence_info.cheque_number`. A missing key is not an error on save (§6.4); the completeness check reports it.
 
@@ -1668,6 +1672,86 @@ One e-signed document stands for one signer, so a matching transaction is still 
 A corrected case returns to `PENDING_SIGN` through `return_to_signing` (§7), which clears every signature in the same transaction (`has_signed = false`, `signature_document_id = null`; spec 0024 `LIFE-13`, `SIG-07`). Every signer then signs the corrected filing again, and `E07028` refuses an e-signature completed before that return. Clearing signatures is owned here, not by scrutiny: a case is never back in `PENDING_SIGN` with an earlier signature still counted. The earlier e-sign transactions are kept.
 
 When every active complainant and POA holder has `has_signed = true`, the case can advance to `PENDING_PAYMENT`.
+
+### 8.1 Payment (efiling §19, payment-logic.md)
+
+The **last signature** moves the case to `PENDING_PAYMENT` and raises the filing
+bill as one `apps.payments` demand (spec 0017, `reference_type = CASE_FILING`,
+`reference_id = case_id`). The bill is paid through `apps.payments`
+(`POST /payments/demands/{demand_id}/payments/`); when the demand is fully paid,
+its `payment_completed` signal moves the case to `UNDER_SCRUTINY` and sets
+`filed_at`. Nothing due raises no demand and goes straight to scrutiny.
+`submit-for-payment` raises the bill if it is not yet raised (never twice), and
+`submit-for-scrutiny` files a paid case for a client that saw the payment first;
+it is refused while the bill is unpaid (`E07043`). The case stores the demand id
+(`FilingDemand`) and acts only on that demand. The demand is raised with no
+actor, so it cannot be cancelled over REST; any participant may pay it.
+
+**What is charged** is per-state configuration (`PMT-01`): two business rules
+(spec 0019) seeded from `data/seed/<state>/payments/` into that state's
+deployment, under the same codes everywhere:
+
+- `FILING_UPFRONT_PROCESSES`: whether upfront process payment is offered
+  (`PMT-05`), and per process type the rounds payable upfront and the default
+  (`PMT-08`, `PAY-10`, `PAY-11`), which may depend on the case (Kerala's notice
+  on delay condonation).
+- `FILING_FEES`: the bill's lines from the case's facts: distinct advocates of
+  the complainants (a party in person never counts, `PMT-02`), advocates per
+  complainant (for the caps), the sum of the cheque amounts (the complaint-fee
+  slab), whether delay condonation applies against today (`REF-04`), the number
+  of affidavits, and the upfront process rounds and addresses per accused.
+
+`apps.cases.services.fee_rules` checks both sides against its contract on every
+evaluation, as scrutiny does for its CHECKS rule. A rule that cannot be read
+refuses the payment step (`E07040`); the signature that triggered it stands, and
+the case waits in `PENDING_PAYMENT`.
+
+**Upfront process payment** (efiling §19.2) is chosen per accused and process
+type: `rounds` within the state's range and `address_ids`, the accused's own
+addresses. A process type the filer has not chosen is billed at the state's
+default, at every address of the accused. Each line states rate x addresses x
+rounds (`PAY-13`).
+
+**Resubmission** (`LIFE-12`): after a correction the bill is drawn again and what
+was already paid on the case's filing bills is netted off, head by head; process
+court fee paid works as the case's pool (`PMT-04`). An increase is raised as a
+new demand for the balance; no increase skips payment. Nothing is refunded.
+
+```
+GET /cases/{case_id}/fees
+```
+
+```json
+{
+  "case_id": "uuid",
+  "case_status": "PENDING_PAYMENT",
+  "currency": "INR",
+  "lines": [
+    { "charge_type": "COMPLAINT_FEE", "description": "Complaint Fee — cheques totalling ₹50000",
+      "quantity": "1.00", "unit_amount": "250.00", "amount": "250.00",
+      "quantity_breakdown": {}, "account_head": "" },
+    { "charge_type": "PROCESS_COURT_FEE", "description": "Summons — Accused #1 (Suresh Patel)",
+      "quantity": "2.00", "unit_amount": "2.00", "amount": "4.00",
+      "quantity_breakdown": { "addresses": 2, "rounds": 1 }, "account_head": "" }
+  ],
+  "total_amount": "254.00",
+  "already_paid": "0.00",
+  "amount_due": "254.00",
+  "problems": [],
+  "demand": { "demand_id": "uuid", "demand_number": "DMD-2026-000001", "status": "RAISED",
+              "total_amount": "254.00", "paid_amount": "0.00", "due_amount": "254.00" }
+}
+```
+
+```
+PUT /cases/{case_id}/upfront-processes
+{ "processes": [ { "case_participant_id": "uuid", "process_type": "SUMMONS",
+                   "rounds": 2, "address_ids": ["uuid", "uuid"] } ] }
+```
+
+Returns the same body as `GET`: `offered`, the `process_types` with their
+rounds, and each accused with their addresses and processes (`is_default` until
+chosen).
 
 ## 9. Design Decisions and Open Questions
 
@@ -1998,6 +2082,11 @@ CREATE INDEX ON representation (advocate_id, is_active);
 | GET | `/cases/{id}/affidavit` | Get the case's affidavit |
 | POST | `/cases/{id}/submit-for-signing` | Advance to signing |
 | POST | `/cases/{id}/participants/{id}/sign` | Record signature |
+| POST | `/cases/{id}/submit-for-payment` | Move to payment and raise the bill (also done by the last signature) |
+| POST | `/cases/{id}/submit-for-scrutiny` | File a paid case (also done by payment) |
+| GET | `/cases/{id}/fees` | The filing bill, line by line, and the demand to pay (§8.1) |
+| GET | `/cases/{id}/upfront-processes` | Upfront process options and each accused's rounds and addresses (§8.1) |
+| PUT | `/cases/{id}/upfront-processes` | Set upfront process rounds and addresses (draft, or correction with the accused open) |
 
 ## 14. References
 

@@ -50,6 +50,12 @@ urlpatterns = [
         views.SubmitForScrutinyView.as_view(),
         name="case-submit-for-scrutiny",
     ),
+    path("cases/<uuid:case_id>/fees/", views.CaseFeesView.as_view(), name="case-fees"),
+    path(
+        "cases/<uuid:case_id>/upfront-processes/",
+        views.CaseUpfrontProcessesView.as_view(),
+        name="case-upfront-processes",
+    ),
     path(
         "cases/<uuid:case_id>/documents/",
         views.CaseDocumentListView.as_view(),
