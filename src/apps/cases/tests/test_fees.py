@@ -7,6 +7,7 @@ import datetime
 from decimal import Decimal
 
 import pytest
+from django.db import transaction
 from django.urls import reverse
 
 from apps.api.errors import BusinessError
@@ -19,6 +20,7 @@ from apps.cases.models import (
     FilingDemand,
     FilingDemandStatus,
     ParticipantRole,
+    Representation,
     SigningPackageStatus,
     UpfrontProcessChoice,
 )
@@ -593,6 +595,204 @@ class TestResubmission:
         case = Case.objects.get(pk=draft)
         assert case.status == CaseStatus.UNDER_SCRUTINY
         assert FilingDemand.objects.filter(case=case).count() == 1
+
+    def raise_and_pay(self, case_id, user):
+        """Raise the bill as the last signature does, and pay it; the case is filed."""
+        with transaction.atomic():
+            case = Case.objects.select_for_update().get(pk=case_id)
+            case.status = CaseStatus.PENDING_PAYMENT
+            case.save()
+            fees.raise_filing_demand(case, user)
+        pay_demand(FilingDemand.objects.get(case_id=case_id).demand_id, user)
+        assert Case.objects.get(pk=case_id).status == CaseStatus.UNDER_SCRUTINY
+
+    def end_representations(self, case_id, count):
+        for representation in Representation.objects.filter(
+            case_id=case_id, case_participant=complainant_of(case_id)
+        )[:count]:
+            Representation.objects.filter(pk=representation.pk).update(is_active=False)
+
+    def test_a_head_that_rose_is_offset_by_heads_that_fell(
+        self, client, make_user, user, draft, pdf
+    ):
+        complete(client, draft, pdf)
+        represent(client, make_user, draft, count=2)
+        self.raise_and_pay(draft, user)
+        self.correct(draft)
+        # One advocate leaves: welfare fund 200 -> 100, stipend 50 -> 25 (-125).
+        self.end_representations(draft, 1)
+        set_cheque_amount(draft, 60000)  # complaint fee 250 -> 500 (+250)
+
+        body = bill(client, draft)
+
+        # 549 paid, 674 now: only the 125 increase is due, not the 250 rise.
+        assert (body["already_paid"], body["total_amount"]) == ("549.00", "674.00")
+        assert body["amount_due"] == "125.00"
+
+    def test_a_total_no_higher_than_paid_is_not_billed(self, client, make_user, user, draft, pdf):
+        complete(client, draft, pdf)
+        represent(client, make_user, draft, count=3)
+        self.raise_and_pay(draft, user)
+        self.correct(draft)
+        # Two advocates leave (-250) as the complaint fee rises a slab (+250).
+        self.end_representations(draft, 2)
+        set_cheque_amount(draft, 60000)
+
+        body = bill(client, draft)
+
+        assert body["total_amount"] == body["already_paid"] == "674.00"
+        assert body["amount_due"] == "0.00"
+
+    def choose_rounds(self, case_id, **rounds):
+        """Set the accused's rounds per process type, at every address they have."""
+        accused = accused_of(case_id)
+        addresses = [str(a.pk) for a in fees.accused_addresses(fees._accused(accused.case)[0])]
+        for process_type, (count, at) in rounds.items():
+            UpfrontProcessChoice.objects.update_or_create(
+                case_participant=accused,
+                process_type=process_type,
+                defaults={"case": accused.case, "rounds": count, "address_ids": addresses[:at]},
+            )
+
+    def file_with_four_rounds_at_two_addresses(self, client, user, draft, pdf):
+        """Sign and pay a case whose process fee is 32: summons and warrant, 4 rounds x 2."""
+        complainant = complete(client, draft, pdf)
+        accused = accused_of(draft)
+        response = client.patch(
+            reverse("case-participant-detail", args=[accused.pk]),
+            {"addresses": [ADDRESS_DEFAULTS, SECOND_ADDRESS]},
+            format="json",
+        )
+        assert response.status_code == 200, response.json()
+        self.choose_rounds(draft, SUMMONS=(4, 2), WARRANT=(4, 2))
+        Person.objects.filter(pk=complainant["person_id"]).update(user=user)
+        assert submit(client, draft, "signing").status_code == 200
+        open_signing_package(user, draft)
+        signed = sign(
+            client, draft, complainant["case_participant_id"], signed_document(user, draft)
+        )
+        assert signed.status_code == 200, signed.json()
+        demand_id = FilingDemand.objects.get(case_id=draft).demand_id
+        assert Demand.objects.get(pk=demand_id).total_amount == Decimal("282.00")
+        pay_demand(demand_id, user)
+        return complainant
+
+    def test_a_lower_total_after_correction_skips_payment(self, client, user, draft, pdf, today):
+        complainant = self.file_with_four_rounds_at_two_addresses(client, user, draft, pdf)
+        self.correct(draft)
+        # Process fee 32 -> 2, while delay condonation now attaches its 20 fee.
+        self.choose_rounds(draft, SUMMONS=(1, 1), WARRANT=(0, 0), NOTICE=(0, 0))
+        make_late(today)
+
+        self.resign(client, user, draft, complainant)
+
+        # 282 paid, 272 now: not increased, so no demand and on to scrutiny.
+        case = Case.objects.get(pk=draft)
+        assert case.status == CaseStatus.UNDER_SCRUTINY
+        assert FilingDemand.objects.filter(case=case).count() == 1
+
+    def test_an_increase_is_raised_for_the_increase_only(self, client, user, draft, pdf, today):
+        complainant = self.file_with_four_rounds_at_two_addresses(client, user, draft, pdf)
+        self.correct(draft)
+        # Process fee 32 -> 18, delay condonation +20: 282 -> 288.
+        self.choose_rounds(draft, SUMMONS=(1, 1), WARRANT=(4, 2), NOTICE=(0, 0))
+        make_late(today)
+
+        self.resign(client, user, draft, complainant)
+
+        second = FilingDemand.objects.get(case_id=draft, status=FilingDemandStatus.OPEN)
+        demand = Demand.objects.get(pk=second.demand_id)
+        assert demand.total_amount == Decimal("6.00")
+        (item,) = demand.items.all()
+        assert item.charge_type == "DELAY_CONDONATION_FEE"
+        assert item.metadata["credited_from_other_heads"] == "14.00"
+        assert "already_paid" not in item.metadata
+        pay_demand(demand.pk, user)
+        assert Case.objects.get(pk=draft).status == CaseStatus.UNDER_SCRUTINY
+
+
+def _line(charge_type, amount):
+    amount = Decimal(amount)
+    return {
+        "charge_type": charge_type,
+        "description": charge_type.title(),
+        "quantity": Decimal(2),
+        "unit_amount": amount / 2,
+        "amount": amount,
+        "metadata": {"quantity_breakdown": {"rounds": 2}},
+    }
+
+
+class TestNetting:
+    """``_net``: only an increase in the total is collected (LIFE-12)."""
+
+    def due(self, items, paid):
+        return [(line["charge_type"], line["amount"]) for line in fees._net(items, paid)]
+
+    def test_nothing_paid_bills_every_line_as_drawn(self):
+        items = [_line("COURT_FEE", "10"), _line("COMPLAINT_FEE", "250")]
+
+        assert fees._net(items, {}) == items
+
+    def test_a_head_rise_is_offset_by_a_head_fall(self):
+        items = [_line("ADVOCATE_WELFARE_FUND", "100"), _line("COMPLAINT_FEE", "500")]
+        paid = {"ADVOCATE_WELFARE_FUND": Decimal("200"), "COMPLAINT_FEE": Decimal("250")}
+
+        (line,) = fees._net(items, paid)
+
+        assert (line["charge_type"], line["amount"]) == ("COMPLAINT_FEE", Decimal("150"))
+        assert line["metadata"] == {
+            "already_paid": "250",
+            "credited_from_other_heads": "100.00",
+        }
+        assert (line["quantity"], line["unit_amount"]) == (Decimal(1), Decimal("150"))
+        assert line["description"] == "Complaint_Fee (balance)"
+
+    @pytest.mark.parametrize("paid_fund", ["250.01", "400"])  # total equal, then lower
+    def test_a_total_no_higher_than_paid_bills_nothing(self, paid_fund):
+        items = [_line("ADVOCATE_WELFARE_FUND", "0.01"), _line("COMPLAINT_FEE", "500")]
+        paid = {"ADVOCATE_WELFARE_FUND": Decimal(paid_fund), "COMPLAINT_FEE": Decimal("250")}
+
+        assert fees._net(items, paid) == []
+
+    def test_a_head_no_longer_billed_is_credited(self):
+        items = [_line("COMPLAINT_FEE", "500")]
+        paid = {"STIPEND_STAMP": Decimal("75"), "COMPLAINT_FEE": Decimal("250")}
+
+        assert self.due(items, paid) == [("COMPLAINT_FEE", Decimal("175"))]
+
+    def test_credit_from_other_heads_goes_to_lines_in_bill_order(self):
+        items = [
+            _line("DELAY_CONDONATION_FEE", "20"),
+            _line("COMPLAINT_FEE", "500"),
+            _line("PROCESS_COURT_FEE", "4"),
+        ]
+        paid = {"COMPLAINT_FEE": Decimal("250"), "COURT_FEE": Decimal("30")}
+
+        assert self.due(items, paid) == [
+            ("COMPLAINT_FEE", Decimal("240")),
+            ("PROCESS_COURT_FEE", Decimal("4")),
+        ]
+
+    def test_what_is_billed_is_the_total_less_what_was_paid(self):
+        items = [
+            _line("COURT_FEE", "12.50"),
+            _line("ADVOCATE_WELFARE_FUND", "100"),
+            _line("COMPLAINT_FEE", "1000"),
+            _line("PROCESS_COURT_FEE", "6"),
+            _line("PROCESS_COURT_FEE", "8"),
+        ]
+        paid = {
+            "COURT_FEE": Decimal("12.50"),
+            "ADVOCATE_WELFARE_FUND": Decimal("300"),
+            "COMPLAINT_FEE": Decimal("500"),
+            "PROCESS_COURT_FEE": Decimal("10"),
+            "STIPEND_STAMP": Decimal("75"),
+        }
+
+        billed = sum(line["amount"] for line in fees._net(items, paid))
+
+        assert billed == sum(i["amount"] for i in items) - sum(paid.values())
 
 
 class TestFeeRuleContract:

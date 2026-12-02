@@ -1712,10 +1712,14 @@ addresses. A process type the filer has not chosen is billed at the state's
 default, at every address of the accused. Each line states rate x addresses x
 rounds (`PAY-13`).
 
-**Resubmission** (`LIFE-12`): after a correction the bill is drawn again and what
-was already paid on the case's filing bills is netted off, head by head; process
-court fee paid works as the case's pool (`PMT-04`). An increase is raised as a
-new demand for the balance; no increase skips payment. Nothing is refunded.
+**Resubmission** (`LIFE-12`): after a correction the bill is drawn again and
+everything already paid on the case's filing bills is netted off its total. Only
+an increase in the total is collected, as a new demand for exactly that amount; a
+total no higher than what was paid skips payment. Nothing is refunded. Payments go
+first to their own head (process court fee paid works as the case's pool,
+`PMT-04`), so each head stays billed to its own account; what was paid on heads
+that now cost less is then credited against the rest, in bill order (the line's
+`metadata.credited_from_other_heads`).
 
 ```
 GET /cases/{case_id}/fees

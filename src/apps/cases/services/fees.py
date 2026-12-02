@@ -14,9 +14,13 @@ confirms it. This module never takes money and never sets a balance.
 
 What is charged comes from the state's rules (``fee_rules``); the case only
 supplies facts. After a correction the bill is drawn again and only the
-increase is raised; a lower bill raises nothing and skips payment, with no
-refund (``LIFE-12``). Process court fee already paid is netted the same way,
-as the case's pool (``PMT-04``).
+increase in its total is raised; a bill no higher than what was paid raises
+nothing and skips payment, with no refund (``LIFE-12``). Process court fee
+already paid is netted the same way, as the case's pool (``PMT-04``).
+
+Lock order: the case row, then its ``FilingDemand`` rows. Every path that
+takes both keeps it, so a payment notice and a filer's request at the same
+moment queue one behind the other instead of deadlocking.
 """
 
 import logging
@@ -298,31 +302,48 @@ def _paid_by_charge(case):
 
 
 def _net(items, paid):
-    """Take what was already paid off the bill, head by head (``LIFE-12``, ``PMT-04``).
+    """Take what was already paid off the bill; what is left is the increase (``LIFE-12``).
 
-    Paid amounts are applied to each charge type's lines in order. A line
-    paid in full is dropped; a line paid in part is billed for the rest.
-    Nothing is refunded where a head now costs less.
+    Only an increase in the total is collected: the lines returned add up to
+    the bill's total less everything paid, or nothing when that is not more.
+    Paid amounts go first to each charge type's own lines, in order, so a head
+    stays billed to its own account (process court fee as the case's pool,
+    ``PMT-04``). What was paid on heads that now cost less, or no longer apply,
+    is then credited against the remaining lines in order. A line covered in
+    full is dropped; one covered in part is billed for the rest. Nothing is
+    refunded.
     """
     remaining = dict(paid)
-    billed = []
+    balances = []
     for item in items:
         credit = min(remaining.get(item["charge_type"], ZERO), item["amount"])
         if credit:
             remaining[item["charge_type"]] -= credit
-        due = item["amount"] - credit
+        if item["amount"] > credit:
+            balances.append((item, credit))
+    surplus = sum(remaining.values(), ZERO)
+    billed = []
+    for item, credit in balances:
+        offset = min(surplus, item["amount"] - credit)
+        surplus -= offset
+        due = item["amount"] - credit - offset
         if due <= 0:
             continue
-        if credit:
+        if credit or offset:
+            metadata = {**item["metadata"]}
+            metadata.pop("quantity_breakdown", None)
+            if credit:
+                metadata["already_paid"] = str(credit)
+            if offset:
+                metadata["credited_from_other_heads"] = str(offset)
             item = {
                 **item,
                 "quantity": Decimal(1),
                 "unit_amount": due,
                 "amount": due,
                 "description": f"{item['description']} (balance)",
-                "metadata": {**item["metadata"], "already_paid": str(credit)},
+                "metadata": metadata,
             }
-            item["metadata"].pop("quantity_breakdown", None)
         billed.append(item)
     return billed
 
@@ -527,16 +548,29 @@ def on_payment_completed(demand_id, demand_paid):
     Once the case's open bill is fully paid, the case is filed and goes to
     scrutiny. A demand the case did not raise, a part payment, or one already
     acted on changes nothing. Returns whether the case moved.
+
+    The case is locked before its bill, as everywhere else (see the module
+    docstring): a filer asking for scrutiny at the same moment then waits for
+    this, or this for them, instead of the two deadlocking.
     """
     if not demand_paid:
         return False
     with transaction.atomic():
-        filing_demand = FilingDemand.objects.select_for_update().filter(demand_id=demand_id).first()
-        if filing_demand is None or filing_demand.status != FilingDemandStatus.OPEN:
+        # A bill never changes case, so its case can be read before locking.
+        case_id = (
+            FilingDemand.objects.filter(demand_id=demand_id)
+            .values_list("case_id", flat=True)
+            .first()
+        )
+        if case_id is None:
+            return False
+        case = Case.objects.select_for_update().get(pk=case_id)
+        # Read again under the lock: the filer may have settled it meanwhile.
+        filing_demand = FilingDemand.objects.select_for_update().get(demand_id=demand_id)
+        if filing_demand.status != FilingDemandStatus.OPEN:
             return False
         if not Demand.objects.filter(pk=demand_id, status=DemandStatus.PAID).exists():
             return False
-        case = Case.objects.select_for_update().get(pk=filing_demand.case_id)
         filing_demand.status = FilingDemandStatus.PAID
         filing_demand.save(update_fields=["status", "updated_at"])
         if case.status != CaseStatus.PENDING_PAYMENT:
