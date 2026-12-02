@@ -1214,3 +1214,15 @@ It was held by the Magistrate, Bench clerk / Reader and Typist in Kerala and Guj
 > | Evidence is marked separately by party | Exhibits is split into three sub-sections only where this is Yes (`CFL-07`) | No | No | Yes |
 
 > | Exhibits | 13 | 12 | In Kerala only: Evidence of the complainant; Evidence of the accused; Other evidence | Orders linked to it |
+
+---
+
+## Placing one advocate's cases together as later work (cause-list-generation.md `ENH-02`)
+
+**Dropped 2026-12-01.** Advocate is now a sort criterion in this version.
+
+**Now:** `CLG-17` of [`cause-list-generation.md`](cause-list-generation.md).
+
+### From cause-list-generation.md §6
+
+> | `ENH-02` | In a later version, more criteria can be added to the master list — for example, placing one advocate's cases together. |
