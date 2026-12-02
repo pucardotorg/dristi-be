@@ -36,7 +36,7 @@ from apps.parties.models import PAN_CIN_REQUIRED_MESSAGE
 from apps.pdf.services.documents import delete_documents
 
 from .. import errors
-from ..access import get_filing_side_case, get_viewable_case
+from ..access import require_case_editor, require_case_viewer
 from ..models import (
     EVIDENCE_ORDERING,
     PARTICIPANT_ORDERING,
@@ -71,7 +71,6 @@ from .contacts import contacts_of, first, load_contacts
 from .services import (
     PREVIEW_TTL_SECONDS,
     clear_preview_cache,
-    get_case,
     get_detail_sections,
     get_preview_cache_key,
     lock_case,
@@ -88,7 +87,7 @@ def get_preview(case_id, user):
     Every write clears the entry (``services.touch``), so a cached preview is
     never stale. Access is checked before the cache is read.
     """
-    return preview_data(get_viewable_case(case_id, user))
+    return preview_data(require_case_viewer(case_id, user))
 
 
 def preview_data(case):
@@ -166,7 +165,7 @@ ADVOCATE_NUMBER_MESSAGE = "Please do not enter the advocate's number here."
 
 def validate_case(case_id, user):
     """Return ``(is_valid, errors)`` for ``user``'s case."""
-    problems = validation_errors(get_case(case_id, user))
+    problems = validation_errors(require_case_editor(case_id, user, editable=False))
     return not problems, problems
 
 
@@ -678,7 +677,7 @@ def _transition(case_id, user, from_status, to_status, check=None, **fields):
     A callable value in ``fields`` is called with the locked case.
     """
     with transaction.atomic():
-        case = lock_case(get_case(case_id, user))
+        case = lock_case(require_case_editor(case_id, user, editable=False))
         if case.status != from_status:
             raise BusinessError(
                 errors.INVALID_STATUS_TRANSITION,
@@ -714,7 +713,7 @@ def record_signature(case_id, case_participant_id, user, signature_document_id):
     completes the package. Anyone on the filing side may record it.
     """
     with transaction.atomic():
-        case = lock_case(get_filing_side_case(case_id, user))
+        case = lock_case(require_case_editor(case_id, user, editable=False))
         if case.status != CaseStatus.PENDING_SIGN:
             raise BusinessError(
                 errors.INVALID_STATUS_TRANSITION,
@@ -786,7 +785,7 @@ def return_to_draft(case_id, user, reason):
     ``reason``.
     """
     with transaction.atomic():
-        case = lock_case(get_filing_side_case(case_id, user))
+        case = lock_case(require_case_editor(case_id, user, editable=False))
         if case.status != CaseStatus.PENDING_SIGN:
             raise BusinessError(
                 errors.INVALID_STATUS_TRANSITION,

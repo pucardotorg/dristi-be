@@ -741,9 +741,9 @@ is answered, registration steps keep their group, and this part waits.
 Separate work (court-scoped access) uses this module to:
 
 * validate a filed case's establishment with `court_level = ESTABLISHMENT`, and its courtroom with `courtrooms(establishment_id)`;
-* replace the global `cases.view_case` read in `get_viewable_case` with `is_court_reader`.
+* replace the global `cases.view_case` read in `get_viewable_case` (now `require_case_viewer`) with `is_court_reader`.
 
-**Reads: done.** `Case.establishment_id` (a UUID, like `ScrutinyRound.establishment_id`) is set by scrutiny when the case's first round opens (`ports.place_case`). `apps.cases.access.get_viewable_case` lets in the filing side, then `is_court_reader(user, case.establishment_id, courtroom)`, the courtroom being `case.court_id` once scrutiny has chosen it (`PENDING_REGISTRATION`, `REGISTERED`). `cases.view_case` no longer grants reading; court staff get no write. Establishment staff off the chosen courtroom's list stop reading through the cases API, read literally from `RLE-06` until P-5 is answered. Validating the establishment and courtroom on the case is still open.
+**Reads: done.** `Case.establishment_id` (a UUID, like `ScrutinyRound.establishment_id`) is set by scrutiny when the case's first round opens (`ports.place_case`). `apps.cases.access.require_case_viewer` lets in the filing side, then every party once filed, then `is_court_reader(user, case.establishment_id, courtroom)`, the courtroom being `case.court_id` once the case is `REGISTERED`. Scrutiny chooses the courtroom at Forward (`SCR-16`), but registration happens at the establishment (scrutiny PRD `SCR-07`; §4: courtroom staff take over from Cognisance onward), so establishment readers keep reading in `PENDING_REGISTRATION`. `cases.view_case` no longer grants reading; court staff get no write. Once the case is registered, establishment staff off the chosen courtroom's list stop reading through the cases API, read literally from `RLE-06` until P-5 is answered. Validating the establishment and courtroom on the case is still open.
 
 #### 10.4 0011 workflows
 

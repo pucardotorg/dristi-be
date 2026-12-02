@@ -33,7 +33,7 @@ from django.utils import timezone
 
 from apps.api.errors import BusinessError, define
 from apps.cases import errors as case_errors
-from apps.cases.access import get_filing_side_case, get_viewable_case
+from apps.cases.access import require_case_editor, require_case_viewer
 from apps.cases.models import Case, CaseDocument, CaseEvidence, CaseStatus
 from apps.cases.services import correction, numbering
 from apps.cases.services.case_types import EvidenceType, get_config
@@ -75,12 +75,12 @@ def filing_side_case(case_id, user):
 
     The case's court staff may read it too (``RLE-06``, ``apps.cases.access``).
     """
-    return get_viewable_case(case_id, user)
+    return require_case_viewer(case_id, user)
 
 
 def filing_side_case_for_action(case_id, user):
     """Return the case if ``user`` is on its filing side (``ROLE-01``–``ROLE-05``), or raise NotFound."""
-    return get_filing_side_case(case_id, user)
+    return require_case_editor(case_id, user, editable=False)
 
 
 def move_case(case, status):

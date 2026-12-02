@@ -90,22 +90,36 @@ def test_a_case_moved_to_another_establishment_is_read_there(case, officer, othe
     assert none_found(officer, case)
 
 
-def test_once_a_courtroom_is_chosen_its_staff_read_it(case, officer, courtroom):
-    on_the_list = make_user(CASE_REGISTERER, at=courtroom)
-    assert all_found(on_the_list, case)  # an action at a courtroom reads at its establishment
-
+def test_establishment_staff_read_it_while_it_waits_to_be_registered(
+    case, officer, registerer, courtroom
+):
+    # Registration happens at the establishment (SCR-07), after Forward chose the courtroom.
     rounds.forward(case.pk, officer)
     case.refresh_from_db()
     assert (case.status, case.court_id) == (CaseStatus.PENDING_REGISTRATION, courtroom.pk)
 
+    assert all_found(registerer, case)
+    assert all_found(officer, case)
+
+
+def test_once_registered_the_courtrooms_staff_read_it(case, officer, registerer, courtroom):
+    on_the_list = make_user(CASE_REGISTERER, at=courtroom)
+    assert all_found(on_the_list, case)  # an action at a courtroom reads at its establishment
+    rounds.forward(case.pk, officer)
+    rounds.register(case.pk, registerer)
+    case.refresh_from_db()
+    assert case.status == CaseStatus.REGISTERED
+
     assert all_found(on_the_list, case)
 
 
-def test_once_a_courtroom_is_chosen_establishment_staff_off_its_list_do_not(
+def test_once_registered_establishment_staff_off_the_courtrooms_list_do_not(
     case, officer, registerer
 ):
-    # The selector read literally; whether they keep reading is open (spec 0029 P-5).
+    # The courtroom takes over from Cognisance (scrutiny PRD §4); whether the
+    # establishment's staff keep reading after that is open (spec 0029 P-5).
     rounds.forward(case.pk, officer)
+    rounds.register(case.pk, registerer)
 
     assert none_found(officer, case)
     assert none_found(registerer, case)
