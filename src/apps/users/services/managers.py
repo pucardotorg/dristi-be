@@ -34,6 +34,26 @@ class UserManager(BaseUserManager):
         extra_fields.setdefault("is_superuser", False)
         return self._create_user(mobile_number, password, **extra_fields)
 
+    def create_employee(self, mobile_number, password, *, name, email=None, **extra_fields):
+        """Create a court employee's account (spec 0040 #2).
+
+        Already past the citizen wizard, with no citizen role and no admin
+        access. The caller validates ``password`` against the password policy.
+        """
+        if not name:
+            raise ValueError("An employee needs a name.")
+        extra_fields.update(
+            name=name,
+            email=email,
+            is_employee=True,
+            is_staff=False,
+            is_superuser=False,
+            role=None,
+            # Literal rather than the enum: importing models here would be circular.
+            registration_status="COMPLETE",
+        )
+        return self._create_user(mobile_number, password, **extra_fields)
+
     def create_superuser(self, mobile_number, password=None, **extra_fields):
         """Create an admin account, already past the registration wizard."""
         extra_fields.setdefault("is_staff", True)

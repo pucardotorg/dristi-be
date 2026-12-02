@@ -21,7 +21,7 @@ from apps.organizations.tests.court_factories import (
     make_role,
     make_user,
 )
-from apps.users.models import Role
+from apps.users.models import User
 
 from . import court_actions as actions
 
@@ -165,9 +165,8 @@ class CourtRoleAdminTests(TwoCourtsMixin, TestCase):
     def test_an_error_on_a_read_only_field_is_shown_not_a_500(self):
         user = make_user()
         assignment = assign(user, self.room_a1, make_role("TYPIST", [actions.EDIT]))
-        # Registered as a citizen after being given court access.
-        user.role = Role.LITIGANT
-        user.save()
+        # Given court access before spec 0040, and not yet converted.
+        User.objects.filter(pk=user.pk).update(is_employee=False)
         listed = CourtroomAssignment.objects.get(user=user)
         for url, row in (
             ("admin:organizations_roleassignment_change", assignment),
@@ -177,7 +176,7 @@ class CourtRoleAdminTests(TwoCourtsMixin, TestCase):
                 page = reverse(url, args=[row.pk])
                 response = self.client.post(page, {"is_active": "on"})
                 self.assertEqual(response.status_code, 200)
-                self.assertIn("citizen account", str(response.context["adminform"].form.errors))
+                self.assertIn("employee's account", str(response.context["adminform"].form.errors))
                 # Unticking it, to remove the access, still works.
                 self.assertEqual(self.client.post(page, {}).status_code, 302)
                 row.refresh_from_db()

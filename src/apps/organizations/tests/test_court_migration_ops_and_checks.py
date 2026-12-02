@@ -19,7 +19,7 @@ from apps.organizations.tests.court_factories import (
     make_user,
 )
 from apps.organizations.tests.factories import make_organization
-from apps.users.models import Role
+from apps.users.models import User
 
 from . import court_actions as actions
 
@@ -177,19 +177,18 @@ class DatabaseCheckTests(TwoCourtsMixin, TestCase):
         RoleAssignment.objects.update(is_active=False)
         self.assertEqual(self.ids(), [])
 
-    def test_a_citizen_account_holding_court_access(self):
+    def test_a_non_employee_account_holding_court_access(self):
         self.make_courts()
         user = make_user()
         assign(user, self.room_a1, make_role("TYPIST", [actions.EDIT]))
-        # Registered as a citizen after being given court access.
-        user.role = Role.LITIGANT
-        user.save()
+        # Given court access before spec 0040, and not yet converted.
+        User.objects.filter(pk=user.pk).update(is_employee=False)
         messages = checks.check_court_data(None, databases=["default"])
         self.assertEqual([message.id for message in messages], ["organizations.W002"] * 2)
         self.assertEqual(
             {type(message.obj) for message in messages}, {RoleAssignment, CourtroomAssignment}
         )
-        self.assertTrue(all("citizen account" in message.msg for message in messages))
+        self.assertTrue(all("employee's account" in message.msg for message in messages))
 
     def test_a_listed_courtroom_that_is_not_a_courtroom(self):
         self.make_courts()
