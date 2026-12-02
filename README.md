@@ -375,6 +375,8 @@ Copy `.env.example` to `.env` for local development. See `.env.prod.example` for
 | `PAYMENT_STATUS_POLL_MAX_INTERVAL_SECONDS` | Cap of the doubling poll interval | `21600` |
 | `PAYMENT_STATUS_POLL_BATCH_SIZE` | Provider transactions checked per poller run | `200` |
 | `PAYMENT_BATCH_MAX_DEMANDS` | Most demands one cross-demand payment may cover | `50` |
+| `PAYMENT_CONFIRM_THROTTLE_RATE` | Per-user rate of payer-requested status checks (`POST .../confirm/`); blank disables it | `10/min` |
+| `PAYMENT_CONFIRM_MIN_INTERVAL_SECONDS` | Least time between two provider checks of one payment asked for by its payer; a check sooner returns the payment as it is | `30` |
 | `PAYMENT_MOCK_CALLBACK_BASE_URL` | API origin the mock provider's form posts back to (local only) | `http://localhost:8000` |
 
 ## Services included

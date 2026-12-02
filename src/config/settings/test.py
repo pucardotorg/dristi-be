@@ -63,6 +63,7 @@ PAYMENT_PROVIDERS = {"mock": "apps.payments.providers.mock.MockPaymentProvider"}
 PAYMENT_DEFAULT_PROVIDER = "mock"
 PAYMENT_CALLBACK_THROTTLE_RATE = ""
 PAYMENT_COLLECTION_LOOKUP_THROTTLE_RATE = ""
+PAYMENT_CONFIRM_THROTTLE_RATE = ""
 
 # No Redis in tests: the notification event bus is process-local (spec 0031).
 NOTIFICATIONS_EVENT_BUS = "apps.notifications.bus.InMemoryNotificationBus"

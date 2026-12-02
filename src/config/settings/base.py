@@ -672,6 +672,10 @@ PAYMENT_STATUS_POLL_MAX_INTERVAL_SECONDS = env.int(
 )
 PAYMENT_STATUS_POLL_BATCH_SIZE = env.int("PAYMENT_STATUS_POLL_BATCH_SIZE", default=200)
 PAYMENT_BATCH_MAX_DEMANDS = env.int("PAYMENT_BATCH_MAX_DEMANDS", default=50)
+# Payer-requested status checks (POST .../confirm/): a per-user rate (blank
+# disables it) and the least time between two provider calls for one payment.
+PAYMENT_CONFIRM_THROTTLE_RATE = env("PAYMENT_CONFIRM_THROTTLE_RATE", default="10/min")
+PAYMENT_CONFIRM_MIN_INTERVAL_SECONDS = env.int("PAYMENT_CONFIRM_MIN_INTERVAL_SECONDS", default=30)
 # Origin the mock provider's form posts back to (the API's own origin); empty
 # posts to a relative path. Unused by real providers.
 PAYMENT_MOCK_CALLBACK_BASE_URL = env("PAYMENT_MOCK_CALLBACK_BASE_URL", default="")

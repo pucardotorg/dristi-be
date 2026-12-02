@@ -863,6 +863,24 @@ a `ProviderStatus`. Callback, poll and cancel all go through it, under
 * **Replacing a provider** needs no code: register the new one in `PAYMENT_PROVIDERS`, point `PAYMENT_DEFAULT_PROVIDER` at it while keeping the old one registered (the environment-driven settings take extra names in `PAYMENT_REGISTERED_PROVIDERS`, so registration never depends on being the default), wait until `manage.py payments_provider_usage <old>` reports no `PENDING` payments (at most the old provider's `pending_horizon`), then remove the old entry and its addon. Historic payments keep their `provider` and `provider_reference` forever.
 * **`MockPaymentProvider`** is the local/test default. It returns a `REDIRECT_FORM` that posts straight to the callback endpoint with the outcome taken from `provider_options["outcome"]` (`SUCCESS`, `FAILED`, `PENDING`, `NOT_FOUND`) and `trusted=True`, so the full browser flow runs without any gateway. A system check rejects it in production.
 
+#### 9.9 Payer-requested confirmation
+
+`POST /api/v1/payments/payments/{id}/confirm/` and
+`POST /api/v1/payments/batches/{batch_id}/confirm/` let the payer ask for the
+outcome as soon as they are back from the gateway, instead of waiting for the
+poller (#9.7). The callback (#9.6) can fail for reasons the payer cannot fix (an
+undecryptable or uncorrelatable return, a verification timeout, a closed tab);
+the payment then stays `PENDING` until the poller's first check, minutes later.
+
+* No request body; the response is the matching `GET`. The client never sends an outcome, so a confirm cannot forge one.
+* Case scoped like `GET` (a payment the caller cannot see is `404 E00105`); only the payment's creator may confirm it (`403 E06017`).
+* Only a `PENDING` payment with a provider transaction is checked: `fetch_status`, then `apply_provider_status` (#9.5), with all its guards. The status changes only on the provider's answer. Any other payment is returned as it is, with no provider call.
+* A payment at an `ATTESTED` provider (e.g. offline, [`0032`](0032-addon-offline-payment.md)) is never checked: only a recorded collection completes it, and its expiry is left to the poller. Confirm returns it as it is.
+* The check sets `last_polled_at`, so the poller does not re-check at once. It leaves `poll_count` (the poller's backoff exponent) alone, so a payer refreshing the return page never stretches out the poller's next check. A transaction checked in the last `PAYMENT_CONFIRM_MIN_INTERVAL_SECONDS`, by a confirm or by the poller, is not checked again; concurrent confirms make one provider call.
+* A provider error is logged and the payment is returned `PENDING`; the poller finishes the job. Confirm never answers `503` for a provider outage.
+* Throttled per user (`PAYMENT_CONFIRM_THROTTLE_RATE`, `429 E00110`).
+* Client flow: remember the `payment_id` (or `batch_id`) before redirecting to the gateway; on the return page call `confirm` once; read `GET` until the status is not `PENDING`. The callback redirect's `status`, and its `UNKNOWN` when it matched no payment, are hints only.
+
 ### 10. Immutability
 
 Once a payment is `SUCCESS`:
@@ -900,6 +918,8 @@ The callback is the one exception: it redirects a browser (#9.6).
 | POST | `/api/v1/payments/payments/{id}/cancel/` | Cancel a non-terminal payment (the whole batch, if it is in one) |
 | POST | `/api/v1/payments/batches/` | Pay across several demands in one transaction |
 | GET | `/api/v1/payments/batches/{batch_id}/` | Retrieve the payments of one batch |
+| POST | `/api/v1/payments/payments/{id}/confirm/` | Ask the provider for the outcome now (#9.9) |
+| POST | `/api/v1/payments/batches/{batch_id}/confirm/` | The same for a batch (#9.9) |
 | GET | `/api/v1/payments/providers/options/` | Payment options of the default provider (#12.4) |
 | POST | `/api/v1/payments/providers/{provider}/_callback` | Provider return/callback; public, redirects (#9.6) |
 
@@ -1092,7 +1112,7 @@ when this module was implemented.)
 | `E06014` | `PROVIDER_REJECTED` | 422 | provider refused to start the payment (`ProviderPermanentError`, #9.4) |
 | `E06015` | `PROVIDER_UNAVAILABLE` | 503 | provider unreachable while starting the payment (`ProviderTransientError`, #9.4) |
 | `E06016` | `PROVIDER_REPLAY_MISMATCH` | 409 | idempotent replay produced a different `provider_payment_id` (#9.4) |
-| `E06017` | `NOT_PAYMENT_CREATOR` | 403 | cancelling someone else's payment (#13) |
+| `E06017` | `NOT_PAYMENT_CREATOR` | 403 | cancelling or confirming someone else's payment (#9.9, #13) |
 | `E06018` | `BATCH_TOO_LARGE` | 400 | more selections than `PAYMENT_BATCH_MAX_DEMANDS` (#12.3) |
 | `E06019` | `DEMAND_REPEATED_IN_BATCH` | 400 | same demand twice in one batch (#12.3) |
 | `E06020` | `PROVIDER_OPTION_INVALID` | 400 | provider rejected a `provider_options` value; `field` = `provider_options.<key>` |
@@ -1219,6 +1239,8 @@ Read in `config.settings.base` from environment variables, documented in
 | `PAYMENT_STATUS_POLL_MAX_INTERVAL_SECONDS` | `21600` | backoff cap |
 | `PAYMENT_STATUS_POLL_BATCH_SIZE` | `200` | payments per poller run |
 | `PAYMENT_BATCH_MAX_DEMANDS` | `50` | cap on demands in one batch (#12.3) |
+| `PAYMENT_CONFIRM_THROTTLE_RATE` | `10/min` | per user, on the confirm endpoints (#9.9); blank disables it |
+| `PAYMENT_CONFIRM_MIN_INTERVAL_SECONDS` | `30` | least time between two provider checks of one payment asked for by its payer (#9.9) |
 
 Provider timeouts, retries and pending windows are provider attributes and live
 in the addon's own settings block, not here.
