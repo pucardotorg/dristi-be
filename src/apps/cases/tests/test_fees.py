@@ -395,6 +395,7 @@ class TestOtherStates:
         assert "PROCESS_COURT_FEE" not in found
 
 
+@pytest.mark.usefixtures("case_routing")
 class TestPayment:
     def test_signing_raises_the_bill_and_payment_files_the_case(self, client, user, draft, pdf):
         signed_case(client, user, draft, pdf)
@@ -550,6 +551,7 @@ class TestPayment:
         assert after["demand"] is None
 
 
+@pytest.mark.usefixtures("case_routing")
 class TestResubmission:
     """LIFE-12: recalculated; an increase is collected, otherwise payment is skipped."""
 
@@ -612,24 +614,31 @@ class TestResubmission:
         )[:count]:
             Representation.objects.filter(pk=representation.pk).update(is_active=False)
 
-    def test_a_head_that_rose_is_offset_by_heads_that_fell(
+    def test_an_account_that_rose_is_billed_though_another_fell(
         self, client, make_user, user, draft, pdf
     ):
         complete(client, draft, pdf)
         represent(client, make_user, draft, count=2)
         self.raise_and_pay(draft, user)
         self.correct(draft)
-        # One advocate leaves: welfare fund 200 -> 100, stipend 50 -> 25 (-125).
+        # One advocate leaves: welfare fund 200 -> 100, stipend 50 -> 25 (-125),
+        # both paid into one account.
         self.end_representations(draft, 1)
         set_cheque_amount(draft, 60000)  # complaint fee 250 -> 500 (+250)
 
         body = bill(client, draft)
 
-        # 549 paid, 674 now: only the 125 increase is due, not the 250 rise.
+        # The total rose by 125, but the complaint fee's account gets its full 250.
         assert (body["already_paid"], body["total_amount"]) == ("549.00", "674.00")
-        assert body["amount_due"] == "125.00"
+        assert body["amount_due"] == "250.00"
+        due = fees.draw_bill(Case.objects.get(pk=draft))["due_items"]
+        assert [(i["charge_type"], i["amount"]) for i in due] == [
+            ("COMPLAINT_FEE", Decimal("250.00"))
+        ]
 
-    def test_a_total_no_higher_than_paid_is_not_billed(self, client, make_user, user, draft, pdf):
+    def test_a_total_no_higher_than_paid_still_bills_an_account_that_rose(
+        self, client, make_user, user, draft, pdf
+    ):
         complete(client, draft, pdf)
         represent(client, make_user, draft, count=3)
         self.raise_and_pay(draft, user)
@@ -641,7 +650,7 @@ class TestResubmission:
         body = bill(client, draft)
 
         assert body["total_amount"] == body["already_paid"] == "674.00"
-        assert body["amount_due"] == "0.00"
+        assert body["amount_due"] == "250.00"
 
     def choose_rounds(self, case_id, **rounds):
         """Set the accused's rounds per process type, at every address they have."""
@@ -677,7 +686,9 @@ class TestResubmission:
         pay_demand(demand_id, user)
         return complainant
 
-    def test_a_lower_total_after_correction_skips_payment(self, client, user, draft, pdf, today):
+    def test_process_fee_paid_is_not_set_against_another_account(
+        self, client, user, draft, pdf, today
+    ):
         complainant = self.file_with_four_rounds_at_two_addresses(client, user, draft, pdf)
         self.correct(draft)
         # Process fee 32 -> 2, while delay condonation now attaches its 20 fee.
@@ -686,32 +697,18 @@ class TestResubmission:
 
         self.resign(client, user, draft, complainant)
 
-        # 282 paid, 272 now: not increased, so no demand and on to scrutiny.
-        case = Case.objects.get(pk=draft)
-        assert case.status == CaseStatus.UNDER_SCRUTINY
-        assert FilingDemand.objects.filter(case=case).count() == 1
-
-    def test_an_increase_is_raised_for_the_increase_only(self, client, user, draft, pdf, today):
-        complainant = self.file_with_four_rounds_at_two_addresses(client, user, draft, pdf)
-        self.correct(draft)
-        # Process fee 32 -> 18, delay condonation +20: 282 -> 288.
-        self.choose_rounds(draft, SUMMONS=(1, 1), WARRANT=(4, 2), NOTICE=(0, 0))
-        make_late(today)
-
-        self.resign(client, user, draft, complainant)
-
+        # 282 paid, 272 now, yet the delay condonation fee's account is owed 20.
         second = FilingDemand.objects.get(case_id=draft, status=FilingDemandStatus.OPEN)
         demand = Demand.objects.get(pk=second.demand_id)
-        assert demand.total_amount == Decimal("6.00")
+        assert demand.total_amount == Decimal("20.00")
         (item,) = demand.items.all()
         assert item.charge_type == "DELAY_CONDONATION_FEE"
-        assert item.metadata["credited_from_other_heads"] == "14.00"
         assert "already_paid" not in item.metadata
         pay_demand(demand.pk, user)
         assert Case.objects.get(pk=draft).status == CaseStatus.UNDER_SCRUTINY
 
 
-def _line(charge_type, amount):
+def _line(charge_type, amount, account_head=""):
     amount = Decimal(amount)
     return {
         "charge_type": charge_type,
@@ -719,12 +716,16 @@ def _line(charge_type, amount):
         "quantity": Decimal(2),
         "unit_amount": amount / 2,
         "amount": amount,
+        "account_head": account_head,
         "metadata": {"quantity_breakdown": {"rounds": 2}},
     }
 
 
+WELFARE_ACCOUNT = "8031-00-102-94-07-00-00-N-V"
+
+
 class TestNetting:
-    """``_net``: only an increase in the total is collected (LIFE-12)."""
+    """``_net``: only the increase going to each account is collected (LIFE-12)."""
 
     def due(self, items, paid):
         return [(line["charge_type"], line["amount"]) for line in fees._net(items, paid)]
@@ -734,65 +735,76 @@ class TestNetting:
 
         assert fees._net(items, {}) == items
 
-    def test_a_head_rise_is_offset_by_a_head_fall(self):
-        items = [_line("ADVOCATE_WELFARE_FUND", "100"), _line("COMPLAINT_FEE", "500")]
-        paid = {"ADVOCATE_WELFARE_FUND": Decimal("200"), "COMPLAINT_FEE": Decimal("250")}
+    def test_a_line_paid_in_part_is_billed_for_the_rest(self):
+        items = [_line("COMPLAINT_FEE", "500")]
 
-        (line,) = fees._net(items, paid)
+        (line,) = fees._net(items, {"COMPLAINT_FEE": Decimal("250")})
 
-        assert (line["charge_type"], line["amount"]) == ("COMPLAINT_FEE", Decimal("150"))
-        assert line["metadata"] == {
-            "already_paid": "250",
-            "credited_from_other_heads": "100.00",
-        }
-        assert (line["quantity"], line["unit_amount"]) == (Decimal(1), Decimal("150"))
+        assert (line["charge_type"], line["amount"]) == ("COMPLAINT_FEE", Decimal("250"))
+        assert line["metadata"] == {"already_paid": "250"}
+        assert (line["quantity"], line["unit_amount"]) == (Decimal(1), Decimal("250"))
         assert line["description"] == "Complaint_Fee (balance)"
 
-    @pytest.mark.parametrize("paid_fund", ["250.01", "400"])  # total equal, then lower
-    def test_a_total_no_higher_than_paid_bills_nothing(self, paid_fund):
-        items = [_line("ADVOCATE_WELFARE_FUND", "0.01"), _line("COMPLAINT_FEE", "500")]
-        paid = {"ADVOCATE_WELFARE_FUND": Decimal(paid_fund), "COMPLAINT_FEE": Decimal("250")}
+    def test_an_account_that_fell_is_not_set_against_one_that_rose(self):
+        items = [
+            _line("ADVOCATE_WELFARE_FUND", "100", WELFARE_ACCOUNT),
+            _line("COMPLAINT_FEE", "500"),
+        ]
+        paid = {WELFARE_ACCOUNT: Decimal("200"), "COMPLAINT_FEE": Decimal("250")}
+
+        assert self.due(items, paid) == [("COMPLAINT_FEE", Decimal("250"))]
+
+    def test_no_account_getting_more_bills_nothing(self):
+        items = [
+            _line("ADVOCATE_WELFARE_FUND", "100", WELFARE_ACCOUNT),
+            _line("COMPLAINT_FEE", "250"),
+        ]
+        paid = {WELFARE_ACCOUNT: Decimal("300"), "COMPLAINT_FEE": Decimal("250")}
 
         assert fees._net(items, paid) == []
 
-    def test_a_head_no_longer_billed_is_credited(self):
+    def test_a_head_no_longer_billed_is_not_credited_elsewhere(self):
         items = [_line("COMPLAINT_FEE", "500")]
         paid = {"STIPEND_STAMP": Decimal("75"), "COMPLAINT_FEE": Decimal("250")}
 
-        assert self.due(items, paid) == [("COMPLAINT_FEE", Decimal("175"))]
+        assert self.due(items, paid) == [("COMPLAINT_FEE", Decimal("250"))]
 
-    def test_credit_from_other_heads_goes_to_lines_in_bill_order(self):
+    def test_heads_sharing_an_account_are_netted_together(self):
         items = [
-            _line("DELAY_CONDONATION_FEE", "20"),
-            _line("COMPLAINT_FEE", "500"),
-            _line("PROCESS_COURT_FEE", "4"),
-        ]
-        paid = {"COMPLAINT_FEE": Decimal("250"), "COURT_FEE": Decimal("30")}
-
-        assert self.due(items, paid) == [
-            ("COMPLAINT_FEE", Decimal("240")),
-            ("PROCESS_COURT_FEE", Decimal("4")),
+            _line("ADVOCATE_WELFARE_FUND", "100", WELFARE_ACCOUNT),
+            _line("STIPEND_STAMP", "150", WELFARE_ACCOUNT),
         ]
 
-    def test_what_is_billed_is_the_total_less_what_was_paid(self):
+        # 250 was paid into the account and 250 goes to it now.
+        assert fees._net(items, {WELFARE_ACCOUNT: Decimal("250")}) == []
+        assert self.due(items, {WELFARE_ACCOUNT: Decimal("200")}) == [
+            ("STIPEND_STAMP", Decimal("50"))
+        ]
+
+    def test_process_court_fee_paid_works_as_a_pool(self):
+        items = [_line("PROCESS_COURT_FEE", "6"), _line("PROCESS_COURT_FEE", "8")]
+
+        assert self.due(items, {"PROCESS_COURT_FEE": Decimal("10")}) == [
+            ("PROCESS_COURT_FEE", Decimal("4"))
+        ]
+
+    def test_what_is_billed_is_each_accounts_increase(self):
         items = [
             _line("COURT_FEE", "12.50"),
-            _line("ADVOCATE_WELFARE_FUND", "100"),
+            _line("ADVOCATE_WELFARE_FUND", "100", WELFARE_ACCOUNT),
             _line("COMPLAINT_FEE", "1000"),
             _line("PROCESS_COURT_FEE", "6"),
             _line("PROCESS_COURT_FEE", "8"),
         ]
         paid = {
             "COURT_FEE": Decimal("12.50"),
-            "ADVOCATE_WELFARE_FUND": Decimal("300"),
+            WELFARE_ACCOUNT: Decimal("300"),
             "COMPLAINT_FEE": Decimal("500"),
             "PROCESS_COURT_FEE": Decimal("10"),
-            "STIPEND_STAMP": Decimal("75"),
         }
 
-        billed = sum(line["amount"] for line in fees._net(items, paid))
-
-        assert billed == sum(i["amount"] for i in items) - sum(paid.values())
+        # Complaint fee +500 and process fee +4; the welfare account's 200 fall is kept.
+        assert sum(line["amount"] for line in fees._net(items, paid)) == Decimal("504")
 
 
 class TestFeeRuleContract:

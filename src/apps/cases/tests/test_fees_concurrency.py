@@ -74,6 +74,7 @@ def race_holding_first_lock(*calls):
     return results
 
 
+@pytest.mark.usefixtures("case_routing")
 def test_a_payment_notice_and_submit_for_scrutiny_do_not_deadlock(client, user, draft, pdf):
     signed_case(client, user, draft, pdf)
     filing_demand = FilingDemand.objects.get(case_id=draft)

@@ -1713,13 +1713,13 @@ default, at every address of the accused. Each line states rate x addresses x
 rounds (`PAY-13`).
 
 **Resubmission** (`LIFE-12`): after a correction the bill is drawn again and
-everything already paid on the case's filing bills is netted off its total. Only
-an increase in the total is collected, as a new demand for exactly that amount; a
-total no higher than what was paid skips payment. Nothing is refunded. Payments go
-first to their own head (process court fee paid works as the case's pool,
-`PMT-04`), so each head stays billed to its own account; what was paid on heads
-that now cost less is then credited against the rest, in bill order (the line's
-`metadata.credited_from_other_heads`).
+what was already paid on the case's filing bills is netted off, account by
+account. A line's account is its `account_head`, or its charge type where it has
+none. Money paid into one account is never set against another's: an account
+that now gets more is billed its full increase, even where another account now
+gets less. Process court fee lines share one account, so what was paid on them
+works as the case's pool (`PMT-04`). An increase is raised as a new demand for
+the balance; no account getting more skips payment. Nothing is refunded.
 
 ```
 GET /cases/{case_id}/fees

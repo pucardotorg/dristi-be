@@ -14,9 +14,10 @@ confirms it. This module never takes money and never sets a balance.
 
 What is charged comes from the state's rules (``fee_rules``); the case only
 supplies facts. After a correction the bill is drawn again and only the
-increase in its total is raised; a bill no higher than what was paid raises
-nothing and skips payment, with no refund (``LIFE-12``). Process court fee
-already paid is netted the same way, as the case's pool (``PMT-04``).
+increase is raised, account by account: money paid into one account is never
+set against another's. No account getting more raises nothing and skips
+payment, with no refund (``LIFE-12``). Process court fee already paid is
+netted the same way, as the case's pool (``PMT-04``).
 
 Lock order: the case row, then its ``FilingDemand`` rows. Every path that
 takes both keeps it, so a payment notice and a filer's request at the same
@@ -290,52 +291,51 @@ def _item(line, case):
     }
 
 
-def _paid_by_charge(case):
-    """Return ``{charge type: amount}`` already paid on the case's filing demands."""
+def _account(line):
+    """Return the account a bill line is paid into: its account head, else its charge type.
+
+    A line with no account head is taken to have an account of its own. This
+    is close to, not the same as, how the payment gateway picks a line's
+    scheme: it uses the account head only where its scheme map names it, and
+    several heads may share one scheme.
+    """
+    return line.get("account_head") or line["charge_type"]
+
+
+def _paid_by_account(case):
+    """Return ``{account: amount}`` already paid on the case's filing demands."""
     demand_ids = FilingDemand.objects.filter(case=case).values("demand_id")
     paid = defaultdict(lambda: ZERO)
-    for charge_type, amount in DemandItem.objects.filter(
+    for account_head, charge_type, amount in DemandItem.objects.filter(
         demand_id__in=demand_ids, status=DemandItemStatus.PAID
-    ).values_list("charge_type", "paid_amount"):
-        paid[charge_type] += amount
+    ).values_list("account_head", "charge_type", "paid_amount"):
+        paid[_account({"account_head": account_head, "charge_type": charge_type})] += amount
     return paid
 
 
 def _net(items, paid):
-    """Take what was already paid off the bill; what is left is the increase (``LIFE-12``).
+    """Take what was already paid off the bill, account by account (``LIFE-12``, ``PMT-04``).
 
-    Only an increase in the total is collected: the lines returned add up to
-    the bill's total less everything paid, or nothing when that is not more.
-    Paid amounts go first to each charge type's own lines, in order, so a head
-    stays billed to its own account (process court fee as the case's pool,
-    ``PMT-04``). What was paid on heads that now cost less, or no longer apply,
-    is then credited against the remaining lines in order. A line covered in
-    full is dropped; one covered in part is billed for the rest. Nothing is
-    refunded.
+    Only the increase going to each account is collected: what was paid into
+    an account is applied to that account's lines in order, and never to
+    another account's, so money is not moved between accounts. A line paid in
+    full is dropped; a line paid in part is billed for the rest. Nothing is
+    refunded where an account now gets less. Process court fee lines share one
+    account, so what was paid on them works as the case's pool (``PMT-04``).
     """
     remaining = dict(paid)
-    balances = []
-    for item in items:
-        credit = min(remaining.get(item["charge_type"], ZERO), item["amount"])
-        if credit:
-            remaining[item["charge_type"]] -= credit
-        if item["amount"] > credit:
-            balances.append((item, credit))
-    surplus = sum(remaining.values(), ZERO)
     billed = []
-    for item, credit in balances:
-        offset = min(surplus, item["amount"] - credit)
-        surplus -= offset
-        due = item["amount"] - credit - offset
+    for item in items:
+        account = _account(item)
+        credit = min(remaining.get(account, ZERO), item["amount"])
+        if credit:
+            remaining[account] -= credit
+        due = item["amount"] - credit
         if due <= 0:
             continue
-        if credit or offset:
-            metadata = {**item["metadata"]}
+        if credit:
+            metadata = {**item["metadata"], "already_paid": str(credit)}
             metadata.pop("quantity_breakdown", None)
-            if credit:
-                metadata["already_paid"] = str(credit)
-            if offset:
-                metadata["credited_from_other_heads"] = str(offset)
             item = {
                 **item,
                 "quantity": Decimal(1),
@@ -374,7 +374,7 @@ def draw_bill(case, *, strict=True):
     facts = fee_facts(case, selection)
     items = [item for line in fee_rules.fee_lines(facts) if (item := _item(line, case))]
     total = sum((item["amount"] for item in items), ZERO)
-    paid = _paid_by_charge(case)
+    paid = _paid_by_account(case)
     due_items = _net(items, paid)
     return {
         "items": items,
