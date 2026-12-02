@@ -2,6 +2,7 @@
 
 import datetime
 import itertools
+import json
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -25,6 +26,7 @@ from apps.cases.services.case_types import (
     EvidenceType,
     get_config,
 )
+from apps.core.models import BusinessRule
 from apps.files.tests.factories import make_file
 from apps.organizations import services as court_services
 from apps.organizations.enums import CourtLevel
@@ -33,8 +35,9 @@ from apps.parties.models import Person
 from apps.parties.tests.factories import make_address
 from apps.scrutiny import court_actions as actions
 from apps.scrutiny import ports
-from apps.scrutiny.enums import FlagTarget
-from apps.scrutiny.models import ScrutinyRound
+from apps.scrutiny.checks import routing
+from apps.scrutiny.enums import Decision, FlagTarget
+from apps.scrutiny.models import ScrutinyRound, ScrutinyRuleBinding
 from apps.scrutiny.services import flags
 from apps.users.models import RegistrationStatus
 
@@ -90,6 +93,31 @@ def make_establishment(code, name):
         name=name,
         organization_type=OrganizationType.MAGISTRATE_COURT,
         court_level=CourtLevel.ESTABLISHMENT,
+    )
+
+
+ROUTING_RULE = "SCRUTINY_ROUTING_TEST"
+
+
+def route_to(establishment=None, *, output=None):
+    """Bind a ROUTING rule sending new cases to ``establishment``, or returning ``output``."""
+    result = output if output is not None else {"establishment": establishment.code}
+    BusinessRule.objects.update_or_create(
+        code=ROUTING_RULE,
+        defaults={
+            "name": "Test routing",
+            "engine": BusinessRule.RuleEngineType.RULE_ENGINE,
+            "rule_expression": json.dumps(result),
+            "rule_input_schema": routing.ROUTING_INPUT_SCHEMA,
+            "rule_output_schema": routing.ROUTING_OUTPUT_SCHEMA,
+            "is_active": True,
+        },
+    )
+    ScrutinyRuleBinding.objects.update_or_create(
+        decision=Decision.ROUTING,
+        organization=None,
+        is_active=True,
+        defaults={"rule_code": ROUTING_RULE},
     )
 
 

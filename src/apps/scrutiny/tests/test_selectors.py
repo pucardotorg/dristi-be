@@ -222,6 +222,40 @@ def test_registration_list_and_detail(officer, registerer, filer, establishment)
     assert detail["allowed_actions"] == ["start", "register", "send_back"]
 
 
+def test_details_prefill_the_courtroom_chosen_earlier(
+    case, officer, registerer, filer, establishment
+):
+    first = add_courtroom(establishment, "Courtroom 1")
+    second = add_courtroom(establishment, "Courtroom 2")
+    detail = selectors.scrutiny_detail(case, open_round(case), officer)
+    assert detail["courtroom"] is None
+    assert [room["name"] for room in detail["courtrooms"]] == [
+        "Courtroom 1",
+        "Courtroom 2",
+        "Main courtroom",
+    ]
+
+    rounds.forward(case.pk, officer, courtroom_id=second.pk)
+    detail = selectors.registration_detail(case, open_round(case), registerer)
+    assert detail["courtroom"] == {"id": second.pk, "name": "Courtroom 2"}
+    assert len(detail["courtrooms"]) == 3
+
+    rounds.registration_send_back(case.pk, registerer, "Re-check the affidavit.")
+    correct_amount(case, filer, 2)
+    responses.submit_correction(case.pk, filer)
+    enter(case, CaseStatus.UNDER_SCRUTINY)
+    detail = selectors.scrutiny_detail(case, open_round(case), officer)
+    assert detail["courtroom"] == {"id": second.pk, "name": "Courtroom 2"}
+
+    # A deactivated choice is not pre-filled, nor offered.
+    second.is_active = False
+    second.save()
+    detail = selectors.scrutiny_detail(case, open_round(case), officer)
+    assert detail["courtroom"] is None
+    assert first.pk in {room["id"] for room in detail["courtrooms"]}
+    assert second.pk not in {room["id"] for room in detail["courtrooms"]}
+
+
 def test_registration_detail_needs_a_forwarded_case(case, officer):
     with pytest.raises(NotFound):
         selectors.registration_detail(case, open_round(case), officer)
@@ -450,7 +484,7 @@ def test_history_through_registration(case, officer, registerer, filer, establis
     assert [e["text"] for e in entries if e["kind"] in ("FORWARDED", "REGISTERED")] == [
         "Forwarded · Main courtroom",
         "Forwarded · Courtroom 1",
-        f"Registered · CC/1/{timezone.now().year}",
+        f"Registered · CC/1/{timezone.now().year} · Courtroom 1",
     ]
 
 

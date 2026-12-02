@@ -28,6 +28,16 @@ def django_db_setup(django_db_setup, django_db_blocker):
         call_command("seed", *paths, "--strict", stdout=StringIO())
 
 
+@pytest.fixture
+def case_routing(db):
+    """Route filed cases to a court establishment (spec 0024 #2.5); core/ seeds no rule."""
+    from apps.scrutiny.tests.factories import make_establishment, route_to
+
+    establishment = make_establishment("FILED_CASES", "Filed cases court")
+    route_to(establishment)
+    return establishment
+
+
 # -- integration marker and scenario IDs (spec 0037 §2 rule 6 and §15) -------
 
 

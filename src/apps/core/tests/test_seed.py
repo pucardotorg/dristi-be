@@ -26,6 +26,7 @@ from apps.locations.models import Location
 from apps.messaging.models import MessageTemplate
 from apps.organizations.models import CourtRole, Organization
 from apps.pdf.models import PDFTemplate, PDFTemplateVersion
+from apps.scrutiny.checks import routing
 from apps.scrutiny.models import ScrutinyRuleBinding
 
 EXAMPLE_DIR = settings.BASE_DIR.parent / "data" / "seed" / "example"
@@ -614,6 +615,8 @@ class TestDirectoryAndFlags:
             "pan": "Pan Card",
             "epic_id": "Voter ID",
         }
+        # The example state routes every case to its establishment (spec 0024 #2.5).
+        assert routing.routed_establishment().code == "ERN_NI_COURT"
         # The example scrutiny roles hold their PRD roles' actions (spec 0029 #10.1).
         officer = CourtRole.objects.get(code="SCRUTINY_OFFICER", establishment__isnull=True)
         assert set(officer.actions.values_list("action", flat=True)) == {

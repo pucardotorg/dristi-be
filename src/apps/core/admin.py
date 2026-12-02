@@ -18,7 +18,7 @@ from .models import (
     Language,
     PublicConfiguration,
 )
-from .rules.forms import BusinessRuleAdminForm
+from .rules.forms import BusinessRuleAdminForm, delete_refusal
 
 # Longest trace shown back to the author before it is truncated.
 DRY_RUN_TRACE_DISPLAY_CHARS = 4000
@@ -133,6 +133,12 @@ class BusinessRuleAdmin(AuditUserAdminMixin, SimpleHistoryAdmin):
             if len(trace) > DRY_RUN_TRACE_DISPLAY_CHARS:
                 trace = trace[:DRY_RUN_TRACE_DISPLAY_CHARS] + "… (truncated)"
             messages.info(request, f"Dry run trace: {trace}")
+
+    def has_delete_permission(self, request, obj=None):
+        """Hide delete for a rule a consumer depends on, here and in the bulk delete action."""
+        if obj is not None and delete_refusal(obj):
+            return False
+        return super().has_delete_permission(request, obj)
 
 
 class LanguageAdminForm(forms.ModelForm):

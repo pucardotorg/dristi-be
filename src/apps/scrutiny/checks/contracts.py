@@ -162,7 +162,7 @@ def _validate(validator, instance, label):
         for error in validator.iter_errors(instance)
     )
     if problems:
-        raise ContractError(f"{label} breaks the CHECKS contract: " + "; ".join(problems))
+        raise ContractError(f"{label} breaks the contract: " + "; ".join(problems))
 
 
 def validate_input(facts):

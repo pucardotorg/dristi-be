@@ -20,8 +20,10 @@ from apps.organizations import selectors as court
 
 from .. import court_actions as actions
 from .. import errors, ports
+from ..checks import routing
 from ..enums import FlagStatus, FlagTarget, RoundDecision, RoundStage, RoutingReason
 from ..models import ScrutinyFlag, ScrutinyRound
+from ..selectors import prefilled_courtroom
 
 logger = logging.getLogger(__name__)
 
@@ -55,10 +57,15 @@ def open_round(case, visit_id=None, routing_reason=""):
         if current is not None:
             return current
         previous = ScrutinyRound.objects.filter(case=case).order_by("-created_at").first()
-        establishment_id = previous.establishment_id if previous else ports.establishment_id(case)
+        if previous is not None:
+            establishment_id = previous.establishment_id
+        else:
+            # The ROUTING rule names it once, at the first round (#2.5).
+            routed = routing.establishment_for(case)
+            establishment_id = routed.pk if routed else None
         if establishment_id is None:
             logger.error(
-                "event=SCRUTINY_ROUND_NOT_OPENED case=%s reason=no establishment configured",
+                "event=SCRUTINY_ROUND_NOT_OPENED case=%s reason=the routing rule named no active establishment",
                 case.pk,
             )
             raise BusinessError(errors.SCRUTINY_NOT_CONFIGURED)
@@ -256,7 +263,7 @@ def _decide_at_scrutiny(
         if register != court.can(actor, actions.REGISTER, round_.establishment_id):
             raise BusinessError(errors.ACTION_NOT_FOR_ROLES)
         case = lock_case(case_id, expected_version)
-        courtroom = _choose_courtroom(round_.establishment_id, courtroom_id)
+        courtroom = _choose_courtroom(round_, courtroom_id)
         type_code, stored_type = _choose_registration_type(
             round_.establishment_id, registration_type
         )
@@ -281,14 +288,23 @@ def _decide_at_scrutiny(
     return round_
 
 
-def _choose_courtroom(establishment_id, courtroom_id):
-    """Return the chosen courtroom of the establishment; nothing is pre-selected (``SCR-16``)."""
-    rooms = ports.courtrooms(establishment_id)
-    if courtroom_id is None and len(rooms) == 1:
-        return rooms[0]
-    for room in rooms:
-        if courtroom_id is not None and str(room.pk) == str(courtroom_id):
+def _choose_courtroom(round_, courtroom_id):
+    """Return the courtroom for Forward or Register (``SCR-16``).
+
+    One sent must be an active courtroom of the establishment. Omitted, the
+    pre-filled one is used while still active, else the only courtroom.
+    """
+    rooms = ports.courtrooms(round_.establishment_id)
+    if courtroom_id is not None:
+        for room in rooms:
+            if str(room.pk) == str(courtroom_id):
+                return room
+    else:
+        room = prefilled_courtroom(round_, rooms)
+        if room is not None:
             return room
+        if len(rooms) == 1:
+            return rooms[0]
     raise BusinessError(errors.COURTROOM_REQUIRED, field="courtroom_id")
 
 
@@ -320,18 +336,27 @@ def _acknowledged_open_items(round_, acknowledged):
 
 
 def register(
-    case_id, actor, *, registration_type="", acknowledge_open_items=False, expected_version=None
+    case_id,
+    actor,
+    *,
+    courtroom_id=None,
+    registration_type="",
+    acknowledge_open_items=False,
+    expected_version=None,
 ):
-    """Register a forwarded case (#6.1): the type chosen at Forward may be changed, and is final."""
+    """Register a forwarded case (#6.1): Forward's courtroom and type may be changed; both are final."""
     with transaction.atomic():
         round_ = lock_open_round(case_id, RoundStage.REGISTRATION)
         require(actor, round_, actions.REGISTER)
         case = lock_case(case_id, expected_version)
+        courtroom = _choose_courtroom(round_, courtroom_id)
         type_code, stored_type = _choose_registration_type(
             round_.establishment_id, registration_type, preselected=round_.registration_type
         )
         open_items = _acknowledged_open_items(round_, acknowledge_open_items)
-        round_.registration_type = stored_type
+        if case.court_id != courtroom.pk:
+            ports.set_court(case, courtroom.pk)
+        round_.courtroom_id, round_.registration_type = courtroom.pk, stored_type
         _decide(
             round_,
             actor,

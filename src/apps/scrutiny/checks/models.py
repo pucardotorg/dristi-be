@@ -59,11 +59,23 @@ class ScrutinyRuleBinding(BaseModel, BaseActivatableModel, BaseAuditableModel):
         return f"{self.decision} @ {where} -> {self.rule_code}"
 
     def clean(self):
-        """Validate the rule code's format; the admin dry-runs the rule itself."""
+        """Validate the rule code's format and scope; the admin dry-runs the rule itself.
+
+        ROUTING is bound only as the national default: each deployment has one
+        establishment (``RLE-00``, spec 0024 #2.5), and a binding on an
+        organization would never be read.
+        """
         super().clean()
         if self.rule_code and not CODE_RE.fullmatch(self.rule_code):
             raise ValidationError(
                 {"rule_code": "Must be uppercase snake_case matching ^[A-Z0-9_]+$."}
+            )
+        if self.decision == Decision.ROUTING and self.organization_id:
+            raise ValidationError(
+                {
+                    "organization": "A ROUTING binding is the national default only: "
+                    "every filed case goes to the deployment's one establishment."
+                }
             )
 
     def save(self, *args, **kwargs):

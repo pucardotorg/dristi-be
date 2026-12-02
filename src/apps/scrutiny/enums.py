@@ -7,6 +7,7 @@ class Decision(models.TextChoices):
     """A decision scrutiny delegates to a business rule bound per jurisdiction (#2.4)."""
 
     CHECKS = "CHECKS", "Advisory checks"
+    ROUTING = "ROUTING", "Case routing"
 
 
 class RoundStage(models.TextChoices):
