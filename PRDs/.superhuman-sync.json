@@ -632,9 +632,9 @@
     "dropped-ideas.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-_zbeNwNLPs",
       "title": "Dropped Ideas",
-      "contentHash": "6a3956d36e99",
-      "pageUpdatedAt": 1795792761.546,
-      "note": "2026-11-03: 'Where the next hearing is entered' section appended at the end; status and callout updated. `sections` not recorded. 2026-11-04: 'Cap on upfront channel-fee rounds (PMT-12)' section appended at the end; status and callout updated. `sections` not recorded. 2026-11-17: four case-file sections (CFL-13; CFL-16–18; CFL-20; CFL-23/25) appended at the end; status and callout updated. `sections` not recorded. 2026-11-17: CFL-27–30 section appended; status updated. 2026-11-18: ACC-3 section appended; callout date updated. 2026-11-20: Application onboarder role section appended; status and callout date updated. `sections` not recorded. 2026-11-23: PSS-03 section appended at the end; status and callout date updated. `sections` not recorded. 2026-11-25: Documents tab detail section (DSB-05, DSB-07–DSB-11, DSB-22, part of DSB-23) appended at the end; status and callout date updated. `sections` not recorded. 2026-11-25: the 'Now' line of the Documents tab section patched. 2026-11-27: patched in place for the catalogue's (26)-(27) round (table cells via table_rows_manage, changed blocks replaced, Status and callout by text replace). 2026-11-27: six template sections (SHC-06–08, BLK-10c/i/d, TMP-04/05, TMP-11, TMP-08a/16, SHC-03) appended at the end; Status updated. 2026-11-27: five evidence-marking sections (DSB-13/14, DSB-15, EVM-25, Evidence marker role, CFL-07 split by party) appended at the end in two blocks; Status updated. `sections` not recorded.",
+      "contentHash": "a64a7660755f",
+      "pageUpdatedAt": 1796189622.625,
+      "note": "2026-11-03: 'Where the next hearing is entered' section appended at the end; status and callout updated. `sections` not recorded. 2026-11-04: 'Cap on upfront channel-fee rounds (PMT-12)' section appended at the end; status and callout updated. `sections` not recorded. 2026-11-17: four case-file sections (CFL-13; CFL-16–18; CFL-20; CFL-23/25) appended at the end; status and callout updated. `sections` not recorded. 2026-11-17: CFL-27–30 section appended; status updated. 2026-11-18: ACC-3 section appended; callout date updated. 2026-11-20: Application onboarder role section appended; status and callout date updated. `sections` not recorded. 2026-11-23: PSS-03 section appended at the end; status and callout date updated. `sections` not recorded. 2026-11-25: Documents tab detail section (DSB-05, DSB-07–DSB-11, DSB-22, part of DSB-23) appended at the end; status and callout date updated. `sections` not recorded. 2026-11-25: the 'Now' line of the Documents tab section patched. 2026-11-27: patched in place for the catalogue's (26)-(27) round (table cells via table_rows_manage, changed blocks replaced, Status and callout by text replace). 2026-11-27: six template sections (SHC-06–08, BLK-10c/i/d, TMP-04/05, TMP-11, TMP-08a/16, SHC-03) appended at the end; Status updated. 2026-11-27: five evidence-marking sections (DSB-13/14, DSB-15, EVM-25, Evidence marker role, CFL-07 split by party) appended at the end in two blocks; Status updated. `sections` not recorded. 2026-12-02: ENH-02 (cause-list-generation) section appended at the end; callout date updated. `sections` not recorded.",
       "calloutElementId": "cl-e-XQNr8pNU"
     },
     "office-management.md": {
@@ -925,8 +925,8 @@
     "cause-list-generation.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-1hS7eP_meC",
       "title": "Cause List Generation",
-      "contentHash": "e40d86677858",
-      "pageUpdatedAt": 1795761193.024,
+      "contentHash": "960ef7996219",
+      "pageUpdatedAt": 1796189608.923,
       "calloutElementId": "cl-F3EnmA4_Ed",
       "sections": [
         {
@@ -1010,7 +1010,7 @@
           "hash": "ce1681d713e9"
         }
       ],
-      "note": " 2026-11-27: patched in place for the catalogue's (26)-(27) round (table cells via table_rows_manage, changed blocks replaced, Status and callout by text replace)."
+      "note": " 2026-11-27: patched in place for the catalogue's (26)-(27) round (table cells via table_rows_manage, changed blocks replaced, Status and callout by text replace). 2026-12-02: v1.10-v1.11 patched in place (CLG-02 and CLG-03 note cells updated, CLG-17 rows added, ENH-02 row deleted, Status and callout by text replace); `sections` hashes not refreshed. CLG-17 ID cell is plain text, not monospace."
     },
     "landing-page.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-t8yAVm_QV-",
