@@ -45,7 +45,7 @@ COURTROOM_CHOSEN_STATUSES = (CaseStatus.REGISTERED,)
 # Editable: a draft, and a case sent back for correction (writes in scope only).
 EDITABLE_STATUSES = (CaseStatus.DRAFT_IN_PROGRESS, CaseStatus.PENDING_CORRECTION)
 # Also editable until the case is first paid for and filed: an edit sends it
-# back to draft first (``services.reopen_for_editing``). A corrected case
+# back to draft first (``services._reopened_if_changed``). A corrected case
 # waiting to be signed or paid again is not: its changes were limited to the
 # correction scope.
 REOPENED_BY_EDIT = (CaseStatus.PENDING_SIGN, CaseStatus.PENDING_PAYMENT)

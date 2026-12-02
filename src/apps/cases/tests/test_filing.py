@@ -33,6 +33,8 @@ from apps.esign.models import ESignTransaction
 from apps.files.tests.factories import make_file
 from apps.parties.models import Institution, Person
 from apps.parties.tests.factories import ADDRESS_DEFAULTS
+from apps.payments.enums import ReferenceType
+from apps.payments.models import Demand, Payment
 
 from .conftest import CHEQUE_INFO, DEMAND_NOTICE_INFO, RETURN_MEMO_INFO, error_codes
 from .test_api import add_cheque, add_evidence, put_section, upload
@@ -238,6 +240,40 @@ def link_role(case_id, role, user):
 
 def set_status(case_id, case_status):
     Case.objects.filter(pk=case_id).update(status=case_status)
+
+
+def start_esign(user, case_id):
+    """Start an e-signature on the case's filing, as the signing flow does."""
+    ESignTransaction.objects.create(
+        module="cases",
+        entity_type=EntityType.CASE_FILING.value,
+        entity_id=str(case_id),
+        signer=user,
+        provider="mock",
+        source_file_id=str(uuid.uuid4()),
+        status=ESignStatus.PENDING.value,
+        expires_at=timezone.now() + timezone.timedelta(minutes=15),
+    )
+
+
+def start_payment(case_id, demand_status, payment_status):
+    """Raise a filing demand on the case and record one payment against it."""
+    demand = Demand.objects.create(
+        demand_number=f"D-{uuid.uuid4().hex[:8]}",
+        case_id=case_id,
+        reference_type=ReferenceType.CASE_FILING,
+        reference_id=str(case_id),
+        status=demand_status,
+    )
+    Payment.objects.create(
+        payment_number=f"P-{uuid.uuid4().hex[:8]}",
+        demand=demand,
+        amount="100.00",
+        currency="INR",
+        status=payment_status,
+        client_request_id=uuid.uuid4().hex,
+        initiated_at=timezone.now(),
+    )
 
 
 class TestAffidavit:
@@ -2261,6 +2297,63 @@ class TestEditingBeforeFiling:
         assert (response.status_code, error_codes(response)) == (409, {None: ["E07039"]})
         assert Case.objects.get(pk=draft).status == CaseStatus.PENDING_SIGN
 
+    @pytest.mark.parametrize("step", [None, "payment"], ids=["pending sign", "pending payment"])
+    def test_a_save_that_changes_nothing_keeps_the_status_and_signatures(
+        self, client, draft, signed, step
+    ):
+        if step:
+            assert submit(client, draft, step).status_code == 200
+        before = Case.objects.get(pk=draft).status
+
+        response = put_affidavit(client, draft, Case.objects.get(pk=draft).affidavit)
+
+        assert response.status_code == 200
+        assert Case.objects.get(pk=draft).status == before
+        participant = CaseParticipant.objects.get(pk=signed["case_participant_id"])
+        assert participant.has_signed is True
+        assert (
+            ComplaintSigningPackage.objects.filter(
+                case_id=draft, status=SigningPackageStatus.SUPERSEDED
+            ).count()
+            == 0
+        )
+
+    def test_a_save_that_changes_nothing_passes_while_a_signature_is_in_progress(
+        self, client, user, draft, signed
+    ):
+        start_esign(user, draft)
+
+        response = put_affidavit(client, draft, Case.objects.get(pk=draft).affidavit)
+
+        assert response.status_code == 200
+        assert Case.objects.get(pk=draft).status == CaseStatus.PENDING_SIGN
+
+    @pytest.mark.parametrize(
+        "demand_status, payment_status",
+        [("RAISED", "INITIATED"), ("RAISED", "PENDING"), ("PAID", "SUCCESS")],
+    )
+    def test_a_change_is_refused_once_a_payment_has_started(
+        self, client, draft, signed, demand_status, payment_status
+    ):
+        submit(client, draft, "payment")
+        start_payment(draft, demand_status, payment_status)
+        affidavit = Case.objects.get(pk=draft).affidavit
+
+        response = put_affidavit(client, draft, "<p>Changed after paying.</p>")
+
+        assert (response.status_code, error_codes(response)) == (409, {None: ["E07040"]})
+        case = Case.objects.get(pk=draft)
+        assert (case.status, case.affidavit) == (CaseStatus.PENDING_PAYMENT, affidavit)
+
+    def test_a_failed_payment_does_not_stop_a_change(self, client, draft, signed):
+        submit(client, draft, "payment")
+        start_payment(draft, "RAISED", "FAILED")
+
+        response = put_affidavit(client, draft, "<p>Changed after a failed payment.</p>")
+
+        assert response.status_code == 200
+        self.assert_back_to_draft_unsigned(draft, signed)
+
     def test_a_filed_case_waiting_for_payment_cannot_change(self, client, draft, signed):
         # Corrected and back in payment: filed before, so it is not reopened.
         submit(client, draft, "payment")
@@ -2271,7 +2364,7 @@ class TestEditingBeforeFiling:
         assert (response.status_code, error_codes(response)) == (409, {None: ["E07001"]})
         assert Case.objects.get(pk=draft).status == CaseStatus.PENDING_PAYMENT
 
-    def test_only_the_filer_edits(self, client_for, other_user, draft, signed):
+    def test_only_the_filing_side_edits(self, client_for, other_user, draft, signed):
         response = put_affidavit(client_for(other_user), draft, "<p>Changed.</p>")
 
         assert response.status_code == 404

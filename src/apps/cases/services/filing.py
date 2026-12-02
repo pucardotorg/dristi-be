@@ -16,7 +16,7 @@ The transitions live here rather than in the workflow service (spec 0021 §7,
 option a). The filer may change the filing until it is first paid for and
 filed: an edit in ``PENDING_SIGN`` or ``PENDING_PAYMENT`` sends the case back
 to ``DRAFT_IN_PROGRESS`` and clears every signature (``LIFE-13``,
-``services.reopen_for_editing``). Once filed, every write in ``services`` and
+``services._reopened_if_changed``). Once filed, every write in ``services`` and
 ``participants`` is refused, except a correction in scope while the case is
 ``PENDING_CORRECTION``.
 """
@@ -25,7 +25,7 @@ import re
 
 from django.core.cache import cache
 from django.db import transaction
-from django.db.models import Prefetch
+from django.db.models import Prefetch, Q
 from django.utils import timezone
 from rest_framework.exceptions import NotFound
 
@@ -98,9 +98,37 @@ def preview_data(case):
     key = get_preview_cache_key(case.pk)
     data = cache.get(key)
     if data is None:
-        data = dict(CasePreviewSerializer(_load_preview(case.pk)).data)
+        data = _assemble(case.pk)
         cache.set(key, data, PREVIEW_TTL_SECONDS)
     return data
+
+
+def _assemble(case_id):
+    return dict(CasePreviewSerializer(_load_preview(case_id)).data)
+
+
+# What signing itself changes, so not part of what was signed.
+_NOT_SIGNED = frozenset(
+    {"status", "updated_at", "has_signed", "signature_document_id", "signed_at"}
+)
+
+
+def signed_content(case):
+    """Return what ``case``'s signatories sign: its filing as assembled now, from the database.
+
+    Comparing it before and after a write tells whether the write changed the
+    filing (spec 0021 §7: a write that changes nothing passes). Leaves out the
+    status, timestamps of change and signatures.
+    """
+    return _without(_assemble(case.pk), _NOT_SIGNED)
+
+
+def _without(value, keys):
+    if isinstance(value, dict):
+        return {key: _without(item, keys) for key, item in value.items() if key not in keys}
+    if isinstance(value, list):
+        return [_without(item, keys) for item in value]
+    return value
 
 
 def _load_preview(case_id):
@@ -796,12 +824,32 @@ def return_to_draft(case_id, user, reason):
     return case
 
 
+# Through the case's ``demands`` (apps.payments points at cases, never the
+# other way): a demand partly or fully paid, or a payment against one that is
+# under way or succeeded. Values of ``payments.enums.DemandStatus`` and
+# ``PaymentStatus``.
+_PAID_DEMAND_STATUSES = ("PARTIALLY_PAID", "PAID")
+_STARTED_PAYMENT_STATUSES = ("INITIATED", "PENDING", "SUCCESS")
+
+
+def payment_started(case):
+    """Whether a payment for ``case`` has started or been made."""
+    return (
+        case.demands.filter(
+            Q(status__in=_PAID_DEMAND_STATUSES) | Q(payments__status__in=_STARTED_PAYMENT_STATUSES)
+        )
+        .distinct()
+        .exists()
+    )
+
+
 def reopen_as_draft(case, user, reason):
     """Move the locked ``case`` back to draft with no signatures (``LIFE-13``).
 
     Shared by ``return_to_draft`` and by an edit made while the case waits for
-    signatures or payment (``services.reopen_for_editing``). Refused with
-    ``SIGNING_IN_PROGRESS`` while an e-signature on the case is under way.
+    signatures or payment (``services._reopened_if_changed``). Refused with
+    ``SIGNING_IN_PROGRESS`` while an e-signature on the case is under way, and
+    with ``PAYMENT_STARTED`` once a payment for it has started or been made.
     """
     if ESignTransaction.objects.filter(
         entity_type=EntityType.CASE_FILING.value,
@@ -809,6 +857,8 @@ def reopen_as_draft(case, user, reason):
         status__in=ACTIVE_STATUSES,
     ).exists():
         raise BusinessError(errors.SIGNING_IN_PROGRESS)
+    if payment_started(case):
+        raise BusinessError(errors.PAYMENT_STARTED)
     _clear_signatures(case, user)
     case.status = CaseStatus.DRAFT_IN_PROGRESS
     case.updated_by = user

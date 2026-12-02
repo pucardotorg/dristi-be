@@ -272,20 +272,27 @@ def get_or_create_case(case_or_draft_id, user):
     return case
 
 
-def reopen_for_editing(case, user):
-    """Send the locked ``case`` back to draft if it is waiting for signatures or payment.
+@contextmanager
+def _reopened_if_changed(case, user):
+    """Run a write on the locked ``case``; send it back to draft if the write changed the filing.
 
-    Only before the case is first filed. Any edit invalidates every signature
-    (efiling ``LIFE-13``), so they are cleared and the signing package
-    superseded, as ``filing.return_to_draft`` does; the filing is then checked
-    and signed again from ``submit-for-signing``. Refused while a signature is
-    being made, so none completes against a changed filing. A no-op otherwise.
+    Only for a case waiting for signatures or payment, never filed. A change
+    invalidates every signature (efiling ``LIFE-13``), so they are cleared and
+    the signing package superseded, as ``filing.return_to_draft`` does; the
+    filing is then checked and signed again from ``submit-for-signing``. That
+    is refused, and the write rolled back, while a signature is being made or
+    once a payment has started. A write that changes nothing (an unchanged
+    autosave) leaves the case and its signatures as they are (spec 0021 §7).
     """
     if not reopens_on_edit(case):
+        yield
         return
-    from .filing import reopen_as_draft
+    from .filing import reopen_as_draft, signed_content
 
-    reopen_as_draft(case, user, "Edited after submitting for signing")
+    before = signed_content(case)
+    yield
+    if signed_content(case) != before:
+        reopen_as_draft(case, user, "Edited after submitting for signing")
 
 
 def lock_case(case):
@@ -308,8 +315,8 @@ def editing(case, user):
     with transaction.atomic():
         case = lock_case(case)
         ensure_editable(case)
-        reopen_for_editing(case, user)
-        yield case
+        with _reopened_if_changed(case, user):
+            yield case
         touch(case, user)
 
 
@@ -319,8 +326,8 @@ def editing_or_creating(case_or_draft_id, user):
     with transaction.atomic():
         case = lock_case(get_or_create_case(case_or_draft_id, user))
         ensure_editable(case)
-        reopen_for_editing(case, user)
-        yield case
+        with _reopened_if_changed(case, user):
+            yield case
         touch(case, user)
 
 
