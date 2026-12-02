@@ -1,0 +1,34 @@
+# The organization tree from spec 0008 §8's example data, plus one
+# jurisdiction-less organization (jurisdictions are only required for *active*
+# organizations on the admin form, not by the model). Loaded once per module,
+# after locations.toml — jurisdictions reference location codes.
+
+[seed]
+model = "organizations.Organization"
+
+[[rows]]
+code = "SUPREME_COURT_INDIA"
+organization_type = "supreme_court"
+name = "Supreme Court of India"
+short_name = "SCI"
+jurisdictions = ["IN"]
+
+[[rows]]
+code = "PATNA_HIGH_COURT"
+organization_type = "high_court"
+name = "Patna High Court"
+short_name = "PHC"
+parent = "SUPREME_COURT_INDIA"
+jurisdictions = ["BR"]
+
+[[rows]]
+code = "PATNA_DISTRICT_COURT"
+organization_type = "district_court"
+name = "Patna District Court"
+parent = "PATNA_HIGH_COURT"
+jurisdictions = ["PATNA"]
+
+[[rows]]
+code = "BIHAR_JUDICIAL_ACADEMY"
+organization_type = "session_court"
+name = "Bihar Judicial Academy"
