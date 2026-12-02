@@ -26,8 +26,8 @@ from apps.cases.services.case_types import (
     EvidenceType,
     get_config,
 )
-from apps.core.models import BusinessRule
 from apps.cases.tests.fees_factories import record_paid_bill
+from apps.core.models import BusinessRule
 from apps.files.tests.factories import make_file
 from apps.organizations import services as court_services
 from apps.organizations.enums import CourtLevel
