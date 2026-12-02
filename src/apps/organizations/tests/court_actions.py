@@ -22,7 +22,7 @@ SEND_BACK = _define("testing.send_back", EST, "Send back", group="Scrutiny offic
 FORWARD = _define("testing.forward", EST, "Forward", group="Scrutiny officer")
 REGISTER = _define("testing.register", EST, "Register", group="Case registerer")
 SIGN = _define("testing.sign", ROOM, "Sign orders", group="Order signer")
-EDIT = _define("testing.edit", ROOM, "Edit orders", group="Order drafter")
+EDIT = _define("testing.edit", ROOM, "Edit orders", group="Testing drafter")
 PROCESS_SIGN = _define(
     "testing.process_sign", ROOM, "Sign processes", group="Process signer", scoped=True
 )

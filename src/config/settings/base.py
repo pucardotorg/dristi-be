@@ -64,6 +64,7 @@ INSTALLED_APPS = [
     "apps.scrutiny",
     "apps.payments",
     "apps.hearings",
+    "apps.orders",
     "apps.notifications",
     # Addons
     "addon.cdac_sms_gateway",
@@ -426,6 +427,12 @@ CACHALOT_ONLY_CACHABLE_TABLES = (
     # Reference table edited in admin (spec 0023 #11.8).
     "hearings_hearingpurpose",
     "core_language",
+    # Reference tables edited in admin (spec 0039 #12.6).
+    "orders_ordertype",
+    "orders_orderitemtype",
+    "orders_orderitemtype_suggested_for_purposes",
+    "orders_orderitemcombinationrule",
+    "orders_orderitemcombinationrule_item_types",
 )
 CACHALOT_UNCACHABLE_TABLES = (
     "users_user",
@@ -897,3 +904,16 @@ LOGGING = {
         },
     },
 }
+
+
+# ---------------------------------------------------------------------------
+# Orders (spec 0039)
+# ---------------------------------------------------------------------------
+# Formats an order or Roznama number: a dotted path to a callable taking
+# ``court_code``, ``series``, ``seq``, ``year`` and ``state`` (spec 0039 #8.3).
+ORDERS_NUMBER_FORMATTER = "apps.orders.services.numbering.default_formatter"
+# Per-user rates of the live view's poll (GET /orders/{id}/changes/, every 2 s per
+# open draft) and of the text autosave (PATCH /orders/{id}/text/); blank disables
+# each. Both rebuild the rendered page, so a client looping on them is cut off.
+ORDERS_CHANGES_THROTTLE_RATE = env("ORDERS_CHANGES_THROTTLE_RATE", default="120/min")
+ORDERS_TEXT_THROTTLE_RATE = env("ORDERS_TEXT_THROTTLE_RATE", default="120/min")

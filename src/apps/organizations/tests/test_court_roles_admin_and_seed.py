@@ -54,7 +54,7 @@ class CourtRoleAdminTests(TwoCourtsMixin, TestCase):
             "name": "Bench clerk",
             "establishment": "",
             "is_active": "on",
-            "add_groups": ["Order drafter"],
+            "add_groups": ["Testing drafter"],
             **inline_data(
                 [("testing.process_sign", '{"process_types": ["SUMMONS"]}'), ("testing.sign", None)]
             ),
