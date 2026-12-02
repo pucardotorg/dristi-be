@@ -176,7 +176,9 @@ class CourtRoleAdminTests(TwoCourtsMixin, TestCase):
                 page = reverse(url, args=[row.pk])
                 response = self.client.post(page, {"is_active": "on"})
                 self.assertEqual(response.status_code, 200)
-                self.assertIn("employee's account", str(response.context["adminform"].form.errors))
+                errors = response.context["adminform"].form.errors.as_data()
+                messages = [message for error in errors.values() for message in error[0].messages]
+                self.assertTrue(any("employee's account" in message for message in messages))
                 # Unticking it, to remove the access, still works.
                 self.assertEqual(self.client.post(page, {}).status_code, 302)
                 row.refresh_from_db()
