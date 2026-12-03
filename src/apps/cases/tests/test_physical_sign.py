@@ -434,6 +434,20 @@ class TestConfirm:
         latest = Case.objects.get(pk=draft).history.first()
         assert latest.status == CaseStatus.PENDING_PAYMENT
 
+    def test_the_last_confirmation_raises_the_filing_bill(self, client, draft, physical, sent):
+        """Physical signing enters payment as digital signing does: the bill is raised."""
+        from apps.cases.models import FilingDemand
+
+        upload_copy(client, draft)
+        confirm(draft, physical["first"]["case_participant_id"], sent[MOBILE][0])
+        assert not FilingDemand.objects.filter(case_id=draft).exists()
+
+        confirm(draft, physical["second"]["case_participant_id"], sent[SECOND_MOBILE][0])
+
+        assert FilingDemand.objects.filter(case_id=draft).count() == 1
+        bill = client.get(reverse("case-fees", args=[draft])).json()
+        assert bill["demand"]["status"] == "RAISED"
+
     def test_a_tampered_token_is_refused(self, client, draft, physical, sent):
         upload_copy(client, draft)
         token = signatory_token(draft, physical["first"]["case_participant_id"]) + "x"

@@ -771,13 +771,15 @@ def submit_for_scrutiny(case_id, user):
     return case
 
 
-def _enter_payment(case, user):
+def enter_payment(case, user=None):
     """Move the locked, fully signed ``case`` to PENDING_PAYMENT and raise its bill.
 
-    The signature that got it here stands whatever happens to the bill: when
-    the bill cannot be raised now (the fee rules are unreadable, scrutiny is
-    not set up for a case with nothing due), the case waits in
-    PENDING_PAYMENT and ``submit-for-payment`` raises it later.
+    The one way a completed signing round enters payment, digital (the last
+    ``record_signature``) or physical (the last ``physical_sign.confirm``), so
+    both bill the same way. The signature that got it here stands whatever
+    happens to the bill: when the bill cannot be raised now (the fee rules are
+    unreadable, scrutiny is not set up for a case with nothing due), the case
+    waits in PENDING_PAYMENT and ``submit-for-payment`` raises it later.
     """
     fees.move(case, CaseStatus.PENDING_PAYMENT, user)
     try:
@@ -786,20 +788,6 @@ def _enter_payment(case, user):
     except (BusinessError, ValidationError) as exc:
         logger.warning("event=FILING_DEMAND_NOT_RAISED case=%s reason=%s", case.pk, exc)
         case.refresh_from_db()
-
-
-def enter_payment(case, user=None):
-    """Move the locked, fully signed ``case`` to PENDING_PAYMENT.
-
-    The one way a completed signing round enters payment, digital or physical,
-    so billing on entry (the filing demand) is added here once for both. A
-    plain ``save()``, so the step is kept in the case's history.
-    """
-    case.status = CaseStatus.PENDING_PAYMENT
-    if user is not None:
-        case.updated_by = user
-    case.save()
-    clear_preview_cache(case.pk)
 
 
 def _transition(case_id, user, from_status, to_status, check=None, **fields):
@@ -915,7 +903,7 @@ def record_signature(case_id, case_participant_id, user, signature_document_id):
         touch(case, user)
         # The last signature moves the case on to payment (efiling §4).
         if package.status == SigningPackageStatus.COMPLETE:
-            _enter_payment(case, user)
+            enter_payment(case, user)
     participant.signed_at = esign.completed_at
     return participant
 
