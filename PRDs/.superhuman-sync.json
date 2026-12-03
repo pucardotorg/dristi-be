@@ -6,18 +6,18 @@
     "account-creation.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-Ebr9Pgtqan",
       "title": "Account Creation",
-      "contentHash": "4b8116105ea1",
-      "pageUpdatedAt": 1794143959.873,
-      "note": "2026-11-08: '-handover' file names replaced in place on the page (text and table cells), no rebuild. Links on pages with comments (account-creation, efiling, join-a-case, cognizance-cheat-sheet, scrutiny-registration, some status lines) show the new name but still point at the old -handover.md target. sections hashes not recomputed.",
+      "contentHash": "337d0e5e4c6e",
+      "pageUpdatedAt": 1796303383.289,
+      "note": "2026-12-03: patched in place to v19.4 (status, callout, §10 pending-master-file sentence deleted, §12 phrase removed). sections not recorded.",
       "calloutElementId": "cl-023ZWT-x7f"
     },
     "efiling.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-O7TYrxMn-4",
       "title": "E-Filing",
-      "contentHash": "7e5edc023cd9",
-      "pageUpdatedAt": 1796095850.417,
+      "contentHash": "a32bd8b3035d",
+      "pageUpdatedAt": 1796303653.008,
       "calloutElementId": "cl-sUwstgBvn-",
-      "note": "2026-11-10: patched in place (table cells and text blocks), no rebuild; sections hashes not recomputed. 2026-11-17 v50.16: Status line, callout and DCM-12 cells (grid-TpBE7PtM6j) patched in place. 2026-11-18 v50.17: Status line, callout, §5 police-station sentence, §8 persons-responsible line (new block), §20.2 batch 21 patched; ACC-3 row deleted and ACC-14 cell updated (grid-FAAg6kHyer); WIT-8 row added (grid-s22EreNnJR). 2026-11-19: patched in place to v50.19 (ACC-6/7, ACC-16/17, JUR-7/8, missing contacts, batch 22). Hash is of the committed file; the working copy also holds uncommitted PSS Act edits (v50.18) from another session, not synced. 2026-11-23: NOT synced. The page was edited on 2026-11-19 20:36 IST by Ashish Yadav (ashish.y@beehyv.com), after the last recorded sync; local is at v50.33 (PSS Act scope, LIT-2/LIT-17, date and IFSC validations, Visible-when wording, tooltips, JUR-9/11, synopsis field IDs). Resolve with the owner before overwriting. 2026-11-23 (later): owner approved overwriting Ashish Yadav's 2026-11-19 page edit. Patched in place to v50.33: status line and callout (v50.18 entry added too), §1 scope, CHQ-11, §11 delay paragraph, §14 natively-digital paragraph, §16.1 printed labels rebuilt as new blocks; cells changed in the LIT, ADV, ACC, CHQ, LDN, JUR, DCM-5 and SYN grids (single-code cells written as plain text, since one code mark is stored literally). `sections` not recorded. 2026-11-27: patched in place to v50.34 (Status line, callout, PRY-1 Type cell in grid-UGBc7eKxqI). 2026-11-28: patched in place to v50.36 (status, callout, §16.4 rows 1.2/1.3/2.1–2.4/3.2, §16.8 ACC-14…23 row, §16.9 link/case table/what-to-look-at, §20.2 batch 23). 2026-12-01: patched in place to v50.37 (status, callout, §16.5 cover row in grid-cwdaKe_cJN, §16.8 row in grid-6YdSR6hTWf)."
+      "note": "2026-11-10: patched in place (table cells and text blocks), no rebuild; sections hashes not recomputed. 2026-11-17 v50.16: Status line, callout and DCM-12 cells (grid-TpBE7PtM6j) patched in place. 2026-11-18 v50.17: Status line, callout, §5 police-station sentence, §8 persons-responsible line (new block), §20.2 batch 21 patched; ACC-3 row deleted and ACC-14 cell updated (grid-FAAg6kHyer); WIT-8 row added (grid-s22EreNnJR). 2026-11-19: patched in place to v50.19 (ACC-6/7, ACC-16/17, JUR-7/8, missing contacts, batch 22). Hash is of the committed file; the working copy also holds uncommitted PSS Act edits (v50.18) from another session, not synced. 2026-11-23: NOT synced. The page was edited on 2026-11-19 20:36 IST by Ashish Yadav (ashish.y@beehyv.com), after the last recorded sync; local is at v50.33 (PSS Act scope, LIT-2/LIT-17, date and IFSC validations, Visible-when wording, tooltips, JUR-9/11, synopsis field IDs). Resolve with the owner before overwriting. 2026-11-23 (later): owner approved overwriting Ashish Yadav's 2026-11-19 page edit. Patched in place to v50.33: status line and callout (v50.18 entry added too), §1 scope, CHQ-11, §11 delay paragraph, §14 natively-digital paragraph, §16.1 printed labels rebuilt as new blocks; cells changed in the LIT, ADV, ACC, CHQ, LDN, JUR, DCM-5 and SYN grids (single-code cells written as plain text, since one code mark is stored literally). `sections` not recorded. 2026-11-27: patched in place to v50.34 (Status line, callout, PRY-1 Type cell in grid-UGBc7eKxqI). 2026-11-28: patched in place to v50.36 (status, callout, §16.4 rows 1.2/1.3/2.1–2.4/3.2, §16.8 ACC-14…23 row, §16.9 link/case table/what-to-look-at, §20.2 batch 23). 2026-12-01: patched in place to v50.37 (status, callout, §16.5 cover row in grid-cwdaKe_cJN, §16.8 row in grid-6YdSR6hTWf). 2026-12-03: owner approved overwriting the page edit of 2026-12-02. Patched in place to v50.47 from the committed file, which leaves out the JUR-9 +16 days change (v50.38, v50.40, Q-7, legal basis paragraph): that stays uncommitted in the working copy, not synced. Cells: LIT-17, ACC-4/13/23, CHQ-10, LDN-1/1a/3/8, JUR-5/6a, WIT-8, Q-1; rows added: SYN-2a (appended at the end of the SYN table, not after SYN-1/2), Q-8; status, callout, §15 note, batch 17."
     },
     "case-numbers.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-w5J9rG6X75",
@@ -640,8 +640,8 @@
     "office-management.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-lxUEhfnjuv",
       "title": "Office Management",
-      "contentHash": "ca1b3534c341",
-      "pageUpdatedAt": 1794143739.817,
+      "contentHash": "6692c737543c",
+      "pageUpdatedAt": 1796303295.577,
       "calloutElementId": "eca-zJsZcK9_hd",
       "sections": [
         {
@@ -690,7 +690,7 @@
           "hash": "1bf07ef2f477"
         }
       ],
-      "note": "2026-11-08: '-handover' file names replaced in place on the page (text and table cells), no rebuild. Links on pages with comments (account-creation, efiling, join-a-case, cognizance-cheat-sheet, scrutiny-registration, some status lines) show the new name but still point at the old -handover.md target. sections hashes not recomputed."
+      "note": "2026-12-03: patched in place to v5.2 (status, callout, OFC-08 cell, reason line after §1 table, §6 replaced by Linked records with four live views). sections hashes not recomputed."
     },
     "document-submission.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-A_B7aTjEeJ",
@@ -1128,8 +1128,8 @@
     "payment-settlement-systems-act.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-hEU_AKNZ_Z",
       "title": "Payment and Settlement Systems Act Cases",
-      "contentHash": "a3d93dabc060",
-      "pageUpdatedAt": 1796095867.535,
+      "contentHash": "5a0ceffb10db",
+      "pageUpdatedAt": 1796303774.888,
       "calloutElementId": "cl-8kTOmx76kL",
       "sections": [
         {
@@ -1228,7 +1228,7 @@
           "hash": null
         }
       ],
-      "note": "2026-12-01: patched in place to v1.48 (status, callout, Court heading row in grid-M5jl7O82lE). `sections` not recorded."
+      "note": "2026-12-01: patched in place to v1.48 (status, callout, Court heading row in grid-M5jl7O82lE). `sections` not recorded. 2026-12-03: owner approved overwriting Zara Dias's page edit of 2026-12-03. Patched in place to v1.50 from the committed file, which leaves out the JUR-9 +16 days change (legal basis paragraph, Q-11, Q-8 removal): that stays uncommitted in the working copy, not synced. Cells: DBT-5, LDN-1/1a/3/8, JUR-5, Q-10; rows: SYN-P14, SYN-P13 added (appended), Q-3 and Q-5 deleted; legal-basis paragraphs for DBT-5 and the bank block inserted; status, callout."
     },
     "e-post.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-mzCQ8BW4Ux",
