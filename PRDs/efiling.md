@@ -336,7 +336,7 @@ Repeats per complainant. Individual vs Institution branches the section.
 | LIT-14 | PoA Permanent Address | Address composite | — | Visible when `LIT-10` is Yes |
 | LIT-15 | PoA current same as permanent? | Radio Yes/No | — | Visible when `LIT-10` is Yes |
 | LIT-16 | PoA Current Address | Address composite | — | Visible when `LIT-10` is Yes and `LIT-15` is No |
-| LIT-17 | Type of Institution | Dropdown, MDMS: One-person company · Unlimited company · Public limited company · Private limited company · Limited liability partnership · Sole Proprietorship · Hindu Undivided Family (HUF) · Partnership · Public Sector Undertaking (PSU) · NGO · Cooperative Societies · Bank · NBFC | Visible when `LIT-2` is Institution |
+| LIT-17 | Type of Institution | Dropdown | MDMS: One-person company · Unlimited company · Public limited company · Private limited company · Limited liability partnership · Sole Proprietorship · Hindu Undivided Family (HUF) · Partnership · Public Sector Undertaking (PSU) · NGO · Cooperative Societies · Bank · NBFC | Visible when `LIT-2` is Institution |
 | LIT-18 | Institution Name | Text | — | Visible when `LIT-2` is Institution |
 | LIT-18a | CIN or PAN | Text, stored upper-case | — | Visible when `LIT-2` is Institution. **[OWNER]** **Mandatory, but skippable.** Help text: "This will be used to identify cases belonging to the same complainant." Leaving the section without it asks first; skipping needs a declaration that the filer understands the consequence — "I understand that without it, this case will not be linked to the complainant's other cases." |
 | LIT-19 | Phone Number (Institution Contact) | Phone | Valid; optional | Visible when `LIT-2` is Institution |
@@ -378,7 +378,7 @@ Repeats per accused. Individual vs Institution branches.
 | --- | --- | --- | --- | --- |
 | ACC-1 | Accused Type | Radio Individual/Institution | — | — |
 | ACC-2 | Full Name | Text | Alphabetic; special characters allowed | Visible when `ACC-1` is Individual |
-| ACC-4 | Type of Institution | Dropdown, MDMS: the same values as `LIT-17` | Visible when `ACC-1` is Institution |
+| ACC-4 | Type of Institution | Dropdown | MDMS: the same values as `LIT-17` | Visible when `ACC-1` is Institution |
 | ACC-5 | Institution Name | Text | — | Visible when `ACC-1` is Institution |
 | ACC-6 | Mobile Number (contact) | Phone | Valid | **At least one of mobile and email**, unless the filer declares they know neither (below) |
 | ACC-7 | Email ID (contact) | Email | Valid | **At least one of mobile and email**, unless the filer declares they know neither (below) |
