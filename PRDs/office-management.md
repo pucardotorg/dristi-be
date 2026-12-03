@@ -1,6 +1,6 @@
 # Office Management
 
-**Status:** v5.1 — 2026-11-03; title no longer ends in "Developer & Agent Handover"; file renamed to `office-management.md`. v5 — 2026-10-21; **access is immediate again** (`OFC-07`): no acceptance step in this version; `OFC-07a`/`OFC-07b` and the accept/decline notifications removed. **Future enhancements** (§7, new) records one-time acceptance and adding people not yet registered. Open questions are now §8. v4 — 2026-10-21; open questions answered: the person is notified **by SMS and in-app** (`OFC-08`, drafted in §6); a clerk or advocate in an office sees **only the cases shared with them** (`OFC-03`); **All cases includes drafts** (`OFC-25`, `OFC-25a`). §7 has no open questions left. v3 — 2026-10-21; **access is one choice per person: All cases or Specific cases** (`OFC-24`, `OFC-25`, `OFC-25a`): All cases is every current and future case, with no per-case removal; Specific cases is only the cases picked, with no future cases. The separate future-cases switch is gone; §3.2, §4, §5 rewritten to match. v2 — 2026-10-21; **a person accepts joining an advocate's office once** (`OFC-07`, `OFC-07a`, `OFC-07b`): until they accept, the cases shared with them wait; after that, further shares from that advocate are immediate. v1 — 2026-10-21; first version: People tab, adding a person (specific cases, all current cases, future cases), removing access, and the two other entry points (end of joining a case, sharing from a case or the cases list)
+**Status:** v5.2 — 2026-12-03; **notifications moved to the master Notifications table**: §6 is now Linked records (live views of the four master tables) in place of the drafted notifications table (`OFC-N1`–`OFC-N3`); `OFC-08` now also says a person on All cases is not notified of each new case, which was a note under that table. v5.1 — 2026-11-03; title no longer ends in "Developer & Agent Handover"; file renamed to `office-management.md`. v5 — 2026-10-21; **access is immediate again** (`OFC-07`): no acceptance step in this version; `OFC-07a`/`OFC-07b` and the accept/decline notifications removed. **Future enhancements** (§7, new) records one-time acceptance and adding people not yet registered. Open questions are now §8. v4 — 2026-10-21; open questions answered: the person is notified **by SMS and in-app** (`OFC-08`, drafted in §6); a clerk or advocate in an office sees **only the cases shared with them** (`OFC-03`); **All cases includes drafts** (`OFC-25`, `OFC-25a`). §7 has no open questions left. v3 — 2026-10-21; **access is one choice per person: All cases or Specific cases** (`OFC-24`, `OFC-25`, `OFC-25a`): All cases is every current and future case, with no per-case removal; Specific cases is only the cases picked, with no future cases. The separate future-cases switch is gone; §3.2, §4, §5 rewritten to match. v2 — 2026-10-21; **a person accepts joining an advocate's office once** (`OFC-07`, `OFC-07a`, `OFC-07b`): until they accept, the cases shared with them wait; after that, further shares from that advocate are immediate. v1 — 2026-10-21; first version: People tab, adding a person (specific cases, all current cases, future cases), removing access, and the two other entry points (end of joining a case, sharing from a case or the cases list)
 **Date:** 2026-10-21
 **Audience:** developers and agents building office management (front end and backend)
 
@@ -24,8 +24,11 @@ this way is **office access**.
 | `OFC-05` | Office access does not put the person on the vakalatnama or on the case record. An advocate who must act on the record is added to the case through a vakalatnama ([Join a Case](join-a-case.md)), not through office management. |
 | `OFC-06` | A person with office access has the rights on the case set out in [`people-and-case-access.md`](../../docs/people-and-case-access.md) (rows 12–13): the same as the advocate, except they **cannot e-sign**. They cannot add or remove anyone's access to the case. |
 | `OFC-07` | **[OWNER]** Access is given **immediately**. The person does not accept an invitation; the shared cases appear in their Your cases list at once. (Acceptance is a future enhancement, §7.) |
-| `OFC-08` | **[OWNER]** The person is notified **by SMS and in-app** when they are added to an office and when they are given more cases. Wording in §6. |
+| `OFC-08` | **[OWNER]** The person is notified **by SMS and in-app** when they are added to an office and when they are given more cases. A person on **All cases** is not notified of each new case that reaches them (`OFC-25`). The notifications are in the master Notifications table (§6). |
 | `OFC-09` | A person can be in the office of several advocates. Each advocate sees and manages only the access they gave. |
+
+*A person on All cases is not notified of each new case because, at Gujarat's volumes,
+that would be one message per filing.*
 
 ---
 
@@ -110,22 +113,43 @@ added there appears on the People tab with that case.
 
 ---
 
-# 6. Notifications
+# 6. Linked records
 
-Drafted 2026-10-21; to be added to the master Notifications table. `{#…}` are variables.
-Every message names the advocate, so the person knows whose office it is.
+Live views of the master tables, filtered to this document. Each master table is the
+single source of truth and the place to edit its rows; anything tagged `office-management` there
+appears here automatically. A downloaded copy of this document is a snapshot.
 
-| ID | Trigger | Recipient | Channels | Message |
-| --- | --- | --- | --- | --- |
-| `OFC-N1` | An advocate adds a person to their office on Specific cases | The person added | SMS | {#advocatename} has added you to their office and shared {#count} case(s) with you. View them: {#link} - On Courts |
-| | | | In-app | **{#advocatename} added you to their office.** You can now work on {#count} of their cases. Action: **Open Your cases** |
-| `OFC-N2` | An advocate adds a person to their office on All cases | The person added | SMS | {#advocatename} has added you to their office with access to all their cases. View them: {#link} - On Courts |
-| | | | In-app | **{#advocatename} added you to their office.** You can now work on all their cases, now and in future. Action: **Open Your cases** |
-| `OFC-N3` | An advocate shares more cases with a person already in their office, on Specific cases | The person | SMS | {#advocatename} has shared {#casetitle} with you. View it: {#link} - On Courts (for several cases: "{#count} cases") |
-| | | | In-app | **{#advocatename} shared {#casetitle} with you.** Action: **Open case** (for several cases: "{#count} cases", action **Open Your cases**) |
+## Pending tasks (Court Side)
 
-A person on All cases is **not** notified of each new case (`OFC-25`): at Gujarat's
-volumes that would be one message per filing.
+```superhuman-view
+name: Pending tasks (Court Side) — Office Management
+tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-KztrhvteSD
+filter: PRDs.Contains("office-management")
+```
+
+## Pending tasks (Citizen-Side)
+
+```superhuman-view
+name: Pending tasks (Citizen-Side) — Office Management
+tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-FICRZ0qIR4
+filter: PRDs.Contains("office-management")
+```
+
+## Notifications
+
+```superhuman-view
+name: Notifications — Office Management
+tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-xnftvTkudd/tables/grid-3FTjQhdfYv
+filter: PRDs.Contains("office-management")
+```
+
+## Events
+
+```superhuman-view
+name: Events — Office Management
+tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-2x28DoUtbn/tables/grid-GPg4dKS-s9
+filter: PRDs.Contains("office-management")
+```
 
 ---
 
