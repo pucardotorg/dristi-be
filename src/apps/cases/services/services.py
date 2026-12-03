@@ -44,6 +44,7 @@ from ..models import (
 )
 from . import correction
 from .case_types import (
+    AFFIDAVIT_PART,
     CASE_TYPES,
     DOCUMENTS_PART,
     evidence_errors,
@@ -721,10 +722,17 @@ def remove_evidence(evidence, user):
 
 
 def save_affidavit(case_or_draft_id, user, affidavit):
-    """Replace the case's affidavit, creating the case on first save."""
+    """Replace the case's affidavit, creating the case on first save.
+
+    In correction it is refused unless the court opened it (spec 0024 #5.1).
+    """
     # Raises 404 before anything is written.
     get_case_type(case_or_draft_id, user)
     with editing_or_creating(case_or_draft_id, user) as case:
+        changed = correction.changes(
+            case, AFFIDAVIT_PART, {"affidavit": case.affidavit}, {"affidavit": affidavit}
+        )
+        correction.check_write(case, user, AFFIDAVIT_PART, changed)
         case.affidavit = affidavit
         case.updated_by = user
         case.save(update_fields=["affidavit", "updated_by", "updated_at"])

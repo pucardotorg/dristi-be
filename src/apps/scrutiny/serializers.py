@@ -295,7 +295,16 @@ class BundleItemSerializer(serializers.Serializer):
     no = serializers.IntegerField()
     kind = serializers.ChoiceField(choices=("GENERATED", "SCAN"))
     name = serializers.CharField()
-    document_id = serializers.UUIDField()
+    document_id = serializers.UUIDField(
+        allow_null=True,
+        help_text="The uploaded case document; null for a generated one, which is a page of "
+        "the signed complaint at GET /cases/{case_id}/complaint-pdf/.",
+    )
+    page = serializers.IntegerField(
+        allow_null=True,
+        help_text="Generated only: its page in the signed complaint (the affidavit's "
+        "signature page).",
+    )
     poor_scan = serializers.BooleanField()
     flag_id = serializers.UUIDField(allow_null=True)
 

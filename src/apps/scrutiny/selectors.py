@@ -462,7 +462,8 @@ def scrutiny_detail(case, round_, user, today=None):
                 field["flag_id"] = live.get((FlagTarget.FIELD, field["ref"]))
     bundle = case_selectors.get_bundle(case)
     for item in bundle:
-        item["flag_id"] = live.get((FlagTarget.DOCUMENT, str(item["document_id"])))
+        document_id = item["document_id"]
+        item["flag_id"] = document_id and live.get((FlagTarget.DOCUMENT, str(document_id)))
     previous = (
         ScrutinyRound.objects.filter(case=case, created_at__lt=round_.created_at)
         .order_by("-created_at")
