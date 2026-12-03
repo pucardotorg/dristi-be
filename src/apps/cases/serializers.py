@@ -1524,7 +1524,10 @@ class PhysicalUploadRequestSerializer(serializers.Serializer):
 class SignConfirmCodeSerializer(serializers.Serializer):
     """Body of POST /cases/{id}/physical-sign/send-otp: which signatory gets a new code."""
 
-    case_participant_id = serializers.UUIDField()
+    token = serializers.CharField(
+        max_length=200,
+        help_text="The `token` from the signatory's SMS link; it names the signatory.",
+    )
 
 
 class SignConfirmSerializer(SignConfirmCodeSerializer):

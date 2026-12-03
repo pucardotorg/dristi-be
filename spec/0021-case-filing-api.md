@@ -1772,35 +1772,45 @@ package (`signing_option`). Every party signs the same way (efiling `SIG-04`):
      `reason`, `reason_note`) stores the signed scan as the package's current file
      and sends every signatory a one-time code by SMS (template
      `CASE_FILING_MOBILE_VERIFICATION_OTP_SMS`) to the mobile number entered for
-     them on the case, with a link `{FRONTEND_URL}/cases/{id}/physical-sign`.
+     them on the case, with a link of their own
+     `{FRONTEND_URL}/cases/{id}/physical-sign?token={token}`. `token` is the
+     signatory's `case_participant_id` signed for this case (Django `Signer`,
+     salt bound to the case id), so the confirm page knows who is confirming
+     without a login and an id cannot be guessed or moved to another case.
      `reason` is why digital signing was not used (`SIG-10`): `OTP_NOT_RECEIVED`,
      `DSC_NOT_WORKING`, `OTHER_PARTY_CANNOT_SIGN`, `SERVICE_NOT_RESPONDING`, or
-     `OTHER` with `reason_note`. Uploading again replaces the copy and every
-     confirmation starts over.
+     `OTHER` with `reason_note`. Uploading again replaces the copy, revokes
+     every code sent for the earlier copy, and every confirmation starts over.
+     Codes are sent after the upload commits; a failed send is logged and never
+     undoes the upload (the signatory asks again with `send-otp`). Signatories
+     sharing a mobile number get one code, and confirming with it confirms all
+     of them.
   3. Each signatory confirms on their own device, without logging in (the code
      proves the number, `SIG-05`): `POST /cases/{id}/physical-sign/confirm/`
-     `{"case_participant_id", "otp"}`. A new code:
-     `POST /cases/{id}/physical-sign/send-otp/` `{"case_participant_id"}`.
+     `{"token", "otp"}`. A new code:
+     `POST /cases/{id}/physical-sign/send-otp/` `{"token"}`.
   4. When the last signatory confirms, every signatory counts as signed and the
-     case moves to `PENDING_PAYMENT` in the same transaction.
+     case moves to `PENDING_PAYMENT` in the same transaction, through the same
+     entry to payment as the last digital signature (`filing.enter_payment`).
 
 The digital steps refuse a physical case, and the physical steps a digital one
-(`409 E07043`).
+(`409 E07044`).
 
 **Switching option mid-round.** A case in `PENDING_SIGN` may switch from
 `DIGITAL` to `PHYSICAL` with `POST /cases/{id}/signing-option/physical/`, only
 while nobody has signed digitally: upload is the fallback when digital signing has
 not worked (`SIG-01/02`), and every party signs the same way. Once anyone has
-signed, the case returns to draft (`return-to-draft`) and is submitted again with
-the new option. `return-to-draft` and a correction's return to signing clear
+signed, or while a digital signature is in progress (`409 E07039`, as
+`return-to-draft`), the case returns to draft (`return-to-draft`) and is
+submitted again with the new option. `return-to-draft` and a correction's return to signing clear
 the option, so each round chooses again (`SIG-07`).
 
 | Code | Status | When |
 | --- | --- | --- |
-| `E07043` | 409 | The step does not apply to the case's signing option, or a switch to physical after someone signed |
-| `E07044` | 409 | A confirmation before the signed copy was uploaded |
-| `E07045` | 400 | The code is wrong or expired, or the participant is not a signatory |
-| `E07046` | 409 | The signatory has already confirmed this copy |
+| `E07044` | 409 | The step does not apply to the case's signing option, or a switch to physical after someone signed |
+| `E07045` | 409 | A confirmation before the signed copy was uploaded |
+| `E07046` | 400 | The code is wrong or expired (or sent for an earlier upload), or the link token is invalid / not a signatory's |
+| `E07047` | 409 | The signatory has already confirmed this copy |
 
 ## 9. Design Decisions and Open Questions
 

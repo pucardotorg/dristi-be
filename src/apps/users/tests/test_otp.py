@@ -11,6 +11,7 @@ from apps.users.services.otp import (
     Purpose,
     ResendTooSoonError,
     issue_otp,
+    revoke_otp,
     verify_and_consume_otp,
 )
 
@@ -36,6 +37,19 @@ class OTPConsumptionTests(OTPTestCase):
         code = send.call_args[0][1]
 
         self.assertFalse(verify_and_consume_otp(MOBILE, code, Purpose.LOGIN))
+
+    def test_a_revoked_code_is_refused(self):
+        """Revoking destroys only that purpose's code."""
+        with patch("apps.users.services.otp._send_sms") as send:
+            issue_otp(MOBILE, Purpose.CASE_SIGN_CONFIRM)
+        code = send.call_args[0][1]
+        cache.set(f"otp:code:{Purpose.LOGIN}:{MOBILE}", "kept")
+
+        revoke_otp(MOBILE, Purpose.CASE_SIGN_CONFIRM)
+
+        self.assertFalse(verify_and_consume_otp(MOBILE, code, Purpose.CASE_SIGN_CONFIRM))
+        self.assertEqual(cache.get(f"otp:code:{Purpose.LOGIN}:{MOBILE}"), "kept")
+        self.assertIsNone(revoke_otp("", Purpose.CASE_SIGN_CONFIRM))
 
 
 @override_settings(OTP_MAX_ATTEMPTS=3)

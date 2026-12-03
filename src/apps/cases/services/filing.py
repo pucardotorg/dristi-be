@@ -788,6 +788,20 @@ def _enter_payment(case, user):
         case.refresh_from_db()
 
 
+def enter_payment(case, user=None):
+    """Move the locked, fully signed ``case`` to PENDING_PAYMENT.
+
+    The one way a completed signing round enters payment, digital or physical,
+    so billing on entry (the filing demand) is added here once for both. A
+    plain ``save()``, so the step is kept in the case's history.
+    """
+    case.status = CaseStatus.PENDING_PAYMENT
+    if user is not None:
+        case.updated_by = user
+    case.save()
+    clear_preview_cache(case.pk)
+
+
 def _transition(case_id, user, from_status, to_status, check=None, **fields):
     """Move ``user``'s case from ``from_status`` to ``to_status`` once ``check`` passes.
 

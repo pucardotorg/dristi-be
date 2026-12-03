@@ -1274,7 +1274,7 @@ class PhysicalSignSendCodeView(APIView):
         responses={
             202: None,
             **error_responses(
-                errors.SIGN_CONFIRMATION_INVALID.example(field="case_participant_id"),
+                errors.SIGN_CONFIRMATION_INVALID.example(field="token"),
                 errors.SIGNED_COPY_NOT_UPLOADED,
                 errors.ALREADY_CONFIRMED,
                 errors.WRONG_SIGNING_OPTION,
@@ -1288,8 +1288,11 @@ class PhysicalSignSendCodeView(APIView):
 
         serializer = SignConfirmCodeSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        participant_id = physical_sign.participant_from_token(
+            case_id, serializer.validated_data["token"]
+        )
         try:
-            physical_sign.send_code(case_id, str(serializer.validated_data["case_participant_id"]))
+            physical_sign.send_code(case_id, participant_id)
         except ResendTooSoonError as exc:
             raise OTPResendThrottled(wait=exc.retry_after) from exc
         return Response(
@@ -1318,6 +1321,7 @@ class PhysicalSignConfirmView(APIView):
             200: CaseSerializer,
             **error_responses(
                 errors.SIGN_CONFIRMATION_INVALID.example(field="otp"),
+                errors.SIGN_CONFIRMATION_INVALID.example(field="token"),
                 errors.SIGNED_COPY_NOT_UPLOADED,
                 errors.ALREADY_CONFIRMED,
                 errors.WRONG_SIGNING_OPTION,
@@ -1328,9 +1332,8 @@ class PhysicalSignConfirmView(APIView):
         """Record the signatory's confirmation; returns the case and its new status."""
         serializer = SignConfirmSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        case, _ = physical_sign.confirm(
-            case_id,
-            str(serializer.validated_data["case_participant_id"]),
-            serializer.validated_data["otp"],
+        participant_id = physical_sign.participant_from_token(
+            case_id, serializer.validated_data["token"]
         )
+        case, _ = physical_sign.confirm(case_id, participant_id, serializer.validated_data["otp"])
         return Response(CaseSerializer(case).data)

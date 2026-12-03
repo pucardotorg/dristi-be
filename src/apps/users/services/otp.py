@@ -130,6 +130,18 @@ def verify_and_consume_otp(mobile_number: str, otp: str, purpose: str) -> bool:
     return bool(cache.delete(key))
 
 
+def revoke_otp(mobile_number: str, purpose: str) -> None:
+    """Destroy any outstanding code for `mobile_number` and `purpose`.
+
+    For when what the code would confirm has changed, so a code sent before
+    the change cannot confirm what came after it. The resend cooldown stays.
+    """
+    if mobile_number:
+        cache.delete_many(
+            [_code_key(purpose, mobile_number), _attempts_key(purpose, mobile_number)]
+        )
+
+
 def _record_failed_attempt(mobile_number: str, purpose: str) -> None:
     """Count a wrong guess atomically, destroying the code at the limit."""
     key = _attempts_key(purpose, mobile_number)
