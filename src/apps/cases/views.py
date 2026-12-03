@@ -65,6 +65,8 @@ from .serializers import (
     EvidenceUpdateSerializer,
     ParticipantCreateSerializer,
     ParticipantUpdateSerializer,
+    PhysicalSignCodeSerializer,
+    PhysicalSignConfirmSerializer,
     PhysicalUploadRequestSerializer,
     PoaHolderCreatedSerializer,
     PoaHolderCreateSerializer,
@@ -72,8 +74,6 @@ from .serializers import (
     RepresentationSerializer,
     ReturnToDraftSerializer,
     SignatureSerializer,
-    SignConfirmCodeSerializer,
-    SignConfirmSerializer,
     SignedSerializer,
     SubmitForSigningSerializer,
     UpfrontProcessesInputSerializer,
@@ -1270,7 +1270,7 @@ class PhysicalSignSendCodeView(APIView):
 
     @extend_schema(
         tags=TAGS,
-        request=SignConfirmCodeSerializer,
+        request=PhysicalSignCodeSerializer,
         responses={
             202: None,
             **error_responses(
@@ -1286,7 +1286,7 @@ class PhysicalSignSendCodeView(APIView):
         from apps.users.services.otp import ResendTooSoonError
         from apps.users.views import OTPResendThrottled
 
-        serializer = SignConfirmCodeSerializer(data=request.data)
+        serializer = PhysicalSignCodeSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         participant_id = physical_sign.participant_from_token(
             case_id, serializer.validated_data["token"]
@@ -1316,7 +1316,7 @@ class PhysicalSignConfirmView(APIView):
 
     @extend_schema(
         tags=TAGS,
-        request=SignConfirmSerializer,
+        request=PhysicalSignConfirmSerializer,
         responses={
             200: CaseSerializer,
             **error_responses(
@@ -1330,7 +1330,7 @@ class PhysicalSignConfirmView(APIView):
     )
     def post(self, request, case_id):
         """Record the signatory's confirmation; returns the case and its new status."""
-        serializer = SignConfirmSerializer(data=request.data)
+        serializer = PhysicalSignConfirmSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         participant_id = physical_sign.participant_from_token(
             case_id, serializer.validated_data["token"]

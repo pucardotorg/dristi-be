@@ -1521,7 +1521,7 @@ class PhysicalUploadRequestSerializer(serializers.Serializer):
         return attrs
 
 
-class SignConfirmCodeSerializer(serializers.Serializer):
+class PhysicalSignCodeSerializer(serializers.Serializer):
     """Body of POST /cases/{id}/physical-sign/send-otp: which signatory gets a new code."""
 
     token = serializers.CharField(
@@ -1530,7 +1530,7 @@ class SignConfirmCodeSerializer(serializers.Serializer):
     )
 
 
-class SignConfirmSerializer(SignConfirmCodeSerializer):
+class PhysicalSignConfirmSerializer(PhysicalSignCodeSerializer):
     """Body of POST /cases/{id}/physical-sign/confirm: a signatory's code."""
 
     otp = serializers.CharField(max_length=12)
