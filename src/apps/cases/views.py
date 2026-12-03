@@ -8,7 +8,7 @@ representation is changed by its own id (``/case-documents/{id}``,
 ``/representations/{id}``). Callers only ever reach their own cases.
 """
 
-from django.http import HttpResponse
+from django.http import FileResponse, HttpResponse
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import generics, status
@@ -244,6 +244,49 @@ class CaseDocumentListView(generics.ListAPIView):
             case_id, request.user, data.pop("file"), data.pop("document_type"), **data
         )
         return Response(CaseDocumentSerializer(document).data, status=status.HTTP_201_CREATED)
+
+
+@extend_schema(tags=TAGS)
+class CaseDocumentView(APIView):
+    """GET /cases/{case_id}/documents/{case_document_id} — one document's details."""
+
+    @extend_schema(responses=CaseDocumentSerializer)
+    def get(self, request, case_id, case_document_id):
+        """Return an active document of a case the caller may view."""
+        document = filing.get_viewable_document(case_id, case_document_id, request.user)
+        return Response(CaseDocumentSerializer(document).data)
+
+
+@extend_schema(tags=TAGS)
+class CaseDocumentStreamView(APIView):
+    """GET /cases/{case_id}/documents/{case_document_id}/stream — the uploaded file."""
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter(
+                "download",
+                bool,
+                description="Send as an attachment rather than for display in the browser.",
+            )
+        ],
+        responses={
+            (200, "application/octet-stream"): OpenApiTypes.BINARY,
+            **error_responses(errors.DOCUMENT_TOO_LARGE),
+        },
+    )
+    def get(self, request, case_id, case_document_id):
+        """Stream an active document's file, if the caller may view its case.
+
+        Sent inline with its stored content type, so a PDF or image shows in
+        the browser; ``?download=true`` sends it as an attachment instead.
+        """
+        stream, metadata = filing.open_document(case_id, case_document_id, request.user)
+        return FileResponse(
+            stream,
+            as_attachment=request.query_params.get("download") in ("true", "1"),
+            filename=metadata["file_name"],
+            content_type=metadata["content_type"],
+        )
 
 
 @extend_schema(tags=TAGS)
