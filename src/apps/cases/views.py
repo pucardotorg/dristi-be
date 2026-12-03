@@ -384,7 +384,13 @@ class CaseAffidavitView(APIView):
 
     @extend_schema(
         request=CaseAffidavitSerializer,
-        responses={200: CaseAffidavitSerializer, **error_responses(errors.CASE_NOT_EDITABLE)},
+        responses={
+            200: CaseAffidavitSerializer,
+            **error_responses(
+                errors.CASE_NOT_EDITABLE,
+                errors.FIELD_NOT_OPEN_FOR_CORRECTION.example(field="affidavit"),
+            ),
+        },
     )
     def put(self, request, case_id):
         """Replace the affidavit; the first save on a draft creates the case."""

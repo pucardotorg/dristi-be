@@ -53,7 +53,9 @@ def record_field_change(case_id, field_ref, section, old, new, actor):
 
     Receiver of ``case_field_changed``. ``field_ref`` is None for a change with
     no field of its own (a party, an item added or removed), which only a
-    section flag answers. A change outside correction is ignored.
+    section flag answers, or, for a party, the field flags in its section: a
+    party is written whole, so the write cannot say which of its values
+    changed. A change outside correction is ignored.
     """
     with transaction.atomic():
         case, round_ = _correction_round(case_id, quiet=True)
@@ -65,6 +67,14 @@ def record_field_change(case_id, field_ref, section, old, new, actor):
             flag = open_flags.filter(target_type=FlagTarget.FIELD, target_ref=field_ref).first()
         if flag is None and section:
             flag = open_flags.filter(target_type=FlagTarget.SECTION, target_ref=section).first()
+        if flag is None and field_ref is None and section in ports.PARTY_SECTIONS:
+            answered = [
+                _respond(field_flag, actor, ResponseKind.CORRECTED)
+                for field_flag in open_flags.filter(
+                    target_type=FlagTarget.FIELD, section_id=section
+                )
+            ]
+            return answered[0] if answered else None
         if flag is None:
             return None
         return _respond(flag, actor, ResponseKind.CORRECTED, value_after=new)

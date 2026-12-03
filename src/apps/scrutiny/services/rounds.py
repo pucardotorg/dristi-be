@@ -190,15 +190,23 @@ def send_back(case_id, actor, *, expected_version=None):
 
 
 def _marked_scope(case, flags):
-    """Return what a scrutiny send back opens: the flagged targets and the delay fields (#5.1)."""
+    """Return what a scrutiny send back opens: the flagged targets and the delay fields (#5.1).
+
+    A party is written whole, so a field flag on one opens its party section too.
+    """
 
     def targets(target_type):
         return [flag.target_ref for flag in flags if flag.target_type == target_type]
 
+    party_sections = [
+        flag.section_id
+        for flag in flags
+        if flag.target_type == FlagTarget.FIELD and flag.section_id in ports.PARTY_SECTIONS
+    ]
     return {
         "mode": "MARKED",
         "fields": targets(FlagTarget.FIELD),
-        "sections": targets(FlagTarget.SECTION),
+        "sections": list(dict.fromkeys(targets(FlagTarget.SECTION) + party_sections)),
         "documents": targets(FlagTarget.DOCUMENT),
         "oaths": targets(FlagTarget.OATH),
         "required": _delay_fields(case),

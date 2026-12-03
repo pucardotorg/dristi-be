@@ -30,9 +30,25 @@ from django.utils import timezone
 
 from apps.api.errors import BusinessError, define
 from apps.cases import errors as case_errors
-from apps.cases.models import Case, CaseDocument, CaseEvidence, CaseStatus
+from apps.cases.models import (
+    PARTICIPANT_ORDERING,
+    POA_MANDATE_ORDERING,
+    REPRESENTATION_ORDERING,
+    Case,
+    CaseDocument,
+    CaseEvidence,
+    CaseParticipant,
+    CaseStatus,
+    ComplaintSigningPackage,
+    ContactType,
+    ParticipantRole,
+    PoaMandate,
+    Representation,
+    SigningPackageStatus,
+)
 from apps.cases.services import correction, numbering
-from apps.cases.services.case_types import EvidenceType, get_config
+from apps.cases.services.case_types import DocumentType, EvidenceType, get_config
+from apps.cases.services.contacts import contacts_of, load_contacts
 from apps.cases.services.filing import (
     get_filing_side_case,
     get_viewable_case,
@@ -168,6 +184,26 @@ def is_generated(document):
     return False
 
 
+def generated_documents(case):
+    """Return ``(name, page)`` for each generated document of the case, in bundle order.
+
+    The complaint and its affidavit are generated together and signed as one
+    file: the latest signing package's current file, which
+    ``GET /cases/{id}/complaint-pdf/`` serves. The affidavit's page is the one
+    its signatures are on. No synopsis is generated yet. Empty before the case
+    was first sent for signing.
+    """
+    package = (
+        ComplaintSigningPackage.objects.filter(case=case)
+        .exclude(status=SigningPackageStatus.SUPERSEDED)
+        .order_by("-signing_round")
+        .first()
+    )
+    if package is None or package.current_file_id is None:
+        return []
+    return [("Complaint", 1), ("Affidavit", package.affidavit_page or None)]
+
+
 def active_document(case, document_id):
     """Return the active document ``document_id`` of the case, or None."""
     return CaseDocument.objects.active().filter(case=case, pk=document_id).first()
@@ -184,9 +220,15 @@ SECTIONS = {
     "JUR": "Jurisdiction and limitation",
     "PRY": "Prayer",
     "WIT": "Witnesses",
+    # The complaint's affidavit, which the form shows on a screen of its own
+    # (PRD PRY-4); its one field keeps its PRD id.
+    "AFF": "Affidavit",
     "DCM": "Documents",
 }
 DOCUMENTS_SECTION = "DCM"
+# The sections of parties. A party is written whole, never one value at a time
+# (spec 0021 §7), so a field flag in one opens its whole section (#5.1).
+PARTY_SECTIONS = ("LIT", "ADV", "ACC", "WIT")
 
 
 @dataclass(frozen=True)
@@ -227,7 +269,8 @@ DATE_CHAIN = {
     "JUR-9": ("JUR-10",),
     "JUR-10": ("JUR-11",),
 }
-_REF = re.compile(r"^(?P<id>[A-Z]{3}-\d+)(?:\[(?P<index>\d+)\])?$")
+# A PRD field id may carry a letter (``LIT-18a``), then the record index.
+_REF = re.compile(r"^(?P<id>[A-Z]{3}-\d+[a-z]?)(?:\[(?P<index>\d+)\])?$")
 # A complaint is filed within a month of the cause of action (S.142(1)(b)).
 _FILING_WINDOW_MONTHS = 1
 
@@ -274,7 +317,8 @@ def fields(case, today=None):
             ref = f"{field_id}[{item.ordinal - 1}]"
             if ref not in catalogue:
                 catalogue[ref] = Field(ref, _EVIDENCE_FIELDS[field_id][0], "CHQ")
-    jurisdiction = getattr(detail(case), "jurisdiction_limitation", {}) or {}
+    row = detail(case)
+    jurisdiction = getattr(row, "jurisdiction_limitation", {}) or {}
     catalogue["JUR-9"] = Field(
         "JUR-9", "Cause of action", "JUR", jurisdiction.get("cause_of_action_date")
     )
@@ -283,7 +327,279 @@ def fields(case, today=None):
     if delay_applicable(case, today):
         catalogue["JUR-11"] = Field("JUR-11", "Delay", "JUR")
     catalogue["JUR-12"] = Field("JUR-12", "Delay condonation prayer", "JUR")
+    for field in _party_fields(case):
+        catalogue[field.ref] = field
+    prayer = getattr(row, "adr_other_prayer", {}) or {}
+    for field_id, (label, key) in _PRAYER_FIELDS.items():
+        catalogue[field_id] = Field(field_id, label, "PRY", prayer.get(key))
+    catalogue[AFFIDAVIT_FIELD] = Field(AFFIDAVIT_FIELD, "Affidavit", "AFF", case.affidavit)
     return catalogue
+
+
+# Parties, prayer and affidavit (#7.2). A party's ref carries its place among
+# its role's parties: ``LIT-4[1]`` is complainant 2's name, ``ACC-2[0]``
+# accused 1's. The values are the case's frozen copies (``*_at_filing``) and
+# its contacts, as the complaint prints them (``DOC-01``).
+
+_PRAYER_FIELDS = {
+    "PRY-5": ("Settle through alternative dispute resolution?", "adr_preference"),
+    "PRY-1": ("Other details", "other_details"),
+    "PRY-2": ("Interim relief", "interim_relief"),
+    "PRY-3": ("Final relief", "final_relief"),
+}
+AFFIDAVIT_FIELD = "PRY-4"
+INDIVIDUAL, INSTITUTION = "INDIVIDUAL", "INSTITUTION"
+MOBILE, EMAIL = ContactType.MOBILE_NUMBER, ContactType.EMAIL
+ADDRESS, PERMANENT = ContactType.ADDRESS, ContactType.PERMANENT_ADDRESS
+_ADDRESS_KEYS = ("line1", "city", "district", "state", "pincode", "police_station")
+
+
+def _party_fields(case):
+    """Return the fields of every active complainant, POA holder, advocate, accused and witness."""
+    participants = load_contacts(
+        CaseParticipant.objects.active()
+        .filter(case=case)
+        .select_related("person", "institution", "witness")
+        .order_by(*PARTICIPANT_ORDERING)
+    )
+    proofs = {
+        (row.case_participant_id, row.document_type): row.pk
+        for row in CaseDocument.objects.active()
+        .filter(case=case, case_participant__isnull=False)
+        .order_by("created_at")
+    }
+    holders = {}
+    for mandate in (
+        PoaMandate.objects.active()
+        .filter(case=case, poa_participant__is_active=True)
+        .order_by(*POA_MANDATE_ORDERING)
+    ):
+        holders.setdefault(mandate.represented_participant_id, mandate.poa_participant_id)
+    by_id = {participant.pk: participant for participant in participants}
+    found = []
+    for participant in participants:
+        index = participant.ordinal - 1
+        if participant.role == ParticipantRole.COMPLAINANT:
+            holder = by_id.get(holders.get(participant.pk))
+            rows = _complainant(participant, proofs) + _poa_holder(holder, proofs)
+            found += _records("LIT", index, rows)
+        elif participant.role == ParticipantRole.ACCUSED:
+            found += _records("ACC", index, _accused(participant))
+        elif participant.role == ParticipantRole.WITNESS:
+            found += _records("WIT", index, _witness(participant))
+    found += _advocate_fields(case, by_id, proofs)
+    return found
+
+
+def _records(section, index, rows):
+    return [
+        Field(f"{field_id}[{index}]", label, section, value, document_id)
+        for field_id, label, value, document_id in rows
+    ]
+
+
+def _contact(rows, contact_type):
+    """Return the primary value or address of ``contact_type`` in ``rows``, or None."""
+    values = _contacts(rows, contact_type)
+    return values[0] if values else None
+
+
+def _contacts(rows, contact_type):
+    """Return every value or address of ``contact_type`` in ``rows``, primary first."""
+    return [
+        {key: getattr(row.address, key) for key in _ADDRESS_KEYS} if row.address_id else row.value
+        for row in rows
+        if row.contact_type == contact_type
+    ]
+
+
+def _disability(participant):
+    return participant.person.disability_status if participant.person_id else None
+
+
+def _complainant(participant, proofs):
+    own, of_institution = contacts_of(participant)
+    proof = proofs.get((participant.pk, DocumentType.IDENTITY_PROOF))
+    institution = participant.institution
+    rows = [
+        ("LIT-1", "Party-in-person?", participant.is_party_in_person, None),
+        ("LIT-2", "Complainant type", INSTITUTION if institution else INDIVIDUAL, None),
+    ]
+    if institution is None:
+        rows += _individual(
+            participant,
+            own,
+            proof,
+            {
+                "mobile": ("LIT-3", "Mobile number"),
+                "email": ("LIT-6", "Email address"),
+                "name": ("LIT-4", "Full name"),
+                "age": ("LIT-5", "Age"),
+                "gender": ("LIT-5a", "Gender"),
+                "disability": ("LIT-5b", "Differently abled?"),
+                "address": ("LIT-9", "Residential address"),
+                "same": ("LIT-8", "Permanent address same as residential?"),
+                "permanent": ("LIT-7", "Permanent address"),
+            },
+        )
+        poa_document = proofs.get((participant.pk, DocumentType.POA_DOCUMENT))
+        rows.append(("LIT-10", "Power of attorney given?", participant.poa_given, poa_document))
+    else:
+        rows += [
+            ("LIT-17", "Type of institution", institution.entity_type, None),
+            ("LIT-18", "Institution name", participant.entity_name_at_filing, None),
+            ("LIT-18a", "CIN or PAN", institution.cin or institution.pan, None),
+            ("LIT-19", "Institution mobile number", _contact(of_institution, MOBILE), None),
+            ("LIT-20", "Institution email address", _contact(of_institution, EMAIL), None),
+            ("LIT-21", "Institution address", _contact(of_institution, ADDRESS), None),
+        ]
+        if participant.person_id:
+            rows += [
+                ("LIT-22", "Representative mobile number", _contact(own, MOBILE), None),
+                ("LIT-23", "Representative full name", participant.name_at_filing, proof),
+                ("LIT-24", "Representative age", participant.age_at_filing, proof),
+                ("LIT-24a", "Representative gender", participant.gender_at_filing, None),
+                ("LIT-24b", "Representative differently abled?", _disability(participant), None),
+                ("LIT-25", "Representative email address", _contact(own, EMAIL), None),
+                ("LIT-25a", "Representative designation", participant.designation_at_filing, None),
+                ("LIT-26", "Representative address", _contact(own, ADDRESS), proof),
+            ]
+    if participant.is_party_in_person:
+        affidavit = participant.party_in_person_affidavit
+        rows.append(("LIT-27", "Party-in-person affidavit", affidavit, None))
+    return rows
+
+
+def _poa_holder(holder, proofs):
+    """Return the fields of the POA holder acting for a complainant, on that complainant's record."""
+    if holder is None:
+        return []
+    own, _of_institution = contacts_of(holder)
+    return _individual(
+        holder,
+        own,
+        proofs.get((holder.pk, DocumentType.IDENTITY_PROOF)),
+        {
+            "mobile": ("LIT-11", "POA holder mobile number"),
+            "email": ("LIT-13a", "POA holder email address"),
+            "name": ("LIT-12", "POA holder full name"),
+            "age": ("LIT-13", "POA holder age"),
+            "address": ("LIT-16", "POA holder residential address"),
+            "same": ("LIT-15", "POA holder permanent address same as residential?"),
+            "permanent": ("LIT-14", "POA holder permanent address"),
+        },
+    )
+
+
+def _individual(participant, own, proof, ids):
+    """Return an individual's fields, under the PRD ids of their role in ``ids``.
+
+    The residential address is the first one entered; a permanent address is
+    stored only when it differs (``ContactType.PERMANENT_ADDRESS``).
+    """
+    permanent = _contact(own, PERMANENT)
+    values = {
+        "mobile": (_contact(own, MOBILE), None),
+        "name": (participant.name_at_filing, proof),
+        "age": (participant.age_at_filing, proof),
+        "gender": (participant.gender_at_filing, None),
+        "disability": (_disability(participant), None),
+        "email": (_contact(own, EMAIL), None),
+        "address": (_contact(own, ADDRESS), proof),
+        "same": (permanent is None, None),
+        "permanent": (permanent, proof),
+    }
+    rows = []
+    for key, (value, document_id) in values.items():
+        if key not in ids or (key == "permanent" and permanent is None):
+            continue
+        field_id, label = ids[key]
+        rows.append((field_id, label, value, document_id))
+    return rows
+
+
+def _accused(participant):
+    own, of_institution = contacts_of(participant)
+    institution = participant.institution
+    rows = [("ACC-1", "Accused type", INSTITUTION if institution else INDIVIDUAL, None)]
+    if institution is None:
+        rows += [
+            ("ACC-2", "Full name", participant.name_at_filing, None),
+            ("ACC-3", "Age", participant.age_at_filing, None),
+            ("ACC-6", "Mobile number", _contact(own, MOBILE), None),
+            ("ACC-7", "Email address", _contact(own, EMAIL), None),
+            ("ACC-8", "Addresses", _contacts(own, ADDRESS), None),
+        ]
+    else:
+        rows += [
+            ("ACC-4", "Type of institution", institution.entity_type, None),
+            ("ACC-5", "Institution name", participant.entity_name_at_filing, None),
+            ("ACC-6", "Mobile number", _contact(of_institution, MOBILE), None),
+            ("ACC-7", "Email address", _contact(of_institution, EMAIL), None),
+            ("ACC-8", "Addresses", _contacts(of_institution, ADDRESS), None),
+        ]
+        if participant.person_id:
+            rows += [
+                ("ACC-14", "Representative full name", participant.name_at_filing, None),
+                ("ACC-15", "Representative designation", participant.designation_at_filing, None),
+                ("ACC-16", "Representative mobile number", _contact(own, MOBILE), None),
+                ("ACC-17", "Representative email address", _contact(own, EMAIL), None),
+                ("ACC-18", "Representative addresses", _contacts(own, ADDRESS), None),
+            ]
+    rows.append(
+        (
+            "ACC-24",
+            "Resides within jurisdiction?",
+            participant.resides_within_jurisdiction,
+            None,
+        )
+    )
+    return rows
+
+
+def _witness(participant):
+    own, _of_institution = contacts_of(participant)
+    witness = getattr(participant, "witness", None)
+    return [
+        ("WIT-1", "Full name", participant.name_at_filing, None),
+        ("WIT-2", "Age", participant.age_at_filing, None),
+        ("WIT-4", "Designation", participant.designation_at_filing, None),
+        ("WIT-3", "What will the witness prove", witness and witness.what_will_witness_prove, None),
+        ("WIT-5", "Mobile number", _contact(own, MOBILE), None),
+        ("WIT-6", "Email address", _contact(own, EMAIL), None),
+        ("WIT-7", "Addresses", _contacts(own, ADDRESS), None),
+    ]
+
+
+def _advocate_fields(case, participants, proofs):
+    """Return each advocate's fields, numbered in the order of the parties they act for."""
+    clients = {}
+    for representation in (
+        Representation.objects.active()
+        .filter(case=case, case_participant__is_active=True)
+        .select_related("advocate__user")
+        .order_by(*REPRESENTATION_ORDERING)
+    ):
+        clients.setdefault(representation.advocate_id, (representation.advocate, []))
+        clients[representation.advocate_id][1].append(representation.case_participant_id)
+    found = []
+    for index, (profile, client_ids) in enumerate(clients.values()):
+        names = [participants[pk].name_at_filing for pk in client_ids if pk in participants]
+        vakalatnama = next(
+            (
+                proofs[pk, DocumentType.VAKALATNAMA]
+                for pk in client_ids
+                if (pk, DocumentType.VAKALATNAMA) in proofs
+            ),
+            None,
+        )
+        rows = [
+            ("ADV-4", "Full name", profile.name or profile.user.name, vakalatnama),
+            ("ADV-3", "Bar registration", profile.bar_registration_id, vakalatnama),
+            ("ADV-2", "Advocate for", names, vakalatnama),
+        ]
+        found += _records("ADV", index, rows)
+    return found
 
 
 def downstream(case, ref, catalogue):
