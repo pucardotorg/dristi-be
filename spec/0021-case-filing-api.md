@@ -1782,7 +1782,10 @@ package (`signing_option`). Every party signs the same way (efiling `SIG-04`):
      `OTHER` with `reason_note`. Uploading again replaces the copy, revokes
      every code sent for the earlier copy, and every confirmation starts over.
      Codes are sent after the upload commits; a failed send is logged and never
-     undoes the upload (the signatory asks again with `send-otp`). Signatories
+     undoes the upload (the signatory asks again with `send-otp`). Each code
+     is bound to the case and the uploaded copy (OTP scope `{case_id}:{file_id}`):
+     one number can sign on several cases, and a code sent for one case, or for
+     a replaced copy, confirms nothing else. Signatories
      sharing a mobile number get one code, and confirming with it confirms all
      of them.
   3. Each signatory confirms on their own device, without logging in (the code

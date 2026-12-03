@@ -77,6 +77,16 @@ def participant_from_token(case_id, token):
         ) from None
 
 
+def _code_scope(case, file_id):
+    """What a confirmation code is for: this case's uploaded copy ``file_id``.
+
+    Codes are keyed by number, and one number can sign on several cases, so the
+    code is bound to the case and the exact copy: a code sent for one case, or
+    for a copy since replaced, verifies nowhere else.
+    """
+    return f"{case.pk}:{file_id}"
+
+
 def _physical_case(case):
     """Refuse unless ``case`` is pending signature and being signed on paper."""
     if case.status != CaseStatus.PENDING_SIGN:
@@ -177,7 +187,9 @@ def upload_signed_copy(case_id, user, upload, reason, reason_note=""):
             # the ``except`` below, which would delete the committed scan.
             if previous:
                 transaction.on_commit(lambda: delete_documents([previous]), robust=True)
-            transaction.on_commit(lambda: _send_codes(case, signers), robust=True)
+            transaction.on_commit(
+                lambda: _send_codes(case, signers, str(stored), previous), robust=True
+            )
     except Exception:
         delete_documents([stored])
         raise
@@ -193,10 +205,7 @@ def send_code(case_id, case_participant_id):
     case, package, row = _signatory(case_id, case_participant_id)
     if case_participant_id in package.physical_confirmed:
         raise BusinessError(errors.ALREADY_CONFIRMED)
-    try:
-        _send_code(case, row)
-    except ResendTooSoonError:
-        raise
+    _send_code(case, row, scope=_code_scope(case, package.current_file_id))
     return package
 
 
@@ -215,8 +224,11 @@ def confirm(case_id, case_participant_id, otp):
     if case_participant_id in package.physical_confirmed:
         raise BusinessError(errors.ALREADY_CONFIRMED)
     uploaded_at = package.physical_uploaded_at
+    scope = _code_scope(case, package.current_file_id)
     mobile = _mobile_of(case_participant_id)
-    if not mobile or not verify_and_consume_otp(mobile, otp, Purpose.CASE_SIGN_CONFIRM):
+    if not mobile or not verify_and_consume_otp(
+        mobile, otp, Purpose.CASE_SIGN_CONFIRM, scope=scope
+    ):
         raise errors.SIGN_CONFIRMATION_INVALID.validation_error(
             {"otp": [errors.SIGN_CONFIRMATION_INVALID.message]}
         )
@@ -288,8 +300,8 @@ def _mobile_of(case_participant_id):
     )
 
 
-def _send_codes(case, signers):
-    """Revoke the codes sent for an earlier copy and send each number a new one.
+def _send_codes(case, signers, file_id, previous_file_id=None):
+    """Revoke the codes sent for the earlier copy and send each number one for ``file_id``.
 
     Runs after the upload commits, so a failure here is logged per number and
     never stops the rest or undoes the upload; the signatory can ask again
@@ -307,9 +319,10 @@ def _send_codes(case, signers):
             continue
         by_number.setdefault(mobile, []).append(row)
     for mobile, rows in by_number.items():
-        revoke_otp(mobile, Purpose.CASE_SIGN_CONFIRM)
+        if previous_file_id:
+            revoke_otp(mobile, Purpose.CASE_SIGN_CONFIRM, scope=_code_scope(case, previous_file_id))
         try:
-            _send_code(case, rows[0], mobile)
+            _send_code(case, rows[0], mobile, scope=_code_scope(case, file_id))
         except ResendTooSoonError:
             logger.warning(
                 "event=PHYSICAL_SIGN_CODE_NOT_SENT case=%s participants=%s reason=resend_cooldown",
@@ -324,7 +337,7 @@ def _send_codes(case, signers):
             )
 
 
-def _send_code(case, row, mobile=None):
+def _send_code(case, row, mobile=None, *, scope):
     mobile = mobile or _mobile_of(row["key"])
     if not mobile:
         return
@@ -334,6 +347,7 @@ def _send_code(case, row, mobile=None):
     issue_otp(
         mobile,
         Purpose.CASE_SIGN_CONFIRM,
+        scope=scope,
         context={
             "case_number": case.case_number or case.filing_number or str(case.pk)[:8],
             "link": link,

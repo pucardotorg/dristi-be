@@ -459,8 +459,8 @@ class TestConfirm:
         first_id = physical["first"]["case_participant_id"]
         real = physical_sign.verify_and_consume_otp
 
-        def then_replaced(*args):
-            ok = real(*args)
+        def then_replaced(*args, **kwargs):
+            ok = real(*args, **kwargs)
             ComplaintSigningPackage.objects.filter(case_id=draft).update(
                 physical_uploaded_at=timezone.now()
             )
@@ -480,6 +480,34 @@ class TestConfirm:
 
         assert response.status_code == 409
         assert error_codes(response) == {None: ["E07004"]}
+
+    def test_a_code_for_one_case_does_not_confirm_another(
+        self, client, user, draft, pdf, physical, sent
+    ):
+        """The same number signs on two cases: each case's code confirms only that case."""
+        from apps.cases.services import services
+        from apps.cases.services.case_types import CaseType
+
+        other = services.start_draft(user, CaseType.CHEQUE_BOUNCE)["draft_session_id"]
+        other_first = make_complete_case(client, other, pdf)
+        submit(client, other, "PHYSICAL")
+        prepare(client, other)
+        with patch("apps.users.services.otp.cache.add", return_value=True):
+            upload_copy(client, draft)
+        code_for_draft = sent[MOBILE][0]
+        sent.clear()
+        with patch("apps.users.services.otp.cache.add", return_value=True):
+            upload_copy(client, other)
+        code_for_other = sent[MOBILE][0]
+
+        # The other case's valid link with this case's code: refused.
+        response = confirm(other, other_first["case_participant_id"], code_for_draft)
+        assert error_codes(response) == {"otp": ["E07046"]}
+        assert ComplaintSigningPackage.objects.get(case_id=other).physical_confirmed == []
+        # Each code still confirms its own case.
+        assert confirm(other, other_first["case_participant_id"], code_for_other).status_code == 200
+        first_id = physical["first"]["case_participant_id"]
+        assert confirm(draft, first_id, code_for_draft).status_code == 200
 
     def test_an_unknown_case_is_refused(self):
         response = confirm("11111111-1111-1111-1111-111111111111", "x" * 36, "123456")

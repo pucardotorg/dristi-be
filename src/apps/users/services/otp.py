@@ -49,8 +49,14 @@ class ResendTooSoonError(Exception):
         super().__init__(f"Resend allowed in {retry_after}s.")
 
 
-def _code_key(purpose: str, mobile_number: str) -> str:
-    return f"otp:code:{purpose}:{mobile_number}"
+# `scope` names what a code is for beyond its purpose (a case's signed copy,
+# say), so a code issued for one thing cannot be used for another.
+def _code_key(purpose: str, mobile_number: str, scope: str = "") -> str:
+    return (
+        f"otp:code:{purpose}:{scope}:{mobile_number}"
+        if scope
+        else (f"otp:code:{purpose}:{mobile_number}")
+    )
 
 
 # Not keyed by purpose: alternating register and login would otherwise give a
@@ -60,8 +66,12 @@ def _cooldown_key(mobile_number: str) -> str:
     return f"otp:cooldown:{mobile_number}"
 
 
-def _attempts_key(purpose: str, mobile_number: str) -> str:
-    return f"otp:attempts:{purpose}:{mobile_number}"
+def _attempts_key(purpose: str, mobile_number: str, scope: str = "") -> str:
+    return (
+        f"otp:attempts:{purpose}:{scope}:{mobile_number}"
+        if scope
+        else (f"otp:attempts:{purpose}:{mobile_number}")
+    )
 
 
 def _digest(code: str) -> str:
@@ -73,8 +83,13 @@ def _digest(code: str) -> str:
     ).hexdigest()
 
 
-def issue_otp(mobile_number: str, purpose: str, context: dict | None = None) -> None:
+def issue_otp(
+    mobile_number: str, purpose: str, context: dict | None = None, *, scope: str = ""
+) -> None:
     """Send a code, or raise `ResendTooSoonError` if one went out inside the cooldown.
+
+    A code issued with a `scope` verifies only with the same `scope`. The
+    cooldown is per number whatever the scope, so scopes never multiply SMS.
 
     The presence of the cooldown key *is* the cooldown. `cache.add` writes only
     when the key is absent and reports whether it wrote, so the check and the
@@ -91,11 +106,11 @@ def issue_otp(mobile_number: str, purpose: str, context: dict | None = None) -> 
 
     code = "".join(secrets.choice(_DIGITS) for _ in range(settings.OTP_LENGTH))
     cache.set(
-        _code_key(purpose, mobile_number),
+        _code_key(purpose, mobile_number, scope),
         _digest(code),
         timeout=settings.OTP_TTL_SECONDS,
     )
-    cache.delete(_attempts_key(purpose, mobile_number))
+    cache.delete(_attempts_key(purpose, mobile_number, scope))
 
     try:
         if context:
@@ -107,7 +122,7 @@ def issue_otp(mobile_number: str, purpose: str, context: dict | None = None) -> 
         raise
 
 
-def verify_and_consume_otp(mobile_number: str, otp: str, purpose: str) -> bool:
+def verify_and_consume_otp(mobile_number: str, otp: str, purpose: str, *, scope: str = "") -> bool:
     """Return True if `otp` is the outstanding code, destroying it in the process.
 
     Verification without invalidation permits replay, so the two are one step.
@@ -116,13 +131,13 @@ def verify_and_consume_otp(mobile_number: str, otp: str, purpose: str) -> bool:
     if not (mobile_number and otp):
         return False
 
-    key = _code_key(purpose, mobile_number)
+    key = _code_key(purpose, mobile_number, scope)
     stored = cache.get(key)
     if not stored:
         return False
 
     if not hmac.compare_digest(stored, _digest(str(otp))):
-        _record_failed_attempt(mobile_number, purpose)
+        _record_failed_attempt(mobile_number, purpose, scope)
         return False
 
     # The delete reports whether this caller was the one that removed the key,
@@ -130,21 +145,24 @@ def verify_and_consume_otp(mobile_number: str, otp: str, purpose: str) -> bool:
     return bool(cache.delete(key))
 
 
-def revoke_otp(mobile_number: str, purpose: str) -> None:
-    """Destroy any outstanding code for `mobile_number` and `purpose`.
+def revoke_otp(mobile_number: str, purpose: str, *, scope: str = "") -> None:
+    """Destroy any outstanding code for `mobile_number`, `purpose` and `scope`.
 
     For when what the code would confirm has changed, so a code sent before
     the change cannot confirm what came after it. The resend cooldown stays.
     """
     if mobile_number:
         cache.delete_many(
-            [_code_key(purpose, mobile_number), _attempts_key(purpose, mobile_number)]
+            [
+                _code_key(purpose, mobile_number, scope),
+                _attempts_key(purpose, mobile_number, scope),
+            ]
         )
 
 
-def _record_failed_attempt(mobile_number: str, purpose: str) -> None:
+def _record_failed_attempt(mobile_number: str, purpose: str, scope: str = "") -> None:
     """Count a wrong guess atomically, destroying the code at the limit."""
-    key = _attempts_key(purpose, mobile_number)
+    key = _attempts_key(purpose, mobile_number, scope)
     cache.add(key, 0, timeout=settings.OTP_TTL_SECONDS)
     try:
         failures = cache.incr(key)
@@ -153,7 +171,7 @@ def _record_failed_attempt(mobile_number: str, purpose: str) -> None:
         return
 
     if failures >= settings.OTP_MAX_ATTEMPTS:
-        cache.delete_many([_code_key(purpose, mobile_number), key])
+        cache.delete_many([_code_key(purpose, mobile_number, scope), key])
 
 
 def _send_sms(mobile_number: str, code: str, purpose: str, context: dict | None = None) -> None:
