@@ -359,8 +359,16 @@ def error_schema_hook(result, generator, request, public):
             if method in HTTP_METHODS:
                 _attach_error_responses(operation.setdefault("responses", {}))
 
-    info = result.setdefault("info", {})
-    info["description"] = f"{info.get('description', '')}\n\n{_catalogue_markdown(catalogue)}"
+    # The catalogue lives in a component schema, not info.description, so Swagger
+    # renders it in the Schemas section rather than pushing the API list far down
+    # the top of the page (issue #420). Added last, and re-inserted here to pop
+    # any earlier key, so it is the final schema and shows at the very bottom.
+    schemas.pop("ErrorCodeCatalogue", None)
+    schemas["ErrorCodeCatalogue"] = {
+        "type": "object",
+        "description": _catalogue_markdown(catalogue),
+    }
+
     return result
 
 
