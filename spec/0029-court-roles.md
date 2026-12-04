@@ -702,9 +702,10 @@ and `permissions.py`, and the lists are scoped to one establishment through
 | `ports.establishment_id(case)` — the configured establishment                                       | replaced by the `ROUTING` rule, evaluated when the first round opens; a case is refused `503 E09019` and rolled back when the rule names no active establishment. The filer names no court (`efiling.md`; `scrutiny-registration.md` §4), so `case.court_id` cannot route; placing a case at one of several establishments is P-2 and #10.3 |
 | `ports.set_court(case, courtroom_id)`                                                                  | unchanged here; it changes with #10.3                                                                                                 |
 
-Until #10.3, a case's establishment for scrutiny is the round's
+A case's establishment for scrutiny is the round's
 `ScrutinyRound.establishment_id`, the configured establishment when the first
-round opens.
+round opens; `ports.place_case` copies it to `Case.establishment_id`, which
+the cases API reads by (#10.3).
 
 **Steps that are not actions (#3.3)**
 
@@ -740,7 +741,9 @@ is answered, registration steps keep their group, and this part waits.
 Separate work (court-scoped access) uses this module to:
 
 * validate a filed case's establishment with `court_level = ESTABLISHMENT`, and its courtroom with `courtrooms(establishment_id)`;
-* replace the global `cases.view_case` read in `get_viewable_case` with `is_court_reader`.
+* replace the global `cases.view_case` read in `get_viewable_case` (now `require_case_viewer`) with `is_court_reader`.
+
+**Reads: done.** `Case.establishment_id` (a UUID, like `ScrutinyRound.establishment_id`) is set by scrutiny when the case's first round opens (`ports.place_case`). `apps.cases.access.require_case_viewer` lets in the filing side, then every party once registered, then `is_court_reader(user, case.establishment_id, courtroom)`, the courtroom being `case.court_id` once the case is `REGISTERED`. Scrutiny chooses the courtroom at Forward (`SCR-16`), but registration happens at the establishment (scrutiny PRD `SCR-07`; §4: courtroom staff take over from Cognisance onward), so establishment readers keep reading in `PENDING_REGISTRATION`. `cases.view_case` no longer grants reading; court staff get no write. Once the case is registered, establishment staff off the chosen courtroom's list stop reading through the cases API, read literally from `RLE-06` until P-5 is answered. Validating the establishment and courtroom on the case is still open.
 
 #### 10.4 0011 workflows
 

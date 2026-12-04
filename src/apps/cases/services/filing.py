@@ -13,15 +13,17 @@ Scrutiny calls ``return_to_signing`` when the filer submits a correction, so
 the corrected case is signed again from scratch.
 
 The transitions live here rather than in the workflow service (spec 0021 §7,
-option a). Leaving ``DRAFT_IN_PROGRESS`` freezes the filing: every write in
-``services`` and ``participants`` is refused from then on.
+option a). Only a draft is edited: in ``PENDING_SIGN`` the filer calls
+``return_to_draft`` first (``LIFE-13``, efiling §4, §18), and from
+``PENDING_PAYMENT`` on every write in ``services`` and ``participants`` is
+refused, except a correction in scope while the case is ``PENDING_CORRECTION``.
 """
 
 import re
 
 from django.core.cache import cache
 from django.db import transaction
-from django.db.models import Prefetch, Q
+from django.db.models import Prefetch
 from django.utils import timezone
 from rest_framework.exceptions import NotFound
 
@@ -32,9 +34,9 @@ from apps.parties.models import PAN_CIN_REQUIRED_MESSAGE
 from apps.pdf.services.documents import delete_documents
 
 from .. import errors
+from ..access import require_case_editor, require_case_viewer
 from ..models import (
     EVIDENCE_ORDERING,
-    FILING_SIDE_ROLES,
     PARTICIPANT_ORDERING,
     POA_MANDATE_ORDERING,
     POLICE_STATION_ROLES,
@@ -67,7 +69,6 @@ from .contacts import contacts_of, first, load_contacts
 from .services import (
     PREVIEW_TTL_SECONDS,
     clear_preview_cache,
-    get_case,
     get_detail_sections,
     get_preview_cache_key,
     lock_case,
@@ -78,61 +79,13 @@ from .signing import is_signer
 # Preview (spec 0021 §6.1, §6.2)
 
 
-def _filing_side(user):
-    """Match the cases ``user`` is on the filing side of.
-
-    The filer, an active complainant or POA holder who is the user, or an
-    active advocate of a complainant.
-    """
-    return (
-        Q(created_by=user)
-        | Q(
-            participants__person__user=user,
-            participants__is_active=True,
-            participants__role__in=FILING_SIDE_ROLES,
-        )
-        | Q(
-            representations__advocate__user=user,
-            representations__is_active=True,
-            representations__case_participant__role__in=FILING_SIDE_ROLES,
-        )
-    )
-
-
-def _find_case(found, case_id):
-    case = found.filter(pk=case_id).distinct().first()
-    if case is None:
-        raise NotFound("Case not found.")
-    return case
-
-
-def get_viewable_case(case_id, user):
-    """Return a case ``user`` may preview, or raise ``NotFound`` (spec 0021 §9.6).
-
-    The filing side and staff holding ``cases.view_case`` may. Anyone else,
-    the accused and witnesses included, is told the case does not exist.
-    """
-    if user.has_perm("cases.view_case"):
-        return _find_case(Case.objects.all(), case_id)
-    return _find_case(Case.objects.filter(_filing_side(user)), case_id)
-
-
-def get_filing_side_case(case_id, user):
-    """Return a case ``user`` may act on as its filing side, or raise ``NotFound``.
-
-    As ``get_viewable_case`` without the staff ``cases.view_case`` reading
-    access: viewing a case is no right to answer for its filer.
-    """
-    return _find_case(Case.objects.filter(_filing_side(user)), case_id)
-
-
 def get_preview(case_id, user):
     """Return the whole filing as one object, from the cache when it is there.
 
     Every write clears the entry (``services.touch``), so a cached preview is
     never stale. Access is checked before the cache is read.
     """
-    return preview_data(get_viewable_case(case_id, user))
+    return preview_data(require_case_viewer(case_id, user))
 
 
 def preview_data(case):
@@ -143,9 +96,13 @@ def preview_data(case):
     key = get_preview_cache_key(case.pk)
     data = cache.get(key)
     if data is None:
-        data = dict(CasePreviewSerializer(_load_preview(case.pk)).data)
+        data = _assemble(case.pk)
         cache.set(key, data, PREVIEW_TTL_SECONDS)
     return data
+
+
+def _assemble(case_id):
+    return dict(CasePreviewSerializer(_load_preview(case_id)).data)
 
 
 def _load_preview(case_id):
@@ -210,7 +167,7 @@ ADVOCATE_NUMBER_MESSAGE = "Please do not enter the advocate's number here."
 
 def validate_case(case_id, user):
     """Return ``(is_valid, errors)`` for ``user``'s case."""
-    problems = validation_errors(get_case(case_id, user))
+    problems = validation_errors(require_case_editor(case_id, user, editable=False))
     return not problems, problems
 
 
@@ -722,7 +679,7 @@ def _transition(case_id, user, from_status, to_status, check=None, **fields):
     A callable value in ``fields`` is called with the locked case.
     """
     with transaction.atomic():
-        case = lock_case(get_case(case_id, user))
+        case = lock_case(require_case_editor(case_id, user, editable=False))
         if case.status != from_status:
             raise BusinessError(
                 errors.INVALID_STATUS_TRANSITION,
@@ -758,7 +715,7 @@ def record_signature(case_id, case_participant_id, user, signature_document_id):
     completes the package. Anyone on the filing side may record it.
     """
     with transaction.atomic():
-        case = lock_case(get_filing_side_case(case_id, user))
+        case = lock_case(require_case_editor(case_id, user, editable=False))
         if case.status != CaseStatus.PENDING_SIGN:
             raise BusinessError(
                 errors.INVALID_STATUS_TRANSITION,
@@ -830,7 +787,7 @@ def return_to_draft(case_id, user, reason):
     ``reason``.
     """
     with transaction.atomic():
-        case = lock_case(get_filing_side_case(case_id, user))
+        case = lock_case(require_case_editor(case_id, user, editable=False))
         if case.status != CaseStatus.PENDING_SIGN:
             raise BusinessError(
                 errors.INVALID_STATUS_TRANSITION,
