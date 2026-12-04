@@ -287,6 +287,19 @@ class TestMarkedScope:
         ]
         assert scope_of(filing["case"])["changed"] is True
 
+    def test_a_replacement_may_be_replaced_again(self, client, filing, pdf, sent):
+        send_back(filing["case"], documents=[filing["document"]])
+        first = client.post(replace_url(filing["document"]), {"file": pdf()})
+        first_id = first.json()["case_document_id"]
+        assert first_id in scope_of(filing["case"])["documents"]
+
+        second = client.post(replace_url(first_id), {"file": pdf()})
+        assert second.status_code == 201
+        assert [event["old_document_id"] for _kind, event in sent] == [
+            uuid.UUID(filing["document"]),
+            uuid.UUID(first_id),
+        ]
+
 
 class TestOtherStates:
     def test_all_opens_everything(self, client, filing):

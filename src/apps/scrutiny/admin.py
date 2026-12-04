@@ -140,8 +140,6 @@ class ScrutinyRoundAdmin(AuditUserAdminMixin, SimpleHistoryAdmin):
                     "decision",
                     "decided_by",
                     "decided_at",
-                    "open_items_acknowledged",
-                    "open_items_at_decision",
                     "comment",
                 )
             },

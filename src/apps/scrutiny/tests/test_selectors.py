@@ -188,13 +188,21 @@ def test_detail_marks_flagged_fields_and_actions(case, officer, officer_register
     assert "register" in as_both and "forward" not in as_both
 
 
-def test_detail_shows_carried_items_with_their_history(case, officer, filer):
+def test_detail_shows_last_rounds_answers_and_what_is_raised_again(case, officer, filer):
     flag = send_back_and_resubmit(case, officer, filer)
     detail = selectors.scrutiny_detail(case, open_round(case), officer)
-    carried = detail["flags"]["carried"][0]
-    assert carried["carried_from"] == flag.pk
-    assert carried["history"][0]["responses"][0]["contested"] is True
-    assert [item["id"] for item in detail["flags"]["raised_last_round"]] == [flag.pk]
+    assert "carried" not in detail["flags"]
+    assert detail["flags"]["draft"] == []
+    (sent,) = detail["flags"]["raised_last_round"]
+    assert (sent["id"], sent["raised_again_flag_id"]) == (flag.pk, None)
+    assert sent["responses"][0]["contested"] is True
+    assert detail["round"]["summary"].startswith("2 rounds · 1 item open since ")
+
+    (draft,) = flags.raise_again(case.pk, flag.pk, officer)
+    detail = selectors.scrutiny_detail(case, open_round(case), officer)
+    assert [item["id"] for item in detail["flags"]["draft"]] == [draft.pk]
+    assert detail["flags"]["draft"][0]["carried_from"] == flag.pk
+    assert detail["flags"]["raised_last_round"][0]["raised_again_flag_id"] == draft.pk
     assert detail["round"]["summary"].startswith("2 rounds · 1 item open since ")
 
 
@@ -272,12 +280,10 @@ def test_history_tells_the_rounds(case, officer, filer):
         "Routed to scrutiny",
         "Scrutiny started · Biju B",
         "Sent back with 1 item · round 1",
-        "Resubmitted · 1 of 1 item answered",
+        "Resubmitted · 1 item answered",
         "Returned to scrutiny · 1 item contested",
     ]
-    item = found["entries"][3]["items"][0]
-    assert item["label"] == "Cheque amount"
-    assert item["state"].startswith("answered ")
+    assert all("items" not in entry for entry in found["entries"])
     filer_view = selectors.history(case, for_filer=True)
     assert "Scrutiny started" in [entry["text"] for entry in filer_view["entries"]]
 
@@ -461,11 +467,10 @@ def test_history_names_the_routing_reason(case):
     assert entries[1]["text"] == "Routed to scrutiny · Random check"
 
 
-def test_history_says_an_item_was_resolved(case, officer, filer):
+def test_history_has_no_open_items_once_settled(case, officer, filer):
     send_back_and_resubmit(case, officer, filer)
-    flags.resolve(case.pk, open_round(case).flags.get().pk, officer)
-    sent_back = next(e for e in selectors.history(case)["entries"] if e["kind"] == "SENT_BACK")
-    assert sent_back["items"][0]["state"].startswith("resolved ")
+    rounds.forward(case.pk, officer)
+    assert selectors.history(case)["summary"] == "3 rounds"
 
 
 def test_history_through_registration(case, officer, registerer, filer, establishment):

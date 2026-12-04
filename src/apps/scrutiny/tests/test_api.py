@@ -205,7 +205,7 @@ def test_edit_title_is_gone(case, officer):
     assert response.status_code == 404
 
 
-def test_start_and_resolve(case, officer, filer):
+def test_start_and_raise_again(case, officer, filer):
     flag = draft_field(case, officer, "CHQ-3[0]")[0]
     client = client_for(officer)
     client.post(url(case, "send-back"))
@@ -216,9 +216,47 @@ def test_start_and_resolve(case, officer, filer):
     enter_scrutiny_again(case, officer)
     response = client.post(url(case, "start"))
     assert (response.status_code, response.json()["started_by"]["name"]) == (200, "Biju B")
-    carried = open_round(case).flags.get()
-    response = client.post(url(case, "flags", str(carried.pk), "resolve"))
-    assert (response.status_code, response.json()["status"]) == (200, FlagStatus.RESOLVED)
+    assert not open_round(case).flags.exists()
+    detail = client.get(url(case)).json()
+    assert detail["flags"]["raised_last_round"][0]["raised_again_flag_id"] is None
+    assert "carried" not in detail["flags"]
+
+    raise_again = url(case, "flags", str(flag.pk), "raise-again")
+    response = client.post(raise_again, {"note": "Still differs."}, format="json")
+    assert response.status_code == 201
+    (draft,) = response.json()["data"]
+    assert (draft["status"], draft["carried_from"], draft["note"]) == (
+        FlagStatus.DRAFT,
+        str(flag.pk),
+        "Still differs.",
+    )
+    detail = client.get(url(case)).json()
+    assert detail["flags"]["raised_last_round"][0]["raised_again_flag_id"] == draft["id"]
+    assert [item["id"] for item in detail["flags"]["draft"]] == [draft["id"]]
+    response = client.post(raise_again, {}, format="json")
+    assert (response.status_code, error_codes(response)) == (409, {"flag_id": ["E09009"]})
+
+    response = client.post(url(case, "forward"), {}, format="json")
+    assert (response.status_code, error_codes(response)) == (409, {None: ["E09006"]})
+    client.delete(url(case, "flags", draft["id"]))
+    response = client.post(url(case, "forward"), {}, format="json")
+    assert response.status_code == 200
+    flag.refresh_from_db()
+    assert flag.status == FlagStatus.RESOLVED
+
+
+def test_resolve_is_gone(case, officer):
+    flag = draft_field(case, officer, "CHQ-3[0]")[0]
+    response = client_for(officer).post(url(case, "flags", str(flag.pk), "resolve"))
+    assert response.status_code == 404
+
+
+def test_raise_again_refuses_a_flag_not_sent_back(case, officer):
+    flag = draft_field(case, officer, "CHQ-3[0]")[0]
+    response = client_for(officer).post(
+        url(case, "flags", str(flag.pk), "raise-again"), {}, format="json"
+    )
+    assert (response.status_code, error_codes(response)) == (409, {None: ["E09021"]})
 
 
 # Registration
@@ -291,7 +329,8 @@ def test_filer_corrects_and_resubmits(case, officer, filer):
     assert (view["open"], view["mode"], view["flags"][0]["id"]) == (True, "MARKED", str(flag.pk))
 
     response = client.post(filer_url(case, "corrections", "submit"))
-    assert (response.status_code, error_codes(response)) == (409, {None: ["E09012"]})
+    assert (response.status_code, error_codes(response)) == (409, {None: ["E09022"]})
+    assert str(flag.pk) in response.json()["errors"][0]["message"]
     explain = filer_url(case, "corrections", str(flag.pk), "explain")
     response = client.post(explain, {"note": " "})
     assert error_codes(response) == {"note": ["E09011"]}

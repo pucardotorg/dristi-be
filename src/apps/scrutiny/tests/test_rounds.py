@@ -65,12 +65,7 @@ def test_full_lifecycle_saves(case, officer):
         routing_reason=RoutingReason.RESUBMITTED,
         courtroom_id=COURTROOM_ID,
         registration_type="ECC",
-        **decided(
-            officer,
-            RoundDecision.FORWARDED,
-            open_items_acknowledged=True,
-            open_items_at_decision=2,
-        ),
+        **decided(officer, RoundDecision.FORWARDED),
     )
     registration = make_round(
         case,
@@ -150,28 +145,6 @@ def test_registration_round_cannot_be_forwarded(case, officer):
             **decided(officer, RoundDecision.FORWARDED),
         )
     assert "decision" in error_fields(excinfo)
-
-
-@pytest.mark.parametrize(
-    "fields",
-    [
-        {"open_items_acknowledged": True},
-        {"open_items_acknowledged": True, "open_items_at_decision": 1},
-    ],
-)
-def test_open_items_only_when_moving_on(case, officer, fields):
-    with pytest.raises(ValidationError) as excinfo:
-        make_round(case, **decided(officer, RoundDecision.SENT_BACK, **fields))
-    assert "open_items_acknowledged" in error_fields(excinfo)
-
-
-def test_open_items_need_acknowledgement(case, officer):
-    with pytest.raises(ValidationError) as excinfo:
-        make_round(
-            case,
-            **decided(officer, RoundDecision.REGISTERED, open_items_at_decision=1),
-        )
-    assert "open_items_acknowledged" in error_fields(excinfo)
 
 
 def test_comment_only_on_registration_send_back(case, officer):

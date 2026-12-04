@@ -56,6 +56,15 @@ class FlagCreateSerializer(serializers.Serializer):
     document_issue = DocumentIssueSerializer(required=False, allow_null=True, default=None)
 
 
+class FlagRaiseAgainSerializer(serializers.Serializer):
+    """POST /scrutiny/{case_id}/flags/{flag_id}/raise-again/ (#4.5); omitted keeps the earlier one."""
+
+    note = serializers.CharField(required=False, allow_blank=True)
+    reason_code = serializers.ChoiceField(
+        choices=DocumentIssue.choices, required=False, allow_blank=True
+    )
+
+
 class FlagUpdateSerializer(serializers.Serializer):
     """PATCH /scrutiny/{case_id}/flags/{flag_id}/: a draft's note or reason."""
 
@@ -74,7 +83,6 @@ class MoveOnSerializer(serializers.Serializer):
     registration_type = serializers.CharField(
         required=False, allow_blank=True, max_length=32, default=""
     )
-    acknowledge_open_items = serializers.BooleanField(required=False, default=False)
 
 
 class RegisterSerializer(serializers.Serializer):
@@ -85,7 +93,6 @@ class RegisterSerializer(serializers.Serializer):
     registration_type = serializers.CharField(
         required=False, allow_blank=True, max_length=32, default=""
     )
-    acknowledge_open_items = serializers.BooleanField(required=False, default=False)
 
 
 class RegistrationSendBackSerializer(serializers.Serializer):
@@ -151,7 +158,7 @@ class FlagResponseSerializer(serializers.Serializer):
 
 
 class FlagHistorySerializer(serializers.Serializer):
-    """An earlier copy of a carried item."""
+    """An earlier flag this one raises again."""
 
     flag_id = serializers.UUIDField()
     round = serializers.IntegerField()
@@ -162,7 +169,7 @@ class FlagHistorySerializer(serializers.Serializer):
 
 
 class FlagSerializer(serializers.Serializer):
-    """A flag, with the filer's answers and its copies in earlier rounds."""
+    """A flag, with the filer's answers and the earlier flags it raises again."""
 
     id = serializers.UUIDField()
     target_type = serializers.ChoiceField(choices=FlagTarget.choices)
@@ -193,7 +200,6 @@ class RoundSerializer(serializers.Serializer):
     decided_at = serializers.DateTimeField(allow_null=True)
     courtroom_id = serializers.UUIDField(allow_null=True)
     registration_type = serializers.CharField()
-    open_items_at_decision = serializers.IntegerField()
 
 
 class ScrutinyDecisionSerializer(serializers.Serializer):
@@ -235,7 +241,6 @@ class RegistrationRowSerializer(serializers.Serializer):
     advocates = serializers.ListField(child=serializers.CharField())
     days_since_submitted = serializers.IntegerField(allow_null=True)
     days_since_cleared = serializers.IntegerField()
-    open_items = serializers.IntegerField()
     courtroom = NamedSerializer(allow_null=True)
     registration_type = serializers.CharField()
     round = serializers.IntegerField()
@@ -309,12 +314,19 @@ class AlertSerializer(serializers.Serializer):
     message = serializers.CharField()
 
 
+class RaisedLastRoundSerializer(FlagSerializer):
+    """A flag the previous round sent back, with the filer's answer (#4.5)."""
+
+    raised_again_flag_id = serializers.UUIDField(
+        allow_null=True, help_text="Its draft in this round when raised again, else null."
+    )
+
+
 class DetailFlagsSerializer(serializers.Serializer):
     """The round's flags, as the *Raised with* panel splits them."""
 
-    draft = FlagSerializer(many=True)
-    carried = FlagSerializer(many=True)
-    raised_last_round = FlagSerializer(many=True)
+    draft = FlagSerializer(many=True, help_text="This round's drafts, new or raised again.")
+    raised_last_round = RaisedLastRoundSerializer(many=True)
 
 
 class ScrutinyDetailSerializer(serializers.Serializer):
@@ -353,7 +365,6 @@ class RoundBriefSerializer(serializers.Serializer):
     decided_by = PersonSerializer(allow_null=True)
     decided_at = serializers.DateTimeField(allow_null=True)
     item_count = serializers.IntegerField()
-    open_items_at_decision = serializers.IntegerField()
 
 
 class ScrutinyBlockSerializer(serializers.Serializer):
@@ -396,21 +407,11 @@ class RegistrationDetailSerializer(serializers.Serializer):
     courtrooms = NamedSerializer(many=True)
     registration_type = serializers.CharField()
     registration_types = RegistrationTypeSerializer(many=True)
-    open_items = FlagSerializer(many=True)
     allowed_actions = serializers.ListField(child=serializers.CharField())
     workflow_version = serializers.IntegerField()
 
 
 # Responses: history and correction (#7.5, #7.6)
-
-
-class HistoryItemSerializer(serializers.Serializer):
-    """One item of a send back and what became of it."""
-
-    flag_id = serializers.UUIDField()
-    label = serializers.CharField()
-    what = serializers.JSONField(help_text="The note, or the value flagged.")
-    state = serializers.CharField(help_text='"corrected 13 Jul", "resolved 3 Aug"')
 
 
 class HistoryEntrySerializer(serializers.Serializer):
@@ -421,7 +422,6 @@ class HistoryEntrySerializer(serializers.Serializer):
     text = serializers.CharField()
     round = serializers.IntegerField(allow_null=True)
     stage = serializers.CharField(allow_null=True)
-    items = HistoryItemSerializer(many=True, required=False)
     comment = serializers.CharField(required=False)
 
 

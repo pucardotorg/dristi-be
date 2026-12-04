@@ -69,4 +69,5 @@ class ResponseKind(models.TextChoices):
 
     CORRECTED = "CORRECTED", "Corrected"
     REUPLOADED = "REUPLOADED", "Re-uploaded"
+    RERECORDED = "RERECORDED", "Re-recorded"
     EXPLAINED = "EXPLAINED", "Explained"
