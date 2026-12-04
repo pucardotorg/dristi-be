@@ -1,6 +1,6 @@
 # Scrutiny and Registration
 
-**Status:** v3.10 — 2026-12-04; `SCR-08`: Register gives the case the numbers its state gives at registration, as listed in [`case-numbers.md`](case-numbers.md); `SCR-06` (Register) and `SCR-12` say the same. v3.8 — 2026-11-30; `SCR-16` restated as one rule: the courtroom is chosen at Register, and also at Forward for registration where the Scrutiny officer is not also the Case registerer; any earlier choice on the case is pre-filled and can be changed, otherwise nothing is pre-filled; send back neither asks for nor clears a courtroom (§4). v3.7 — 2026-11-20; `Q-1` answered: on resubmission after a send-back from Registration, the courtroom chosen earlier is pre-selected at Scrutiny and the Scrutiny officer can change it (`SCR-16`). `Q-2` answered: when a case is forwarded, the **Case registerer** can change the courtroom the Scrutiny officer chose, and the courtroom set at registration is final (`SCR-16`, `SCR-08`). v3.6 — 2026-11-03; title no longer ends in "Developer & Agent Handover"; file renamed to `scrutiny-registration.md`. v3.5 — 2026-10-25; **how the scrutiny and registration lists are built is for the implementer** (`SCR-09`); the pending tasks stay, and a case is on a list exactly while its task is open. No longer says the lists *are* the pending tasks mechanism or forbids a second stage-query (`SCR-10`). v3.4 — 2026-10-24; wording: `SCR-15` says "not signing digitally", not "not e-signing" — e-sign means Aadhaar-based e-signing only ([`efiling.md`](efiling.md) §18). v3.3 — 2026-10-19; **cases go to the court establishment first** (§4): the Scrutiny officer and Case registerer roles are held per court establishment, not per courtroom, and the Scrutiny officer **chooses the courtroom** when forwarding or registering (`SCR-16`, new). Automatic courtroom allocation is removed; a later version will suggest a courtroom. Two questions open (`Q-1`, `Q-2`, §4). v3.2 — 2026-10-19; **oath review** (`SCR-14`, new): each oath is listed with whose it is and when it was recorded, plays in the centre panel, is flagged on its own, and shows when it carried over from an earlier round; **paper upload reason** shown to the scrutiny officer (`SCR-15`, new). Oath now at [`efiling.md`](efiling.md) §18.2. v3.1 — 2026-10-19; **oath video** can be flagged under `SCR-03`; it is recorded again on correction only when flagged (`OTH-5`, [`efiling.md`](efiling.md) §14a). v3 — 2026-10-19; **registration type** (`SCR-13`, new, §6): where a state registers a case as one of several types, the type is chosen at Forward for registration, editable at Register and final there; with one type there is no choice. Kerala and Punjab & Haryana have one type, Gujarat three. Numbers each step issues are in [`case-numbers.md`](case-numbers.md). v2 — 2026-10-19; **`SCR-10` reworded** (§5): the action that changes a case creates and closes its tasks in the same transaction; tasks never move the case. v1 — 2026-10-19; **split out of the e-filing handover** (its §20.1–§20.4, the
+**Status:** v3.13 — 2026-12-04; a flagged oath the filer keeps as filed is not recorded again (`SCR-14`); in `SCR-18` the filer's answer for a flagged oath is to have it recorded again at signing. v3.12 — 2026-12-04; **the filer answers every flag** after a send-back from Scrutiny, and cannot resubmit until all are answered (`SCR-18`, new, §8); **re-scrutiny** shows each flag with the filer's answer and a corrected field's value before and after, and the officer can raise flags again or flag new ones (`SCR-17`, rewritten); **no Forward or Register while a flag is raised** (`SCR-19`, new); on resubmission the officer sees which fields changed, including dates opened by `SCR-04` (§8); a Registration send-back has no flags to answer (§8). v3.11 — 2026-12-04; §8 date chain: the cause of action (`JUR-9`) is the date of service + 16 days, as in [`efiling.md`](efiling.md) `JUR-9`. v3.10 — 2026-12-04; `SCR-08`: Register gives the case the numbers its state gives at registration, as listed in [`case-numbers.md`](case-numbers.md); `SCR-06` (Register) and `SCR-12` say the same. v3.9 — 2026-12-04; **earlier comments are shown when a case returns to scrutiny** (`SCR-17`, new); there is no step to mark an earlier flag as resolved. v3.8 — 2026-11-30; `SCR-16` restated as one rule: the courtroom is chosen at Register, and also at Forward for registration where the Scrutiny officer is not also the Case registerer; any earlier choice on the case is pre-filled and can be changed, otherwise nothing is pre-filled; send back neither asks for nor clears a courtroom (§4). v3.7 — 2026-11-20; `Q-1` answered: on resubmission after a send-back from Registration, the courtroom chosen earlier is pre-selected at Scrutiny and the Scrutiny officer can change it (`SCR-16`). `Q-2` answered: when a case is forwarded, the **Case registerer** can change the courtroom the Scrutiny officer chose, and the courtroom set at registration is final (`SCR-16`, `SCR-08`). v3.6 — 2026-11-03; title no longer ends in "Developer & Agent Handover"; file renamed to `scrutiny-registration.md`. v3.5 — 2026-10-25; **how the scrutiny and registration lists are built is for the implementer** (`SCR-09`); the pending tasks stay, and a case is on a list exactly while its task is open. No longer says the lists *are* the pending tasks mechanism or forbids a second stage-query (`SCR-10`). v3.4 — 2026-10-24; wording: `SCR-15` says "not signing digitally", not "not e-signing" — e-sign means Aadhaar-based e-signing only ([`efiling.md`](efiling.md) §18). v3.3 — 2026-10-19; **cases go to the court establishment first** (§4): the Scrutiny officer and Case registerer roles are held per court establishment, not per courtroom, and the Scrutiny officer **chooses the courtroom** when forwarding or registering (`SCR-16`, new). Automatic courtroom allocation is removed; a later version will suggest a courtroom. Two questions open (`Q-1`, `Q-2`, §4). v3.2 — 2026-10-19; **oath review** (`SCR-14`, new): each oath is listed with whose it is and when it was recorded, plays in the centre panel, is flagged on its own, and shows when it carried over from an earlier round; **paper upload reason** shown to the scrutiny officer (`SCR-15`, new). Oath now at [`efiling.md`](efiling.md) §18.2. v3.1 — 2026-10-19; **oath video** can be flagged under `SCR-03`; it is recorded again on correction only when flagged (`OTH-5`, [`efiling.md`](efiling.md) §14a). v3 — 2026-10-19; **registration type** (`SCR-13`, new, §6): where a state registers a case as one of several types, the type is chosen at Forward for registration, editable at Register and final there; with one type there is no choice. Kerala and Punjab & Haryana have one type, Gujarat three. Numbers each step issues are in [`case-numbers.md`](case-numbers.md). v2 — 2026-10-19; **`SCR-10` reworded** (§5): the action that changes a case creates and closes its tasks in the same transaction; tasks never move the case. v1 — 2026-10-19; **split out of the e-filing handover** (its §20.1–§20.4, the
 court-side rows of its role matrix and lifecycle, and the scrutiny and registration
 entries of its decisions log and glossary). Requirement IDs unchanged. Changes to these
 sections before this date are in the Status line of
@@ -175,13 +175,25 @@ filer to re-upload it on send-back.
   representative — and when it was recorded.
 - Selecting one plays the video in the centre panel.
 - Each oath is flagged as an error on its own, with a comment. Only a flagged oath is
-  recorded again on correction, and only by that complainant (`OTH-5`).
+  recorded again on correction, unless the filer kept it as filed (`SCR-18`), and only
+  by that complainant (`OTH-5`).
 - After a correction cycle, an oath that was not recorded again says so, with the date it
   was recorded, so the officer can tell it carried over from an earlier round.
 
 `SCR-15` **Paper upload reason.** Where the case was signed by uploading a physically
 signed copy, the scrutiny officer sees the reason given for not signing digitally and when it was
 given (`SIG-10`, [`efiling.md`](efiling.md) §18).
+
+`SCR-17` **Re-scrutiny.** When a case returns to scrutiny after a send-back, the
+Scrutiny officer sees each flag from the last send-back with the filer's answer
+(`SCR-18`, §8); for a corrected field, the value before and after. The officer can raise
+any of those flags again, editing its note, and can flag fields, sections and documents
+that were not flagged before (`SCR-02`, `SCR-03`). Flags not raised again need no
+further step. At the next send-back the filer gets only the raised-again and new flags,
+and answers them under `SCR-18`.
+
+*More than one round of scrutiny is uncommon; this is kept as simple as possible, and
+how the screens show it is for the implementer.*
 
 ## Interlinked date auto-marking
 
@@ -216,6 +228,10 @@ decides whether to mark the field as an error (`SCR-02`).
 - **Register** (Scrutiny officer **and** Case registerer) — chooses the courtroom
   (`SCR-16`), finalises the registration type (`SCR-13`), gives the case the numbers its state gives at registration ([`case-numbers.md`](case-numbers.md)) and moves the case directly to Cognisance,
   skipping Registration entirely (`SCR-11`, `SCR-12`).
+
+`SCR-19` While any field, section, document or oath is marked as an error, Forward for
+registration and Register are not available. The officer removes the marks or sends the
+case back.
 
 ---
 
@@ -306,7 +322,7 @@ CHQ-1 date on cheque
             └─ LDN-2 dispatch (≥ return of at least one cheque; warn > 30 days after return)
                  ├─ LDN-6 delivery (≥)   [delivered = Yes]
                  └─ LDN-7 return (≥)     [delivered = No]
-                      └─ JUR-9 cause of action = service + 15 days (auto)
+                      └─ JUR-9 cause of action = service + 16 days (auto)
                            └─ JUR-10 filing date (auto, today)
                                 └─ JUR-11 delay = beyond 1 month of cause
 ```
@@ -318,7 +334,16 @@ CHQ-1 date on cheque
 | Send back at Scrutiny, with errors marked (`REF-01`/`SCR-02/03`) | Only the marked fields/sections/documents |
 | …a marked field is an interlinked date (`REF-03`/`SCR-04`) | + all **transitive downstream** dates (auto-marked) |
 | …DCA became applicable since filing (`REF-04/05/06`) | + the Delay Condonation section, now required |
-| Send back at Registration (`REF-02`) | Everything — except the oath, which is recorded again only when flagged at Scrutiny (`OTH-5`) |
+| Send back at Registration (`REF-02`) | Everything — no flags to answer; the oath is recorded again only when flagged at Scrutiny (`OTH-5`) |
+
+`SCR-18` After a send-back from Scrutiny, the filer answers every flag in one of three
+ways: corrects the field; re-uploads the document, or has the oath recorded again at
+signing ([`efiling.md`](efiling.md) `OTH-5`); or keeps it
+as filed and gives a reason, which is mandatory. Undoing an answer leaves the flag
+unanswered. The case cannot be resubmitted until every flag is answered.
+
+On resubmission, the Scrutiny officer can see which fields the filer changed, including
+dates opened by `SCR-04`.
 
 `REF-04` is evaluated **against the clock at refiling**, never cached — a correction
 cycle sitting for weeks silently attracts the DCA (and its fee →
@@ -381,6 +406,12 @@ officer and Case registerer roles are held there. A filed case goes to the estab
 and the Scrutiny officer chooses its courtroom at Forward or Register (`SCR-16`). One
 establishment per state deployment for now. Automatic courtroom allocation comes later,
 as a suggestion. Supersedes batch 7's auto-assignment to a courtroom.
+2026-12-04: the filer answers every flag after a send-back from Scrutiny — corrects,
+re-uploads or re-records, or keeps as filed with a reason — and cannot resubmit until all
+are answered; the officer sees the answers, raises again or flags anew, and nothing else
+needs a step; no history per flag (Case History is the timeline); no Forward or Register
+while a flag is raised. Multiple rounds are uncommon: keep it simple. Supersedes the same
+day's "no answers" reading of `SCR-17`.
 
 ---
 

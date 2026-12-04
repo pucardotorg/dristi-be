@@ -1,6 +1,6 @@
 # Pending task drafts
 
-**Status:** 2026-11-25 — §9 Sign documents goes to the advocate in Raised by only (document-submission `DSB-25`), and closes when the submission is deleted (`DSB-28`); written to the master **Pending tasks (Citizen-Side)** table on Coda (PRDs label `document-submission`). Coda is now the source of truth for it. Nothing is waiting to be written. 2026-10-30 — §9 added: Sign documents, from [`document-submission.md`](document-submission.md); not yet written to Coda. 2026-10-25 — §4–§7 (four court-side tasks) and §8 (three notifications) from [`process.md`](process.md) written to the master **Pending tasks (Court Side)** and **Notifications** tables on Coda (PRDs label `process`). Coda is now the source of truth for them; nothing is waiting to be written. 2026-10-20 — the three order-generation tasks (§1–§3) written to the master **Pending tasks (Court Side)** table on Coda (PRDs label `order-generation`), and shown in §15 of [`order-generation.md`](order-generation.md). Coda is now the source of truth for them; this file is kept only as the record of the drafts. Nothing is waiting to be written.
+**Status:** 2026-12-04 — §10 Record oath, for upload mode ([`efiling.md`](efiling.md) `OTH-3`), written to the master **Pending tasks (Citizen-Side)** table (PRDs labels `efiling`, `payment-settlement-systems-act`). Nothing is waiting to be written. 2026-11-25 — §9 Sign documents goes to the advocate in Raised by only (document-submission `DSB-25`), and closes when the submission is deleted (`DSB-28`); written to the master **Pending tasks (Citizen-Side)** table on Coda (PRDs label `document-submission`). Coda is now the source of truth for it. Nothing is waiting to be written. 2026-10-30 — §9 added: Sign documents, from [`document-submission.md`](document-submission.md); not yet written to Coda. 2026-10-25 — §4–§7 (four court-side tasks) and §8 (three notifications) from [`process.md`](process.md) written to the master **Pending tasks (Court Side)** and **Notifications** tables on Coda (PRDs label `process`). Coda is now the source of truth for them; nothing is waiting to be written. 2026-10-20 — the three order-generation tasks (§1–§3) written to the master **Pending tasks (Court Side)** table on Coda (PRDs label `order-generation`), and shown in §15 of [`order-generation.md`](order-generation.md). Coda is now the source of truth for them; this file is kept only as the record of the drafts. Nothing is waiting to be written.
 
 Pending tasks drafted from other PRDs, held here until they are all written to the
 pending tasks page on Coda together. **Not synced.** Each uses the attributes of §2 of
@@ -214,3 +214,26 @@ to the master **Pending tasks (Citizen-Side)** table on 2026-11-25.
 | 11 | Creation Date | When the task was created |
 | 12 | Action Label | `Sign` *(proposed)* |
 
+
+---
+
+## 10. Record oath
+
+Source: `SIG-05`, `OTH-2`, `OTH-3` of [`efiling.md`](efiling.md). In digital signing mode the
+existing *Sign case file* task covers the oath; this task is for upload mode. Written to the
+master **Pending tasks (Citizen-Side)** table on 2026-12-04.
+
+| # | Attribute | Value |
+|---|---|---|
+| 1 | Task Name | `Record oath for {case name}` |
+| 2 | Due Date | +0 Days |
+| 3 | Creation Trigger | The filer uploads a physically signed copy of the case file, in a state that requires the oath (`OTH-2`): one task for each complainant, PoA holder or authorised representative whose oath is due (`OTH-3`). |
+| 4 | Closure Trigger | **Completed** when the person records their oath. Closes when the case goes back to draft. |
+| 5 | Users | The person whose oath is due |
+| 6 | Category | Sign |
+| 7 | Link to Workflow | Opens the case file signing page at the oath step |
+| 8 | Status | Open · Completed · Expired · Archived, as §3 of the pending tasks handover |
+| 9 | Case | The case being filed |
+| 10 | Visibility | Same side of case |
+| 11 | Creation Date | When the task was created |
+| 12 | Action Label | `Record oath` |
