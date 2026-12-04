@@ -57,6 +57,15 @@ def mark_changed(case):
         row.save(update_fields=["additional_details", "updated_at"])
 
 
+def _open_document(case, document_id):
+    """Add ``document_id`` to the documents the scope opens."""
+    row = _detail_row(case)
+    scope = row.additional_details.get(SCOPE_KEY)
+    if scope is not None and document_id not in scope.setdefault("documents", []):
+        scope["documents"].append(document_id)
+        row.save(update_fields=["additional_details", "updated_at"])
+
+
 def _detail_row(case):
     model = get_config(case.case_type).get_detail_model()
     return model.objects.get_or_create(case=case)[0]
@@ -138,7 +147,8 @@ def check_replacement(case, actor, old_document, new_document):
     """Refuse replacing a document the scope does not open; otherwise announce the replacement.
 
     A flagged document may be replaced; an unflagged one only when the
-    documents section is open (spec 0024 #5.1).
+    documents section is open (spec 0024 #5.1). The new upload takes the
+    flagged one's place in the scope, so it may be replaced again.
     """
     if case.status != CaseStatus.PENDING_CORRECTION:
         return
@@ -152,6 +162,9 @@ def check_replacement(case, actor, old_document, new_document):
         raise BusinessError(
             errors.FIELD_NOT_OPEN_FOR_CORRECTION, "Only a flagged document may be replaced."
         )
+    documents = scope.get("documents") or []
+    if str(old_document.pk) in documents:
+        _open_document(case, str(new_document.pk))
     mark_changed(case)
     signals.case_document_replaced.send(
         sender=Case,
