@@ -54,3 +54,17 @@ class TestWitnessAdmin:
         witness = Witness.objects.create(case_participant=participant, side=WitnessSide.COMPLAINANT)
 
         assert "case_participant" in self.readonly_fields(witness)
+
+
+class TestFilingDemandAdmin:
+    def test_a_filing_bill_cannot_be_deleted(self, user):
+        """What was paid on a bill nets later bills (LIFE-12); deleting it would bill again."""
+        from apps.cases.models import FilingDemand
+
+        request = RequestFactory().get("/")
+        request.user = user
+        model_admin = site._registry[FilingDemand]
+
+        assert model_admin.has_delete_permission(request) is False
+        assert model_admin.has_delete_permission(request, FilingDemand()) is False
+        assert "delete_selected" not in model_admin.get_actions(request)

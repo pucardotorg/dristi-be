@@ -973,7 +973,10 @@ class SubmitForScrutinyView(_CaseTransitionView):
     """POST /cases/{case_id}/submit-for-scrutiny — a paid case is filed and goes to scrutiny.
 
     Payment moves the case by itself; this asks again, and is refused while
-    the bill is unpaid.
+    the bill is unpaid (``E07043``). It races the payment notice: if this
+    request comes first after full payment, it files the case and returns 200;
+    if the notice came first, the case is already ``UNDER_SCRUTINY`` and this
+    returns ``E07004``. Both mean the case is filed; read its status.
     """
 
     transition = filing.submit_for_scrutiny
@@ -990,8 +993,11 @@ class CaseFeesView(APIView):
     def get(self, request, case_id):
         """Return the bill as it stands now, line by line as rate x factors (efiling ``PAY-13``).
 
-        ``amount_due`` is what is left once earlier payments are netted off;
-        ``demand`` is the open bill to pay, once the case is pending payment.
+        ``lines``, ``total_amount`` and ``amount_due`` are worked out from the
+        rules now, as a preview. What is payable is ``demand``: the open bill
+        as raised, with its own ``due_amount``. The two differ when a fee rule
+        has changed since the bill was raised; payment and filing go by
+        ``demand``.
         """
         return Response(CaseFeesSerializer(fees.fees_for(case_id, request.user)).data)
 

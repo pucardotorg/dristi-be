@@ -242,7 +242,17 @@ def upfront_options(case_type, delay_condonation):
     if not result["offered"]:
         return UpfrontOptions(offered=False)
     options = []
+    seen = set()
     for row in result["process_types"]:
+        # One row per process type: a second would bill the process twice.
+        if row["process_type"] in seen:
+            logger.error(
+                "event=FILING_FEES_UNAVAILABLE rule=%s reason=process type %s listed twice",
+                UPFRONT_RULE,
+                row["process_type"],
+            )
+            raise BusinessError(errors.FILING_FEES_NOT_CONFIGURED)
+        seen.add(row["process_type"])
         if not row["min_rounds"] <= row["default_rounds"] <= row["max_rounds"]:
             logger.error(
                 "event=FILING_FEES_UNAVAILABLE rule=%s reason=default rounds of %s out of range",

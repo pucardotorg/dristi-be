@@ -159,8 +159,11 @@ Each directory holds the same two business rules (spec 0019), read by
 Amounts live in the rules, not in code (`PMT-01`): change a fee by editing the
 rule in the admin, with a dry run first. Seeding is insert-only, so a change to
 a file here reaches an existing deployment only through the admin. Accounts the
-PRD marks *Not known* are left out; the payment provider routes those heads by
-charge type until they are known (payment-logic.md `Q-1`). Until a deployment
+PRD marks *Not known* are left out. Until they are known (payment-logic.md
+`Q-1`), the e-GRAS provider finds those lines by charge type, and only through
+`EGRAS_SCHEME_MAP`: a charge type with no entry there fails the payment
+permanently (`EGRAS_SCHEME_UNMAPPED`), so map every charge type the state's
+rules bill before collecting. Until a deployment
 has its rules, the case stays in Pending Payment and asking for payment is
 refused with `E07040`.
 

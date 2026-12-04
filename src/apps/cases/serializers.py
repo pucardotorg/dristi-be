@@ -1472,9 +1472,11 @@ class ProblemSerializer(serializers.Serializer):
 class CaseFeesSerializer(serializers.Serializer):
     """Response of GET /cases/{id}/fees: the bill as it stands, and the demand raised for it.
 
-    ``lines`` is the whole bill, ``amount_due`` what is left to pay once
-    earlier payments are netted off (``LIFE-12``). ``demand`` is the open bill
-    to pay, once the case is pending payment; null otherwise.
+    ``lines`` is the whole bill and ``amount_due`` what is left once earlier
+    payments are netted off (``LIFE-12``), both worked out from the rules now.
+    ``demand`` is the open bill as raised, once the case is pending payment
+    (null otherwise); its ``due_amount`` is what is payable, and can differ
+    from ``amount_due`` when a fee rule changed after the bill was raised.
     """
 
     case_id = serializers.UUIDField()

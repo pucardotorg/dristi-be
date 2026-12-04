@@ -426,6 +426,14 @@ class TestPayment:
 
         assert response.status_code == 200, response.json()
         assert response.json()["due_amount"] == "254.00"
+        # And the filer can start paying it there.
+        items = [item["id"] for item in response.json()["items"]]
+        started = client.post(
+            f"/api/v1/payments/demands/{demand_id}/payments/",
+            {"client_request_id": "filing-fee", "demand_item_ids": items, "provider": "mock"},
+            format="json",
+        )
+        assert started.status_code == 201, started.json()
 
     def test_a_part_payment_does_not_file_the_case(self, client, user, draft, pdf):
         signed_case(client, user, draft, pdf)
@@ -518,15 +526,24 @@ class TestPayment:
     def test_payment_can_be_asked_for_by_a_complainant(
         self, client, client_for, make_user, user, draft, pdf
     ):
-        complainant = signed_case(client, user, draft, pdf)
-        FilingDemand.objects.filter(case_id=draft).delete()
+        # Signed while the rules were unreadable: pending payment, no bill yet.
+        complainant = complete(client, draft, pdf)
+        Person.objects.filter(pk=complainant["person_id"]).update(user=user)
+        submit(client, draft, "signing")
+        open_signing_package(user, draft)
+        BusinessRule.objects.filter(code="FILING_FEES").update(is_active=False)
+        sign(client, draft, complainant["case_participant_id"], signed_document(user, draft))
+        assert Case.objects.get(pk=draft).status == CaseStatus.PENDING_PAYMENT
+        assert not FilingDemand.objects.filter(case_id=draft).exists()
+        BusinessRule.objects.filter(code="FILING_FEES").update(is_active=True)
         other = make_user()
         Person.objects.filter(pk=complainant["person_id"]).update(user=other)
 
         response = submit(client_for(other), draft, "payment")
 
         assert response.status_code == 200, response.json()
-        assert FilingDemand.objects.filter(case_id=draft, status="OPEN").exists()
+        assert FilingDemand.objects.filter(case_id=draft, status="OPEN").count() == 1
+        assert Demand.objects.filter(reference_id=str(draft)).count() == 1
 
     def test_a_cancelled_bill_is_raised_again(self, client, user, draft, pdf):
         signed_case(client, user, draft, pdf)
@@ -539,6 +556,19 @@ class TestPayment:
         filing_demand.refresh_from_db()
         assert filing_demand.status == FilingDemandStatus.CANCELLED
         assert FilingDemand.objects.filter(case_id=draft, status="OPEN").count() == 1
+
+    def test_signing_again_once_filed_says_already_signed(self, client, user, draft, pdf):
+        """A replayed signature after payment filed the case is E07007, not a bad transition."""
+        complainant = signed_case(client, user, draft, pdf)
+        pay_demand(FilingDemand.objects.get(case_id=draft).demand_id, user)
+        assert Case.objects.get(pk=draft).status == CaseStatus.UNDER_SCRUTINY
+
+        response = sign(
+            client, draft, complainant["case_participant_id"], signed_document(user, draft)
+        )
+
+        assert response.status_code == 409
+        assert error_codes(response) == {None: ["E07007"]}
 
     def test_the_bill_after_payment_shows_it_paid(self, client, user, draft, pdf):
         signed_case(client, user, draft, pdf)
@@ -844,6 +874,28 @@ class TestFeeRuleContract:
                     "processes": [],
                 }
             )
+
+        assert excinfo.value.error.code == "E07040"
+
+    def test_a_process_type_listed_twice_is_refused(self, monkeypatch):
+        """Two rows for one process would bill it twice, at different rounds."""
+        row = {"process_type": "SUMMONS", "min_rounds": 1, "max_rounds": 4}
+        monkeypatch.setattr(
+            fee_rules.BusinessRuleService,
+            "evaluate",
+            lambda code, facts: {
+                "result": {
+                    "offered": True,
+                    "process_types": [
+                        {**row, "default_rounds": 1},
+                        {**row, "default_rounds": 2},
+                    ],
+                }
+            },
+        )
+
+        with pytest.raises(BusinessError) as excinfo:
+            fee_rules.upfront_options("CHEQUE_BOUNCE", False)
 
         assert excinfo.value.error.code == "E07040"
 

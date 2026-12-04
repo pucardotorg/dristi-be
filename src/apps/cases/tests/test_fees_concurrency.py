@@ -5,6 +5,7 @@ so these run only on PostgreSQL (CI sets ``DATABASE_URL``).
 """
 
 import threading
+import time
 
 import pytest
 from django.db import OperationalError, connection, connections
@@ -37,10 +38,31 @@ def race_holding_first_lock(*calls):
     one is already waiting on a lock another holds. This makes the worst
     interleaving certain: two paths locking the same rows in opposite orders
     deadlock; paths sharing one order just queue. Returns each result or
-    exception.
+    exception, and whether the race was seen: every thread held a lock at
+    once, or a thread was seen waiting on a lock while another paused. A
+    thread that never reached its lock leaves it unseen, so the caller can
+    tell a real race from one thread finishing alone.
     """
     barrier = threading.Barrier(len(calls))
     results = [None] * len(calls)
+    seen = threading.Event()
+
+    def another_waits_on_a_lock(db_connection):
+        """Poll, for up to ``OVERLAP_SECONDS``, for another backend waiting on a lock.
+
+        On a cursor of its own, so the paused query's rows are left for its caller.
+        """
+        cursor = db_connection.connection.cursor()
+        deadline = time.monotonic() + OVERLAP_SECONDS
+        while time.monotonic() < deadline:
+            cursor.execute(
+                "SELECT 1 FROM pg_stat_activity WHERE datname = current_database() "
+                "AND pid <> pg_backend_pid() AND wait_event_type = 'Lock'"
+            )
+            if cursor.fetchone():
+                return True
+            time.sleep(0.05)
+        return False
 
     def run(index, call):
         paused = False
@@ -52,8 +74,12 @@ def race_holding_first_lock(*calls):
                 paused = True
                 try:
                     barrier.wait(timeout=OVERLAP_SECONDS)
+                    seen.set()
                 except threading.BrokenBarrierError:
-                    pass
+                    # Queued behind this lock, the other thread cannot reach
+                    # the barrier: look for it waiting on the lock instead.
+                    if another_waits_on_a_lock(context["connection"]):
+                        seen.set()
             return result
 
         try:
@@ -71,7 +97,7 @@ def race_holding_first_lock(*calls):
         thread.join(timeout=RACE_TIMEOUT_SECONDS)
     stuck = [thread for thread in threads if thread.is_alive()]
     assert not stuck, f"{len(stuck)} worker(s) still running after {RACE_TIMEOUT_SECONDS}s"
-    return results
+    return results, seen.is_set()
 
 
 @pytest.mark.usefixtures("case_routing")
@@ -88,11 +114,12 @@ def test_a_payment_notice_and_submit_for_scrutiny_do_not_deadlock(client, user, 
     # Paid in full; the notice has not run yet when the filer asks to file.
     PaymentService.confirm_payment(payment)
 
-    notice, request = race_holding_first_lock(
+    (notice, request), raced = race_holding_first_lock(
         lambda: fees.on_payment_completed(demand.pk, True),
         lambda: filing.submit_for_scrutiny(draft, user),
     )
 
+    assert raced, "the two never overlapped on a lock; the race was not exercised"
     for result in (notice, request):
         assert not isinstance(result, OperationalError), result
     # Whichever came second found the case already filed.

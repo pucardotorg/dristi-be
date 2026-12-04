@@ -211,3 +211,7 @@ class FilingDemandAdmin(AuditUserAdminMixin, SimpleHistoryAdmin):
     def has_add_permission(self, request):
         """Bills are raised by the filing flow only."""
         return False
+
+    def has_delete_permission(self, request, obj=None):
+        """Never deleted: what was paid on a bill nets later bills (``LIFE-12``)."""
+        return False

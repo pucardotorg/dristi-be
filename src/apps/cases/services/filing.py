@@ -841,12 +841,14 @@ def record_signature(case_id, case_participant_id, user, signature_document_id):
         participant = (
             CaseParticipant.objects.active().filter(pk=case_participant_id, case=case).first()
         )
-        # The last signature moves the case on to payment, so a repeated
-        # signature finds it there: say it is signed, not that the case moved.
+        # The last signature moves the case on to payment, and payment (or a
+        # bill of nothing) on to scrutiny, so a repeated signature finds it
+        # there: say it is signed, not that the case moved. Only a repeat:
+        # a new signature is still taken only in PENDING_SIGN, below.
         if (
             participant is not None
             and participant.has_signed
-            and case.status == CaseStatus.PENDING_PAYMENT
+            and case.status in (CaseStatus.PENDING_PAYMENT, CaseStatus.UNDER_SCRUTINY)
         ):
             raise BusinessError(errors.ALREADY_SIGNED)
         if case.status != CaseStatus.PENDING_SIGN:
