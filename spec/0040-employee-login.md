@@ -1,0 +1,264 @@
+# 0040 — Employee Accounts and Login (`apps.users`)
+
+## Status
+
+Proposed
+
+Builds on `main`, with spec 0005 (registration and login) and spec 0029 (court
+actions, roles and assignments) merged. Step 1 of #9 is implemented in PR #417.
+Settles 0029's open question `O-1` (#1).
+
+## References
+
+- PRDs (`prds` branch): `account-creation.md` v19.3 (§1, §3, §6, §6.1, §12;
+  `REG-06`, `REG-30`–`REG-38`, `REG-40`–`REG-44`), `court-roles.md` v10.16
+  (`RLE-02c`, `RLE-06`)
+- Specs: [`0005`](0005-registration-and-login.md) §2, §4.1, §4.4, §4.5,
+  [`0029`](0029-court-roles.md) #3.2, #6, #9.1, #9.2, `O-1`
+
+> **Scope note.** This spec owns **how a court employee gets an account and
+> logs in**: an administrator creates it in Django admin with a password, and
+> the employee logs in with mobile number and password through the existing
+> `POST /sessions/`. What an employee may do once logged in is spec 0029,
+> except that court access now requires an employee account (#5).
+
+## Context
+
+Citizens register themselves by mobile number and OTP (spec 0005). Employees
+do not register: their account is created "via HRMS or backend" (`REG-30`),
+backend-only with no UI (PRD §6, decision of 2026-09-03).
+
+| ID | Requirement (PRD) | This spec |
+| --- | --- | --- |
+| `REG-30` | Account created via HRMS or backend | Created in admin (#3) |
+| `REG-31`, `REG-35`, `REG-38` | Courtrooms and roles per account, changed by admin only | 0029's admin, unchanged |
+| `REG-32`, `REG-33` | System-generated password, emailed | Out of scope: the administrator sets it |
+| `REG-34` `[CURRENT]` | Password-only login, no mobile number | Not followed yet: mobile number + password (#4) |
+| `REG-36`, `REG-37` | Choose and switch courtroom | Client-held (#6) |
+| `REG-40`–`REG-44` | Password policy | Applied by the add form (#3) |
+
+`REG-34` is marked `[CURRENT]`, which the PRD says is "not automatically a
+requirement". Logging in by mobile number reuses `USERNAME_FIELD`,
+`ModelBackend` and `POST /sessions/` unchanged.
+
+### Why `is_employee` is needed
+
+Before this spec nothing on `User` said "this is a court employee", and every
+existing field already means something else:
+
+- **`User.role`** is the citizen user type (litigant, PoA holder, advocate,
+  clerk). It picks the profile table and the registration wizard (0005). 0029
+  #3.2 refuses court access only to accounts with a `role`, so an account with
+  none passed. That includes a citizen who verified an OTP and never finished
+  the wizard. Such an account could be given court roles, and could not be told
+  apart from an employee (0029 `O-1`).
+- **`is_staff`** opens Django admin, and `apps.dristi_requests` treats it as
+  "may see every request and its documents" (`services.can_access_request`, the
+  request viewset). Giving it to every bench clerk would open admin and every
+  litigant's requests to them. The administrator needs `is_staff` and is not a
+  court employee.
+- **Django groups** are permission sets, not account types.
+
+Court access, the admin and the client all need to ask "is this an employee's
+account?":
+
+- The selectors grant court actions only to employees (#5).
+- The assignment admin offers only employees (#5).
+- The Employees admin lists employees apart from citizens (#3).
+- Login and `GET /users/me/` tell the client to show the courtroom choice (#4).
+- The terms gate lets employees through (#4).
+
+A dedicated flag answers that question without changing what `role` or
+`is_staff` mean.
+
+## Goals
+
+- Mark employee accounts (`is_employee`).
+- Create an employee in Django admin, with a password that meets the policy.
+- Log in by mobile number and password through the existing login.
+- Keep employees out of the citizen registration flow and the terms gate.
+- Allow court access only to employee accounts.
+
+## Non-goals
+
+- HRMS integration (`REG-30`): `create_employee` (#2) is the seam a sync calls.
+- Server-side current courtroom (`REG-36`, `REG-37`): the client holds it (#6).
+- Roles, actions and assignments (0029).
+- Deactivation: an administrator unticks `is_active`, as for any account.
+
+## Proposed changes
+
+### 1. `User.is_employee`
+
+```python
+class User(AbstractBaseUser, PermissionsMixin, BaseModel):
+    ...
+    is_employee = models.BooleanField(default=False, editable=False)
+```
+
+* Set only by `create_employee` (#2) and the convert action (#7). It is never
+  set from a request or an editable admin field, and never cleared.
+* Constraint `users_user_employee_is_not_citizen`:
+  `NOT is_employee OR (role IS NULL AND registration_status = 'COMPLETE')`.
+  `User.clean()` checks the same rule. A form without `is_employee` skips the
+  constraint during validation, so without `clean()` the save would fail with
+  an `IntegrityError`.
+* `mobile_number`, `email` and `USERNAME_FIELD` are unchanged.
+
+### 2. `UserManager.create_employee`
+
+```python
+def create_employee(self, mobile_number, password, *, name, email=None, **extra_fields): ...
+```
+
+Creates the account with `is_employee=True`, `registration_status=COMPLETE`,
+`role=None`, `is_staff=False` and `is_superuser=False`, and hashes the
+password. A name is required. The caller validates the password.
+
+### 3. Admin
+
+The same `users_user` table; `Employee` is a proxy model with its own admin.
+
+* **Users › Employees** lists `is_employee=True` accounts only.
+  * Add form: mobile number, name, email (optional), password twice
+    (`BaseUserCreationForm`, so the password validators apply). A mobile number
+    or email that another account holds is refused; email is compared without
+    case. Saving calls `create_employee`. The add view hides the password from
+    error reports (`sensitive_post_parameters`).
+  * Change page: mobile number, name, email, `is_active`; the 0029 courtroom and
+    role lists and effective court actions, read-only. No password field.
+  * `is_staff` and `is_superuser` are on neither form.
+* **Users**: `is_employee` read-only, in the list and the filter, and the
+  **Convert to employee account** action (#7).
+* Courtrooms and roles are assigned on 0029's Courtroom assignments and Role
+  assignments pages.
+
+### 4. Login, responses and gates
+
+* `POST /sessions/ {mobile_number, password}` logs an employee in through
+  `ModelBackend`, unchanged. OTP login and the OTP password reset (0005 §4.5)
+  also work, since they are keyed by mobile number (`Q-2`).
+* The `POST /sessions/` response and `GET /users/me/` add `is_employee`.
+* The citizen registration endpoints already refuse an employee. It is
+  `COMPLETE` with no `role`, so `POST /users/` answers `409 E01002` and
+  `/litigants/`, `/power-of-attorneys/`, `/advocates/` and `/clerks/` answer
+  `409 E01004`.
+* **Terms gate.** `HasAcceptedCurrentTerms` is in the default permission
+  classes, so every view that does not set its own (scrutiny, hearings, orders)
+  answers `403 E01007` to an account without the current terms. The PRD asks
+  for terms only from self-registering users (`REG-06`). `HasAcceptedCurrentTerms`
+  passes `is_employee` accounts, and `next_step()` does not return `"terms"`
+  for them.
+
+### 5. Court access requires an employee account
+
+* `citizen_problem` becomes `court_access_problem(user)`. A citizen is refused
+  as before. Any other account that is not an employee's is told to become one.
+  It is used by both assignment models' `clean()`, the services and `W002`, so
+  admin and seeding refuse too.
+* The selectors count only active employee accounts. An assignment left on any
+  other account grants nothing. This covers `grants_of`, `can`, `courtrooms_of`,
+  `staff_of_courtroom`, `action_holders` and `court_access_summary`.
+* `organizations.W002` reports active assignments held by accounts that are not
+  employees'.
+* The User picker on the Courtroom assignments and Role assignments pages lists
+  active employees only (`UserAdmin.get_search_results`, keyed on the
+  autocomplete's `model_name` and `field_name`).
+
+### 6. Choosing and switching courtroom (`REG-36`, `REG-37`)
+
+The client reads `GET /court-roles/me/` after login. It shows the courtroom
+choice when more than one courtroom is listed, and switches without a call.
+Every check already runs against the court of the thing acted on (0029 #7). A
+per-courtroom list takes the courtroom as a query parameter.
+
+### 7. Rollout
+
+No data migration (`AGENTS.md`). Right after deploying:
+
+1. `manage.py check --database` (also run by `migrate`) lists, as
+   `organizations.W002`, every assignment held by an unmarked account. Until
+   converted, those accounts have no court access.
+2. Users admin › **Convert to employee account** on each. It sets `is_employee`
+   and `COMPLETE` and skips citizens. An account without a password logs in, or
+   resets it, by OTP.
+
+### 8. Testing
+
+* Model: the constraint and `clean()` refuse a citizen role or an unfinished
+  registration on an employee; `is_employee` is not a User admin form field.
+* Admin: add creates the account of #2; mismatched or weak passwords, a taken
+  mobile number and an email taken in another case are refused; the change page
+  has no password; the list shows employees only; convert skips citizens.
+* Responses: `is_employee` in login and `GET /users/me/`.
+* Court access: a non-employee cannot be assigned; selectors ignore a
+  non-employee's assignment; `W002` reports it; the pickers list active
+  employees only.
+* Terms gate: an employee without accepted terms reaches a scrutiny endpoint;
+  `next` is not `"terms"`.
+
+### 9. Implementation steps
+
+| Step | Contents | Depends on |
+| --- | --- | --- |
+| 1 | #1, #2, #3, #5, #7, and `is_employee` in responses (#4) | — |
+| 2 | Terms gate passes employees (#4) | 1 |
+
+No new error codes or settings.
+
+## Design decisions
+
+| Decision | Alternatives rejected |
+| --- | --- |
+| A new `is_employee` flag | `is_staff`: opens admin and every request (Context). `User.role = EMPLOYEE`: `role` drives citizen profiles and the wizard. Groups: permission sets, not account types. |
+| Same `User` table, `Employee` proxy for the admin | A separate employee table with its own credentials: a second login system, and every foreign key to `User` (assignments, audit fields, scrutiny, orders) would need to point at both. Employee-only data can later go in an `EmployeeProfile` one-to-one with `User`. |
+| Mobile number as the login identifier | Email or username now: a new backend, a nullable mobile number and a throttle. These can be added later without undoing this. |
+| Administrator-set password | Generated and emailed (`REG-32`, `REG-33`): needs the email template, redaction from `MessageLog`, expiry and a forced first-login change. |
+| Client-held current courtroom | Server state: it would duplicate what each check derives from the resource. |
+
+## Open questions
+
+| # | Question | Proposed |
+| --- | --- | --- |
+| Q-1 | Does every employee have a mobile number of their own? | Assumed yes; email or username login otherwise |
+| Q-2 | Should employees keep OTP login and OTP password reset? | Yes, until an administrator reset exists |
+| Q-3 | An employee who is also a litigant: one account per mobile number | A separate citizen account on another number |
+| Q-4 | Who is the administrator in each deployment? | A `createsuperuser` account, or `is_staff` with the user permissions |
+
+## Out of scope
+
+- HRMS synchronisation and bulk creation (PRD §1).
+- Administrator password reset (Django's `AdminPasswordChangeForm` on the
+  employee page).
+- Generated, emailed passwords; forced first-login change and expiry
+  (`password_change_required`, `POST /users/me/password/`).
+- Email login (`REG-34`): an email backend, `POST /sessions/` by `email`, a
+  case-insensitive unique email, a nullable mobile number for employees, and a
+  login throttle.
+- Username login: a `username` field for employees only, unique without case,
+  plus a username backend and a throttle. `POST /sessions/` takes exactly one
+  of `mobile_number` or `username`. The mobile number becomes optional for
+  employees, so the readers of `user.mobile_number` outside `apps.users` must
+  allow for none. Renaming a username or mobile number in admin keeps existing
+  sessions, since the session hash comes from the password.
+- Lockout after repeated failures (PRD §12).
+
+## Affected files
+
+- `src/apps/users/models.py` (`is_employee`, constraint, `clean()`, `Employee`
+  proxy), `migrations/0002_employee_accounts.py`, `services/managers.py`
+  (`create_employee`), `admin.py` (Employee admin, convert action, assignment
+  pickers), `views.py` and `serializers.py` (`is_employee`),
+  `services/permissions.py` (terms gate, step 2)
+- `src/apps/organizations/models.py`, `services.py`, `selectors.py`,
+  `checks.py` (`court_access_problem`, employee-only selectors, `W002`)
+- Tests: `src/apps/users/tests/test_employees.py`; the court-access factories
+  in `organizations`, `scrutiny` and `orders` create or mark employees
+- `spec/0029-court-roles.md` (#3.2 and `O-1` point here)
+
+## Related specs
+
+- [`0005`](0005-registration-and-login.md) — citizen registration and login;
+  employees use its login and are refused by its registration paths.
+- [`0029`](0029-court-roles.md) — what an employee may do; `O-1` settled here.
+- [`0037`](0037-integration-testing.md) — the end-to-end employee flow.
