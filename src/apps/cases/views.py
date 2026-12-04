@@ -24,6 +24,7 @@ from apps.api.schema import error_responses
 from apps.pdf import errors as pdf_errors
 
 from . import errors
+from .access import require_case_viewer
 from .models import (
     EVIDENCE_ORDERING,
     JOINABLE_STATUSES,
@@ -221,14 +222,14 @@ class CaseByNumberView(generics.RetrieveAPIView):
     get=extend_schema(tags=TAGS, parameters=[OpenApiParameter("document_type", str)])
 )
 class CaseDocumentListView(generics.ListAPIView):
-    """GET /cases/{case_id}/documents — active documents. POST — upload one."""
+    """GET /cases/{case_id}/documents — active documents (filing side, court staff). POST — upload one (the filer)."""
 
     serializer_class = CaseDocumentSerializer
     parser_classes = [MultiPartParser, FormParser]
 
     def get_queryset(self):
         """Return the case's active documents, optionally of one type."""
-        case = services.get_case(self.kwargs["case_id"], self.request.user)
+        case = require_case_viewer(self.kwargs["case_id"], self.request.user)
         queryset = CaseDocument.objects.active().filter(case=case).select_related("document")
         if self.request.query_params.get("document_type"):
             queryset = queryset.filter(document_type=self.request.query_params["document_type"])
@@ -396,7 +397,7 @@ class CaseAffidavitView(APIView):
     @extend_schema(responses={200: CaseAffidavitReadSerializer})
     def get(self, request, case_id):
         """Return the affidavit as saved; ``null`` before it is first saved."""
-        case = services.get_case(case_id, request.user)
+        case = require_case_viewer(case_id, request.user)
         return Response({"case_id": case.id, "affidavit": case.affidavit})
 
     @extend_schema(
@@ -440,7 +441,7 @@ class CaseEvidenceListView(generics.ListAPIView):
 
     def get_queryset(self):
         """Return the case's active evidence, optionally of one type."""
-        case = services.get_case(self.kwargs["case_id"], self.request.user)
+        case = require_case_viewer(self.kwargs["case_id"], self.request.user)
         queryset = CaseEvidence.objects.active().filter(case=case).order_by(*EVIDENCE_ORDERING)
         if self.request.query_params.get("evidence_type"):
             # One type, or several separated by commas: CHEQUE,RETURN_MEMO.
@@ -612,7 +613,7 @@ class CaseParticipantListView(generics.ListAPIView):
 
     def get_queryset(self):
         """Return the case's active participants, optionally of one role."""
-        case = services.get_case(self.kwargs["case_id"], self.request.user)
+        case = require_case_viewer(self.kwargs["case_id"], self.request.user)
         queryset = (
             CaseParticipant.objects.active()
             .filter(case=case)
@@ -747,7 +748,7 @@ class PoaMandateListView(generics.ListAPIView):
 
     def get_queryset(self):
         """Return the case's active mandates."""
-        case = services.get_case(self.kwargs["case_id"], self.request.user)
+        case = require_case_viewer(self.kwargs["case_id"], self.request.user)
         return (
             PoaMandate.objects.active()
             .filter(case=case)
@@ -838,7 +839,7 @@ class RepresentationListView(generics.ListAPIView):
 
     def get_queryset(self):
         """Return the case's active representations."""
-        case = services.get_case(self.kwargs["case_id"], self.request.user)
+        case = require_case_viewer(self.kwargs["case_id"], self.request.user)
         return (
             Representation.objects.active()
             .filter(case=case)

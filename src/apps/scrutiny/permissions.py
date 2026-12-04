@@ -66,7 +66,7 @@ def court_case(case_id, user):
 def filing_case(case_id, user):
     """Return the case for its filing side — filer, complainant, POA holder, their advocate.
 
-    For reads: staff holding ``cases.view_case`` may read it too.
+    For reads: the case's court staff may read it too (``RLE-06``).
     """
     return ports.filing_side_case(case_id, user)
 

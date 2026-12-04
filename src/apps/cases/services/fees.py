@@ -38,6 +38,7 @@ from apps.payments.models import Demand, DemandItem
 from apps.payments.services import DemandService
 
 from .. import errors
+from ..access import require_case_editor, require_case_viewer
 from ..models import (
     PARTICIPANT_ORDERING,
     Case,
@@ -747,22 +748,18 @@ def get_upfront_processes(case):
 
 def fees_for(case_id, user):
     """Return the bill of a case ``user`` may preview (spec 0021 §9.6)."""
-    from .filing import get_viewable_case
-
-    return get_fees(get_viewable_case(case_id, user))
+    return get_fees(require_case_viewer(case_id, user))
 
 
 def upfront_processes_for(case_id, user):
     """Return the upfront process choices of a case ``user`` may preview."""
-    from .filing import get_viewable_case
-
-    return get_upfront_processes(get_viewable_case(case_id, user))
+    return get_upfront_processes(require_case_viewer(case_id, user))
 
 
 def set_upfront_processes(case_id, user, choices):
     """Save ``user``'s upfront process choices on their own editable case; return them all."""
-    from .services import editing, get_case
+    from .services import editing
 
-    with editing(get_case(case_id, user), user) as case:
+    with editing(require_case_editor(case_id, user), user) as case:
         save_upfront_processes(case, user, choices)
     return get_upfront_processes(case)

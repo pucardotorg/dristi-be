@@ -225,6 +225,18 @@ def sign(client, case_id, participant_id, document_id):
     )
 
 
+def file_it(case_id):
+    """Mark the case filed and under scrutiny, as submitting it does."""
+    Case.objects.filter(pk=case_id).update(
+        status=CaseStatus.UNDER_SCRUTINY, filed_at=timezone.now()
+    )
+
+
+def register_it(case_id):
+    """Mark the case filed and registered, as scrutiny and registration would."""
+    Case.objects.filter(pk=case_id).update(status=CaseStatus.REGISTERED, filed_at=timezone.now())
+
+
 def link_role(case_id, role, user):
     """Link the person of ``case_id``'s active ``role`` participant to ``user``, as a claim would."""
     participant = CaseParticipant.objects.active().get(case_id=case_id, role=role)
@@ -282,7 +294,7 @@ class TestAffidavit:
 
     def test_a_submitted_case_cannot_change(self, client, draft):
         put_affidavit(client, draft)
-        set_status(draft, CaseStatus.PENDING_SIGN)
+        set_status(draft, CaseStatus.UNDER_SCRUTINY)
 
         assert put_affidavit(client, draft, "<p>Changed.</p>").status_code == 409
 
@@ -471,6 +483,70 @@ class TestPreview:
 
         assert response.status_code == 404
 
+    @pytest.mark.parametrize(
+        "case_status",
+        [
+            CaseStatus.UNDER_SCRUTINY,
+            CaseStatus.PENDING_CORRECTION,
+            CaseStatus.PENDING_REGISTRATION,
+        ],
+    )
+    def test_a_filed_case_is_hidden_from_the_accused_until_registered(
+        self, client, client_for, other_user, draft, case_status
+    ):
+        # Registration is the cut-off for joining (JOIN-08a) and for viewing (View Case §1).
+        add_complainant(client, draft)
+        add(client, draft, "accused", person={**PERSON, "name": "Suresh Patel"})
+        link_role(draft, ParticipantRole.ACCUSED, other_user)
+        file_it(draft)
+        set_status(draft, case_status)
+        accused = client_for(other_user)
+
+        for name in ("case-detail", "case-participant-list", "case-document-list"):
+            assert accused.get(reverse(name, args=[draft])).status_code == 404
+
+    def test_once_registered_the_accused_reads_it_but_cannot_act_for_the_filer(
+        self, client, client_for, other_user, draft
+    ):
+        add_complainant(client, draft)
+        add(client, draft, "accused", person={**PERSON, "name": "Suresh Patel"})
+        link_role(draft, ParticipantRole.ACCUSED, other_user)
+        register_it(draft)
+        accused = client_for(other_user)
+
+        assert accused.get(reverse("case-detail", args=[draft])).status_code == 200
+        assert accused.get(reverse("case-document-list", args=[draft])).status_code == 200
+        to_draft = reverse("case-return-to-draft", args=[draft])
+        assert accused.post(to_draft, {"reason": "No."}, format="json").status_code == 404
+
+    def test_an_advocate_of_the_accused_reads_it_only_once_registered(
+        self, client, client_for, make_user, other_user, draft
+    ):
+        add_complainant(client, draft)
+        accused = add(client, draft, "accused", person={**PERSON, "name": "Suresh Patel"})
+        advocate = make_advocate(make_user, user=other_user)
+        response = add_advocate(client, draft, advocate.pk, [accused.json()["case_participant_id"]])
+        assert response.status_code == 201
+        detail = reverse("case-detail", args=[draft])
+
+        assert client_for(other_user).get(detail).status_code == 404
+        file_it(draft)
+        assert client_for(other_user).get(detail).status_code == 404
+        register_it(draft)
+        assert client_for(other_user).get(detail).status_code == 200
+
+    def test_a_witness_still_cannot_read_it_once_registered(
+        self, client, client_for, other_user, draft
+    ):
+        add_complainant(client, draft)
+        add_witness(client, draft)
+        link_role(draft, ParticipantRole.WITNESS, other_user)
+        register_it(draft)
+
+        response = client_for(other_user).get(reverse("case-detail", args=[draft]))
+
+        assert response.status_code == 404
+
     def test_an_advocate_of_a_complainant_may_view(
         self, client, client_for, make_user, other_user, draft
     ):
@@ -509,13 +585,14 @@ class TestPreview:
 
         assert response.status_code == 404
 
-    def test_staff_with_the_view_permission_may_view(self, client, client_for, other_user, draft):
+    def test_the_view_permission_alone_reads_nothing(self, client, client_for, other_user, draft):
+        # Court staff read through their court role (RLE-06), never a Django permission.
         add_complainant(client, draft)
         other_user.user_permissions.add(Permission.objects.get(codename="view_case"))
 
         response = client_for(other_user).get(reverse("case-detail", args=[draft]))
 
-        assert response.status_code == 200
+        assert response.status_code == 404
 
     def test_anyone_else_is_told_it_does_not_exist(self, client, client_for, other_user, draft):
         add_complainant(client, draft)
@@ -2138,14 +2215,86 @@ class TestSubmitForSigning:
         assert response.status_code == 409
         assert error_codes(response) == {None: ["E07004"]}
 
-    def test_the_filing_is_frozen_and_the_preview_shows_the_new_status(self, client, draft, pdf):
+    def test_the_preview_shows_the_new_status(self, client, draft, pdf):
         make_complete_case(client, draft, pdf)
         client.get(reverse("case-detail", args=[draft]))
         submit(client, draft, "signing")
 
-        assert add_cheque(client, draft).status_code == 409
         body = client.get(reverse("case-detail", args=[draft])).json()
         assert body["status"] == "PENDING_SIGN"
+
+
+class TestEditingBeforeFiling:
+    """Waiting for signatures or payment, the filing is not edited in place (efiling §4).
+
+    The filer returns it to draft first (``return-to-draft``, LIFE-13, §18).
+    """
+
+    @pytest.fixture
+    def signed(self, client, user, draft, pdf):
+        """A complete case submitted for signing, signed by one of its two complainants.
+
+        The other has not signed, so it is still pending signature: the last
+        signature moves a case on to payment by itself.
+        """
+        from .test_complaint_pdf import add_second_complainant
+
+        complainant = make_complete_case(client, draft, pdf)
+        complainant["other"] = add_second_complainant(client, draft, pdf)
+        Person.objects.filter(pk=complainant["person_id"]).update(user=user)
+        submit(client, draft, "signing")
+        open_signing_package(user, draft)
+        response = sign(
+            client, draft, complainant["case_participant_id"], signed_document(user, draft)
+        )
+        assert response.status_code == 200
+        return complainant
+
+    def assert_unchanged(self, draft, complainant, case_status, affidavit):
+        case = Case.objects.get(pk=draft)
+        assert (case.status, case.affidavit) == (case_status, affidavit)
+        participant = CaseParticipant.objects.get(pk=complainant["case_participant_id"])
+        assert participant.has_signed is True
+        assert not ComplaintSigningPackage.objects.filter(
+            case_id=draft, status=SigningPackageStatus.SUPERSEDED
+        ).exists()
+
+    @pytest.mark.parametrize("step", [None, "payment"], ids=["pending sign", "pending payment"])
+    def test_a_write_is_refused_and_keeps_the_signatures(self, client, draft, signed, step):
+        if step:
+            # Pending payment: as if the other complainant had signed too.
+            CaseParticipant.objects.filter(pk=signed["other"]["case_participant_id"]).update(
+                has_signed=True
+            )
+            assert submit(client, draft, step).status_code == 200
+        case = Case.objects.get(pk=draft)
+
+        affidavit = put_affidavit(client, draft, "<p>Changed after signing.</p>")
+        cheque = add_cheque(client, draft)
+
+        assert (affidavit.status_code, error_codes(affidavit)) == (409, {None: ["E07001"]})
+        assert (cheque.status_code, error_codes(cheque)) == (409, {None: ["E07001"]})
+        self.assert_unchanged(draft, signed, case.status, case.affidavit)
+
+    def test_returned_to_draft_it_is_edited_and_signed_again(self, client, draft, signed):
+        to_draft = reverse("case-return-to-draft", args=[draft])
+        assert client.post(to_draft, {"reason": "Fix it."}, format="json").status_code == 200
+
+        assert put_affidavit(client, draft, "<p>Changed after signing.</p>").status_code == 200
+        assert submit(client, draft, "signing").status_code == 200
+        response = submit(client, draft, "payment")
+        assert response.status_code == 400
+        # Every signature was cleared: both complainants sign again.
+        assert error_codes(response) == {
+            f"participants.{signed['case_participant_id']}": ["E07006"],
+            f"participants.{signed['other']['case_participant_id']}": ["E07006"],
+        }
+
+    def test_only_the_filing_side_is_told_it_exists(self, client_for, other_user, draft, signed):
+        response = put_affidavit(client_for(other_user), draft, "<p>Changed.</p>")
+
+        assert response.status_code == 404
+        assert Case.objects.get(pk=draft).status == CaseStatus.PENDING_SIGN
 
 
 class TestSign:
@@ -2435,3 +2584,52 @@ def test_required_documents_are_described(client):
     body = client.get(reverse("case-type-detail", args=["CHEQUE_BOUNCE"])).json()
 
     assert body["required_document_types"] == REQUIRED_DOCUMENTS
+
+
+class TestTheFilingSideEdits:
+    """Anyone on the filing side edits and moves the case on, whoever created it (ROLE-06, ROLE-07)."""
+
+    def test_a_complainant_who_did_not_create_it_edits_and_submits_it(
+        self, client, client_for, other_user, draft, pdf
+    ):
+        complainant = make_complete_case(client, draft, pdf)
+        Person.objects.filter(pk=complainant["person_id"]).update(user=other_user)
+        litigant = client_for(other_user)
+
+        assert (
+            put_affidavit(litigant, draft, "<p>Edited by the complainant.</p>").status_code == 200
+        )
+        assert submit(litigant, draft, "signing").status_code == 200
+        assert Case.objects.get(pk=draft).status == CaseStatus.PENDING_SIGN
+
+    def test_an_advocate_of_a_complainant_edits_it(
+        self, client, client_for, make_user, other_user, draft
+    ):
+        complainant = add_complainant(client, draft)
+        advocate = make_advocate(make_user, user=other_user)
+        add_advocate(client, draft, advocate.pk, [complainant["case_participant_id"]])
+
+        response = put_affidavit(client_for(other_user), draft, "<p>Edited by the advocate.</p>")
+
+        assert response.status_code == 200
+
+    def test_the_accused_never_edits_it(self, client, client_for, other_user, draft):
+        add_complainant(client, draft)
+        add(client, draft, "accused", person={**PERSON, "name": "Suresh Patel"})
+        link_role(draft, ParticipantRole.ACCUSED, other_user)
+        accused = client_for(other_user)
+
+        assert put_affidavit(accused, draft).status_code == 404
+        file_it(draft)
+        assert put_affidavit(accused, draft).status_code == 404
+
+    def test_once_filed_the_filing_side_is_refused_as_not_editable(
+        self, client, client_for, other_user, draft
+    ):
+        complainant = add_complainant(client, draft)
+        Person.objects.filter(pk=complainant["person_id"]).update(user=other_user)
+        file_it(draft)
+
+        response = put_affidavit(client_for(other_user), draft)
+
+        assert (response.status_code, error_codes(response)) == (409, {None: ["E07001"]})

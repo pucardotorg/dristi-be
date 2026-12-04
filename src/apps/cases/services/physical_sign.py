@@ -39,6 +39,7 @@ from apps.users.services.otp import (
 )
 
 from .. import errors
+from ..access import require_case_editor
 from ..models import (
     CaseContact,
     CaseParticipant,
@@ -48,7 +49,7 @@ from ..models import (
     SigningPackageStatus,
 )
 from .complaint_pdf import TEMPLATE_KEY, open_package
-from .filing import enter_payment, get_filing_side_case
+from .filing import enter_payment
 from .services import clear_preview_cache, lock_case, touch
 
 logger = logging.getLogger(__name__)
@@ -117,7 +118,7 @@ def switch_to_physical(case_id, user):
     is submitted again.
     """
     with transaction.atomic():
-        case = lock_case(get_filing_side_case(case_id, user))
+        case = lock_case(require_case_editor(case_id, user, editable=False))
         if case.status != CaseStatus.PENDING_SIGN:
             raise BusinessError(
                 errors.INVALID_STATUS_TRANSITION,
@@ -153,7 +154,7 @@ def upload_signed_copy(case_id, user, upload, reason, reason_note=""):
     deleted, every code sent for it is revoked and new codes are sent; a
     failure there is logged and never undoes the committed upload.
     """
-    case = get_filing_side_case(case_id, user)
+    case = require_case_editor(case_id, user, editable=False)
     stored = store_document(
         upload.read(),
         filename=f"complaint-{case.pk}-signed.pdf",

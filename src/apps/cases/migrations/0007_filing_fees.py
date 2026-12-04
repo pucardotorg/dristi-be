@@ -10,7 +10,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("cases", "0005_permanent_address_contact"),
+        ("cases", "0006_case_establishment"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

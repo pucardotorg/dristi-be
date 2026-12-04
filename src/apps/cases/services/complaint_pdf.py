@@ -40,6 +40,7 @@ from apps.pdf.services.documents import delete_documents, store_document, tags_f
 from apps.pdf.services.generator import document_filename, render_document_with_anchors
 
 from .. import errors
+from ..access import require_case_editor, require_case_viewer
 from ..models import (
     SIGNING_ROLES,
     Case,
@@ -61,8 +62,6 @@ from .case_types import (
 )
 from .filing import (
     _raise_not_ready,
-    get_filing_side_case,
-    get_viewable_case,
     preview_data,
     validation_errors,
 )
@@ -277,7 +276,7 @@ def render_preview(case_id, user):
     what is shown is exactly what was, or is being, signed. A case pending
     signature whose package is not prepared yet is still rendered.
     """
-    case = get_viewable_case(case_id, user)
+    case = require_case_viewer(case_id, user)
     if case.status != CaseStatus.DRAFT_IN_PROGRESS:
         signed = current_signing_file(case)
         if signed is not None:
@@ -323,7 +322,9 @@ def get_signing_package(case_id, user):
     signs_here = Case.objects.filter(
         pk__in=CaseParticipant.objects.active().filter(signer_q(user)).values("case_id")
     )
-    case = signs_here.filter(pk=case_id).first() or get_filing_side_case(case_id, user)
+    case = signs_here.filter(pk=case_id).first() or require_case_editor(
+        case_id, user, editable=False
+    )
     return case, current_package(case)
 
 
@@ -359,7 +360,7 @@ def get_or_create_signing_package(case_id, user):
     replaced by an unsigned copy. A new copy needs a new round: return to draft.
     The case row is locked, so concurrent calls create one package.
     """
-    case = get_filing_side_case(case_id, user)
+    case = require_case_editor(case_id, user, editable=False)
     with transaction.atomic():
         case = lock_case(case)
         if case.status != CaseStatus.PENDING_SIGN:
