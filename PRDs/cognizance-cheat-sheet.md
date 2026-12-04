@@ -1,6 +1,6 @@
 # Cognizance Cheat Sheet
 
-**Status:** v8 — 2026-10-24; **tabs follow the registration type** (§2): where the state registers cases as more than one type (`SCR-13`), there is one tab per type, each with its own default positive action, and every type tab offers both positive actions (§6); otherwise the two delay tabs stay. Delay fields show on any case filed late (§4). v7 — 2026-10-19; *Accept application* is an order item, not an order template; links point at the e-filing handover, after the e-filing, scrutiny and registration handover was split in two. v6 — 2026-09-17; the §3 pending-task view now filters on the PRD label
+**Status:** v9 — 2026-12-04; §6 Take Cognizance: when the case has a delay condonation application, an Application action (#27, [`order-template-catalogue.md`](order-template-catalogue.md)) on it is added, pre-answered to accept it (`application-lifecycle.md` `ALC-38`); the generic *Accept application* item is no longer named. v8 — 2026-10-24; **tabs follow the registration type** (§2): where the state registers cases as more than one type (`SCR-13`), there is one tab per type, each with its own default positive action, and every type tab offers both positive actions (§6); otherwise the two delay tabs stay. Delay fields show on any case filed late (§4). v7 — 2026-10-19; *Accept application* is an order item, not an order template; links point at the e-filing handover, after the e-filing, scrutiny and registration handover was split in two. v6 — 2026-09-17; the §3 pending-task view now filters on the PRD label
 rather than the task name, so newly tagged tasks appear; §7 Linked records added with
 views of the remaining master tables. v5 — one positive action per tab, swappable per state on either
 tab; both positive actions now schedule a hearing and ask for the date; cognizance
@@ -160,7 +160,7 @@ judge can edit the order before issuing it.
 
 | Action | Order items pre-loaded |
 |---|---|
-| Take Cognizance | Acceptance of the delay condonation application (`ACCEPTANCE_REJECTION_DCA`) — only when a delay exists · Cognizance (`TAKE_COGNIZANCE`) · Issue of summons (`SUMMONS`) · Scheduling of hearing (`SCHEDULE_OF_HEARING_DATE`) |
+| Take Cognizance | Application action (#27) on the delay condonation application — only when the case has one · Cognizance (`TAKE_COGNIZANCE`) · Issue of summons (`SUMMONS`) · Scheduling of hearing (`SCHEDULE_OF_HEARING_DATE`) |
 | Issue Notice | Issue of notice (`NOTICE`) · Scheduling of hearing (`SCHEDULE_OF_HEARING_DATE`) |
 | Dismiss Case | Dismiss case (`DISMISS_CASE`) |
 
@@ -170,10 +170,9 @@ on the order screen. Dismiss Case carries no scheduling item.
 
 **Taking cognizance auto-adds the issue of summons.** The judge does not add it.
 
-**Taking cognizance on a case with a delay auto-adds the acceptance of the delay
-condonation application**, ahead of the cognizance item, so the delay application is
-disposed of in the same order that takes cognizance. Acceptance uses the generic
-*Accept application* order item.
+**Taking cognizance on a case with a delay condonation application auto-adds an
+Application action (#27) on it**, pre-answered: onboard Yes, decides Yes, outcome Accepted
+([`application-lifecycle.md`](application-lifecycle.md) `ALC-38`).
 
 Issuing a notice leaves the case on its tab — the Take Cognizance task stays open until
 cognizance is taken or the case is dismissed.
