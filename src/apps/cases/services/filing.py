@@ -835,7 +835,7 @@ def _clear_signatures(case, user=None):
         transaction.on_commit(lambda: delete_documents(file_ids))
 
 
-def return_to_signing(case):
+def return_to_signing(case, oaths_to_record=()):
     """Send the locked, corrected ``case`` back to PENDING_SIGN with no signatures.
 
     Any edit invalidates all signatures (spec 0024 ``LIFE-13``, ``SIG-07``), so
@@ -847,6 +847,14 @@ def return_to_signing(case):
 
     Correction can remove parties, evidence and documents, so the corrected
     filing must pass the completeness check again, as at ``submit_for_signing``.
+
+    ``oaths_to_record`` are the oaths scrutiny wants recorded again at signing
+    (spec 0024 #5.3, ``OTH-5``): only their complainants are asked for an oath
+    and get the *with oath* signing SMS (efiling §18.3), and the case may not
+    leave PENDING_SIGN until they are in (``SIG-06``); every other oath carries
+    over. Oath recording and the signing SMS are not built yet, and no state
+    requires an oath, so the list is always empty for now; whichever change
+    builds them reads it here.
     """
     if case.status != CaseStatus.PENDING_CORRECTION:
         raise BusinessError(

@@ -18,7 +18,7 @@ case_field_changed = Signal()
 # and ``actor``.
 case_document_replaced = Signal()
 
-# A flagged oath of a case in correction was recorded again. Sent with
-# ``case_id``, ``oath_id`` and ``actor``. Oath recording is not built yet;
-# whichever write records it sends this in its transaction.
+# An oath was recorded, such as one recorded again at re-signing after a
+# correction. Sent with ``case_id``, ``oath_id`` and ``actor``. Oath recording
+# is not built yet; whichever write records it sends this in its transaction.
 case_oath_recorded = Signal()
