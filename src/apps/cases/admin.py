@@ -1,8 +1,10 @@
 """Cases admin configuration."""
 
+from django import forms
 from django.contrib import admin
 from simple_history.admin import SimpleHistoryAdmin
 
+from apps.api.errors import BusinessError
 from apps.core.mixins import AuditUserAdminMixin
 
 from .models import (
@@ -178,9 +180,66 @@ class CaseEvidenceAdmin(AuditUserAdminMixin, SimpleHistoryAdmin):
     readonly_fields = ("id", "created_at", "updated_at")
 
 
+class UpfrontProcessChoiceForm(forms.ModelForm):
+    """Checks a choice as the filing API does (``fees.save_upfront_processes``).
+
+    So a row saved here can always be billed: the case's own accused, a
+    process type the state offers, rounds in its range, and the accused's own
+    addresses.
+    """
+
+    class Meta:
+        """Form options."""
+
+        model = UpfrontProcessChoice
+        fields = "__all__"
+
+    def clean(self):
+        """Refuse a choice the case's bill could not take."""
+        from .models import ParticipantRole
+        from .services import fee_rules, fees
+
+        data = super().clean()
+        case, participant = data.get("case"), data.get("case_participant")
+        if case is None or participant is None or self.errors:
+            return data
+        if (
+            participant.case_id != case.pk
+            or participant.role != ParticipantRole.ACCUSED
+            or not participant.is_active
+        ):
+            self.add_error("case_participant", "Must be an active accused of this case.")
+            return data
+        try:
+            options = fee_rules.upfront_options(
+                case.case_type, fees.delay_condonation_applies(case)
+            )
+        except BusinessError as exc:
+            raise forms.ValidationError(exc.error.message) from exc
+        if not options.offered:
+            raise forms.ValidationError(
+                "This state does not offer upfront process payment.", code="E07041"
+            )
+        address_ids = list(dict.fromkeys(str(i) for i in data.get("address_ids") or []))
+        problem = fees.upfront_choice_problem(
+            options.get(data.get("process_type")),
+            participant,
+            data.get("rounds") or 0,
+            address_ids,
+        )
+        if problem:
+            field, message = problem
+            self.add_error(field, message)
+        else:
+            data["address_ids"] = address_ids
+        return data
+
+
 @admin.register(UpfrontProcessChoice)
 class UpfrontProcessChoiceAdmin(AuditUserAdminMixin, SimpleHistoryAdmin):
     """The filer's upfront process rounds per accused (efiling §19.2)."""
+
+    form = UpfrontProcessChoiceForm
 
     list_display = ("case", "case_participant", "process_type", "rounds", "updated_at")
     list_filter = ("process_type",)

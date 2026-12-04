@@ -581,6 +581,49 @@ class TestPayment:
         assert after["demand"] is None
 
 
+class TestCancelOpenBill:
+    """The delete-draft step (efiling LIFE-14) cancels the open bill first."""
+
+    def test_the_open_bill_is_cancelled(self, client, user, draft, pdf):
+        signed_case(client, user, draft, pdf)
+        filing_demand = FilingDemand.objects.get(case_id=draft)
+
+        with transaction.atomic():
+            cancelled = fees.cancel_open_bill(Case.objects.select_for_update().get(pk=draft), user)
+
+        assert cancelled.pk == filing_demand.pk
+        filing_demand.refresh_from_db()
+        assert filing_demand.status == FilingDemandStatus.CANCELLED
+        assert Demand.objects.get(pk=filing_demand.demand_id).status == DemandStatus.CANCELLED
+
+    def test_nothing_to_cancel_is_no_error(self, client, draft, pdf):
+        complete(client, draft, pdf)
+
+        assert fees.cancel_open_bill(Case.objects.get(pk=draft)) is None
+
+    def test_a_bill_paid_in_part_is_not_cancelled(self, client, user, draft, pdf):
+        from apps.payments.services import PaymentService
+
+        signed_case(client, user, draft, pdf)
+        filing_demand = FilingDemand.objects.get(case_id=draft)
+        demand = Demand.objects.get(pk=filing_demand.demand_id)
+        payment = PaymentService.create_payment(
+            demand=demand,
+            demand_item_ids=[demand.items.order_by("position").first().pk],
+            client_request_id="part",
+            provider="mock",
+            actor=user,
+        ).payment
+        PaymentService.confirm_payment(payment)
+
+        with pytest.raises(BusinessError) as excinfo:
+            fees.cancel_open_bill(Case.objects.get(pk=draft), user)
+
+        assert excinfo.value.error.code == "E06021"
+        filing_demand.refresh_from_db()
+        assert filing_demand.status == FilingDemandStatus.OPEN
+
+
 @pytest.mark.usefixtures("case_routing")
 class TestResubmission:
     """LIFE-12: recalculated; an increase is collected, otherwise payment is skipped."""

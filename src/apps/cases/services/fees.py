@@ -521,6 +521,26 @@ def settle_open_demand(case):
     return filing_demand
 
 
+def cancel_open_bill(case, user=None, reason="Draft deleted (LIFE-14)."):
+    """Cancel the locked ``case``'s open filing bill, nothing having been paid on it.
+
+    For deleting a filing up to payment (efiling ``LIFE-14``): the delete-draft
+    step calls this before the case is deleted, so its ``CASE_FILING`` demand
+    is no longer payable. Nothing to cancel returns None. A bill paid in part
+    or in full is refused (``DEMAND_NOT_CANCELLABLE``): a case with money
+    paid on it is not deleted.
+    """
+    filing_demand = settle_open_demand(case)
+    if filing_demand is None:
+        return None
+    DemandService.cancel_demand(
+        Demand.objects.get(pk=filing_demand.demand_id), reason=reason, actor=user
+    )
+    filing_demand.status = FilingDemandStatus.CANCELLED
+    filing_demand.save(update_fields=["status", "updated_at"])
+    return filing_demand
+
+
 def bill_settled(case):
     """Whether the locked ``case`` in PENDING_PAYMENT may go on to scrutiny.
 
@@ -590,6 +610,25 @@ def on_payment_completed(demand_id, demand_paid):
 # Upfront process choices (efiling §19.2)
 
 
+def upfront_choice_problem(option, participant, rounds, address_ids):
+    """Return ``(field, message)`` for an upfront choice the case cannot bill, or None.
+
+    ``option`` is the state's option for the process type (None when it is not
+    offered), ``participant`` the accused. The one rule for every way a choice
+    is saved: the filing API and the admin.
+    """
+    if option is None:
+        return "process_type", "This process type is not offered for upfront payment."
+    if not option.min_rounds <= rounds <= option.max_rounds:
+        return "rounds", f"Choose between {option.min_rounds} and {option.max_rounds} rounds."
+    known = {str(address.pk) for address in accused_addresses(participant)}
+    if unknown := [i for i in address_ids if i not in known]:
+        return "address_ids", f"Not an address of this accused: {', '.join(unknown)}."
+    if rounds and not address_ids:
+        return "address_ids", "Select at least one address."
+    return None
+
+
 def save_upfront_processes(case, user, choices):
     """Replace the filer's upfront process choices on the locked, editable ``case``.
 
@@ -618,26 +657,11 @@ def save_upfront_processes(case, user, choices):
             problems[prefix] = ["Each accused and process type may be given only once."]
             continue
         seen.add(key)
-        if option is None:
-            problems[f"{prefix}.process_type"] = [
-                "This process type is not offered for upfront payment."
-            ]
-            continue
         rounds = choice["rounds"]
-        if not option.min_rounds <= rounds <= option.max_rounds:
-            problems[f"{prefix}.rounds"] = [
-                f"Choose between {option.min_rounds} and {option.max_rounds} rounds."
-            ]
-            continue
-        known = {str(address.pk) for address in accused_addresses(participant)}
         address_ids = list(dict.fromkeys(str(i) for i in choice.get("address_ids", [])))
-        if unknown := [i for i in address_ids if i not in known]:
-            problems[f"{prefix}.address_ids"] = [
-                f"Not an address of this accused: {', '.join(unknown)}."
-            ]
-            continue
-        if rounds and not address_ids:
-            problems[f"{prefix}.address_ids"] = ["Select at least one address."]
+        if problem := upfront_choice_problem(option, participant, rounds, address_ids):
+            field, message = problem
+            problems[f"{prefix}.{field}"] = [message]
             continue
         rows.append((participant, option.process_type, rounds, address_ids))
     if problems:

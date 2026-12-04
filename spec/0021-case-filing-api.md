@@ -1687,6 +1687,12 @@ it is refused while the bill is unpaid (`E07043`). The case stores the demand id
 (`FilingDemand`) and acts only on that demand. The demand is raised with no
 actor, so it cannot be cancelled over REST; any participant may pay it.
 
+**Deleting a filing before payment** (`LIFE-14`): the case's open
+`CASE_FILING` demand is cancelled first (`fees.cancel_open_bill`), so it can no
+longer be paid; a bill with anything paid on it is not cancelled
+(`E06021`), and such a case is not deleted. The delete-draft endpoint itself is
+not built yet (§13).
+
 **What is charged** is per-state configuration (`PMT-01`): two business rules
 (spec 0019) seeded from `data/seed/<state>/payments/` into that state's
 deployment, under the same codes everywhere:
@@ -1934,7 +1940,9 @@ their advocates, witnesses and court staff never change it: reading a case
 grants no write. A draft session, before its first save creates the case, is
 its creator's alone. A clerk acts through the advocate they work for
 (`ROLE-02`) once clerks are linked to advocates; until then a clerk has no
-access. Deleting a draft (creator only, `LIFE-14`) has no endpoint yet.
+access. Deleting a draft (creator only, `LIFE-14`) has no endpoint yet; when
+it is added, a case in `PENDING_PAYMENT` cancels its open filing bill first
+(`fees.cancel_open_bill`, §8.1).
 
 Before registration, the accused and their advocates do not see the case. The
 accused is entered by the filer as an asserted person and can register and
@@ -2195,7 +2203,9 @@ row.
   inside the scope the court opened (§7). In `PENDING_SIGN` the filer calls
   `return-to-draft` first; from `PENDING_PAYMENT` on, writes are refused.
 - **Open:** a clerk's access waits for office access (`ROLE-02` vs `OFC-03`,
-  0040 Q-1); delete-draft (`LIFE-14`, creator only) has no endpoint.
+  0040 Q-1); delete-draft (`LIFE-14`, creator only) has no endpoint. Its bill
+  cancellation is ready (`fees.cancel_open_bill`, §8.1); the endpoint is a
+  follow-up.
 
 ## 14. API Summary
 
