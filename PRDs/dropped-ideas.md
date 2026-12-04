@@ -1226,3 +1226,22 @@ It was held by the Magistrate, Bench clerk / Reader and Typist in Kerala and Guj
 ### From cause-list-generation.md §6
 
 > | `ENH-02` | In a later version, more criteria can be added to the master list — for example, placing one advocate's cases together. |
+
+---
+
+## Gujarat gap rows in the CIS integration (cis-integration.md `CIS-15`, `CIS-17` to `CIS-21`)
+
+**Dropped 2026-12-04.** Gujarat and Punjab & Haryana are taken to exchange the same data with CIS except where a difference is known (the case numbers), so a separate Gujarat row is kept only where the numbers differ.
+
+**Now:** `CIS-05`, `CIS-06`, `CIS-07`, `CIS-08`, `CIS-10` and `CIS-11` of [`cis-integration.md`](cis-integration.md) cover both states.
+
+### From cis-integration.md §3
+
+| ID | Requirement |
+|---|---|
+| `CIS-15` | `[GAP]` Gujarat: what DRISTI sends to CIS when the case is registered (`Q-1`). |
+| `CIS-17` | `[GAP]` Gujarat: whether DRISTI sends stage changes to CIS (`Q-1`). |
+| `CIS-18` | `[GAP]` Gujarat: what DRISTI sends to CIS for a hearing (`Q-1`). |
+| `CIS-19` | `[GAP]` Gujarat: what DRISTI sends to CIS when an order takes effect (`Q-1`). |
+| `CIS-20` | `[GAP]` Gujarat: whether DRISTI sends process dispatch status to CIS (`Q-1`). |
+| `CIS-21` | `[GAP]` Gujarat: what DRISTI sends to CIS when the case is disposed of (`Q-1`). |
