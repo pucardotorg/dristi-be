@@ -1,4 +1,4 @@
-"""Drafting, editing, withdrawing and resolving flags (spec 0024 #3.2, #3.3, #3.5, #4.5).
+"""Drafting, editing, withdrawing and raising flags again (spec 0024 #3.2, #3.3, #3.5, #4.5).
 
 Flags are drafted on the open scrutiny round only, which is locked first, so
 two officers drafting on the same target get one flag and ``E09009`` (#9.4).
@@ -8,16 +8,15 @@ Nothing reaches the filer until the round is sent back.
 import uuid
 
 from django.db import transaction
-from django.utils import timezone
 from rest_framework.exceptions import NotFound
 
 from apps.api.errors import BusinessError
 
 from .. import court_actions as actions
 from .. import errors, ports
-from ..enums import FlagStatus, FlagTarget, RoundStage
+from ..enums import FlagStatus, FlagTarget, ResponseKind, RoundDecision, RoundStage
 from ..models import ScrutinyFlag
-from .rounds import lock_open_round, require
+from .rounds import UNRESOLVED, lock_open_round, previous_round, require
 
 
 def auto_note(source):
@@ -201,24 +200,72 @@ def _flag_of_case(case_id, flag_id):
     return flag
 
 
-def resolve(case_id, flag_id, actor):
-    """Resolve an item carried from an earlier round, with its whole ``carried_from`` chain (#4.5)."""
+def raise_again(case_id, flag_id, actor, *, note=None, reason_code=None):
+    """Raise again a flag the previous round sent back, as a draft of this round (#4.5).
+
+    Return every flag created. The draft keeps the flag's target — for a
+    document, the one the filer last uploaded in its place — and its note and
+    reason unless new ones are given; ``value_at_flag`` is the value now, so
+    the next answer is measured against what the filer last submitted. A date
+    in the chain marks its downstream dates again, as drafting does. A linked
+    document issue is re-linked only when it is raised again too. Withdrawing
+    the draft undoes the raise.
+    """
     with transaction.atomic():
         round_ = lock_open_round(case_id, RoundStage.SCRUTINY)
         require(actor, round_, actions.FLAG)
         flag = _flag_of_case(case_id, flag_id)
-        carried_draft = (
-            flag.round_id == round_.pk
-            and flag.status == FlagStatus.DRAFT
-            and flag.carried_from_id is not None
+        previous = previous_round(round_)
+        raisable = (
+            previous is not None
+            and flag.round_id == previous.pk
+            and previous.stage == RoundStage.SCRUTINY
+            and previous.decision == RoundDecision.SENT_BACK
+            and flag.status in UNRESOLVED
         )
-        if not carried_draft:
-            raise BusinessError(
-                errors.FLAG_NOT_DRAFT, "Only an item carried from an earlier round can be resolved."
-            )
-        now, item = timezone.now(), flag
-        while item is not None:
-            item.status, item.resolved_by, item.resolved_at = FlagStatus.RESOLVED, actor, now
-            item.save()
-            item = item.carried_from
-    return flag
+        if not raisable:
+            raise BusinessError(errors.FLAG_NOT_RAISABLE)
+        case = round_.case
+        catalogue = ports.fields(case) if flag.target_type == FlagTarget.FIELD else {}
+        target_ref, label, section, value = _resolve_target(
+            case, flag.target_type, current_target(flag), catalogue, "flag_id"
+        )
+        note = flag.note if note is None else note.strip()
+        reason_code = flag.reason_code if reason_code is None else reason_code
+        _check_note(flag.target_type, note, reason_code, "note")
+        if _live(round_, flag.target_type, target_ref).exists():
+            raise BusinessError(errors.FLAG_DUPLICATE, field="flag_id")
+        copy = ScrutinyFlag.objects.create(
+            round=round_,
+            target_type=flag.target_type,
+            target_ref=target_ref,
+            target_label=label,
+            section_id=section,
+            reason_code=reason_code or "",
+            note=note,
+            value_at_flag=value,
+            carried_from=flag,
+            status=FlagStatus.DRAFT,
+        )
+        if flag.linked_flag_id is not None:
+            linked = round_.flags.filter(
+                status=FlagStatus.DRAFT, carried_from_id=flag.linked_flag_id
+            ).first()
+            if linked is not None:
+                copy.linked_flag, linked.linked_flag = linked, copy
+                copy.save()
+                linked.save()
+        created = [copy]
+        if flag.target_type == FlagTarget.FIELD:
+            created += _auto_mark(round_, copy, catalogue)
+    return created
+
+
+def current_target(flag):
+    """Return the flag's target as it stands: a flagged document's latest re-upload, else its own."""
+    if flag.target_type != FlagTarget.DOCUMENT:
+        return flag.target_ref
+    latest = flag.responses.order_by("-responded_at", "-created_at").first()
+    if latest is not None and latest.kind == ResponseKind.REUPLOADED and latest.document_id:
+        return str(latest.document_id)
+    return flag.target_ref

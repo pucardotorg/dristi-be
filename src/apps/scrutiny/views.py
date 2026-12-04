@@ -24,6 +24,7 @@ from .serializers import (
     CorrectionsSerializer,
     ExplainSerializer,
     FlagCreateSerializer,
+    FlagRaiseAgainSerializer,
     FlagResponseSerializer,
     FlagSerializer,
     FlagUpdateSerializer,
@@ -61,7 +62,7 @@ MOVE_ON_ERRORS = (
     errors.ACTION_NOT_FOR_ROLES,
     errors.COURTROOM_REQUIRED.example(field="courtroom_id"),
     errors.REGISTRATION_TYPE_REQUIRED.example(field="registration_type"),
-    errors.OPEN_ITEMS_NOT_ACKNOWLEDGED,
+    errors.FLAGS_MARKED,
 )
 
 
@@ -256,20 +257,37 @@ class ScrutinyViewSet(viewsets.GenericViewSet):
         return Response(FlagSerializer(selectors.flag_view(flag)).data)
 
     @extend_schema(
-        request=None,
-        responses={200: FlagSerializer, **error_responses(*ROUND_ERRORS, errors.FLAG_NOT_DRAFT)},
+        request=FlagRaiseAgainSerializer,
+        responses={
+            201: FlagSerializer(many=True),
+            **error_responses(
+                *ROUND_ERRORS,
+                errors.FLAG_NOT_RAISABLE,
+                errors.FLAG_DUPLICATE.example(field="flag_id"),
+                errors.FLAG_TARGET_UNKNOWN.example(field="flag_id"),
+                errors.FLAG_NOTE_REQUIRED.example(field="note"),
+            ),
+        },
     )
     @action(
         detail=True,
         methods=["post"],
-        url_path=rf"flags/(?P<flag_id>{UUID_PATTERN})/resolve",
-        url_name="flag-resolve",
+        url_path=rf"flags/(?P<flag_id>{UUID_PATTERN})/raise-again",
+        url_name="flag-raise-again",
     )
-    def resolve(self, request, case_id=None, flag_id=None):
-        """Resolve an item carried from an earlier round, with all its earlier copies (#4.5)."""
+    def raise_again(self, request, case_id=None, flag_id=None):
+        """Raise again a flag the previous round sent back; returns the draft and the dates it marked (#4.5)."""
         permissions.court_case(case_id, request.user)
-        flag = flags.resolve(case_id, flag_id, request.user)
-        return Response(FlagSerializer(selectors.flag_view(flag)).data)
+        data = _valid(FlagRaiseAgainSerializer, request.data)
+        created = flags.raise_again(
+            case_id,
+            flag_id,
+            request.user,
+            note=data.get("note"),
+            reason_code=data.get("reason_code"),
+        )
+        views = [selectors.flag_view(flag) for flag in created]
+        return Response(FlagSerializer(views, many=True).data, status=status.HTTP_201_CREATED)
 
     @extend_schema(
         request=None,
@@ -317,7 +335,6 @@ class ScrutinyViewSet(viewsets.GenericViewSet):
             request.user,
             courtroom_id=data["courtroom_id"],
             registration_type=data["registration_type"],
-            acknowledge_open_items=data["acknowledge_open_items"],
             expected_version=expected_version(request),
         )
         return _decided(round_)
@@ -356,7 +373,7 @@ class RegistrationViewSet(viewsets.GenericViewSet):
 
     @extend_schema(responses=RegistrationDetailSerializer)
     def retrieve(self, request, case_id=None):
-        """A forwarded case: summary, scrutiny, timeline and open items (#7.4)."""
+        """A forwarded case: summary, scrutiny and timeline (#7.4)."""
         case, round_ = permissions.court_case(case_id, request.user)
         detail = selectors.registration_detail(case, round_, request.user)
         return _versioned(RegistrationDetailSerializer(detail).data, detail["workflow_version"])
@@ -378,7 +395,6 @@ class RegistrationViewSet(viewsets.GenericViewSet):
                 *DECISION_ERRORS,
                 errors.COURTROOM_REQUIRED.example(field="courtroom_id"),
                 errors.REGISTRATION_TYPE_REQUIRED.example(field="registration_type"),
-                errors.OPEN_ITEMS_NOT_ACKNOWLEDGED,
                 errors.CASE_NUMBER_TAKEN,
             ),
         },
@@ -393,7 +409,6 @@ class RegistrationViewSet(viewsets.GenericViewSet):
             request.user,
             courtroom_id=data["courtroom_id"],
             registration_type=data["registration_type"],
-            acknowledge_open_items=data["acknowledge_open_items"],
             expected_version=expected_version(request),
         )
         return _decided(round_)
@@ -466,13 +481,14 @@ class CorrectionSubmitView(APIView):
             200: ResubmittedSerializer,
             **error_responses(
                 errors.ROUND_NOT_OPEN,
+                errors.FLAGS_UNANSWERED,
                 errors.NOTHING_TO_RESUBMIT,
                 ports.FILING_INCOMPLETE.example(field="evidence.CHEQUE"),
             ),
         },
     )
     def post(self, request, case_id):
-        """Send the case to be signed again; unanswered items travel to re-scrutiny."""
+        """Send the case to be signed again, once every flag is answered (#5.3)."""
         permissions.filing_case_for_action(case_id, request.user)
         case = responses.submit_correction(case_id, request.user)
         return Response(

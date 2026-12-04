@@ -62,10 +62,6 @@ class ScrutinyRound(BaseModel, BaseAuditableModel):
         related_name="+",
     )
     decided_at = models.DateTimeField(null=True, blank=True)
-    open_items_acknowledged = models.BooleanField(
-        default=False, help_text="Forwarded or registered with unresolved flags."
-    )
-    open_items_at_decision = models.PositiveSmallIntegerField(default=0)
     comment = models.TextField(
         blank=True, help_text="The Case registerer's overall comment on a registration send back."
     )
@@ -117,12 +113,6 @@ class ScrutinyRound(BaseModel, BaseAuditableModel):
         if self.decision == RoundDecision.FORWARDED and self.stage != RoundStage.SCRUTINY:
             errors["decision"] = "Only a scrutiny round can be forwarded."
         moves_on = self.decision in (RoundDecision.FORWARDED, RoundDecision.REGISTERED)
-        if not moves_on and (self.open_items_acknowledged or self.open_items_at_decision):
-            errors["open_items_acknowledged"] = (
-                "Open items are recorded only when forwarding or registering."
-            )
-        elif self.open_items_at_decision and not self.open_items_acknowledged:
-            errors["open_items_acknowledged"] = "Unresolved flags must be acknowledged."
         if self.comment and not (
             self.stage == RoundStage.REGISTRATION and self.decision == RoundDecision.SENT_BACK
         ):
@@ -185,7 +175,7 @@ class ScrutinyFlag(BaseModel, BaseAuditableModel):
         null=True,
         blank=True,
         related_name="carried_to",
-        help_text="The same item, still unresolved, in the previous round.",
+        help_text="The earlier flag this one raises again.",
     )
     status = models.CharField(max_length=16, choices=FlagStatus.choices)
     resolved_by = models.ForeignKey(
@@ -267,9 +257,8 @@ class ScrutinyFlag(BaseModel, BaseAuditableModel):
                 errors["carried_from"] = "Must be a flag of another round."
             elif previous.round.case_id != self.round.case_id:
                 errors["carried_from"] = "Must be a flag of the same case."
-            elif (previous.target_type, previous.target_ref) != (
-                self.target_type,
-                self.target_ref,
+            elif previous.target_type != self.target_type or self.target_ref not in _targets_of(
+                previous
             ):
                 errors["carried_from"] = "Must be the same target."
         return errors
@@ -280,12 +269,25 @@ class ScrutinyFlag(BaseModel, BaseAuditableModel):
         super().save(*args, **kwargs)
 
 
+def _targets_of(flag):
+    """Return what a flag raised again may point at: its target, or for a document an upload that replaced it."""
+    targets = {flag.target_ref}
+    if flag.target_type == FlagTarget.DOCUMENT and flag.pk:
+        targets |= {
+            str(document_id)
+            for document_id in flag.responses.filter(kind=ResponseKind.REUPLOADED).values_list(
+                "document_id", flat=True
+            )
+        }
+    return targets
+
+
 class ScrutinyFlagResponse(BaseModel, BaseAuditableModel):
-    """The filer's answer to a raised flag: a correction, a re-upload or an explanation (#3.6).
+    """The filer's answer to a raised flag: a correction, re-upload, re-recording or explanation (#3.6).
 
     Recorded by ``apps.scrutiny.services.responses`` from the ``apps.cases``
     change signals or the explain endpoint (#5.2). A flag may get several in
-    one correction; history shows the last.
+    one correction; the latest decides whether it is answered.
     """
 
     flag = models.ForeignKey(ScrutinyFlag, on_delete=models.CASCADE, related_name="responses")
@@ -328,6 +330,8 @@ class ScrutinyFlagResponse(BaseModel, BaseAuditableModel):
                 errors["kind"] = "Only a field or section flag is corrected."
             elif self.kind == ResponseKind.REUPLOADED and target != FlagTarget.DOCUMENT:
                 errors["kind"] = "Only a document flag is re-uploaded."
+            elif self.kind == ResponseKind.RERECORDED and target != FlagTarget.OATH:
+                errors["kind"] = "Only an oath flag is re-recorded."
         if errors:
             raise ValidationError(errors)
 
