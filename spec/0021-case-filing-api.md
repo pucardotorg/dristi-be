@@ -278,6 +278,23 @@ GET /cases/{case_id}/documents?document_type={type}
 
 Used for in-step previews and completeness checks.
 
+```
+GET /cases/{case_id}/documents/{case_document_id}
+```
+
+One document, in the same shape as a list item. Whoever may preview the case
+(§9.6: the filing side and staff holding `cases.view_case`) may read its
+documents. A removed document, or one filed on another case, is `404`.
+
+```
+GET /cases/{case_id}/documents/{case_document_id}/stream?download={bool}
+```
+
+The uploaded file itself, with its stored content type and file name, under
+the same access rule. Sent `inline` so the browser can show a PDF or image;
+`download=true` sends it as an attachment. A file over `FILE_MAX_READ_BYTES` is
+`413` with `E07048`; a stored file that no longer exists is `404`.
+
 ### 3.3 Change or Delete Document
 
 ```
@@ -2065,6 +2082,8 @@ row.
 | POST | `/cases/{id}/validate` | Completeness check |
 | POST | `/cases/{id_or_draft}/documents` | Upload document (creates case if first action) |
 | GET | `/cases/{id}/documents?document_type=` | List documents |
+| GET | `/cases/{id}/documents/{case_document_id}` | One document's details |
+| GET | `/cases/{id}/documents/{case_document_id}/stream` | Stream the uploaded file |
 | DELETE | `/case-documents/{case_document_id}` | Remove document |
 | POST | `/cases/{id_or_draft}/complainants` | Add complainant (creates case if first action) |
 | POST | `/cases/{id_or_draft}/accused` | Add accused (creates case if first action) |

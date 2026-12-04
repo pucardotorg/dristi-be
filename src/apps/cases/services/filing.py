@@ -22,6 +22,7 @@ refused, except a correction in scope while the case is ``PENDING_CORRECTION``.
 import re
 
 from django.core.cache import cache
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.db.models import Prefetch
 from django.utils import timezone
@@ -30,6 +31,7 @@ from rest_framework.exceptions import NotFound
 from apps.api.errors import BusinessError
 from apps.esign.constants import ACTIVE_STATUSES, EntityType, ESignStatus
 from apps.esign.models import ESignTransaction
+from apps.files import services as files
 from apps.parties.models import PAN_CIN_REQUIRED_MESSAGE
 from apps.pdf.services.documents import delete_documents
 
@@ -86,6 +88,45 @@ def get_preview(case_id, user):
     never stale. Access is checked before the cache is read.
     """
     return preview_data(require_case_viewer(case_id, user))
+
+
+def get_viewable_document(case_id, case_document_id, user):
+    """Return an active document of a case ``user`` may preview, or raise ``NotFound``.
+
+    Viewing follows the case (``get_viewable_case``): its filing side and
+    staff holding ``cases.view_case``. A removed document, or one filed on
+    another case, is not found.
+    """
+    case = get_viewable_case(case_id, user)
+    document = (
+        CaseDocument.objects.active()
+        .select_related("document")
+        .filter(pk=case_document_id, case=case)
+        .first()
+    )
+    if document is None:
+        raise NotFound("Case document not found.")
+    return document
+
+
+def open_document(case_id, case_document_id, user):
+    """Return ``(stream, metadata)`` for a viewable case document's stored file.
+
+    The caller owns the stream. Access is decided before ``apps.files`` is
+    asked for anything, as that module has no access model of its own. A file
+    that is gone is not found; one over ``FILE_MAX_READ_BYTES`` raises
+    ``DOCUMENT_TOO_LARGE``.
+    """
+    document = get_viewable_document(case_id, case_document_id, user)
+    try:
+        metadata = files.get_file(document.document_id)
+        stream = files.get_file_content(document.document_id)
+    except (files.FileNotFound, FileNotFoundError):
+        # The row is gone, or the row is there but the stored object is not.
+        raise NotFound("The stored file no longer exists.") from None
+    except DjangoValidationError:
+        raise BusinessError(errors.DOCUMENT_TOO_LARGE) from None
+    return stream, metadata
 
 
 def preview_data(case):

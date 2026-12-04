@@ -56,6 +56,16 @@ urlpatterns = [
         name="case-document-list",
     ),
     path(
+        "cases/<uuid:case_id>/documents/<uuid:case_document_id>/",
+        views.CaseDocumentView.as_view(),
+        name="case-document",
+    ),
+    path(
+        "cases/<uuid:case_id>/documents/<uuid:case_document_id>/stream/",
+        views.CaseDocumentStreamView.as_view(),
+        name="case-document-stream",
+    ),
+    path(
         "cases/<uuid:case_id>/affidavit/", views.CaseAffidavitView.as_view(), name="case-affidavit"
     ),
     path("cases/<uuid:case_id>/details/", views.CaseDetailsView.as_view(), name="case-details"),

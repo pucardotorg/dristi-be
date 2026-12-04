@@ -120,3 +120,7 @@ SIGNED_OLDER_VERSION = define(
 SIGNING_IN_PROGRESS = define(
     "E07039", "A signature on this case is in progress; try again once it finishes.", status=409
 )
+
+# Reading a case document's file (spec 0021 §3.2). E07040-E07047 are taken on
+# other branches (efiling payment, upload signing).
+DOCUMENT_TOO_LARGE = define("E07048", "This document is too large to download.", status=413)
