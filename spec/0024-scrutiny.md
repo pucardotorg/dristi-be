@@ -40,7 +40,7 @@ The court screens make the work concrete.
 | Tabs | **With registry** (waiting on the court), **With advocate** (sent back), **Closed** (forwarded, registered, withdrawn), each with a count |
 | Columns | Parties · Filing no. · Stage (*Awaiting scrutiny*, *Under scrutiny*, *Awaiting re-scrutiny*, *Sent back*, *Registered*) · Case type · Advocate · With (the officer working it) · Waiting (days) |
 | Filters | search; *me / unassigned / anyone* |
-| Reason line | why it is here: *Filer skipped a warning*, *Low read confidence*, *Random check*, *1 item open*, *All items answered* |
+| Reason line | why it is here: *Filer skipped a warning*, *Low read confidence*, *Random check*, *All items answered*, *1 item contested* |
 
 **Scrutiny detail** — one filing.
 
@@ -53,8 +53,8 @@ The court screens make the work concrete.
 | *What to check* | names match across cheque, ID and notice · cheque details match the instrument · notice within 30 days of return memo · filing within limitation or condonation prayed · jurisdiction consistent with addresses · signatures on complaint and affidavit · all documents legible and the right ones |
 | Flag composer | a field or section flag with a *Note for the advocate*; a *Document issue* with *What's wrong* (*Blurry / unreadable*, *Page missing*, *Wrong document*) and a note; *Save both* links a field flag to its document's issue; *Flag the entire document instead* |
 | Raised with | the flags in this round, split into *Flags — advocate fixes* and *Document issues — advocate re-uploads* |
-| Case history · round N | *Filed → Routed to scrutiny → Scrutiny started · Biju B → Sent back with 3 items → Resubmitted · 2 of 3 items answered → Returned to scrutiny · 1 item contested → Scrutiny started …*, each item with what it was and what became of it ("corrected 13 Jul", "re-uploaded 30 Jul, still poor") |
-| Actions | **Send back** — *Goes to the advocate as recorded. Each item unlocks what you marked.* **Register case** / forward — *N open items travel with it — registering does not clear them*, with *I have seen the open flags and choose to register* |
+| Case history · round N | *Filed → Routed to scrutiny → Scrutiny started · Biju B → Sent back with 3 items → Resubmitted · 3 items answered → Returned to scrutiny · 1 item contested → Scrutiny started …*, the case's events only; there is no history for each flag |
+| Actions | **Send back** — *Goes to the advocate as recorded. Each item unlocks what you marked.* **Register case** / forward — *N raised-again items travel with it — registering does not clear them*, with *I have seen the open flags and choose to register* |
 
 **Register cases** — the Case registerer's list and detail.
 
@@ -98,8 +98,8 @@ does, in the registration transaction.
 * Hold scrutiny as numbered rounds, one per entry into the scrutiny or registration state.
 * Let the officer draft flags on fields, sections, documents and oath videos, compose them across a session, and raise them all at once on send back.
 * Auto-mark the dependent dates of the date chain, and alert the officer to newly applicable delay.
-* Hand the exact correction scope to `apps.cases`, and record the filer's answer to every flag.
-* Carry unresolved flags into the next round, and let them travel with the case when it is forwarded or registered by acknowledgement.
+* Hand the exact correction scope to `apps.cases`, record the filer's answer to every flag, and require an answer to each before resubmission.
+* Resolve every answered flag at the officer's next decision unless the officer raises it again, and let raised-again flags travel with the case when it is forwarded or registered by acknowledgement.
 * Assign the case number and move the case to cognizance in one transaction.
 * Serve the scrutiny list, scrutiny detail, registration list, registration detail, round history and the filer's correction view.
 * Expose REST APIs following [`0000`](0000-api-coding-spec.md), with registered error codes.
@@ -128,7 +128,7 @@ apps/scrutiny/
 ├── receivers.py            # 0011 state_entered -> open round; cases field/document changed -> response
 ├── services/
 │   ├── rounds.py           # open_round, start, decide (send back, forward, register)
-│   ├── flags.py            # draft, edit, withdraw, resolve, auto-mark
+│   ├── flags.py            # draft, edit, withdraw, raise again, auto-mark
 │   └── responses.py        # record from case changes, explain
 ├── checks/
 │   ├── models.py           # ScrutinyRuleBinding (imported into apps.scrutiny.models)
@@ -184,7 +184,7 @@ Rules:
 | `services.register_case(case_id, registration_type, actor)` | records the final registration type, assigns the case number from that type's series and `registered_at`; dispatches `CASE_REGISTERED` |
 | `services.set_case_title(case_id, complainant, accused, actor)` | *Edit case title* |
 | `services.set_court(case_id, courtroom_id, actor)` | the courtroom the Scrutiny officer chose (`SCR-16`); cases stores, scrutiny decides |
-| signals `case_field_changed`, `case_document_replaced` | filer responses (#5.2) |
+| signals `case_field_changed`, `case_document_replaced`, `case_oath_recorded` | filer responses (#5.2) |
 
 ### 2. Court roles and jurisdiction differences
 
@@ -225,7 +225,7 @@ Some things nothing can change:
 * Forward for registration is never offered to someone who also holds Case registerer: they would only forward the case to themselves (`SCR-11`).
 * A send back at Scrutiny opens only what was flagged; a send back at Registration opens everything except the oath (`REF-01`, `REF-02`, `OTH-5`).
 * There is no rejection before registration (scrutiny PRD §6).
-* Unresolved flags travel with the case when it is forwarded or registered.
+* An answered flag the officer does not raise again is resolved at the officer's decision; a raised-again flag that is not sent back travels with the case when it is forwarded or registered.
 
 #### 2.2 Roles
 
@@ -239,7 +239,7 @@ account (`REG-31`, `REG-35`) and read through
 
 | Action | Needs, at the case's establishment |
 | --- | --- |
-| Start, draft and withdraw flags, resolve, edit case title | `SCRUTINY_OFFICER` |
+| Start, draft and withdraw flags, raise a flag again, edit case title | `SCRUTINY_OFFICER` |
 | Send back at Scrutiny | `SCRUTINY_OFFICER` |
 | Forward for registration | `SCRUTINY_OFFICER` and **not** `CASE_REGISTERER` |
 | Register at Scrutiny | `SCRUTINY_OFFICER` **and** `CASE_REGISTERER` |
@@ -502,7 +502,7 @@ One per entry of the case into `scrutiny` or `registration`.
 | `started_by` / `started_at` | `FK(User, null=True)` / `DateTimeField(null=True)` | first *start* |
 | `decision` | `CharField(16, choices=RoundDecision, blank=True)` | `SENT_BACK`, `FORWARDED`, `REGISTERED`; empty while open |
 | `decided_by` / `decided_at` | | |
-| `open_items_acknowledged` | `BooleanField(default=False)` | forwarded or registered with unresolved flags |
+| `open_items_acknowledged` | `BooleanField(default=False)` | forwarded or registered with raised-again flags |
 | `open_items_at_decision` | `PositiveSmallIntegerField(default=0)` | how many |
 | `comment` | `TextField(blank=True)` | the Case registerer's overall comment on a registration send back (`REF-02`) |
 
@@ -516,14 +516,14 @@ Constraints: `UniqueConstraint(case, stage, number)`;
 | `round` | `FK(ScrutinyRound, on_delete=CASCADE, related_name="flags")` | |
 | `target_type` | `CharField(16, choices=FlagTarget)` | `FIELD`, `SECTION`, `DOCUMENT`, `OATH` |
 | `target_ref` | `CharField(128)` | `FIELD`: PRD field id with record index, e.g. `CHQ-9[0]` (cheque 1's return date), `ACC-1[1]` (accused 2's name); `SECTION`: section code, e.g. `LDN`, `JUR`; `DOCUMENT`: `case_document_id`; `OATH`: the oath id, one per complainant (`SCR-14`) |
-| `target_label` | `CharField(255)` | snapshot for history, e.g. "Cheque amount" |
+| `target_label` | `CharField(255)` | snapshot of the target's label, e.g. "Cheque amount" |
 | `section_id` | `CharField(16, blank=True)` | the section the target sits in, for grouping; empty for `OATH` |
 | `reason_code` | `CharField(32, choices=DocumentIssue, blank=True)` | documents only: `BLURRY_UNREADABLE`, `PAGE_MISSING`, `WRONG_DOCUMENT`, `OTHER` |
 | `note` | `TextField(blank=True)` | the note for the advocate |
-| `value_at_flag` | `JSONField(null=True)` | the field's value when flagged, so history shows "₹52,05,000 → ₹50,25,000" |
+| `value_at_flag` | `JSONField(null=True)` | the field's value when flagged, so re-scrutiny shows it before and after: "₹52,05,000 → ₹50,25,000" (#4.5) |
 | `auto_marked_by` | `FK("self", null=True, on_delete=CASCADE)` | dates marked by the chain (#3.3) |
 | `linked_flag` | `FK("self", null=True, on_delete=SET_NULL)` | a field flag and its document issue saved together |
-| `carried_from` | `FK("self", null=True, on_delete=PROTECT)` | the same item, still unresolved, in the previous round |
+| `carried_from` | `FK("self", null=True, on_delete=PROTECT)` | the earlier flag this one raises again (#4.5) |
 | `status` | `CharField(16, choices=FlagStatus)` | #3.5 |
 | `resolved_by` / `resolved_at` | | |
 
@@ -584,11 +584,10 @@ stateDiagram-v2
     [*] --> DRAFT: officer drafts
     DRAFT --> WITHDRAWN: officer removes
     DRAFT --> RAISED: send back
-    RAISED --> RESPONDED: filer corrects, re-uploads or explains
-    RAISED --> RESOLVED: officer resolves at re-scrutiny
-    RESPONDED --> RESOLVED: officer accepts at re-scrutiny
-    RAISED --> CARRIED: next round opens unresolved
-    RESPONDED --> CARRIED: next round opens unresolved
+    RAISED --> RESPONDED: filer corrects, re-uploads, re-records or explains
+    RESPONDED --> RAISED: filer undoes the answer
+    RESPONDED --> RESOLVED: decision, not raised again
+    RESPONDED --> CARRIED: decision, raised again
     CARRIED --> [*]
     RESOLVED --> [*]
     WITHDRAWN --> [*]
@@ -596,9 +595,9 @@ stateDiagram-v2
 
 * `DRAFT` — visible to court staff only; freely edited or withdrawn. Nothing reaches the filer piecemeal.
 * `RAISED` — sent to the filer. Never edited or deleted after.
-* `RESPONDED` — the filer acted on it (#5.2).
-* `RESOLVED` — the officer is satisfied.
-* `CARRIED` — closed in this round because a new round opened with a copy (`carried_from`) as `DRAFT`. The chain of copies is the item's history across rounds.
+* `RESPONDED` — the filer's latest answer stands (#5.2).
+* `RESOLVED` — the officer decided without raising it again (#4.5).
+* `CARRIED` — raised again: its copy (`carried_from`) is a `DRAFT` in the current round. The chain links the copies across rounds.
 * `WITHDRAWN` — a draft removed.
 
 Removing a field flag never removes its linked document issue (*"Flag removed.
@@ -609,14 +608,15 @@ The document issue … stays."*), and vice versa.
 | Field | Type | Notes |
 | --- | --- | --- |
 | `flag` | `FK(ScrutinyFlag, on_delete=CASCADE, related_name="responses")` | |
-| `kind` | `CharField(16, choices=ResponseKind)` | `CORRECTED` (value changed), `REUPLOADED` (document replaced), `EXPLAINED` (no change, with a note) |
+| `kind` | `CharField(16, choices=ResponseKind)` | `CORRECTED` (value changed), `REUPLOADED` (document replaced), `RERECORDED` (oath recorded again), `EXPLAINED` (no change, with a note) |
 | `note` | `TextField(blank=True)` | required for `EXPLAINED` |
 | `value_after` | `JSONField(null=True)` | `CORRECTED` |
 | `document_id` | `UUIDField(null=True)` | `REUPLOADED`: the new `CaseDocument` |
 | `responded_by` / `responded_at` | | |
 
-A flag may get several responses within one correction (edited twice); history
-shows the last. An `EXPLAINED` flag is shown to the court as **contested**.
+A flag may get several responses within one correction (edited twice); the
+latest decides whether it is answered (#5.2), and re-scrutiny shows it. An
+`EXPLAINED` flag is shown to the court as **contested**.
 
 ### 4. Rounds and decisions
 
@@ -631,7 +631,7 @@ with the round in `context`, in one transaction. Endpoints accept
 On `state_entered` for `scrutiny` or `registration`:
 
 1. Create the round with `stage`, `number = visit_number`, `visit_id`, `establishment_id`, and `routing_reason` — the filing's own reason on round 1, `RESUBMITTED` when the case came back from correction. A registration round copies `courtroom_id` and `registration_type` from the round that forwarded it.
-2. Copy forward every flag of the previous round of either stage that is `RAISED` or `RESPONDED`: the old flag becomes `CARRIED`; the new one is `DRAFT` with `carried_from`, the same target, note and reason, and the old responses visible through the chain.
+2. Copy forward the raised-again flags that travelled with the case (#4.4): each `DRAFT` with `carried_from` in the previous round becomes `CARRIED`, and its copy is a `DRAFT` here with `carried_from`, the same target, note and reason. Nothing else is copied; the previous round's answered flags stay as they are until the officer decides (#4.5).
 3. Close correction scope on the case (`close_correction`).
 
 The receiver is idempotent on `visit_id`.
@@ -652,11 +652,12 @@ If-Match: 9
 ```
 
 1. At least one live `DRAFT` flag (`400 E09005`).
-2. Every `DRAFT` flag becomes `RAISED`.
-3. **Scope** = the targets of the raised flags (fields, sections, documents), their auto-marked dates, and the delay section when the alert is on (#3.4) (`REF-01`, `REF-03`–`REF-06`).
-4. `apps.cases.services.open_for_correction(case_id, scope, round_id)`.
-5. Complete *Scrutinise case*; `move_case(case, "send_back", context={"round_id", "item_count"})` → `pending_correction`; `decision = SENT_BACK`.
-6. The engine opens *Correct defects* for the filer's side; on commit the filer side is notified with the item count.
+2. Settle the previous round (#4.5).
+3. Every `DRAFT` flag becomes `RAISED`.
+4. **Scope** = the targets of the raised flags (fields, sections, documents), their auto-marked dates, and the delay section when the alert is on (#3.4) (`REF-01`, `REF-03`–`REF-06`).
+5. `apps.cases.services.open_for_correction(case_id, scope, round_id)`.
+6. Complete *Scrutinise case*; `move_case(case, "send_back", context={"round_id", "item_count"})` → `pending_correction`; `decision = SENT_BACK`.
+7. The engine opens *Correct defects* for the filer's side; on commit the filer side is notified with the item count.
 
 #### 4.4 Forward and register (scrutiny stage)
 
@@ -669,27 +670,60 @@ POST /api/v1/scrutiny/{case_id}/register/     (Scrutiny officer and Case registe
 1. The action must match the roles the actor holds at the establishment (#2.2): Forward needs `SCRUTINY_OFFICER` without `CASE_REGISTERER`; Register needs both (`SCR-11`). Otherwise `403 E09008`, or `409 E09007` when the actor holds the roles for the other action. The service passes `context={"registers_at_scrutiny": true|false}` to `move_case`, and the workflow's transition conditions check it ([`0011`](0011-case-workflows.md) #10.2): roles decide, the workflow enforces.
 2. **Courtroom** (`SCR-16`, #2.5): `courtroom_id`, when sent, must be one of the establishment's active courtrooms (`E09017`). Omitted, the pre-filled courtroom is used — an earlier choice on the case, still active — else the establishment's only courtroom; with neither, `E09017`. At a case's first scrutiny nothing is pre-filled. `apps.cases.services.set_court()` stores it.
 3. **Registration type** (`SCR-13`): where the state has more than one type, `registration_type` is required and must be one of them; nothing is pre-selected (`E09018`). At Register it is final. Where the state has one type it is omitted and that type is used.
-4. Unresolved flags — carried drafts and anything `RAISED`/`RESPONDED` — need `acknowledge_open_items = true` (`409 E09006` with the count). They are not cleared: they **travel with the case**, recorded in `open_items_at_decision`, and appear on the registration round and the cognizance screen.
-5. Other remaining `DRAFT` flags (never sent) are withdrawn.
-6. Forward: complete the task; `move_case(case, "forward")` → `registration`; `decision = FORWARDED`. The engine opens *Register case* for the establishment's `CASE_REGISTERER` holders, and a registration-stage round opens (`SCR-07`).
-7. Register: complete the task; `apps.cases.services.register_case(case_id, registration_type, actor)` assigns the case number from that type's series (`case-numbers.md`) and `registered_at`; `move_case(case, "register_at_scrutiny")` → `cognizance`; `decision = REGISTERED` (`SCR-12`). The case never reaches Registration, so it has no registration send back. From Cognizance its work goes to the chosen courtroom's role holders.
+4. Settle the previous round (#4.5).
+5. Raised-again flags — `DRAFT` with `carried_from` — need `acknowledge_open_items = true` (`409 E09006` with the count). They are not cleared: they **travel with the case**, recorded in `open_items_at_decision`, and appear on the registration round and the cognizance screen (open question 12).
+6. Other remaining `DRAFT` flags (never sent) are withdrawn.
+7. Forward: complete the task; `move_case(case, "forward")` → `registration`; `decision = FORWARDED`. The engine opens *Register case* for the establishment's `CASE_REGISTERER` holders, and a registration-stage round opens (`SCR-07`).
+8. Register: complete the task; `apps.cases.services.register_case(case_id, registration_type, actor)` assigns the case number from that type's series (`case-numbers.md`) and `registered_at`; `move_case(case, "register_at_scrutiny")` → `cognizance`; `decision = REGISTERED` (`SCR-12`). The case never reaches Registration, so it has no registration send back. From Cognizance its work goes to the chosen courtroom's role holders.
 
 There is no reject action (scrutiny PRD §6). A complaint that should not proceed
 is registered and dismissed by order at cognizance.
 
 #### 4.5 Re-scrutiny
 
-When the corrected case returns, round *N+1* opens (#4.1). For each carried
-item the detail shows what was raised and every response. An oath that was not
-recorded again says so, with the date it was recorded, so the officer can tell
-it carried over (`SCR-14`). The officer:
+> **Rule change, 2026-12-04 (product decision, confirmed by the scrutiny PRD
+> owner; applies to a send back at Scrutiny only — a send back at Registration
+> carries no flags, #6.2).** Before: every raised flag was copied into the next round
+> as a draft and stayed unresolved until the officer resolved it one by one
+> (`POST /scrutiny/{case_id}/flags/{flag_id}/resolve/`); an unresolved copy was
+> raised again on the next send back or needed acknowledgement to forward or
+> register; and the filer could resubmit with a single flag answered. Now the
+> filer answers every flag (#5.3), the officer raises again only what they are
+> not satisfied with, and the decision resolves the rest.
 
-* **resolves** it — `POST /scrutiny/{case_id}/flags/{flag_id}/resolve/` on the carried draft marks it and its whole `carried_from` chain `RESOLVED`; or
-* **keeps** it — leaves it as a draft, editing the note if needed, so it is raised again on the next send back.
+When the corrected case returns, round *N+1* opens (#4.1). The detail lists the
+flags sent back in the previous round, each with the filer's answer; a
+corrected field shows its value before and after. The officer may also flag
+anything not flagged before, as in round 1, and the next send back raises the
+raised-again flags and the new ones. An oath
+that was not recorded again says so, with the date it was recorded, so the
+officer can tell it carried over (`SCR-14`).
 
-A carried item counts as unresolved until resolved. The list shows *Awaiting
-re-scrutiny* with "All items answered" or "N items contested" until the round
-is started.
+**Raise again.** For a flag they are not satisfied with, the officer raises it
+again:
+
+```json
+POST /api/v1/scrutiny/{case_id}/flags/{flag_id}/raise-again/
+{ "note": "The amount still differs from the cheque." }
+```
+
+`flag_id` is a `RESPONDED` flag of the previous round, sent back at Scrutiny
+(`409 E09021` otherwise). This creates a `DRAFT` in the current round with
+`carried_from` set, the same target, the given note (else the earlier one) and
+reason, and `value_at_flag` set to the value **now**, so the next answer is
+measured against what the filer last submitted. The date chain and a linked
+document issue are re-linked only when they are raised again too. A live flag
+on the same target is `409 E09009`. The draft is edited or withdrawn like any
+other; withdrawing it undoes the raise.
+
+**Settling the previous round.** Send back (#4.3), Forward and Register (#4.4)
+first settle every flag of the previous round that is `RAISED` or `RESPONDED`:
+with a live raised-again draft it becomes `CARRIED`; otherwise it and every
+earlier copy in its `carried_from` chain become `RESOLVED`, with
+`resolved_by` = the deciding officer and `resolved_at` = the decision time.
+
+The list shows *Awaiting re-scrutiny* with "All items answered" or "N items
+contested" until the round is started.
 
 #### 4.6 Edit case title
 
@@ -729,7 +763,9 @@ an item need their whole section open. A document is replaced through
 #### 5.2 Responses
 
 * Each write by the filer to an open field sends `case_field_changed(case_id, field_ref, section, old, new, actor)`. The receiver records a `CORRECTED` response on the matching raised field flag, or else on the flag on `section`, and moves the flag to `RESPONDED`. `field_ref` is null for a change with no field of its own, which only a section flag answers.
-* Replacing a flagged document sends `case_document_replaced(case_id, old_document_id, new_document_id, actor)` → `REUPLOADED`.
+* Replacing a flagged document sends `case_document_replaced(case_id, old_document_id, new_document_id, actor)` → `REUPLOADED`. The receiver matches the flag on its original document or on the latest replacement, so a second replacement is recorded too.
+* Recording a flagged oath again sends `case_oath_recorded(case_id, oath_id, actor)` → `RERECORDED`.
+* The latest response decides the flag's status: `RESPONDED` when it answers the flag, `RAISED` when it undoes the answer — a `CORRECTED` value equal to `value_at_flag`, or a `REUPLOADED` that puts the flagged document back.
 * Both are sent inside the write's transaction, so a response is recorded or rolled back with the write. Cases marks the scope `changed` on every accepted write, which is what lets a `mode = ALL` correction be resubmitted (#5.3).
 * The filer may answer a flag without changing anything: `POST /cases/{case_id}/corrections/{flag_id}/explain/` with a `note` → `EXPLAINED`.
 
@@ -739,7 +775,7 @@ an item need their whole section open. A document is replaced through
 about flags):
 
 1. The case is in `pending_correction` and its latest round was sent back at Scrutiny or at Registration.
-2. At least one flag has a response, or, for `mode = ALL`, at least one change (`409 E09012`). Unanswered flags may remain; they travel to re-scrutiny as unanswered.
+2. Every flag sent back in the round is `RESPONDED` (`409 E09022` with the ids of the unanswered flags); for `mode = ALL`, at least one change (`409 E09012`).
    The corrected filing must also pass the completeness check of spec 0021 §6.3 (`400 E07005`, one error per gap), because correction can remove parties, evidence and documents. `return_to_signing` runs it before anything changes, so a refused submission keeps the case in `pending_correction` with its signatures as they were.
 3. Complete *Correct defects*; `apps.cases.services.filing.return_to_signing(case)` → `pending_signature`. Cases clears every signature in the same step (`has_signed = false`, `signature_document_id = null`), so no earlier signature counts for the corrected filing and an e-signature completed before this step is refused (`E07028`, spec 0021 §8). Scrutiny only decides when; it never touches signing state. Until 0011 lands, the call goes through `ports.send_to_signing`.
 
@@ -833,9 +869,8 @@ the oath (`OTH-5`); `move_case(case, "registration_send_back")` →
 | `SENT_BACK` | advocate tab |
 | `FORWARDED`, `REGISTERED`, `WITHDRAWN` | closed tab |
 
-`reason`: the routing reason on an unstarted round 1; "N items open" when
-carried items exist; "All items answered" / "N items contested" on an unstarted
-re-scrutiny; the case number on a registered row. `waiting_days` counts from the
+`reason`: the routing reason on an unstarted round 1; "All items answered" /
+"N items contested" on an unstarted re-scrutiny; the case number on a registered row. `waiting_days` counts from the
 task's creation (registry), the send back (advocate) or the decision (closed).
 `claimed` is `me`, `unassigned` or `anyone`. Default order: longest waiting,
 then filing number. Case columns come from one batched
@@ -878,7 +913,7 @@ then filing number. Case columns come from one batched
   "courtroom": null,
   "courtrooms": [ { "id": "…", "name": "Courtroom 1" }, { "id": "…", "name": "Courtroom 2" } ],
   "registration_types": [ { "code": "ECC", "label": "eCC Criminal Case" } ],
-  "flags": { "draft": [ ], "carried": [ ], "raised_last_round": [ ] },
+  "flags": { "draft": [ ], "raised_last_round": [ ] },
   "allowed_actions": ["start", "flag", "send_back", "forward"],
   "workflow_version": 9,
   "meta": { "...": "standard envelope" }
@@ -890,6 +925,7 @@ then filing number. Case columns come from one batched
 * Notes for missing proof (*No postal receipt uploaded*, *No delivery proof uploaded*) come from the plugin, from the filing's own data.
 * `bundle` is numbered in bundle order, generated documents first; `poor_scan` is the upload step's mark.
 * `checklist` is display only; nothing is stored against it.
+* `flags.draft` are this round's drafts; a raised-again one has `carried_from`. `flags.raised_last_round` are the flags the previous round sent back, each with its responses and `raised_again_flag_id` — its draft here, or `null` (#4.5).
 * `oaths` is present only where the state requires an oath: one per complainant, with who recorded it and when; `carried_over` is true when it was not recorded again in a later round (`SCR-14`). Selecting one plays the video in the centre panel.
 * `paper_upload` is present only when the case was signed by uploading a physically signed copy (`SCR-15`).
 * `alerts` are the `CHECKS` rule's output for today (#2.4), shown as a warning line under each field in `field_refs`; advisory only (`SCR-05a`).
@@ -906,7 +942,7 @@ then filing number. Case columns come from one batched
 | `case_name`, `filing_number`, `advocates` | case summary |
 | `days_since_submitted` | days since the case was filed (the screen's *Days since submitted*) |
 | `days_since_cleared` | days since forwarded |
-| `open_items` | carried from scrutiny |
+| `open_items` | raised again at scrutiny and forwarded with the case |
 | `courtroom`, `registration_type` | chosen at Forward; either may change at Register |
 
 #### 7.4 Registration detail
@@ -918,7 +954,7 @@ then filing number. Case columns come from one batched
 * `timeline` — cheque dated, presented, returned, notice sent, notice served, cause of action, complaint filed, scrutiny, waiting, each with its date and a qualifier computed by the plugin: *within 3 months of the cheque date* (or *beyond 3 months of the cheque date* with `warning: true`, `SCR-08a`), *within 30 days of the return*, *beyond 1 month of the cause of action*. Multiple cheques give one line per cheque;
 * `courtroom` (pre-filled with Forward's choice while it is active, else `null`; editable) and `courtrooms`, the establishment's active courtrooms (a single one means no choice is shown, `SCR-16`);
 * `registration_type` (pre-selected, editable) and `registration_types`;
-* `open_items` — carried flags with their responses;
+* `open_items` — the raised-again flags forwarded with the case, with their responses;
 * `allowed_actions` — `register`, `send_back`;
 * `workflow_version`.
 
@@ -932,13 +968,12 @@ then filing number. Case columns come from one batched
 | Filed · {filer} | first `submit_for_signing` log |
 | Routed to scrutiny · {routing reason} | round 1 created |
 | Scrutiny started · {officer} | `started_at` |
-| Sent back with N items · round R | decision; each item with `target_label`, what was wrong (`note` or `value_at_flag`) and its latest state |
-| Resubmitted · {filer} · M of N items answered | `submit_correction` log; response counts |
+| Sent back with N items · round R | decision |
+| Resubmitted · {filer} · N items answered | `submit_correction` log; response counts |
 | Returned to scrutiny · K items contested | next round created; `EXPLAINED` count |
 | Forwarded · {courtroom} · Registered · {case number} · {courtroom} · Sent back at registration | decisions |
 
-Item states read "corrected 13 Jul", "answered 13 Jul", "re-uploaded 30 Jul,
-still open", "resolved 3 Aug". The header summary is
+There is no history for each flag. The header summary is
 `"{rounds} rounds · {open} items open since {date}"`. Filing parties see the
 same timeline without draft flags and without court-only notes.
 
@@ -965,7 +1000,7 @@ Mounted under `/api/v1/`, tags `scrutiny` and `registration`, owned by
 | POST | `/scrutiny/{case_id}/start/` | #4.2 |
 | POST | `/scrutiny/{case_id}/flags/` | draft a flag (#3.2) |
 | PATCH / DELETE | `/scrutiny/{case_id}/flags/{flag_id}/` | edit / withdraw a draft |
-| POST | `/scrutiny/{case_id}/flags/{flag_id}/resolve/` | #4.5 |
+| POST | `/scrutiny/{case_id}/flags/{flag_id}/raise-again/` | #4.5 |
 | POST | `/scrutiny/{case_id}/send-back/` | #4.3 |
 | POST | `/scrutiny/{case_id}/forward/` | #4.4 |
 | POST | `/scrutiny/{case_id}/register/` | #4.4 |
@@ -1031,13 +1066,13 @@ Domain prefix `09` in `apps.api.errors.DOMAINS`, recorded in
 | `E09003` | `FLAG_TARGET_UNKNOWN` | 400 | field id, record index, section or document not on the case; `field = target_ref` |
 | `E09004` | `FLAG_NOTE_REQUIRED` | 400 | field or section flag without a note; document flag without reason or note |
 | `E09005` | `NOTHING_TO_SEND_BACK` | 400 | scrutiny send back with no draft flags |
-| `E09006` | `OPEN_ITEMS_NOT_ACKNOWLEDGED` | 409 | forward or register with unresolved flags; carries the count |
+| `E09006` | `OPEN_ITEMS_NOT_ACKNOWLEDGED` | 409 | forward or register with raised-again flags; carries the count |
 | `E09007` | `ACTION_NOT_FOR_ROLES` | 409 | Forward by someone who holds both roles, or Register at Scrutiny by someone who holds only Scrutiny officer (`SCR-11`) |
 | `E09008` | `ROLE_REQUIRED` | 403 | the actor does not hold the role the action needs at the establishment |
 | `E09009` | `FLAG_DUPLICATE` | 409 | a live flag already on the target |
 | `E09010` | `SEND_BACK_COMMENT_REQUIRED` | 400 | registration send back without a comment, or with flags |
 | `E09011` | `EXPLANATION_REQUIRED` | 400 | `EXPLAINED` without a note |
-| `E09012` | `NOTHING_TO_RESUBMIT` | 409 | resubmission with no response and no change |
+| `E09012` | `NOTHING_TO_RESUBMIT` | 409 | resubmission after a registration send back with no change |
 | `E07005` | `FILING_INCOMPLETE` (spec 0021) | 400 | resubmission of a corrected filing that fails the completeness check |
 | `E09013` | `GENERATED_DOCUMENT_NOT_FLAGGABLE` | 400 | flagging the synopsis or complaint PDF |
 | `E09014` | `CHECKS_NOT_BOUND` | 500 | logged, never returned: no binding resolves for `CHECKS`, or the bound rule is missing or inactive (#2.4) |
@@ -1047,6 +1082,8 @@ Domain prefix `09` in `apps.api.errors.DOMAINS`, recorded in
 | `E09018` | `REGISTRATION_TYPE_REQUIRED` | 400 | Forward or Register without a registration type where the state has several, or with an unknown one (`SCR-13`); `field = registration_type` |
 | `E09019` | `SCRUTINY_NOT_CONFIGURED` | 503 | a case enters scrutiny and the `ROUTING` rule names no active court establishment: no binding, a missing rule, an evaluation or contract failure, or an unknown or inactive code (#2.5); the submission is rolled back |
 | `E09020` | `CASE_NUMBER_TAKEN` | 409 | Register or Register at Scrutiny: the number the series gave was taken by a write outside numbering at the same moment; the decision is rolled back and can be retried |
+| `E09021` | `FLAG_NOT_RAISABLE` | 409 | raising again a flag that is not a `RESPONDED` flag of the previous round sent back at Scrutiny |
+| `E09022` | `FLAGS_UNANSWERED` | 409 | resubmission with a flag sent back and not answered; carries the flag ids |
 
 Workflow errors (`E08xxx`) from [`0011`](0011-case-workflows.md) pass through
 unchanged — a stale version is `412 E08005`.
@@ -1104,7 +1141,7 @@ change.
 
 * **Routing:** a paid case goes to the establishment with no courtroom; *Scrutinise case* opens for every `SCRUTINY_OFFICER` holder there; Forward and Register require a courtroom of the establishment with none pre-filled at a first scrutiny, and need none when it has one courtroom; Send back sets no courtroom and clears none.
 * **Courtroom (`SCR-16`):** Register at Registration with no `courtroom_id` keeps Forward's courtroom, and with another active one moves the case there, needing only `registration.register`; an inactive courtroom or one of another establishment is `E09017`, and so is Forward's choice deactivated since Forward when no other is sent. After a send back at Registration and resubmission, the scrutiny detail pre-fills Forward's choice, Forward or Register without `courtroom_id` uses it, and with another changes it; a further scrutiny send back keeps it pre-filled; a scrutiny send back before any Forward pre-fills nothing.
-* **Rounds:** opened on entry to scrutiny and registration, numbered by visit, idempotent on `visit_id`; one open round per case; carried flags copied as drafts with `carried_from`, originals `CARRIED`.
+* **Rounds:** opened on entry to scrutiny and registration, numbered by visit, idempotent on `visit_id`; one open round per case; only raised-again drafts that travelled with the case are copied, with `carried_from`, originals `CARRIED`.
 * **Flags:** validation per target type, record index range, generated documents refused; note rules; date-chain auto-marking per cheque and per delivered/undelivered branch; withdrawal of the source removes unedited children; linked field and document flags saved together and removed independently.
 * **Delay alert:** evaluated against today; absent when a condonation prayer exists; adds the delay fields to the scope on send back.
 * **Roles:** Scrutiny officer only → Forward and Send back, no Register; Scrutiny officer and Case registerer → Register and Send back, no Forward; Case registerer only → Registration actions only; no role → `403 E09008`; the wrong one of Forward / Register → `409 E09007`; a role change applies at once.
@@ -1115,10 +1152,10 @@ change.
 * **Routing rule (#2.5):** the first round goes where the bound rule names; later rounds keep it after the rule changes; no binding, an unknown code, a courtroom's code or a malformed result refuse with `503 E09019` and leave the case in `PENDING_PAYMENT`; admin refuses a `ROUTING` binding naming no active establishment or scoped to an organization; the binding admin refuses deactivating, re-purposing or deleting the active `ROUTING` binding; the business-rule admin refuses renaming, deactivating, breaking or deleting the bound rule; `W002`, `E003`, `W003` fire; the policy command reports a missing `ROUTING` binding.
 * **Boundaries:** no rule or setting can grant an action, change where a case is registered, widen the correction scope, or make an alert block.
 * **Send back:** raises every draft; scope contains exactly the targets, chain dates and delay fields; case moves to `pending_correction`; *Correct defects* opens; draft flags never visible to the filer before it.
-* **Responses:** field change → `CORRECTED`; document replacement → `REUPLOADED`; explain → `EXPLAINED` shown as contested; multiple edits keep the last.
-* **Resubmission:** refused without any response or change; moves to `pending_signature`; the engine then routes through payment or straight to scrutiny by balance.
-* **Re-scrutiny:** resolve marks the whole chain; kept items raised again on the next send back; list stage and reason.
-* **Forward and register:** matching the actor's roles only; open items need acknowledgement and remain unresolved afterwards; remaining drafts withdrawn; register assigns the case number in the same transaction as the move; a failure in numbering rolls back the move.
+* **Responses:** field change → `CORRECTED`; document replacement → `REUPLOADED`, a second replacement too; oath recorded again → `RERECORDED`; explain → `EXPLAINED` shown as contested; multiple edits keep the last; a value changed back to `value_at_flag` or the flagged document put back returns the flag to `RAISED`.
+* **Resubmission:** refused `E09022` while any flag sent back is unanswered, listing them; after a registration send back, refused `E09012` without a change; moves to `pending_signature`; the engine then routes through payment or straight to scrutiny by balance.
+* **Re-scrutiny:** raise again creates a draft with `carried_from` and today's value, refuses `E09021` and `E09009`, and is undone by withdrawing the draft; send back, Forward and Register resolve every answered flag not raised again, with its chain, by the deciding officer, and mark raised-again ones `CARRIED`; list stage and reason.
+* **Forward and register:** matching the actor's roles only; raised-again flags need acknowledgement and remain unresolved afterwards; remaining drafts withdrawn; register assigns the case number in the same transaction as the move; a failure in numbering rolls back the move.
 * **Registration stage:** register with the type pre-selected and editable; send back needs a comment, refuses flags, and opens everything except the oath; the timeline shows *beyond 3 months of the cheque date* in warning ink for a cheque presented after validity and blocks nothing.
 * **Read models:** tab membership from tasks and rounds; counts; `claimed` filter; batched case summaries (query count for a page of 50); `reading` absent without a reading module; registration timeline qualifiers; the three-round example of the screen reproduced exactly from data.
 * **Permissions:** role per action at the establishment; other establishments and outsiders `404 E00105`; filer sees no draft flags or court-only notes.
@@ -1143,8 +1180,8 @@ cd src && python manage.py check
 | 2 | Lists | own queues / pending tasks | Pending tasks (`SCR-09`, `SCR-10`) |
 | 3 | Rounds | one review per case / a round per visit | A round per visit of `scrutiny` or `registration` — unlimited (`LIFE-11`) |
 | 4 | Flags before send back | raised as created / drafts until sent | Drafts — the officer composes the whole round |
-| 5 | Unresolved items in a new round | re-raise automatically / carry as drafts | Carry as drafts; the officer resolves or keeps each |
-| 6 | Open items at forward or register | block / acknowledge and carry | Acknowledge and carry, as the screen does |
+| 5 | Answered flags in a new round | officer resolves each / resolved unless raised again | Resolved at the decision unless raised again (rule change of 2026-12-04, #4.5) |
+| 6 | Raised-again flags at forward or register | block / drop / acknowledge and carry | Acknowledge and carry, pending open question 12 |
 | 7 | Correction scope | scrutiny answers "is it editable" / cases stores it | Cases stores it; cases never imports scrutiny |
 | 8 | Recording responses | filer marks each item / derived from case changes | Derived from case changes, plus an explicit *explain* |
 | 9 | Date chain | officer marks each date / auto-mark downstream | Auto-mark (`SCR-04`) |
@@ -1173,6 +1210,9 @@ cd src && python manage.py check
 9. ~~After a send back, is the courtroom chosen earlier kept or pre-selected, or does the Scrutiny officer choose afresh (scrutiny PRD `Q-1`)?~~ **Answered** (PRD v3.8): pre-filled and changeable; send back does not clear it (#2.5).
 10. ~~At Registration, can the Case registerer change the courtroom the Scrutiny officer chose (scrutiny PRD `Q-2`)?~~ **Answered** (PRD v3.8): yes, at Register, and the courtroom set at registration is final (#6.1).
 11. Which states require the oath (e-filing `Q-6`)?
+12. A flag raised again and then forwarded or registered instead of sent back: does it travel with the case as an open item (as specified, #4.4), is it dropped, or are Forward and Register blocked until it is withdrawn or sent back?
+13. Dates auto-marked by the chain (`SCR-04`): must the filer answer each one, as specified (#5.3), or does answering the source date answer them too?
+14. Should the filer's correction view tell the filer a flag was raised again, and show their previous answer (#7.6)?
 
 ---
 
