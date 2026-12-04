@@ -53,7 +53,7 @@ The court screens make the work concrete.
 | *What to check* | names match across cheque, ID and notice · cheque details match the instrument · notice within 30 days of return memo · filing within limitation or condonation prayed · jurisdiction consistent with addresses · signatures on complaint and affidavit · all documents legible and the right ones |
 | Flag composer | a field or section flag with a *Note for the advocate*; a *Document issue* with *What's wrong* (*Blurry / unreadable*, *Page missing*, *Wrong document*) and a note; *Save both* links a field flag to its document's issue; *Flag the entire document instead* |
 | Raised with | the flags in this round, split into *Flags — advocate fixes* and *Document issues — advocate re-uploads* |
-| Case history · round N | *Filed → Routed to scrutiny → Scrutiny started · Biju B → Sent back with 3 items → Resubmitted · 3 items answered → Returned to scrutiny · 1 item contested → Scrutiny started …*, the case's events only; there is no history for each flag |
+| Case history · round N | *Filed → Routed to scrutiny → Scrutiny started · Biju B → Sent back with 3 items → Resubmitted · 3 items answered → Returned to scrutiny · 1 item contested → Scrutiny started …*, each send back listing its items with what was wrong and how the advocate answered ("corrected 13 Jul", "re-uploaded 30 Jul"); no separate trail for a flag across rounds |
 | Actions | **Send back** — *Goes to the advocate as recorded. Each item unlocks what you marked.* **Register case** / forward — not available while any flag is marked: send it back or remove it |
 
 **Register cases** — the Case registerer's list and detail.
@@ -971,12 +971,15 @@ then filing number. Case columns come from one batched
 | Filed · {filer} | first `submit_for_signing` log |
 | Routed to scrutiny · {routing reason} | round 1 created |
 | Scrutiny started · {officer} | `started_at` |
-| Sent back with N items · round R | decision |
+| Sent back with N items · round R | decision; each item with `target_label`, what was wrong (`note` or `value_at_flag`) and the filer's answer in that round |
 | Resubmitted · {filer} · N items answered | `submit_correction` log; response counts |
 | Returned to scrutiny · K items contested | next round created; `EXPLAINED` count |
 | Forwarded · {courtroom} · Registered · {case number} · {courtroom} · Sent back at registration | decisions |
 
-There is no history for each flag. The header summary is
+An item reads its answer in that round: "corrected 13 Jul", "explained 13 Jul",
+"re-uploaded 13 Jul", or "not answered" while the case is with the filer. There
+is no separate trail for a flag across rounds: a flag raised again appears as a
+new item under the next send back. The header summary is
 `"{rounds} rounds · {open} items open since {date}"`. Filing parties see the
 same timeline without draft flags and without court-only notes.
 
