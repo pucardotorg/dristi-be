@@ -180,11 +180,12 @@ Rules:
 | `selectors.oath_required(case_id)`, `selectors.oaths(case_id)` | whether the state requires an oath; each oath with complainant, recorded by, recorded at, and the round it was recorded in (`SCR-14`, `OTH-2`) |
 | `selectors.paper_upload_reason(case_id)` | the reason given for not e-signing and when (`SCR-15`, `SIG-10`) |
 | `correction.open_for_correction(case, scope, round_id)` / `close_correction(case)` / `get_scope(case)` | correction scope (#5) |
-| `filing.return_to_signing(case)` | *Submit correction* (#5.3): moves the corrected case from `PENDING_CORRECTION` to `PENDING_SIGN` and clears every signature in one step (`LIFE-13`, `SIG-07`); scrutiny decides when, cases owns how |
+| `filing.return_to_signing(case, oaths_to_record)` | *Submit correction* (#5.3): moves the corrected case from `PENDING_CORRECTION` to `PENDING_SIGN` and clears every signature in one step (`LIFE-13`, `SIG-07`); asks again at signing for the oaths in `oaths_to_record` only, and does not let the case leave `PENDING_SIGN` until they are recorded (`OTH-5`, `SIG-06`); every other oath carries over. Scrutiny decides when and which oaths; cases owns how |
 | `services.register_case(case_id, registration_type, actor)` | records the final registration type, assigns the case number from that type's series and `registered_at`; dispatches `CASE_REGISTERED` |
 | `services.set_case_title(case_id, complainant, accused, actor)` | *Edit case title* |
 | `services.set_court(case_id, courtroom_id, actor)` | the courtroom the Scrutiny officer chose (`SCR-16`); cases stores, scrutiny decides |
-| signals `case_field_changed`, `case_document_replaced`, `case_oath_recorded` | filer responses (#5.2) |
+| signals `case_field_changed`, `case_document_replaced` | filer responses (#5.2) |
+| signal `case_oath_recorded` | an oath recorded again at re-signing (#5.2) |
 
 ### 2. Court roles and jurisdiction differences
 
@@ -584,7 +585,7 @@ stateDiagram-v2
     [*] --> DRAFT: officer drafts
     DRAFT --> WITHDRAWN: officer removes
     DRAFT --> RAISED: send back
-    RAISED --> RESPONDED: filer corrects, re-uploads, re-records or explains
+    RAISED --> RESPONDED: filer corrects, re-uploads, chooses to re-record or explains
     RESPONDED --> RAISED: filer undoes the answer
     RESPONDED --> RESOLVED: decision, not raised again
     RESPONDED --> CARRIED: decision, raised again
@@ -610,7 +611,7 @@ The document issue … stays."*), and vice versa.
 | Field | Type | Notes |
 | --- | --- | --- |
 | `flag` | `FK(ScrutinyFlag, on_delete=CASCADE, related_name="responses")` | |
-| `kind` | `CharField(16, choices=ResponseKind)` | `CORRECTED` (value changed), `REUPLOADED` (document replaced), `RERECORDED` (oath recorded again), `EXPLAINED` (no change, with a note) |
+| `kind` | `CharField(16, choices=ResponseKind)` | `CORRECTED` (value changed), `REUPLOADED` (document replaced), `WILL_RERECORD` (oath to be recorded again at signing), `EXPLAINED` (no change, with a note), `RERECORDED` (oath recorded again at signing; a record, not an answer) |
 | `note` | `TextField(blank=True)` | required for `EXPLAINED` |
 | `value_after` | `JSONField(null=True)` | `CORRECTED` |
 | `document_id` | `UUIDField(null=True)` | `REUPLOADED`: the new `CaseDocument` |
@@ -618,7 +619,9 @@ The document issue … stays."*), and vice versa.
 
 A flag may get several responses within one correction (edited twice); the
 latest decides whether it is answered (#5.2), and re-scrutiny shows it. An
-`EXPLAINED` flag is shown to the court as **contested**.
+`EXPLAINED` flag is shown to the court as **contested**. `RERECORDED` is added
+after the correction, at re-signing, and does not change the flag's status
+(#5.2).
 
 ### 4. Rounds and decisions
 
@@ -754,8 +757,11 @@ registration round.
 }
 ```
 
-`scope` also carries `oaths`: the complainants whose oath was flagged, who
-record it again at re-signing (`OTH-5`). `mode = ALL` for a send back at
+`scope` also carries `oaths`: the flagged oaths, which the filer answers in
+correction (#5.2). An oath is not recorded during correction: the filer
+chooses there whether it is recorded again at re-signing or kept as filed, and
+only the oaths chosen for recording again are asked for at re-signing (#5.3,
+`OTH-5`, `SCR-18`). `mode = ALL` for a send back at
 Registration opens everything except the oath (`REF-02`, `OTH-5`). While the
 case is in `pending_correction`, the filing endpoints accept writes only inside
 the scope and refuse the rest with the cases module's own
@@ -769,10 +775,11 @@ an item need their whole section open. A document is replaced through
 
 * Each write by the filer to an open field sends `case_field_changed(case_id, field_ref, section, old, new, actor)`. The receiver records a `CORRECTED` response on the matching raised field flag, or else on the flag on `section`, and moves the flag to `RESPONDED`. `field_ref` is null for a change with no field of its own, which only a section flag answers.
 * Replacing a flagged document sends `case_document_replaced(case_id, old_document_id, new_document_id, actor)` → `REUPLOADED`. The receiver matches the flag on its original document or on the latest replacement, so a second replacement is recorded too.
-* Recording a flagged oath again sends `case_oath_recorded(case_id, oath_id, actor)` → `RERECORDED`.
-* The latest response decides the flag's status: `RESPONDED` when it answers the flag, `RAISED` when it undoes the answer — a `CORRECTED` value equal to `value_at_flag`, or a `REUPLOADED` that puts the flagged document back.
-* Both are sent inside the write's transaction, so a response is recorded or rolled back with the write. Cases marks the scope `changed` on every accepted write, which is what lets a `mode = ALL` correction be resubmitted (#5.3).
-* The filer may answer a flag without changing anything: `POST /cases/{case_id}/corrections/{flag_id}/explain/` with a `note` → `EXPLAINED`.
+* A flagged oath is answered in correction, before it can be recorded (re-recording happens at re-signing, in `pending_signature`, after the submission this gate controls): `POST /cases/{case_id}/corrections/{flag_id}/rerecord/` → `WILL_RERECORD` — the oath will be recorded again at signing (`SCR-18`, `OTH-5`). Only an `OATH` flag takes it (`400 E09023` otherwise). The other answer for an oath is to keep it as filed: *explain*, below.
+* The latest response decides the flag's status: `RESPONDED` when it answers the flag, `RAISED` when it undoes the answer — a `CORRECTED` value equal to `value_at_flag`, or a `REUPLOADED` that puts the flagged document back. For an oath, the filer switches between recording again and keeping as filed by giving the other answer; the latest one stands.
+* Both signals are sent inside the write's transaction, so a response is recorded or rolled back with the write. Cases marks the scope `changed` on every accepted write, which is what lets a `mode = ALL` correction be resubmitted (#5.3).
+* The filer may answer a flag without changing anything: `POST /cases/{case_id}/corrections/{flag_id}/explain/` with a `note` → `EXPLAINED`. For an oath this is *keep it as filed*: the oath is not recorded again (`SCR-14`, `OTH-5`).
+* When an oath is recorded again at re-signing, cases sends `case_oath_recorded(case_id, oath_id, actor)`. The receiver adds `RERECORDED` to the flag of the latest send back whose latest response is `WILL_RERECORD`, so re-scrutiny and the history show when it was recorded. The flag stays `RESPONDED`. A recording with no such flag, such as a first recording at filing, is ignored.
 
 #### 5.3 Resubmission
 
@@ -782,11 +789,13 @@ about flags):
 1. The case is in `pending_correction` and its latest round was sent back at Scrutiny or at Registration.
 2. Every flag sent back in the round is `RESPONDED`, except a date auto-marked by the chain, which is answered when its source is (#3.3) (`409 E09022` with the ids of the unanswered flags); for `mode = ALL`, at least one change (`409 E09012`). The filing's own validations still apply, so a dependent date that no longer fits must be fixed.
    The corrected filing must also pass the completeness check of spec 0021 §6.3 (`400 E07005`, one error per gap), because correction can remove parties, evidence and documents. `return_to_signing` runs it before anything changes, so a refused submission keeps the case in `pending_correction` with its signatures as they were.
-3. Complete *Correct defects*; `apps.cases.services.filing.return_to_signing(case)` → `pending_signature`. Cases clears every signature in the same step (`has_signed = false`, `signature_document_id = null`), so no earlier signature counts for the corrected filing and an e-signature completed before this step is refused (`E07028`, spec 0021 §8). Scrutiny only decides when; it never touches signing state. Until 0011 lands, the call goes through `ports.send_to_signing`.
+3. Complete *Correct defects*; `apps.cases.services.filing.return_to_signing(case, oaths_to_record)` → `pending_signature`. `oaths_to_record` are the oaths whose flag's latest response is `WILL_RERECORD`; an oath kept as filed (`EXPLAINED`) is not in it and carries over (`OTH-5`). Cases clears every signature in the same step (`has_signed = false`, `signature_document_id = null`), so no earlier signature counts for the corrected filing and an e-signature completed before this step is refused (`E07028`, spec 0021 §8). Scrutiny only decides when and which oaths; it never touches signing state. Until 0011 lands, the call goes through `ports.send_to_signing`.
 
 What follows is the engine's ([`0011`](0011-case-workflows.md) #10.2): every
-signatory signs again as at filing (`LIFE-13`, `SIG-07`), then `ALL_SIGNED`
-sends the case to `pending_payment` if the recalculated bill is higher, else
+signatory signs again as at filing (`LIFE-13`, `SIG-07`), and each oath in
+`oaths_to_record` is recorded again by its complainant (`OTH-3`, `OTH-5`).
+Only when every signature and every such oath is in (`SIG-06`) does `ALL_SIGNED`
+send the case to `pending_payment` if the recalculated bill is higher, else
 straight to `scrutiny` (`LIFE-12`).
 
 ### 6. Registration stage
@@ -977,7 +986,9 @@ then filing number. Case columns come from one batched
 | Forwarded · {courtroom} · Registered · {case number} · {courtroom} · Sent back at registration | decisions |
 
 An item reads its answer in that round: "corrected 13 Jul", "explained 13 Jul",
-"re-uploaded 13 Jul", or "not answered" while the case is with the filer. There
+"re-uploaded 13 Jul", "to be recorded again at signing" until the oath is
+recorded and then "re-recorded 14 Jul", "kept as filed 13 Jul" for an oath
+explained, or "not answered" while the case is with the filer. There
 is no separate trail for a flag across rounds: a flag raised again appears as a
 new item under the next send back. The header summary is
 `"{rounds} rounds · {open} items open since {date}"`. Filing parties see the
@@ -988,7 +999,8 @@ same timeline without draft flags and without court-only notes.
 `GET /api/v1/cases/{case_id}/corrections/` — the raised flags of the latest
 send back, grouped as the screen groups them (*Flags — advocate fixes*,
 *Document issues — advocate re-uploads*), each with note, reason, response
-state, and whether its field or document is open; or, for `mode = ALL`, the
+state, and whether its field or document is open; an oath flag offers its two
+answers, *Record again at signing* and *Keep as filed* (#5.2); or, for `mode = ALL`, the
 Case registerer's comment. Visible to the filing side (`ROLE-01`–`ROLE-05`).
 
 ### 8. APIs
@@ -1048,6 +1060,7 @@ auto-marked dates.
 | --- | --- | --- |
 | GET | `/cases/{case_id}/corrections/` | #7.6 |
 | POST | `/cases/{case_id}/corrections/{flag_id}/explain/` | #5.2 |
+| POST | `/cases/{case_id}/corrections/{flag_id}/rerecord/` | #5.2, oath flags only |
 | POST | `/cases/{case_id}/corrections/submit/` | #5.3 |
 | GET | `/cases/{case_id}/scrutiny-history/` | #7.5, filer view |
 
@@ -1057,7 +1070,7 @@ auto-marked dates.
 
 * **Court roles.** Every action needs a role held at the case's court establishment (#2.2, `RLE-02c`): `SCRUTINY_OFFICER` for scrutiny actions; `CASE_REGISTERER` for registration; both for Register at Scrutiny; Forward for a `SCRUTINY_OFFICER` who does not hold `CASE_REGISTERER` (`SCR-06`, `SCR-08`, `SCR-11`). Checked server-side on every request (`RLE-04`); never by staff title (`RLE-08`).
 * **Reading.** Holders of the establishment's roles see its cases before a courtroom is chosen (`RLE-06`).
-* **Filing side** — the e-filing scope predicates (`ROLE-01`–`ROLE-05`): corrections, explain, submit, history. A clerk may do all of these (`ROLE-08` restricts only signing). Staff holding `cases.view_case` may read corrections and history, but explain and submit are for the filing side only: to anyone else they answer `404 E00105`.
+* **Filing side** — the e-filing scope predicates (`ROLE-01`–`ROLE-05`): corrections, explain, rerecord, submit, history. A clerk may do all of these (`ROLE-08` restricts only signing; choosing that an oath is recorded again is not recording it, which stays with the complainant, `OTH-3`). Staff holding `cases.view_case` may read corrections and history, but explain, rerecord and submit are for the filing side only: to anyone else they answer `404 E00105`.
 * Anyone else: `404 E00105`. Staff of another establishment: `404 E00105`. Missing role: `403 E09008`.
 
 #### 8.5 Error codes
@@ -1090,6 +1103,7 @@ Domain prefix `09` in `apps.api.errors.DOMAINS`, recorded in
 | `E09020` | `CASE_NUMBER_TAKEN` | 409 | Register or Register at Scrutiny: the number the series gave was taken by a write outside numbering at the same moment; the decision is rolled back and can be retried |
 | `E09021` | `FLAG_NOT_RAISABLE` | 409 | raising again a flag that is not a `RAISED` or `RESPONDED` flag of the previous round sent back at Scrutiny |
 | `E09022` | `FLAGS_UNANSWERED` | 409 | resubmission with a flag sent back and not answered; carries the flag ids |
+| `E09023` | `RERECORD_NOT_FOR_TARGET` | 400 | choosing to record again on a flag that is not on an oath |
 
 Workflow errors (`E08xxx`) from [`0011`](0011-case-workflows.md) pass through
 unchanged — a stale version is `412 E08005`.
@@ -1152,14 +1166,14 @@ change.
 * **Delay alert:** evaluated against today; absent when a condonation prayer exists; adds the delay fields to the scope on send back.
 * **Roles:** Scrutiny officer only → Forward and Send back, no Register; Scrutiny officer and Case registerer → Register and Send back, no Forward; Case registerer only → Registration actions only; no role → `403 E09008`; the wrong one of Forward / Register → `409 E09007`; a role change applies at once.
 * **Registration type:** one type → no choice, that type used; several → required at Forward with none pre-selected, shown pre-selected and changeable at Register, final there; Register at Scrutiny chooses it once; the case number comes from the chosen type's series.
-* **Oath:** absent where `oathRequired` is off (`E09016` on flagging); one entry per complainant with who recorded it and when; flagged one at a time; only flagged oaths are in the correction scope; a Registration send back does not reopen the oath; an unflagged oath shows as carried over in the next round.
+* **Oath:** absent where `oathRequired` is off (`E09016` on flagging); one entry per complainant with who recorded it and when; flagged one at a time; only flagged oaths are in the correction scope; no oath is recorded during correction; only oaths answered `WILL_RERECORD` are asked for at re-signing, and the case does not leave `pending_signature` until they are recorded; an oath kept as filed (`EXPLAINED`) is not asked for again and carries over; a Registration send back does not reopen the oath; an oath not recorded again shows as carried over in the next round.
 * **Paper upload reason:** shown only for a case signed by upload.
 * **Checks rule:** binding on the establishment beats the High Court, which beats the national default; each seeded check fires on its fixture, including *Presented after validity — valid until …* under the presentation date; output validated twice; failure degrades to `CHECKS_UNAVAILABLE` without blocking the screen; admin refuses a binding whose rule fails the dry run; `scrutiny_check_policies` reports unbound establishments.
 * **Routing rule (#2.5):** the first round goes where the bound rule names; later rounds keep it after the rule changes; no binding, an unknown code, a courtroom's code or a malformed result refuse with `503 E09019` and leave the case in `PENDING_PAYMENT`; admin refuses a `ROUTING` binding naming no active establishment or scoped to an organization; the binding admin refuses deactivating, re-purposing or deleting the active `ROUTING` binding; the business-rule admin refuses renaming, deactivating, breaking or deleting the bound rule; `W002`, `E003`, `W003` fire; the policy command reports a missing `ROUTING` binding.
 * **Boundaries:** no rule or setting can grant an action, change where a case is registered, widen the correction scope, or make an alert block.
 * **Send back:** raises every draft; scope contains exactly the targets, chain dates and delay fields; case moves to `pending_correction`; *Correct defects* opens; draft flags never visible to the filer before it.
-* **Responses:** field change → `CORRECTED`; document replacement → `REUPLOADED`, a second replacement too; oath recorded again → `RERECORDED`; explain → `EXPLAINED` shown as contested; multiple edits keep the last; a value changed back to `value_at_flag` or the flagged document put back returns the flag to `RAISED`.
-* **Resubmission:** refused `E09022` while any flag sent back is unanswered, listing them; an auto-marked date counts as answered once its source is; after a registration send back, refused `E09012` without a change; moves to `pending_signature`; the engine then routes through payment or straight to scrutiny by balance.
+* **Responses:** field change → `CORRECTED`; document replacement → `REUPLOADED`, a second replacement too; *record again at signing* on an oath flag → `WILL_RERECORD` and `RESPONDED`, on any other flag `E09023`; switching an oath between `WILL_RERECORD` and `EXPLAINED` keeps the latest; the oath recorded at re-signing adds `RERECORDED` and leaves the flag `RESPONDED`; a recording at first filing is ignored; explain → `EXPLAINED` shown as contested; multiple edits keep the last; a value changed back to `value_at_flag` or the flagged document put back returns the flag to `RAISED`.
+* **Resubmission:** refused `E09022` while any flag sent back is unanswered, listing them; an auto-marked date counts as answered once its source is; a flagged oath answered either way lets it through; `return_to_signing` receives exactly the `WILL_RERECORD` oaths; after a registration send back, refused `E09012` without a change; moves to `pending_signature`; the engine then routes through payment or straight to scrutiny by balance.
 * **Re-scrutiny:** raise again creates a draft with `carried_from` and today's value, refuses `E09021` and `E09009`, and is undone by withdrawing the draft; send back, Forward and Register resolve every answered flag not raised again, with its chain, by the deciding officer, and mark raised-again ones `CARRIED`; list stage and reason.
 * **Forward and register:** matching the actor's roles only; refused `E09006` while any flag is drafted, new or raised again; register assigns the case number in the same transaction as the move; a failure in numbering rolls back the move.
 * **Registration stage:** register with the type pre-selected and editable; send back needs a comment, refuses flags, and opens everything except the oath; the timeline shows *beyond 3 months of the cheque date* in warning ink for a cheque presented after validity and blocks nothing.
@@ -1189,7 +1203,8 @@ cd src && python manage.py check
 | 5 | Answered flags in a new round | officer resolves each / resolved unless raised again | Resolved at the decision unless raised again (rule change of 2026-12-04, #4.5) |
 | 6 | Marked flags at forward or register | block / drop / acknowledge and carry | Block: send back or withdraw first (PRD owner, 2026-12-04) |
 | 7 | Correction scope | scrutiny answers "is it editable" / cases stores it | Cases stores it; cases never imports scrutiny |
-| 8 | Recording responses | filer marks each item / derived from case changes | Derived from case changes, plus an explicit *explain* |
+| 8 | Recording responses | filer marks each item / derived from case changes | Derived from case changes, plus an explicit *explain*, and for an oath an explicit *record again at signing* |
+| 8a | Answering a flagged oath | re-record before resubmitting / leave oath flags out of the gate and check at signing / choose in correction, record at signing | Choose in correction (`WILL_RERECORD` or *keep as filed*), record at signing: the oath can only be recorded at re-signing, after the gated submission (`SCR-18`, `OTH-5`, efiling §4) |
 | 9 | Date chain | officer marks each date / auto-mark downstream | Auto-mark (`SCR-04`) |
 | 10 | Send back at Registration | to filer / to scrutiny | To the filer, everything open except the oath (`SCR-08`, `OTH-5`) |
 | 11 | Machine readings | required / advisory pass-through | Advisory; never gate an action |
