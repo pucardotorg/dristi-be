@@ -557,6 +557,34 @@ class TestPayment:
         assert filing_demand.status == FilingDemandStatus.CANCELLED
         assert FilingDemand.objects.filter(case_id=draft, status="OPEN").count() == 1
 
+    @pytest.mark.parametrize("path", ["notice", "filer"])
+    def test_the_filing_date_is_when_the_payment_settled(self, client, user, draft, pdf, path):
+        """Settled before midnight, noticed after: filed on the day it was paid."""
+        from apps.payments.models import Payment
+        from apps.payments.services import PaymentService
+        from apps.payments.tasks import notify_payment_completed
+
+        signed_case(client, user, draft, pdf)
+        demand = Demand.objects.get(pk=FilingDemand.objects.get(case_id=draft).demand_id)
+        payment = PaymentService.create_payment(
+            demand=demand,
+            demand_item_ids=list(demand.items.values_list("pk", flat=True)),
+            client_request_id="settled",
+            provider="mock",
+            actor=user,
+        ).payment
+        PaymentService.confirm_payment(payment)
+        settled = datetime.datetime(2026, 12, 3, 23, 59, tzinfo=datetime.UTC)
+        Payment.objects.filter(pk=payment.pk).update(completed_at=settled)
+
+        if path == "notice":
+            notify_payment_completed(str(payment.pk))
+        else:
+            assert submit(client, draft, "scrutiny").status_code == 200
+
+        case = Case.objects.get(pk=draft)
+        assert (case.status, case.filed_at) == (CaseStatus.UNDER_SCRUTINY, settled)
+
     def test_signing_again_once_filed_says_already_signed(self, client, user, draft, pdf):
         """A replayed signature after payment filed the case is E07007, not a bad transition."""
         complainant = signed_case(client, user, draft, pdf)
@@ -826,6 +854,15 @@ class TestNetting:
         paid = {WELFARE_ACCOUNT: Decimal("200"), "COMPLAINT_FEE": Decimal("250")}
 
         assert self.due(items, paid) == [("COMPLAINT_FEE", Decimal("250"))]
+
+    def test_an_equal_total_still_collects_what_an_account_gained(self):
+        """Paid 100 welfare + 150 court fee; now 150 + 100: the total is the same,
+        yet the welfare fund is owed 50 more, and the court fee's 50 is not moved to it.
+        """
+        items = [_line("ADVOCATE_WELFARE_FUND", "150"), _line("COURT_FEE", "100")]
+        paid = {"ADVOCATE_WELFARE_FUND": Decimal("100"), "COURT_FEE": Decimal("150")}
+
+        assert self.due(items, paid) == [("ADVOCATE_WELFARE_FUND", Decimal("50"))]
 
     def test_no_account_getting_more_bills_nothing(self):
         items = [

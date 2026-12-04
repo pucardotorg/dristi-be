@@ -33,8 +33,14 @@ from django.db.models import Q
 from django.utils import timezone
 
 from apps.api.errors import BusinessError
-from apps.payments.enums import ChargeType, DemandItemStatus, DemandStatus, ReferenceType
-from apps.payments.models import Demand, DemandItem
+from apps.payments.enums import (
+    ChargeType,
+    DemandItemStatus,
+    DemandStatus,
+    PaymentStatus,
+    ReferenceType,
+)
+from apps.payments.models import Demand, DemandItem, Payment
 from apps.payments.services import DemandService
 
 from .. import errors
@@ -417,13 +423,35 @@ def move(case, status, user=None, **fields):
     clear_preview_cache(case.pk)
 
 
+def _settled_at(case):
+    """When the case's filing bill was paid: the last successful payment on its bills.
+
+    The payment's own completion time, not when its notice was handled, which
+    can be later (a payment settled before midnight, noticed after). None when
+    nothing was paid: a bill of nothing.
+    """
+    return (
+        Payment.objects.filter(
+            demand_id__in=FilingDemand.objects.filter(case=case).values("demand_id"),
+            status=PaymentStatus.SUCCESS,
+            completed_at__isnull=False,
+        )
+        .order_by("-completed_at")
+        .values_list("completed_at", flat=True)
+        .first()
+    )
+
+
 def _file(case, user=None):
     """Send the locked ``case`` to scrutiny: it is filed (efiling ``LIFE``, §4).
 
-    A case resubmitted after correction keeps its first filing date: limitation
-    and delay run from it.
+    It is filed when its bill was paid (``_settled_at``), whichever path files
+    it, the payment notice or the filer's own request; with nothing to pay,
+    now. A case resubmitted after correction keeps its first filing date:
+    limitation and delay run from it.
     """
-    move(case, CaseStatus.UNDER_SCRUTINY, user, filed_at=case.filed_at or timezone.now())
+    filed_at = case.filed_at or _settled_at(case) or timezone.now()
+    move(case, CaseStatus.UNDER_SCRUTINY, user, filed_at=filed_at)
 
 
 def raise_filing_demand(case, user):

@@ -44,6 +44,9 @@ class CaseStatus(models.TextChoices):
     # Forwarded by the Scrutiny officer to the Case registerer (spec 0024 #6).
     PENDING_REGISTRATION = "PENDING_REGISTRATION", "Pending registration"
     REGISTERED = "REGISTERED", "Registered"
+    # Deleted by its creator before payment (efiling LIFE-14). Terminal: the
+    # row is kept (its bill, history and files), but no one acts on it again.
+    DELETED = "DELETED", "Deleted"
 
 
 # Only cases in these statuses can be joined by case number (spec 0021 §2.1).

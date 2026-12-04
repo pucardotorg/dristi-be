@@ -21,6 +21,7 @@ from rest_framework.views import APIView
 
 from apps.api import errors as api_errors
 from apps.api.schema import error_responses
+from apps.payments import errors as payment_errors
 from apps.pdf import errors as pdf_errors
 
 from . import errors
@@ -176,7 +177,9 @@ class CaseListView(generics.ListAPIView):
                 {"created_by": ["Only 'me' is supported."]}
             )
 
-        queryset = Case.objects.filter(created_by=self.request.user)
+        queryset = Case.objects.filter(created_by=self.request.user).exclude(
+            status=CaseStatus.DELETED
+        )
         if params.get("status"):
             statuses = params["status"].split(",")
             unknown = sorted(set(statuses) - set(CaseStatus.values))
@@ -871,12 +874,33 @@ class RepresentationDetailView(APIView):
 
 @extend_schema(tags=TAGS)
 class CasePreviewView(APIView):
-    """GET /cases/{case_id} — the whole filing, as the case recorded it."""
+    """GET /cases/{case_id} — the whole filing, as the case recorded it. DELETE — delete it."""
 
     @extend_schema(tags=TAGS, responses={200: CasePreviewSerializer})
     def get(self, request, case_id):
         """Return the case with everything active on it, and its details sections."""
         return Response(filing.get_preview(case_id, request.user))
+
+    @extend_schema(
+        tags=TAGS,
+        responses={
+            204: None,
+            **error_responses(
+                errors.NOT_THE_CREATOR,
+                errors.INVALID_STATUS_TRANSITION,
+                errors.SIGNING_IN_PROGRESS,
+                payment_errors.DEMAND_NOT_CANCELLABLE,
+            ),
+        },
+    )
+    def delete(self, request, case_id):
+        """Delete a filing, up to payment; only its creator (efiling ``LIFE-14``).
+
+        A case pending payment has its open filing bill cancelled first, so it
+        can no longer be paid. The case is then not found by anyone.
+        """
+        filing.delete_draft(case_id, request.user)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 @extend_schema(tags=TAGS)

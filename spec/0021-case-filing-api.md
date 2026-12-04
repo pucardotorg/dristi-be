@@ -1687,11 +1687,11 @@ it is refused while the bill is unpaid (`E07043`). The case stores the demand id
 (`FilingDemand`) and acts only on that demand. The demand is raised with no
 actor, so it cannot be cancelled over REST; any participant may pay it.
 
-**Deleting a filing before payment** (`LIFE-14`): the case's open
-`CASE_FILING` demand is cancelled first (`fees.cancel_open_bill`), so it can no
-longer be paid; a bill with anything paid on it is not cancelled
-(`E06021`), and such a case is not deleted. The delete-draft endpoint itself is
-not built yet (§13).
+**Deleting a filing before payment** (`LIFE-14`): `DELETE /cases/{id}/`
+cancels the case's open `CASE_FILING` demand first (`fees.cancel_open_bill`),
+so it can no longer be paid, and marks its `FilingDemand` `CANCELLED`. A bill
+with anything paid on it is not cancelled (`409 E06021`), and the case is then
+not deleted.
 
 **What is charged** is per-state configuration (`PMT-01`): two business rules
 (spec 0019) seeded from `data/seed/<state>/payments/` into that state's
@@ -1726,6 +1726,15 @@ that now gets more is billed its full increase, even where another account now
 gets less. Process court fee lines share one account, so what was paid on them
 works as the case's pool (`PMT-04`). An increase is raised as a new demand for
 the balance; no account getting more skips payment. Nothing is refunded.
+
+This reads `LIFE-12`'s "increased" **per account**, not on the bill's total, on
+purpose: each fee goes to a different head of account (welfare funds, court fee,
+stipend stamp), and an account paid too little is not made good by another paid
+too much. So the same or a lower total can still collect a balance. For
+example, first paid Advocate Welfare Fund ₹100 + Court Fee ₹150 (₹250); after
+correction ₹150 + ₹100 (still ₹250): ₹50 is collected for the welfare fund, and
+the court fee's ₹50 surplus is not moved to it. Any surplus waits for the
+refund note (`LIFE-12`); it is never set against another account.
 
 ```
 GET /cases/{case_id}/fees
@@ -1940,9 +1949,16 @@ their advocates, witnesses and court staff never change it: reading a case
 grants no write. A draft session, before its first save creates the case, is
 its creator's alone. A clerk acts through the advocate they work for
 (`ROLE-02`) once clerks are linked to advocates; until then a clerk has no
-access. Deleting a draft (creator only, `LIFE-14`) has no endpoint yet; when
-it is added, a case in `PENDING_PAYMENT` cancels its open filing bill first
-(`fees.cancel_open_bill`, §8.1).
+access.
+
+**Deleting a filing** (`LIFE-14`): `DELETE /cases/{id}/` returns `204`. Only its
+creator (`403 E07049` for the rest of the filing side), and only while it is
+`DRAFT_IN_PROGRESS`, `PENDING_SIGN` or `PENDING_PAYMENT` and has never been
+filed (`409 E07004`): a case back in signing after a correction was paid for
+already. Refused while a signature is being made (`409 E07039`). A case pending
+payment has its open bill cancelled first (§8.1). The case becomes `DELETED`:
+the row is kept for its bills, payments and history, but no one finds it again
+(`404`), and it is not listed.
 
 Before registration, the accused and their advocates do not see the case. The
 accused is entered by the filer as an asserted person and can register and
@@ -2172,6 +2188,7 @@ their own actions (spec 0024, `scrutiny.*`, `registration.*`).
 | Start a filing | `POST cases/` (draft session; the case is created on first save, §9.1) | any user | any user | any user | any user | ✗ (until office access, 0040 #3.1) | ✗ | — | `FIL-06` |
 | Read the filing | `GET cases/{id}/`, `details/`, `details/{section}/`, `documents/`, `evidence/`, `affidavit/`, `participants/`, `representations/`, `poa-mandates/`, `complaint-pdf/` | ✓ | ✓ | ✓ once registered | ✓ once registered | ✗ (as advocate) | R | `404 E00105` | `ROLE-01`–`ROLE-07`, `JOIN-28`, `ASM-02`, `DET-12` |
 | Edit the filing | `POST cases/{id}/documents/`, `complainants/`, `accused/`, `witnesses/`, `advocates/`, `poa-holders/`, `evidence/`; `PUT details/{section}/`, `affidavit/`; `PATCH`/`DELETE case-participants/{id}/`, `case-documents/{id}/`, `case-evidence/{id}/`; `POST case-documents/{id}/replace/`; `DELETE representations/{id}/`, `poa-mandates/{id}/` | ✓ while editable | ✓ while editable | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E07001`; `409 E07029` outside the correction scope | `ROLE-06`, `ROLE-07`, `LIFE-13` |
+| Delete the filing | `DELETE cases/{id}/` | ✓ creator only, until paid | `403 E07049` | ✗ | ✗ | ✗ | ✗ | `404 E00105`; `403 E07049`; `409 E07004`, `E07039`, `E06021` | `LIFE-14` |
 | Check and move on | `POST cases/{id}/validate/`, `submit-for-signing/`, `submit-for-payment/`, `submit-for-scrutiny/`, `return-to-draft/` | ✓ | ✓ | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E07004`; `400 E07005`, `E07006`; `409 E07039` | `LIFE-13`, `SIG-07`, §4 |
 | Prepare the copy to sign | `POST cases/{id}/complaint-pdf/` | ✓ | ✓ | ✗ | ✗ | ✗ | ✗ | `404 E00105`; `409 E07004` | `SIG-03` |
 | Open the copy being signed | `GET cases/{id}/complaint-pdf/signing/` | ✓; also a signatory with no account yet, matched by the number entered for them (`signing.signer_q`, efiling §18) | ✓ | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105` | `SIG-03` |
@@ -2203,9 +2220,7 @@ row.
   inside the scope the court opened (§7). In `PENDING_SIGN` the filer calls
   `return-to-draft` first; from `PENDING_PAYMENT` on, writes are refused.
 - **Open:** a clerk's access waits for office access (`ROLE-02` vs `OFC-03`,
-  0040 Q-1); delete-draft (`LIFE-14`, creator only) has no endpoint. Its bill
-  cancellation is ready (`fees.cancel_open_bill`, §8.1); the endpoint is a
-  follow-up.
+  0040 Q-1).
 
 ## 14. API Summary
 
@@ -2218,6 +2233,7 @@ row.
 | GET | `/cases?status=...&created_by=me` | List user's filings (DB cases only) |
 | POST | `/cases` | Initialize draft session (returns draft_session_id) |
 | GET | `/cases/{id}` | Preview full filing |
+| DELETE | `/cases/{id}` | Delete the filing, up to payment; creator only; cancels its open bill (`LIFE-14`) |
 | POST | `/cases/{id}/validate` | Completeness check |
 | POST | `/cases/{id_or_draft}/documents` | Upload document (creates case if first action) |
 | GET | `/cases/{id}/documents?document_type=` | List documents |

@@ -904,6 +904,53 @@ def return_to_draft(case_id, user, reason):
     return case
 
 
+# Statuses a filing can be deleted from: up to payment (efiling LIFE-14).
+DELETABLE_STATUSES = (
+    CaseStatus.DRAFT_IN_PROGRESS,
+    CaseStatus.PENDING_SIGN,
+    CaseStatus.PENDING_PAYMENT,
+)
+
+
+def delete_draft(case_id, user):
+    """Delete a filing its creator no longer wants, up to payment (efiling ``LIFE-14``).
+
+    Only the user who created it (not the rest of the filing side), and only
+    while it is a draft, pending signature or pending payment, and has never
+    been to scrutiny: a case back in signing after a correction has been
+    paid for and filed. Refused while a signature is being made, as
+    ``return_to_draft`` is. The case's open filing bill is cancelled first,
+    so it can no longer be paid (``fees.cancel_open_bill``); a bill with
+    money paid on it is not cancelled, and the case is then not deleted.
+
+    The case is marked ``DELETED`` rather than removed: its bills, history and
+    payments refer to it. From then on it is not found by anyone. A plain
+    ``save()``, so the step is kept in the case's history.
+    """
+    with transaction.atomic():
+        case = lock_case(require_case_editor(case_id, user, editable=False))
+        if case.created_by_id != user.pk:
+            raise BusinessError(errors.NOT_THE_CREATOR)
+        if case.status not in DELETABLE_STATUSES or case.filed_at is not None:
+            raise BusinessError(
+                errors.INVALID_STATUS_TRANSITION,
+                f"A filing can be deleted only until it is paid for; this one is {case.status}.",
+            )
+        if ESignTransaction.objects.filter(
+            entity_type=EntityType.CASE_FILING.value,
+            entity_id=str(case.pk),
+            status__in=ACTIVE_STATUSES,
+        ).exists():
+            raise BusinessError(errors.SIGNING_IN_PROGRESS)
+        fees.cancel_open_bill(case, user)
+        case.status = CaseStatus.DELETED
+        case.updated_by = user
+        case._change_reason = "Deleted by its creator (LIFE-14)."
+        case.save()
+        clear_preview_cache(case.pk)
+    return case
+
+
 def _clear_signatures(case, user=None):
     """Stop counting every signature of ``case`` and supersede its signing package.
 
