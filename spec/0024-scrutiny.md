@@ -6,7 +6,7 @@ Proposed
 
 ## References
 
-- PRDs: `scrutiny-registration-handover.md` (`SCR-`, `REF-`, `LIFE-11`); the courtroom rule (`SCR-16`) follows its v3.8 (2026-11-30, renamed `scrutiny-registration.md`, on the `prds` branch at `f8b4338`; the copy in `PRDs/` on `main` is still v3.5), which answers `Q-1` and `Q-2` (questions 9 and 10), `court-roles.md` (`RLE-`), `efiling-handover.md` (§3 `ROLE-`, §4 `LIFE-`, §9 `CHQ-11`, §10 `LDN-2`, §11 `JUR-`, §14 `DCM-`, §16 `DOC-`, §18 `SIG-07`, `SIG-10`, §18.2 `OTH-`, §19.4, `VAL-01/02`), `account-creation-handover.md` (`REG-31`, `REG-35`–`REG-37`), `case-numbers.md`, `cognizance-cheat-sheet.md`, `pending-tasks-handover.md`, `case-lifecycle-handover.md`
+- PRDs: `scrutiny-registration.md` v3.13 (2026-12-04, on the `prds` branch at `47bd086`; the copy in `PRDs/` on `main` is still v3.5, named `scrutiny-registration-handover.md`) (`SCR-`, `REF-`, `LIFE-11`): the courtroom rule `SCR-16` (v3.8) answers `Q-1` and `Q-2` (questions 9 and 10); re-scrutiny `SCR-17` (#4.5), the filer answering every flag `SCR-18` (#5.2, #5.3) and no Forward or Register while a flag is marked `SCR-19` (#4.4) come from v3.12; a flagged oath kept as filed is not recorded again (`SCR-14`, `SCR-18`) from v3.13. `court-roles.md` (`RLE-`), `efiling.md` v50.59 (same commit; on `main` still v49, named `efiling-handover.md`) (§3 `ROLE-`, §4 `LIFE-`, §9 `CHQ-11`, §10 `LDN-2`, §11 `JUR-`, §14 `DCM-`, §16 `DOC-`, §18 `SIG-06`, `SIG-07`, `SIG-10`, §18.2 `OTH-`, §18.3 signing SMS, §19.4, `VAL-01/02`), `account-creation-handover.md` (`REG-31`, `REG-35`–`REG-37`), `case-numbers.md`, `cognizance-cheat-sheet.md`, `pending-tasks-handover.md`, `case-lifecycle-handover.md`
 
 > **Scope note.** This module owns the court's review of a filed complaint:
 > rounds, flags, the filer's responses, and the three decisions — send back,
@@ -180,7 +180,7 @@ Rules:
 | `selectors.oath_required(case_id)`, `selectors.oaths(case_id)` | whether the state requires an oath; each oath with complainant, recorded by, recorded at, and the round it was recorded in (`SCR-14`, `OTH-2`) |
 | `selectors.paper_upload_reason(case_id)` | the reason given for not e-signing and when (`SCR-15`, `SIG-10`) |
 | `correction.open_for_correction(case, scope, round_id)` / `close_correction(case)` / `get_scope(case)` | correction scope (#5) |
-| `filing.return_to_signing(case, oaths_to_record)` | *Submit correction* (#5.3): moves the corrected case from `PENDING_CORRECTION` to `PENDING_SIGN` and clears every signature in one step (`LIFE-13`, `SIG-07`); asks again at signing for the oaths in `oaths_to_record` only, and does not let the case leave `PENDING_SIGN` until they are recorded (`OTH-5`, `SIG-06`); every other oath carries over. Scrutiny decides when and which oaths; cases owns how |
+| `filing.return_to_signing(case, oaths_to_record)` | *Submit correction* (#5.3): moves the corrected case from `PENDING_CORRECTION` to `PENDING_SIGN` and clears every signature in one step (`LIFE-13`, `SIG-07`); asks again at signing for the oaths in `oaths_to_record` only, sends the *with oath* signing SMS only to those complainants (efiling §18.3), and does not let the case leave `PENDING_SIGN` until they are recorded (`OTH-5`, `SIG-06`); every other oath carries over. Scrutiny decides when and which oaths; cases owns how |
 | `services.register_case(case_id, registration_type, actor)` | records the final registration type, assigns the case number from that type's series and `registered_at`; dispatches `CASE_REGISTERED` |
 | `services.set_case_title(case_id, complainant, accused, actor)` | *Edit case title* |
 | `services.set_court(case_id, courtroom_id, actor)` | the courtroom the Scrutiny officer chose (`SCR-16`); cases stores, scrutiny decides |
@@ -677,7 +677,7 @@ POST /api/v1/scrutiny/{case_id}/register/     (Scrutiny officer and Case registe
 1. The action must match the roles the actor holds at the establishment (#2.2): Forward needs `SCRUTINY_OFFICER` without `CASE_REGISTERER`; Register needs both (`SCR-11`). Otherwise `403 E09008`, or `409 E09007` when the actor holds the roles for the other action. The service passes `context={"registers_at_scrutiny": true|false}` to `move_case`, and the workflow's transition conditions check it ([`0011`](0011-case-workflows.md) #10.2): roles decide, the workflow enforces.
 2. **Courtroom** (`SCR-16`, #2.5): `courtroom_id`, when sent, must be one of the establishment's active courtrooms (`E09017`). Omitted, the pre-filled courtroom is used — an earlier choice on the case, still active — else the establishment's only courtroom; with neither, `E09017`. At a case's first scrutiny nothing is pre-filled. `apps.cases.services.set_court()` stores it.
 3. **Registration type** (`SCR-13`): where the state has more than one type, `registration_type` is required and must be one of them; nothing is pre-selected (`E09018`). At Register it is final. Where the state has one type it is omitted and that type is used.
-4. No live `DRAFT` flag — new or raised again (`409 E09006` with the count). The officer sends it back or withdraws it.
+4. No live `DRAFT` flag — new or raised again (`409 E09006` with the count). The officer sends it back or withdraws it (`SCR-19`).
 5. Settle the previous round (#4.5).
 6. Forward: complete the task; `move_case(case, "forward")` → `registration`; `decision = FORWARDED`. The engine opens *Register case* for the establishment's `CASE_REGISTERER` holders, and a registration-stage round opens (`SCR-07`).
 7. Register: complete the task; `apps.cases.services.register_case(case_id, registration_type, actor)` assigns the case number from that type's series (`case-numbers.md`) and `registered_at`; `move_case(case, "register_at_scrutiny")` → `cognizance`; `decision = REGISTERED` (`SCR-12`). The case never reaches Registration, so it has no registration send back. From Cognizance its work goes to the chosen courtroom's role holders.
@@ -702,8 +702,8 @@ When the corrected case returns, round *N+1* opens (#4.1). The detail lists the
 flags sent back in the previous round, each with the filer's answer; a
 corrected field shows its value before and after. The officer may also flag
 anything not flagged before, as in round 1, and the next send back raises the
-raised-again flags and the new ones. An oath
-that was not recorded again says so, with the date it was recorded, so the
+raised-again flags and the new ones (`SCR-17`). An oath
+that was not recorded again, including one the filer kept as filed, says so, with the date it was recorded, so the
 officer can tell it carried over (`SCR-14`).
 
 **Raise again.** For a flag they are not satisfied with, the officer raises it
@@ -787,13 +787,17 @@ an item need their whole section open. A document is replaced through
 about flags):
 
 1. The case is in `pending_correction` and its latest round was sent back at Scrutiny or at Registration.
-2. Every flag sent back in the round is `RESPONDED`, except a date auto-marked by the chain, which is answered when its source is (#3.3) (`409 E09022` with the ids of the unanswered flags); for `mode = ALL`, at least one change (`409 E09012`). The filing's own validations still apply, so a dependent date that no longer fits must be fixed.
+2. Every flag sent back in the round is `RESPONDED` (`SCR-18`), except a date auto-marked by the chain, which is answered when its source is (#3.3) (`409 E09022` with the ids of the unanswered flags); for `mode = ALL`, at least one change (`409 E09012`). The filing's own validations still apply, so a dependent date that no longer fits must be fixed.
    The corrected filing must also pass the completeness check of spec 0021 §6.3 (`400 E07005`, one error per gap), because correction can remove parties, evidence and documents. `return_to_signing` runs it before anything changes, so a refused submission keeps the case in `pending_correction` with its signatures as they were.
 3. Complete *Correct defects*; `apps.cases.services.filing.return_to_signing(case, oaths_to_record)` → `pending_signature`. `oaths_to_record` are the oaths whose flag's latest response is `WILL_RERECORD`; an oath kept as filed (`EXPLAINED`) is not in it and carries over (`OTH-5`). Cases clears every signature in the same step (`has_signed = false`, `signature_document_id = null`), so no earlier signature counts for the corrected filing and an e-signature completed before this step is refused (`E07028`, spec 0021 §8). Scrutiny only decides when and which oaths; it never touches signing state. Until 0011 lands, the call goes through `ports.send_to_signing`.
 
 What follows is the engine's ([`0011`](0011-case-workflows.md) #10.2): every
 signatory signs again as at filing (`LIFE-13`, `SIG-07`), and each oath in
 `oaths_to_record` is recorded again by its complainant (`OTH-3`, `OTH-5`).
+The signing SMS follows the same list: only the complainants in
+`oaths_to_record` get the *with oath* row; a complainant whose oath was kept as
+filed, or was never flagged, gets the row without the oath (efiling §18.3,
+v50.57). Cases sends it; this module only supplies the list.
 Only when every signature and every such oath is in (`SIG-06`) does `ALL_SIGNED`
 send the case to `pending_payment` if the recalculated bill is higher, else
 straight to `scrutiny` (`LIFE-12`).
@@ -1166,7 +1170,7 @@ change.
 * **Delay alert:** evaluated against today; absent when a condonation prayer exists; adds the delay fields to the scope on send back.
 * **Roles:** Scrutiny officer only → Forward and Send back, no Register; Scrutiny officer and Case registerer → Register and Send back, no Forward; Case registerer only → Registration actions only; no role → `403 E09008`; the wrong one of Forward / Register → `409 E09007`; a role change applies at once.
 * **Registration type:** one type → no choice, that type used; several → required at Forward with none pre-selected, shown pre-selected and changeable at Register, final there; Register at Scrutiny chooses it once; the case number comes from the chosen type's series.
-* **Oath:** absent where `oathRequired` is off (`E09016` on flagging); one entry per complainant with who recorded it and when; flagged one at a time; only flagged oaths are in the correction scope; no oath is recorded during correction; only oaths answered `WILL_RERECORD` are asked for at re-signing, and the case does not leave `pending_signature` until they are recorded; an oath kept as filed (`EXPLAINED`) is not asked for again and carries over; a Registration send back does not reopen the oath; an oath not recorded again shows as carried over in the next round.
+* **Oath:** absent where `oathRequired` is off (`E09016` on flagging); one entry per complainant with who recorded it and when; flagged one at a time; only flagged oaths are in the correction scope; no oath is recorded during correction; only oaths answered `WILL_RERECORD` are asked for at re-signing, and the case does not leave `pending_signature` until they are recorded; an oath kept as filed (`EXPLAINED`) is not asked for again, its complainant gets no *with oath* SMS, and it carries over; a Registration send back does not reopen the oath; an oath not recorded again shows as carried over in the next round.
 * **Paper upload reason:** shown only for a case signed by upload.
 * **Checks rule:** binding on the establishment beats the High Court, which beats the national default; each seeded check fires on its fixture, including *Presented after validity — valid until …* under the presentation date; output validated twice; failure degrades to `CHECKS_UNAVAILABLE` without blocking the screen; admin refuses a binding whose rule fails the dry run; `scrutiny_check_policies` reports unbound establishments.
 * **Routing rule (#2.5):** the first round goes where the bound rule names; later rounds keep it after the rule changes; no binding, an unknown code, a courtroom's code or a malformed result refuse with `503 E09019` and leave the case in `PENDING_PAYMENT`; admin refuses a `ROUTING` binding naming no active establishment or scoped to an organization; the binding admin refuses deactivating, re-purposing or deleting the active `ROUTING` binding; the business-rule admin refuses renaming, deactivating, breaking or deleting the bound rule; `W002`, `E003`, `W003` fire; the policy command reports a missing `ROUTING` binding.
