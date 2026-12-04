@@ -632,6 +632,9 @@ ESIGN_PLACEHOLDER_RETENTION = env.int("ESIGN_PLACEHOLDER_RETENTION", default=7)
 # Taking the redirect target from the request would make a public endpoint an
 # open redirect, so it is server-side configuration only.
 ESIGN_UI_REDIRECT_URL = env("ESIGN_UI_REDIRECT_URL", default="")
+# The frontend's base URL, for links sent by SMS (e.g. where a signatory
+# confirms a physically signed filing: {FRONTEND_URL}/cases/{case_id}/physical-sign).
+FRONTEND_URL = env("FRONTEND_URL", default="http://localhost:3000")
 ESIGN_CALLBACK_THROTTLE_RATE = env("ESIGN_CALLBACK_THROTTLE_RATE", default="60/min")
 ESIGN_CALLBACK_MAX_BODY_BYTES = env.int("ESIGN_CALLBACK_MAX_BODY_BYTES", default=262144)
 # Actor recorded against uploads made on the callback leg, which has no

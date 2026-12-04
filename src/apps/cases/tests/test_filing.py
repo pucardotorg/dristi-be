@@ -22,6 +22,7 @@ from apps.cases.models import (
     ChequeBounceCase,
     ComplaintSigningPackage,
     ContactType,
+    FilingDemand,
     ParticipantRole,
     Representation,
     SigningPackageStatus,
@@ -35,6 +36,7 @@ from apps.parties.models import Institution, Person
 from apps.parties.tests.factories import ADDRESS_DEFAULTS
 
 from .conftest import CHEQUE_INFO, DEMAND_NOTICE_INFO, RETURN_MEMO_INFO, error_codes
+from .fees_factories import pay_demand, record_paid_bill
 from .test_api import add_cheque, add_evidence, put_section, upload
 from .test_participants import (
     INSTITUTION,
@@ -2230,8 +2232,15 @@ class TestEditingBeforeFiling:
 
     @pytest.fixture
     def signed(self, client, user, draft, pdf):
-        """A complete case submitted for signing and signed by its complainant."""
+        """A complete case submitted for signing, signed by one of its two complainants.
+
+        The other has not signed, so it is still pending signature: the last
+        signature moves a case on to payment by itself.
+        """
+        from .test_complaint_pdf import add_second_complainant
+
         complainant = make_complete_case(client, draft, pdf)
+        complainant["other"] = add_second_complainant(client, draft, pdf)
         Person.objects.filter(pk=complainant["person_id"]).update(user=user)
         submit(client, draft, "signing")
         open_signing_package(user, draft)
@@ -2253,6 +2262,10 @@ class TestEditingBeforeFiling:
     @pytest.mark.parametrize("step", [None, "payment"], ids=["pending sign", "pending payment"])
     def test_a_write_is_refused_and_keeps_the_signatures(self, client, draft, signed, step):
         if step:
+            # Pending payment: as if the other complainant had signed too.
+            CaseParticipant.objects.filter(pk=signed["other"]["case_participant_id"]).update(
+                has_signed=True
+            )
             assert submit(client, draft, step).status_code == 200
         case = Case.objects.get(pk=draft)
 
@@ -2271,8 +2284,10 @@ class TestEditingBeforeFiling:
         assert submit(client, draft, "signing").status_code == 200
         response = submit(client, draft, "payment")
         assert response.status_code == 400
+        # Every signature was cleared: both complainants sign again.
         assert error_codes(response) == {
-            f"participants.{signed['case_participant_id']}": ["E07006"]
+            f"participants.{signed['case_participant_id']}": ["E07006"],
+            f"participants.{signed['other']['case_participant_id']}": ["E07006"],
         }
 
     def test_only_the_filing_side_is_told_it_exists(self, client_for, other_user, draft, signed):
@@ -2504,22 +2519,35 @@ class TestSubmitForPaymentAndScrutiny:
         Person.objects.filter(pk=complainant["person_id"]).update(user=user)
         assert submit(client, draft, "signing").status_code == 200
         open_signing_package(user, draft)
-        sign(client, draft, complainant["case_participant_id"], signed_document(user, draft))
 
-        payment = submit(client, draft, "payment")
-        scrutiny = submit(client, draft, "scrutiny")
+        signed = sign(
+            client, draft, complainant["case_participant_id"], signed_document(user, draft)
+        )
 
-        assert payment.status_code == 200
-        assert payment.json()["status"] == "PENDING_PAYMENT"
-        assert scrutiny.status_code == 200
-        assert scrutiny.json()["status"] == "UNDER_SCRUTINY"
-        assert scrutiny.json()["filed_at"]
+        # The last signature moves the case to payment and raises the bill.
+        assert signed.status_code == 200
+        assert Case.objects.get(pk=draft).status == CaseStatus.PENDING_PAYMENT
+        bill = client.get(reverse("case-fees", args=[draft])).json()
+        assert bill["demand"]["status"] == "RAISED"
+        assert bill["demand"]["due_amount"] == bill["amount_due"]
+        # Asking again raises nothing more; scrutiny waits for the money.
+        assert submit(client, draft, "payment").json()["status"] == "PENDING_PAYMENT"
+        assert FilingDemand.objects.filter(case_id=draft).count() == 1
+        early = submit(client, draft, "scrutiny")
+        assert (early.status_code, error_codes(early)) == (409, {None: ["E07043"]})
+
+        pay_demand(bill["demand"]["demand_id"], user)
+
+        case = Case.objects.get(pk=draft)
+        assert case.status == CaseStatus.UNDER_SCRUTINY
+        assert case.filed_at
 
     def test_resubmission_keeps_the_first_filing_date(self, client, draft):
         add_complainant(client, draft)
         filed_at = timezone.now() - datetime.timedelta(days=6)
         Case.objects.filter(pk=draft).update(filed_at=filed_at)
         set_status(draft, CaseStatus.PENDING_PAYMENT)
+        record_paid_bill(Case.objects.get(pk=draft))
 
         response = submit(client, draft, "scrutiny")
 

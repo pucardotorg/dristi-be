@@ -1604,6 +1604,10 @@ Anything else is refused with `409 Conflict` and `E07029`, on the request field 
 | `E07033` | 400 | The person is already a witness for this side. |
 | `E07034` | 400 | A mobile number, email or address is given more than once in one list (spec 0020 §4.6). |
 | `E07035` | 400 | The document is already the scan of another active evidence item; each item has its own (spec 0020 §11.4). |
+| `E07040` | 503 | The state's filing fee rules are missing, inactive or broken, so the bill cannot be drawn (§8.1). The case does not move on unpaid. |
+| `E07041` | 409 | Upfront process payment is not offered in this state (payment-logic.md `PMT-06`). |
+| `E07042` | 400 | An upfront process choice cannot be billed: rounds outside the state's range, a process type not offered, an address that is not the accused's, or none selected (`PAY-10`, `PAY-12`). On the request field (`processes[0].rounds`), or as `E07005` on `upfront_processes.<case_participant_id>.<PROCESS_TYPE>` in the completeness check. |
+| `E07043` | 409 | Submit for scrutiny: the filing bill is not paid yet (§8.1). |
 
 A details section or `evidence_info` that breaks its schema is reported with common codes (`E00004` blank text, `E00012` wrong type, `E00005` value not allowed, `E00001` otherwise), each on the path to the offending value, such as `evidence_info.cheque_number`. A missing key is not an error on save (§6.4); the completeness check reports it.
 
@@ -1668,6 +1672,163 @@ One e-signed document stands for one signer, so a matching transaction is still 
 A corrected case returns to `PENDING_SIGN` through `return_to_signing` (§7), which clears every signature in the same transaction (`has_signed = false`, `signature_document_id = null`; spec 0024 `LIFE-13`, `SIG-07`). Every signer then signs the corrected filing again, and `E07028` refuses an e-signature completed before that return. Clearing signatures is owned here, not by scrutiny: a case is never back in `PENDING_SIGN` with an earlier signature still counted. The earlier e-sign transactions are kept.
 
 When every active complainant and POA holder has `has_signed = true`, the case can advance to `PENDING_PAYMENT`.
+
+### 8.1 Payment (efiling §19, payment-logic.md)
+
+The **last signature** moves the case to `PENDING_PAYMENT` and raises the filing
+bill as one `apps.payments` demand (spec 0017, `reference_type = CASE_FILING`,
+`reference_id = case_id`). The bill is paid through `apps.payments`
+(`POST /payments/demands/{demand_id}/payments/`); when the demand is fully paid,
+its `payment_completed` signal moves the case to `UNDER_SCRUTINY` and sets
+`filed_at`. Nothing due raises no demand and goes straight to scrutiny.
+`submit-for-payment` raises the bill if it is not yet raised (never twice), and
+`submit-for-scrutiny` files a paid case for a client that saw the payment first;
+it is refused while the bill is unpaid (`E07043`). The case stores the demand id
+(`FilingDemand`) and acts only on that demand. The demand is raised with no
+actor, so it cannot be cancelled over REST; any participant may pay it.
+
+**Deleting a filing before payment** (`LIFE-14`): `DELETE /cases/{id}/`
+cancels the case's open `CASE_FILING` demand first (`fees.cancel_open_bill`),
+so it can no longer be paid, and marks its `FilingDemand` `CANCELLED`. A bill
+with anything paid on it is not cancelled (`409 E06021`), and the case is then
+not deleted.
+
+**What is charged** is per-state configuration (`PMT-01`): two business rules
+(spec 0019) seeded from `data/seed/<state>/payments/` into that state's
+deployment, under the same codes everywhere:
+
+- `FILING_UPFRONT_PROCESSES`: whether upfront process payment is offered
+  (`PMT-05`), and per process type the rounds payable upfront and the default
+  (`PMT-08`, `PAY-10`, `PAY-11`), which may depend on the case (Kerala's notice
+  on delay condonation).
+- `FILING_FEES`: the bill's lines from the case's facts: distinct advocates of
+  the complainants (a party in person never counts, `PMT-02`), advocates per
+  complainant (for the caps), the sum of the cheque amounts (the complaint-fee
+  slab), whether delay condonation applies against today (`REF-04`), the number
+  of affidavits, and the upfront process rounds and addresses per accused.
+
+`apps.cases.services.fee_rules` checks both sides against its contract on every
+evaluation, as scrutiny does for its CHECKS rule. A rule that cannot be read
+refuses the payment step (`E07040`); the signature that triggered it stands, and
+the case waits in `PENDING_PAYMENT`.
+
+**Upfront process payment** (efiling §19.2) is chosen per accused and process
+type: `rounds` within the state's range and `address_ids`, the accused's own
+addresses. A process type the filer has not chosen is billed at the state's
+default, at every address of the accused. Each line states rate x addresses x
+rounds (`PAY-13`).
+
+**Resubmission** (`LIFE-12`): after a correction the bill is drawn again and
+what was already paid on the case's filing bills is netted off, account by
+account. A line's account is its `account_head`, or its charge type where it has
+none. Money paid into one account is never set against another's: an account
+that now gets more is billed its full increase, even where another account now
+gets less. Process court fee lines share one account, so what was paid on them
+works as the case's pool (`PMT-04`). An increase is raised as a new demand for
+the balance; no account getting more skips payment. Nothing is refunded.
+
+This reads `LIFE-12`'s "increased" **per account**, not on the bill's total, on
+purpose: each fee goes to a different head of account (welfare funds, court fee,
+stipend stamp), and an account paid too little is not made good by another paid
+too much. So the same or a lower total can still collect a balance. For
+example, first paid Advocate Welfare Fund ₹100 + Court Fee ₹150 (₹250); after
+correction ₹150 + ₹100 (still ₹250): ₹50 is collected for the welfare fund, and
+the court fee's ₹50 surplus is not moved to it. Any surplus waits for the
+refund note (`LIFE-12`); it is never set against another account.
+
+```
+GET /cases/{case_id}/fees
+```
+
+```json
+{
+  "case_id": "uuid",
+  "case_status": "PENDING_PAYMENT",
+  "currency": "INR",
+  "lines": [
+    { "charge_type": "COMPLAINT_FEE", "description": "Complaint Fee — cheques totalling ₹50000",
+      "quantity": "1.00", "unit_amount": "250.00", "amount": "250.00",
+      "quantity_breakdown": {}, "account_head": "" },
+    { "charge_type": "PROCESS_COURT_FEE", "description": "Summons — Accused #1 (Suresh Patel)",
+      "quantity": "2.00", "unit_amount": "2.00", "amount": "4.00",
+      "quantity_breakdown": { "addresses": 2, "rounds": 1 }, "account_head": "" }
+  ],
+  "total_amount": "254.00",
+  "already_paid": "0.00",
+  "amount_due": "254.00",
+  "problems": [],
+  "demand": { "demand_id": "uuid", "demand_number": "DMD-2026-000001", "status": "RAISED",
+              "total_amount": "254.00", "paid_amount": "0.00", "due_amount": "254.00" }
+}
+```
+
+```
+PUT /cases/{case_id}/upfront-processes
+{ "processes": [ { "case_participant_id": "uuid", "process_type": "SUMMONS",
+                   "rounds": 2, "address_ids": ["uuid", "uuid"] } ] }
+```
+
+Returns the same body as `GET`: `offered`, the `process_types` with their
+rounds, and each accused with their addresses and processes (`is_default` until
+chosen).
+
+### 8.2 Signing options
+
+`POST /cases/{case_id}/submit-for-signing` takes an optional body
+`{"signing_option": "DIGITAL" | "PHYSICAL"}` (`DIGITAL` when left out), stored as
+`case.signing_option` and returned on every case response and on the signing
+package (`signing_option`). Every party signs the same way (efiling `SIG-04`):
+
+* **`DIGITAL`**: Aadhaar e-sign or DSC through `apps.esign`, recorded per
+  signer with `POST /cases/{id}/participants/{pid}/sign` (§8).
+* **`PHYSICAL`**: the printed complaint PDF is signed on paper:
+  1. `POST /cases/{id}/complaint-pdf/` prepares the copy to sign; `GET` downloads it.
+  2. `POST /cases/{id}/complaint-pdf/physical-upload/` (multipart: `file` PDF,
+     `reason`, `reason_note`) stores the signed scan as the package's current file
+     and sends every signatory a one-time code by SMS (template
+     `CASE_FILING_MOBILE_VERIFICATION_OTP_SMS`) to the mobile number entered for
+     them on the case, with a link of their own
+     `{FRONTEND_URL}/cases/{id}/physical-sign?token={token}`. `token` is the
+     signatory's `case_participant_id` signed for this case (Django `Signer`,
+     salt bound to the case id), so the confirm page knows who is confirming
+     without a login and an id cannot be guessed or moved to another case.
+     `reason` is why digital signing was not used (`SIG-10`): `OTP_NOT_RECEIVED`,
+     `DSC_NOT_WORKING`, `OTHER_PARTY_CANNOT_SIGN`, `SERVICE_NOT_RESPONDING`, or
+     `OTHER` with `reason_note`. Uploading again replaces the copy, revokes
+     every code sent for the earlier copy, and every confirmation starts over.
+     Codes are sent after the upload commits; a failed send is logged and never
+     undoes the upload (the signatory asks again with `send-otp`). Each code
+     is bound to the case and the uploaded copy (OTP scope `{case_id}:{file_id}`):
+     one number can sign on several cases, and a code sent for one case, or for
+     a replaced copy, confirms nothing else. Signatories
+     sharing a mobile number get one code, and confirming with it confirms all
+     of them.
+  3. Each signatory confirms on their own device, without logging in (the code
+     proves the number, `SIG-05`): `POST /cases/{id}/physical-sign/confirm/`
+     `{"token", "otp"}`. A new code:
+     `POST /cases/{id}/physical-sign/send-otp/` `{"token"}`.
+  4. When the last signatory confirms, every signatory counts as signed and the
+     case moves to `PENDING_PAYMENT` in the same transaction, through the same
+     entry to payment as the last digital signature (`filing.enter_payment`).
+
+The digital steps refuse a physical case, and the physical steps a digital one
+(`409 E07044`).
+
+**Switching option mid-round.** A case in `PENDING_SIGN` may switch from
+`DIGITAL` to `PHYSICAL` with `POST /cases/{id}/signing-option/physical/`, only
+while nobody has signed digitally: upload is the fallback when digital signing has
+not worked (`SIG-01/02`), and every party signs the same way. Once anyone has
+signed, or while a digital signature is in progress (`409 E07039`, as
+`return-to-draft`), the case returns to draft (`return-to-draft`) and is
+submitted again with the new option. `return-to-draft` and a correction's return to signing clear
+the option, so each round chooses again (`SIG-07`).
+
+| Code | Status | When |
+| --- | --- | --- |
+| `E07044` | 409 | The step does not apply to the case's signing option, or a switch to physical after someone signed |
+| `E07045` | 409 | A confirmation before the signed copy was uploaded |
+| `E07046` | 400 | The code is wrong or expired (or sent for an earlier upload), or the link token is invalid / not a signatory's |
+| `E07047` | 409 | The signatory has already confirmed this copy |
 
 ## 9. Design Decisions and Open Questions
 
@@ -1788,7 +1949,16 @@ their advocates, witnesses and court staff never change it: reading a case
 grants no write. A draft session, before its first save creates the case, is
 its creator's alone. A clerk acts through the advocate they work for
 (`ROLE-02`) once clerks are linked to advocates; until then a clerk has no
-access. Deleting a draft (creator only, `LIFE-14`) has no endpoint yet.
+access.
+
+**Deleting a filing** (`LIFE-14`): `DELETE /cases/{id}/` returns `204`. Only its
+creator (`403 E07049` for the rest of the filing side), and only while it is
+`DRAFT_IN_PROGRESS`, `PENDING_SIGN` or `PENDING_PAYMENT` and has never been
+filed (`409 E07004`): a case back in signing after a correction was paid for
+already. Refused while a signature is being made (`409 E07039`). A case pending
+payment has its open bill cancelled first (§8.1). The case becomes `DELETED`:
+the row is kept for its bills, payments and history, but no one finds it again
+(`404`), and it is not listed.
 
 Before registration, the accused and their advocates do not see the case. The
 accused is entered by the filer as an asserted person and can register and
@@ -2018,6 +2188,7 @@ their own actions (spec 0024, `scrutiny.*`, `registration.*`).
 | Start a filing | `POST cases/` (draft session; the case is created on first save, §9.1) | any user | any user | any user | any user | ✗ (until office access, 0040 #3.1) | ✗ | — | `FIL-06` |
 | Read the filing | `GET cases/{id}/`, `details/`, `details/{section}/`, `documents/`, `evidence/`, `affidavit/`, `participants/`, `representations/`, `poa-mandates/`, `complaint-pdf/` | ✓ | ✓ | ✓ once registered | ✓ once registered | ✗ (as advocate) | R | `404 E00105` | `ROLE-01`–`ROLE-07`, `JOIN-28`, `ASM-02`, `DET-12` |
 | Edit the filing | `POST cases/{id}/documents/`, `complainants/`, `accused/`, `witnesses/`, `advocates/`, `poa-holders/`, `evidence/`; `PUT details/{section}/`, `affidavit/`; `PATCH`/`DELETE case-participants/{id}/`, `case-documents/{id}/`, `case-evidence/{id}/`; `POST case-documents/{id}/replace/`; `DELETE representations/{id}/`, `poa-mandates/{id}/` | ✓ while editable | ✓ while editable | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E07001`; `409 E07029` outside the correction scope | `ROLE-06`, `ROLE-07`, `LIFE-13` |
+| Delete the filing | `DELETE cases/{id}/` | ✓ creator only, until paid | `403 E07049` | ✗ | ✗ | ✗ | ✗ | `404 E00105`; `403 E07049`; `409 E07004`, `E07039`, `E06021` | `LIFE-14` |
 | Check and move on | `POST cases/{id}/validate/`, `submit-for-signing/`, `submit-for-payment/`, `submit-for-scrutiny/`, `return-to-draft/` | ✓ | ✓ | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E07004`; `400 E07005`, `E07006`; `409 E07039` | `LIFE-13`, `SIG-07`, §4 |
 | Prepare the copy to sign | `POST cases/{id}/complaint-pdf/` | ✓ | ✓ | ✗ | ✗ | ✗ | ✗ | `404 E00105`; `409 E07004` | `SIG-03` |
 | Open the copy being signed | `GET cases/{id}/complaint-pdf/signing/` | ✓; also a signatory with no account yet, matched by the number entered for them (`signing.signer_q`, efiling §18) | ✓ | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105` | `SIG-03` |
@@ -2049,7 +2220,7 @@ row.
   inside the scope the court opened (§7). In `PENDING_SIGN` the filer calls
   `return-to-draft` first; from `PENDING_PAYMENT` on, writes are refused.
 - **Open:** a clerk's access waits for office access (`ROLE-02` vs `OFC-03`,
-  0040 Q-1); delete-draft (`LIFE-14`, creator only) has no endpoint.
+  0040 Q-1).
 
 ## 14. API Summary
 
@@ -2062,6 +2233,7 @@ row.
 | GET | `/cases?status=...&created_by=me` | List user's filings (DB cases only) |
 | POST | `/cases` | Initialize draft session (returns draft_session_id) |
 | GET | `/cases/{id}` | Preview full filing |
+| DELETE | `/cases/{id}` | Delete the filing, up to payment; creator only; cancels its open bill (`LIFE-14`) |
 | POST | `/cases/{id}/validate` | Completeness check |
 | POST | `/cases/{id_or_draft}/documents` | Upload document (creates case if first action) |
 | GET | `/cases/{id}/documents?document_type=` | List documents |
@@ -2089,6 +2261,11 @@ row.
 | GET | `/cases/{id}/affidavit` | Get the case's affidavit |
 | POST | `/cases/{id}/submit-for-signing` | Advance to signing |
 | POST | `/cases/{id}/participants/{id}/sign` | Record signature |
+| POST | `/cases/{id}/submit-for-payment` | Move to payment and raise the bill (also done by the last signature) |
+| POST | `/cases/{id}/submit-for-scrutiny` | File a paid case (also done by payment) |
+| GET | `/cases/{id}/fees` | The filing bill, line by line, and the demand to pay (§8.1) |
+| GET | `/cases/{id}/upfront-processes` | Upfront process options and each accused's rounds and addresses (§8.1) |
+| PUT | `/cases/{id}/upfront-processes` | Set upfront process rounds and addresses (draft, or correction with the accused open) |
 
 ## 15. References
 

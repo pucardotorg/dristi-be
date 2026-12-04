@@ -360,6 +360,8 @@ OTHER
 | `VAKALATNAMA_FEE` | join a case | from the fee master |
 | `APPLICATION_FEE` | applications | per application type, where it carries one |
 | `COST` | order | amount fixed by the court |
+| `AFFIDAVIT_FEE` | filing (Gujarat) | 2 per affidavit |
+| `TALWANA_FEE` | filing (Punjab & Haryana) | 50, flat; covers every process for the life of the case |
 | `OTHER_FEE` | any | — |
 
 Amounts are illustrative; the raising module always takes them from the fee master.
@@ -1307,7 +1309,7 @@ in the addon's own settings block, not here.
 
 ## Open questions
 
-1. Who is the first consumer — the case filing bill, or process fees?
+1. ~~Who is the first consumer — the case filing bill, or process fees?~~ The case filing bill: `apps.cases` raises it at the last signature and files the case when it is paid ([0021](0021-case-filing-api.md) §8.1).
 2. Should access be narrowed to one side of the case (e.g. only the filer's side pays for an application), or to citizen-side roles only, excluding the judge and witnesses?
 3. Is `organization_id` sufficient scoping, or does a demand need an explicit court/establishment identifier of its own?
 4. Should demands expire — a `due_date` that auto-cancels unpaid items — or is expiry owned by the raising module?

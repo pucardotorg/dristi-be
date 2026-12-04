@@ -26,6 +26,7 @@ from apps.cases.services.case_types import (
     EvidenceType,
     get_config,
 )
+from apps.cases.tests.fees_factories import record_paid_bill
 from apps.core.models import BusinessRule
 from apps.files.tests.factories import make_file
 from apps.organizations import services as court_services
@@ -296,7 +297,7 @@ def complete_filing(case, filer):
 
 
 def make_paid_case(filer, court, filing_number=None, **cheque):
-    """Return a complete case with one cheque, paid and not yet submitted for scrutiny.
+    """Return a complete case with one cheque, its filing bill paid, not yet submitted for scrutiny.
 
     ``court`` is the filer's ``court_id``: an establishment, a courtroom, another court or None.
     """
@@ -311,6 +312,7 @@ def make_paid_case(filer, court, filing_number=None, **cheque):
     add_cheque(case, 1, **cheque)
     complete_filing(case, filer)
     set_cause_of_action(case, cause_of_action().isoformat())
+    record_paid_bill(case)
     return case
 
 

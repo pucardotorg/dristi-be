@@ -11,6 +11,7 @@ from apps.users.services.otp import (
     Purpose,
     ResendTooSoonError,
     issue_otp,
+    revoke_otp,
     verify_and_consume_otp,
 )
 
@@ -36,6 +37,49 @@ class OTPConsumptionTests(OTPTestCase):
         code = send.call_args[0][1]
 
         self.assertFalse(verify_and_consume_otp(MOBILE, code, Purpose.LOGIN))
+
+    def test_a_revoked_code_is_refused(self):
+        """Revoking destroys only that purpose's code."""
+        with patch("apps.users.services.otp._send_sms") as send:
+            issue_otp(MOBILE, Purpose.CASE_SIGN_CONFIRM)
+        code = send.call_args[0][1]
+        cache.set(f"otp:code:{Purpose.LOGIN}:{MOBILE}", "kept")
+
+        revoke_otp(MOBILE, Purpose.CASE_SIGN_CONFIRM)
+
+        self.assertFalse(verify_and_consume_otp(MOBILE, code, Purpose.CASE_SIGN_CONFIRM))
+        self.assertEqual(cache.get(f"otp:code:{Purpose.LOGIN}:{MOBILE}"), "kept")
+        self.assertIsNone(revoke_otp("", Purpose.CASE_SIGN_CONFIRM))
+
+
+class OTPScopeTests(OTPTestCase):
+    """A code issued for one scope verifies only for that scope."""
+
+    def test_a_scoped_code_verifies_only_in_its_scope(self):
+        with patch("apps.users.services.otp._send_sms") as send:
+            issue_otp(MOBILE, Purpose.CASE_SIGN_CONFIRM, scope="case-a")
+        code = send.call_args[0][1]
+
+        self.assertFalse(verify_and_consume_otp(MOBILE, code, Purpose.CASE_SIGN_CONFIRM))
+        self.assertFalse(
+            verify_and_consume_otp(MOBILE, code, Purpose.CASE_SIGN_CONFIRM, scope="case-b")
+        )
+        self.assertTrue(
+            verify_and_consume_otp(MOBILE, code, Purpose.CASE_SIGN_CONFIRM, scope="case-a")
+        )
+
+    def test_revoking_one_scope_keeps_another(self):
+        cache.set(f"otp:code:{Purpose.CASE_SIGN_CONFIRM}:case-b:{MOBILE}", "kept")
+        with patch("apps.users.services.otp._send_sms") as send:
+            issue_otp(MOBILE, Purpose.CASE_SIGN_CONFIRM, scope="case-a")
+        code = send.call_args[0][1]
+
+        revoke_otp(MOBILE, Purpose.CASE_SIGN_CONFIRM, scope="case-a")
+
+        self.assertFalse(
+            verify_and_consume_otp(MOBILE, code, Purpose.CASE_SIGN_CONFIRM, scope="case-a")
+        )
+        self.assertEqual(cache.get(f"otp:code:{Purpose.CASE_SIGN_CONFIRM}:case-b:{MOBILE}"), "kept")
 
 
 @override_settings(OTP_MAX_ATTEMPTS=3)

@@ -44,12 +44,37 @@ class CaseStatus(models.TextChoices):
     # Forwarded by the Scrutiny officer to the Case registerer (spec 0024 #6).
     PENDING_REGISTRATION = "PENDING_REGISTRATION", "Pending registration"
     REGISTERED = "REGISTERED", "Registered"
+    # Deleted by its creator before payment (efiling LIFE-14). Terminal: the
+    # row is kept (its bill, history and files), but no one acts on it again.
+    DELETED = "DELETED", "Deleted"
 
 
 # Only cases in these statuses can be joined by case number (spec 0021 §2.1).
 # An allow-list, because the lookup is open to every registered user: a status
 # added later stays hidden until it is listed here.
 JOINABLE_STATUSES = (CaseStatus.REGISTERED,)
+
+
+class SigningOption(models.TextChoices):
+    """How the filing is signed, chosen at submit-for-signing (efiling ``SIG-01/02``).
+
+    Every party signs the same way (``SIG-04``): digitally (Aadhaar e-sign or
+    DSC, through ``apps.esign``), or on a printed copy the filer uploads, each
+    signer then confirming by phone OTP (``SIG-05``).
+    """
+
+    DIGITAL = "DIGITAL", "Digital signing"
+    PHYSICAL = "PHYSICAL", "Upload a physically signed copy"
+
+
+class PhysicalSignReason(models.TextChoices):
+    """Why digital signing did not work, asked before an upload (efiling ``SIG-10``)."""
+
+    OTP_NOT_RECEIVED = "OTP_NOT_RECEIVED", "The OTP didn't arrive"
+    DSC_NOT_WORKING = "DSC_NOT_WORKING", "The DSC isn't working"
+    OTHER_PARTY_CANNOT_SIGN = "OTHER_PARTY_CANNOT_SIGN", "Another party can't sign digitally"
+    SERVICE_NOT_RESPONDING = "SERVICE_NOT_RESPONDING", "The signing service isn't responding"
+    OTHER = "OTHER", "Something else"
 
 
 class Case(BaseModel, BaseAuditableModel):
@@ -93,6 +118,11 @@ class Case(BaseModel, BaseAuditableModel):
     # The sworn affidavit filed with the complaint: rich-text editor output,
     # stored as sent and sanitized wherever it is rendered.
     affidavit = models.TextField(null=True, blank=True)
+    # Chosen at submit-for-signing, cleared when the case returns to draft or
+    # to signing after a correction, so each round chooses again (SIG-07).
+    signing_option = models.CharField(
+        max_length=16, choices=SigningOption.choices, null=True, blank=True
+    )
 
     class Meta(BaseModel.Meta):
         """Meta options."""
@@ -1227,6 +1257,20 @@ class ComplaintSigningPackage(BaseModel):
     signatories = models.JSONField(default=list, blank=True)
     placeholders = models.JSONField(default=dict, blank=True)
     document_ids = models.JSONField(default=list, blank=True)
+    # A physically signed copy (``SigningOption.PHYSICAL``): the scan the filer
+    # uploaded becomes ``current_file``; why digital signing was not used and
+    # when it was uploaded are shown at scrutiny (efiling SIG-10, SCR-15).
+    physical_reason = models.CharField(
+        max_length=32, choices=PhysicalSignReason.choices, blank=True, default=""
+    )
+    physical_reason_note = models.CharField(max_length=500, blank=True, default="")
+    physical_uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    physical_uploaded_at = models.DateTimeField(null=True, blank=True)
+    # The signatories (``case_participant_id``) who confirmed the upload by
+    # phone OTP. Reset on every new upload: each confirms the copy they signed.
+    physical_confirmed = models.JSONField(default=list, blank=True)
 
     class Meta(BaseModel.Meta):
         """Meta options."""
@@ -1384,3 +1428,98 @@ class CaseEvidence(BaseModel, BaseActivatableModel, BaseAuditableModel):
                 case_errors.SCAN_ALREADY_LINKED, case_errors.SCAN_ALREADY_LINKED.message
             )
         return None
+
+
+class UpfrontProcessType(models.TextChoices):
+    """The process types a filer may pay for at filing (payment-logic.md §2, §3).
+
+    Which of them a state offers, and their rounds, come from its fee rule;
+    a state that offers none has no upfront process payment step (``PMT-06``).
+    """
+
+    SUMMONS = "SUMMONS", "Summons"
+    WARRANT = "WARRANT", "Warrant"
+    NOTICE = "NOTICE", "Notice"
+    PROCLAMATION = "PROCLAMATION", "Proclamation"
+    ATTACHMENT = "ATTACHMENT", "Attachment"
+    CUSTOM = "CUSTOM", "Custom process"
+
+
+class UpfrontProcessChoice(BaseModel, BaseAuditableModel):
+    """How many rounds of one process the filer prepays for one accused (efiling §19.2).
+
+    Chosen per accused, independently (``PAY-10``), at the addresses selected
+    for it (``PAY-12``); every address is one the accused has on the case. A
+    process type with no row is billed at the state's default when the bill is
+    drawn (``PAY-11``), so a default that depends on the case, such as Kerala's
+    notice on delay condonation, follows the case until the filer chooses.
+    Saved only while the case is a draft or in correction, like the rest of
+    the filing.
+    """
+
+    case = models.ForeignKey(Case, on_delete=models.CASCADE, related_name="upfront_processes")
+    case_participant = models.ForeignKey(
+        CaseParticipant, on_delete=models.CASCADE, related_name="upfront_processes"
+    )
+    process_type = models.CharField(max_length=32, choices=UpfrontProcessType.choices)
+    rounds = models.PositiveSmallIntegerField()
+    # Ids of the accused's ``Address`` rows the process goes to, in order.
+    address_ids = models.JSONField(default=list, blank=True)
+
+    class Meta(BaseModel.Meta):
+        """Meta options."""
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["case_participant", "process_type"],
+                name="cases_upfront_process_unique_type",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.process_type} x{self.rounds} for {self.case_participant_id}"
+
+
+class FilingDemandStatus(models.TextChoices):
+    """Where one filing bill stands, as the case sees it."""
+
+    # Raised and not yet fully paid; the case waits in PENDING_PAYMENT.
+    OPEN = "OPEN", "Open"
+    # Fully paid; the case has moved on to scrutiny.
+    PAID = "PAID", "Paid"
+    # Cancelled unpaid: the draft was deleted, or the bill was raised again.
+    CANCELLED = "CANCELLED", "Cancelled"
+
+
+class FilingDemand(BaseModel, BaseAuditableModel):
+    """One filing bill the case raised with ``apps.payments`` (efiling §19, ``LIFE-12``).
+
+    The first is raised when the last signer signs; each later one after a
+    correction, for the increase only. ``demand_id`` is how the case knows a
+    paid demand is its own (spec 0017 #14): a plain id, as payments owns the
+    demand. ``lines`` is the bill as it was drawn, kept for the record.
+    """
+
+    case = models.ForeignKey(Case, on_delete=models.CASCADE, related_name="filing_demands")
+    demand_id = models.UUIDField(unique=True)
+    signing_round = models.PositiveIntegerField()
+    total_amount = models.DecimalField(max_digits=18, decimal_places=2)
+    status = models.CharField(
+        max_length=16, choices=FilingDemandStatus.choices, default=FilingDemandStatus.OPEN
+    )
+    lines = models.JSONField(default=list, blank=True)
+
+    class Meta(BaseModel.Meta):
+        """Meta options."""
+
+        constraints = [
+            # One bill open at a time: the case waits on it alone.
+            models.UniqueConstraint(
+                fields=["case"],
+                condition=Q(status=FilingDemandStatus.OPEN),
+                name="cases_filing_demand_single_open",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Filing demand {self.demand_id} for {self.case_id} ({self.status})"

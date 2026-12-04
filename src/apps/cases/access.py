@@ -95,7 +95,12 @@ def require_case_editor(case_id, user, *, editable=True):
     """
     case = None
     if user is not None and user.is_authenticated:
-        case = Case.objects.filter(filing_side(user), pk=case_id).distinct().first()
+        case = (
+            Case.objects.filter(filing_side(user), pk=case_id)
+            .exclude(status=CaseStatus.DELETED)
+            .distinct()
+            .first()
+        )
     if case is None:
         raise NotFound("Case not found.")
     if editable:
@@ -136,7 +141,7 @@ def _require_reader(case_id, user, *, parties):
         return require_case_editor(case_id, user, editable=False)
     except NotFound:
         pass
-    case = Case.objects.filter(pk=case_id).first()
+    case = Case.objects.filter(pk=case_id).exclude(status=CaseStatus.DELETED).first()
     if case is None or not (
         (parties and is_party_reader(user, case)) or is_court_reader(user, case)
     ):
