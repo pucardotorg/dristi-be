@@ -33,8 +33,6 @@ from apps.esign.models import ESignTransaction
 from apps.files.tests.factories import make_file
 from apps.parties.models import Institution, Person
 from apps.parties.tests.factories import ADDRESS_DEFAULTS
-from apps.payments.enums import ReferenceType
-from apps.payments.models import Demand, Payment
 
 from .conftest import CHEQUE_INFO, DEMAND_NOTICE_INFO, RETURN_MEMO_INFO, error_codes
 from .test_api import add_cheque, add_evidence, put_section, upload
@@ -232,6 +230,11 @@ def file_it(case_id):
     )
 
 
+def register_it(case_id):
+    """Mark the case filed and registered, as scrutiny and registration would."""
+    Case.objects.filter(pk=case_id).update(status=CaseStatus.REGISTERED, filed_at=timezone.now())
+
+
 def link_role(case_id, role, user):
     """Link the person of ``case_id``'s active ``role`` participant to ``user``, as a claim would."""
     participant = CaseParticipant.objects.active().get(case_id=case_id, role=role)
@@ -240,40 +243,6 @@ def link_role(case_id, role, user):
 
 def set_status(case_id, case_status):
     Case.objects.filter(pk=case_id).update(status=case_status)
-
-
-def start_esign(user, case_id):
-    """Start an e-signature on the case's filing, as the signing flow does."""
-    ESignTransaction.objects.create(
-        module="cases",
-        entity_type=EntityType.CASE_FILING.value,
-        entity_id=str(case_id),
-        signer=user,
-        provider="mock",
-        source_file_id=str(uuid.uuid4()),
-        status=ESignStatus.PENDING.value,
-        expires_at=timezone.now() + timezone.timedelta(minutes=15),
-    )
-
-
-def start_payment(case_id, demand_status, payment_status):
-    """Raise a filing demand on the case and record one payment against it."""
-    demand = Demand.objects.create(
-        demand_number=f"D-{uuid.uuid4().hex[:8]}",
-        case_id=case_id,
-        reference_type=ReferenceType.CASE_FILING,
-        reference_id=str(case_id),
-        status=demand_status,
-    )
-    Payment.objects.create(
-        payment_number=f"P-{uuid.uuid4().hex[:8]}",
-        demand=demand,
-        amount="100.00",
-        currency="INR",
-        status=payment_status,
-        client_request_id=uuid.uuid4().hex,
-        initiated_at=timezone.now(),
-    )
 
 
 class TestAffidavit:
@@ -512,13 +481,35 @@ class TestPreview:
 
         assert response.status_code == 404
 
-    def test_once_filed_the_accused_reads_it_but_cannot_act_for_the_filer(
+    @pytest.mark.parametrize(
+        "case_status",
+        [
+            CaseStatus.UNDER_SCRUTINY,
+            CaseStatus.PENDING_CORRECTION,
+            CaseStatus.PENDING_REGISTRATION,
+        ],
+    )
+    def test_a_filed_case_is_hidden_from_the_accused_until_registered(
+        self, client, client_for, other_user, draft, case_status
+    ):
+        # Registration is the cut-off for joining (JOIN-08a) and for viewing (View Case §1).
+        add_complainant(client, draft)
+        add(client, draft, "accused", person={**PERSON, "name": "Suresh Patel"})
+        link_role(draft, ParticipantRole.ACCUSED, other_user)
+        file_it(draft)
+        set_status(draft, case_status)
+        accused = client_for(other_user)
+
+        for name in ("case-detail", "case-participant-list", "case-document-list"):
+            assert accused.get(reverse(name, args=[draft])).status_code == 404
+
+    def test_once_registered_the_accused_reads_it_but_cannot_act_for_the_filer(
         self, client, client_for, other_user, draft
     ):
         add_complainant(client, draft)
         add(client, draft, "accused", person={**PERSON, "name": "Suresh Patel"})
         link_role(draft, ParticipantRole.ACCUSED, other_user)
-        file_it(draft)
+        register_it(draft)
         accused = client_for(other_user)
 
         assert accused.get(reverse("case-detail", args=[draft])).status_code == 200
@@ -526,7 +517,7 @@ class TestPreview:
         to_draft = reverse("case-return-to-draft", args=[draft])
         assert accused.post(to_draft, {"reason": "No."}, format="json").status_code == 404
 
-    def test_an_advocate_of_the_accused_reads_it_only_once_filed(
+    def test_an_advocate_of_the_accused_reads_it_only_once_registered(
         self, client, client_for, make_user, other_user, draft
     ):
         add_complainant(client, draft)
@@ -538,13 +529,17 @@ class TestPreview:
 
         assert client_for(other_user).get(detail).status_code == 404
         file_it(draft)
+        assert client_for(other_user).get(detail).status_code == 404
+        register_it(draft)
         assert client_for(other_user).get(detail).status_code == 200
 
-    def test_a_witness_still_cannot_read_it_once_filed(self, client, client_for, other_user, draft):
+    def test_a_witness_still_cannot_read_it_once_registered(
+        self, client, client_for, other_user, draft
+    ):
         add_complainant(client, draft)
         add_witness(client, draft)
         link_role(draft, ParticipantRole.WITNESS, other_user)
-        file_it(draft)
+        register_it(draft)
 
         response = client_for(other_user).get(reverse("case-detail", args=[draft]))
 
@@ -2228,7 +2223,10 @@ class TestSubmitForSigning:
 
 
 class TestEditingBeforeFiling:
-    """Until it is first paid for and filed, an edit sends the case back to draft (LIFE-13)."""
+    """Waiting for signatures or payment, the filing is not edited in place (efiling §4).
+
+    The filer returns it to draft first (``return-to-draft``, LIFE-13, §18).
+    """
 
     @pytest.fixture
     def signed(self, client, user, draft, pdf):
@@ -2243,36 +2241,33 @@ class TestEditingBeforeFiling:
         assert response.status_code == 200
         return complainant
 
-    def assert_back_to_draft_unsigned(self, draft, complainant):
+    def assert_unchanged(self, draft, complainant, case_status, affidavit):
         case = Case.objects.get(pk=draft)
-        assert case.status == CaseStatus.DRAFT_IN_PROGRESS
-        assert case.history.first().history_change_reason == "Edited after submitting for signing"
+        assert (case.status, case.affidavit) == (case_status, affidavit)
         participant = CaseParticipant.objects.get(pk=complainant["case_participant_id"])
-        assert (participant.has_signed, participant.signature_document_id) == (False, None)
-        assert set(
-            ComplaintSigningPackage.objects.filter(case_id=draft).values_list("status", flat=True)
-        ) == {SigningPackageStatus.SUPERSEDED}
+        assert participant.has_signed is True
+        assert not ComplaintSigningPackage.objects.filter(
+            case_id=draft, status=SigningPackageStatus.SUPERSEDED
+        ).exists()
 
-    def test_an_edit_while_pending_signature_reopens_the_draft(self, client, draft, signed):
-        response = put_affidavit(client, draft, "<p>Changed after signing.</p>")
+    @pytest.mark.parametrize("step", [None, "payment"], ids=["pending sign", "pending payment"])
+    def test_a_write_is_refused_and_keeps_the_signatures(self, client, draft, signed, step):
+        if step:
+            assert submit(client, draft, step).status_code == 200
+        case = Case.objects.get(pk=draft)
 
-        assert response.status_code == 200
-        self.assert_back_to_draft_unsigned(draft, signed)
-        body = client.get(reverse("case-detail", args=[draft])).json()
-        assert body["status"] == "DRAFT_IN_PROGRESS"
+        affidavit = put_affidavit(client, draft, "<p>Changed after signing.</p>")
+        cheque = add_cheque(client, draft)
 
-    def test_an_edit_while_pending_payment_reopens_the_draft(self, client, draft, signed):
-        assert submit(client, draft, "payment").status_code == 200
+        assert (affidavit.status_code, error_codes(affidavit)) == (409, {None: ["E07001"]})
+        assert (cheque.status_code, error_codes(cheque)) == (409, {None: ["E07001"]})
+        self.assert_unchanged(draft, signed, case.status, case.affidavit)
 
-        response = add_cheque(client, draft)
+    def test_returned_to_draft_it_is_edited_and_signed_again(self, client, draft, signed):
+        to_draft = reverse("case-return-to-draft", args=[draft])
+        assert client.post(to_draft, {"reason": "Fix it."}, format="json").status_code == 200
 
-        assert response.status_code == 201
-        self.assert_back_to_draft_unsigned(draft, signed)
-
-    def test_the_reopened_draft_is_submitted_and_signed_again(self, client, draft, signed):
-        put_affidavit(client, draft, "<p>Changed after signing.</p>")
-
-        assert submit(client, draft, "payment").status_code == 409
+        assert put_affidavit(client, draft, "<p>Changed after signing.</p>").status_code == 200
         assert submit(client, draft, "signing").status_code == 200
         response = submit(client, draft, "payment")
         assert response.status_code == 400
@@ -2280,91 +2275,7 @@ class TestEditingBeforeFiling:
             f"participants.{signed['case_participant_id']}": ["E07006"]
         }
 
-    def test_refused_while_a_signature_is_in_progress(self, client, user, draft, signed):
-        ESignTransaction.objects.create(
-            module="cases",
-            entity_type=EntityType.CASE_FILING.value,
-            entity_id=str(draft),
-            signer=user,
-            provider="mock",
-            source_file_id=str(uuid.uuid4()),
-            status=ESignStatus.PENDING.value,
-            expires_at=timezone.now() + timezone.timedelta(minutes=15),
-        )
-
-        response = put_affidavit(client, draft, "<p>Changed mid-signing.</p>")
-
-        assert (response.status_code, error_codes(response)) == (409, {None: ["E07039"]})
-        assert Case.objects.get(pk=draft).status == CaseStatus.PENDING_SIGN
-
-    @pytest.mark.parametrize("step", [None, "payment"], ids=["pending sign", "pending payment"])
-    def test_a_save_that_changes_nothing_keeps_the_status_and_signatures(
-        self, client, draft, signed, step
-    ):
-        if step:
-            assert submit(client, draft, step).status_code == 200
-        before = Case.objects.get(pk=draft).status
-
-        response = put_affidavit(client, draft, Case.objects.get(pk=draft).affidavit)
-
-        assert response.status_code == 200
-        assert Case.objects.get(pk=draft).status == before
-        participant = CaseParticipant.objects.get(pk=signed["case_participant_id"])
-        assert participant.has_signed is True
-        assert (
-            ComplaintSigningPackage.objects.filter(
-                case_id=draft, status=SigningPackageStatus.SUPERSEDED
-            ).count()
-            == 0
-        )
-
-    def test_a_save_that_changes_nothing_passes_while_a_signature_is_in_progress(
-        self, client, user, draft, signed
-    ):
-        start_esign(user, draft)
-
-        response = put_affidavit(client, draft, Case.objects.get(pk=draft).affidavit)
-
-        assert response.status_code == 200
-        assert Case.objects.get(pk=draft).status == CaseStatus.PENDING_SIGN
-
-    @pytest.mark.parametrize(
-        "demand_status, payment_status",
-        [("RAISED", "INITIATED"), ("RAISED", "PENDING"), ("PAID", "SUCCESS")],
-    )
-    def test_a_change_is_refused_once_a_payment_has_started(
-        self, client, draft, signed, demand_status, payment_status
-    ):
-        submit(client, draft, "payment")
-        start_payment(draft, demand_status, payment_status)
-        affidavit = Case.objects.get(pk=draft).affidavit
-
-        response = put_affidavit(client, draft, "<p>Changed after paying.</p>")
-
-        assert (response.status_code, error_codes(response)) == (409, {None: ["E07040"]})
-        case = Case.objects.get(pk=draft)
-        assert (case.status, case.affidavit) == (CaseStatus.PENDING_PAYMENT, affidavit)
-
-    def test_a_failed_payment_does_not_stop_a_change(self, client, draft, signed):
-        submit(client, draft, "payment")
-        start_payment(draft, "RAISED", "FAILED")
-
-        response = put_affidavit(client, draft, "<p>Changed after a failed payment.</p>")
-
-        assert response.status_code == 200
-        self.assert_back_to_draft_unsigned(draft, signed)
-
-    def test_a_filed_case_waiting_for_payment_cannot_change(self, client, draft, signed):
-        # Corrected and back in payment: filed before, so it is not reopened.
-        submit(client, draft, "payment")
-        Case.objects.filter(pk=draft).update(filed_at=timezone.now())
-
-        response = put_affidavit(client, draft, "<p>Changed.</p>")
-
-        assert (response.status_code, error_codes(response)) == (409, {None: ["E07001"]})
-        assert Case.objects.get(pk=draft).status == CaseStatus.PENDING_PAYMENT
-
-    def test_only_the_filing_side_edits(self, client_for, other_user, draft, signed):
+    def test_only_the_filing_side_is_told_it_exists(self, client_for, other_user, draft, signed):
         response = put_affidavit(client_for(other_user), draft, "<p>Changed.</p>")
 
         assert response.status_code == 404

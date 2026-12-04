@@ -9,8 +9,9 @@ import pytest
 from django.contrib.auth.models import Permission
 from django.urls import reverse
 
-from apps.cases.models import Case, CaseStatus
+from apps.cases.models import Case, CaseParticipant, CaseStatus, ParticipantRole
 from apps.cases.tests.conftest import CHEQUE_INFO
+from apps.parties.models import Person
 from apps.scrutiny.services import rounds
 
 from .factories import CASE_REGISTERER, draft_field, make_paid_case, make_user, place_at
@@ -136,6 +137,48 @@ def test_court_staff_cannot_change_the_filing(case, officer):
     to_draft = reverse("case-return-to-draft", args=[case.pk])
     assert client.post(to_draft, {"reason": "Fix it."}, format="json").status_code == 404
     assert Case.objects.get(pk=case.pk).status == CaseStatus.UNDER_SCRUTINY
+
+
+def claimed_by_the_accused(case):
+    """Return a user linked to the case's accused, as a claimed record would be (spec 0020)."""
+    accused = make_user(name="Accused")
+    participant = CaseParticipant.objects.get(case=case, role=ParticipantRole.ACCUSED)
+    Person.objects.filter(pk=participant.person_id).update(user=accused)
+    return accused
+
+
+def filer_reads(user, case):
+    client = client_for(user)
+    return {
+        name: client.get(reverse(name, args=[case.pk])).status_code
+        for name in ("case-corrections", "case-scrutiny-history")
+    }
+
+
+def test_the_accused_reads_nothing_under_scrutiny_or_in_correction(case, officer):
+    accused = claimed_by_the_accused(case)
+    assert none_found(accused, case)
+    assert set(filer_reads(accused, case).values()) == {404}
+
+    draft_field(case, officer, "CHQ-3[0]")
+    rounds.send_back(case.pk, officer)
+
+    assert none_found(accused, case)
+    assert set(filer_reads(accused, case).values()) == {404}
+
+
+def test_once_registered_the_accused_reads_the_case_but_not_the_scrutiny(case, officer, registerer):
+    accused = claimed_by_the_accused(case)
+    rounds.forward(case.pk, officer)
+    rounds.register(case.pk, registerer)
+
+    assert all_found(accused, case)
+    # Corrections and the round timeline are between the filer and the court (spec 0024 §8.4).
+    assert set(filer_reads(accused, case).values()) == {404}
+
+
+def test_court_staff_read_the_corrections_and_the_timeline(case, officer):
+    assert set(filer_reads(officer, case).values()) == {200}
 
 
 def test_the_view_case_permission_reads_nothing(case):

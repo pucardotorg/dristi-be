@@ -395,7 +395,7 @@ DELETE /poa-mandates/{poa_mandate_id}
 
 **Rules for every party write:**
 - Anyone on the filing side (§9.6) can add, change or remove parties, whoever created the case (efiling `ROLE-06`, `ROLE-07`); other users' cases and items return 404.
-- Writes are refused with `409 Conflict` (`E07001`) once the case has been filed, except inside the correction scope of a case sent back (`E07029` outside it, §7). Before that, a write in `PENDING_SIGN` or `PENDING_PAYMENT` sends the case back to draft and clears its signatures (§7).
+- Writes are refused with `409 Conflict` (`E07001`) once the case has left `DRAFT_IN_PROGRESS`, except inside the correction scope of a case sent back (`E07029` outside it, §7).
 - All rows a write creates or changes (person, institution, address, participant, witness, mandate, representation) are saved in one transaction: all of them, or none.
 - Every successful write sets the case's `updated_at` and `updated_by`.
 - Responses never include `created_by` / `updated_by`, nor the stored details of a reused institution (spec 0020 §3.4).
@@ -1555,7 +1555,7 @@ Client calls this before attempting to submit for signing. Invalid cases cannot 
 
 Draft creation sets `status = 'DRAFT_IN_PROGRESS'`. Moving through the lifecycle requires additional endpoints.
 
-**The filing side (§9.6) may change the filing until it is first paid for and filed.** Every write (uploading, replacing or removing a document, adding, changing or removing evidence or a party, saving a details section) is accepted in `DRAFT_IN_PROGRESS`, and also in `PENDING_SIGN` and `PENDING_PAYMENT` while the case has never been filed (`filed_at` is empty). A write in those two statuses that **changes the filing** sends the case back to `DRAFT_IN_PROGRESS`, in the write's transaction, as `return-to-draft` does: any edit invalidates every signature (`LIFE-13`), so every signature is cleared and the signing package superseded, and the filing is checked and signed again from `submit-for-signing`. Whether it changed is decided after the write, by comparing the assembled filing (what the signatories sign: the preview less status, timestamps and signatures) before and after it; a write that changes nothing (an unchanged autosave) passes and leaves the status and signatures as they are. A changing write is refused, and rolled back, with `409 Conflict` and `E07039` while an e-signature on the case is in progress, and with `E07040` once a payment for the case has started or been made (a demand partly or fully paid, or a payment initiated, pending or succeeded; a failed or cancelled one does not count). The history entry records the reason *Edited after submitting for signing*. Editing in `PENDING_PAYMENT` goes beyond the efiling PRD lifecycle (§4 allows only Delete Draft or Pay there) and is pending confirmation with the PRD owner. Once the case is filed, every write is refused with `409 Conflict` and code `E07001`, so what the court reviews cannot change underneath it, except in correction (below). Reads are unaffected.
+**Only drafts can be changed.** Every write by the filing side (§9.6) (uploading, replacing or removing a document, adding, changing or removing evidence or a party, saving a details section) is refused with `409 Conflict` and code `E07001` once the case has left `DRAFT_IN_PROGRESS`, except inside the correction scope of a case sent back (below), so what is signed, paid for and reviewed cannot change underneath it. In `PENDING_SIGN` the filer changes the filing by calling `return-to-draft` first (efiling §4, §18; `LIFE-13`: every signature is cleared); in `PENDING_PAYMENT` the efiling PRD allows only Delete Draft or Pay. A write never moves the case back to draft by itself. Reads are unaffected.
 
 **Correction.** A case the court sent back (`PENDING_CORRECTION`, spec 0024 #5) also takes writes, but only inside the correction scope stored on it by `services.correction.open_for_correction`. The case type maps each part of the filing to the court's section code (`correction_sections`: evidence type, details section, participant role, documents, advocates) and each value the court flags on its own to its field id (`correction_fields`: `CHEQUE.amount` → `CHQ-3`, indexed by record as `CHQ-3[0]`). With `mode = ALL` everything is open. With `mode = MARKED`:
 
@@ -1563,7 +1563,7 @@ Draft creation sets `status = 'DRAFT_IN_PROGRESS'`. Moving through the lifecycle
 - adding or removing an item, changing a party, or changing a value with no field id needs its whole section in `sections`; an item may also be added when one of its own values is in `fields` (a return memo the court flagged as missing, `CHQ-8[0]`);
 - a document may be replaced (§3.3a) when it is in `documents` or the documents section is open.
 
-Anything else is refused with `409 Conflict` and `E07029`, on the request field outside the scope (`evidence_info.cheque_number`, `data.other_complaints_pending`). A write that changes nothing passes. Each accepted write marks the scope `changed` and, in the write's transaction, sends `signals.case_field_changed(case_id, field_ref, section, old, new, actor)` once per changed value (`field_ref` is null for a change with no field id) or `signals.case_document_replaced(case_id, old_document_id, new_document_id, actor)`; scrutiny records the filer's answers from them. Once the case returns to `PENDING_SIGN` it is read-only again: it has been filed, so an edit does not reopen it as a draft. Every successful write also sets the case's `updated_at` (and `updated_by`), which listings show and the concurrent-modification check (§10.4) relies on.
+Anything else is refused with `409 Conflict` and `E07029`, on the request field outside the scope (`evidence_info.cheque_number`, `data.other_complaints_pending`). A write that changes nothing passes. Each accepted write marks the scope `changed` and, in the write's transaction, sends `signals.case_field_changed(case_id, field_ref, section, old, new, actor)` once per changed value (`field_ref` is null for a change with no field id) or `signals.case_document_replaced(case_id, old_document_id, new_document_id, actor)`; scrutiny records the filer's answers from them. Once the case returns to `PENDING_SIGN` it is read-only again. Every successful write also sets the case's `updated_at` (and `updated_by`), which listings show and the concurrent-modification check (§10.4) relies on.
 
 **Error codes** (domain `07`, spec 0000 §9). Errors use the standard body; besides the common codes, the case filing endpoints return:
 
@@ -1762,12 +1762,13 @@ complaint PDF)?
 - The creator (`created_by`)
 - Active participants on the filing side, complainants and POA holders (`case_participant.person_id → person.user_id`)
 - Active advocates of a complainant (`representation.advocate → advocate_profile.user_id`)
-- Once the case is filed (`filed_at` set): every party on either side, an
-  active complainant, accused or POA holder who is the user, and an active
-  advocate of any party (`cases.selectors.case_ids_visible_to`, as hearings
-  use). An accused who joins has immediate access (`JOIN-28`), and the case
-  and its documents are open to every associated party (View Case `ASM-02`,
-  `DET-12`). Witnesses are not parties.
+- Once the case is `REGISTERED`: every party on either side, an active
+  complainant, accused or POA holder who is the user, and an active advocate
+  of any party (`cases.selectors.case_ids_visible_to`, as hearings use).
+  Registration is the cut-off for joining (`JOIN-08a`) and case viewing
+  starts there (View Case §1); an accused who joins then has immediate access
+  (`JOIN-28`), and the case and its documents are open to every associated
+  party (View Case `ASM-02`, `DET-12`). Witnesses are not parties.
 - Court staff of the case, by court role (spec 0029 #10.3, `RLE-06`): once
   the case has entered scrutiny at an establishment (`case.establishment_id`,
   set when its first scrutiny round opens), anyone allowed an establishment
@@ -1789,18 +1790,23 @@ its creator's alone. A clerk acts through the advocate they work for
 (`ROLE-02`) once clerks are linked to advocates; until then a clerk has no
 access. Deleting a draft (creator only, `LIFE-14`) has no endpoint yet.
 
-Before filing, the accused and their advocates do not see the case. The
+Before registration, the accused and their advocates do not see the case. The
 accused is entered by the filer as an asserted person and can register and
-claim that record (spec 0020 scenario 2) while the complainant is still
-drafting; a draft (evidence, contact details, addresses and advocates not yet
-filed) is the filing side's alone. Witnesses never read the filing here.
-Anyone not allowed gets `404`, so the case's existence is not disclosed.
+claim that record (spec 0020 scenario 2) while the case is still with the
+complainant's side: being drafted, under scrutiny, or sent back for
+correction, when the filer is changing it. Until registered, the filing is
+the filing side's and its court staff's alone. The corrections asked for and
+the scrutiny timeline (spec 0024 §8.4) stay the filing side's and the court's
+even after registration. Witnesses never read the filing here. Anyone not
+allowed gets `404`, so the case's existence is not disclosed.
 
 Implemented in `apps.cases.access`, which every case view and service uses:
 `require_case_editor` (the filing side below, plus `ensure_editable` for
-writes) and `require_case_viewer` (the filing side; else, once filed,
+writes), `require_case_viewer` (the filing side; else, once registered,
 `case_ids_visible_to`; else `is_court_reader` through
-`apps.organizations.selectors`). The filing side:
+`apps.organizations.selectors`) and `require_filing_reader` (the filing side
+or `is_court_reader`, never other parties; scrutiny's corrections and
+history). The filing side:
 ```python
 viewable = (
     Q(created_by=user)
@@ -1990,7 +1996,62 @@ CREATE INDEX ON representation (advocate_id, is_active);
 - Filer adds accused "John Doe" → new `person` row created with `verification_level=ASSERTED`, never matched
 - Filer adds a company with a PAN that an existing institution has → that institution is linked; its stored details are not returned
 
-## 13. API Summary
+## 13. Access
+
+In the format of spec [`0040`](0040-access-control.md) #5. The rules behind
+it are §9.6; the checks are `apps.cases.access` (`require_case_viewer`,
+`require_case_editor`, `require_filing_reader`). Paths are under `/api/v1/`.
+Every endpoint runs the default gates (0040 #2); none opts out.
+
+### 13.1 Court actions this module declares
+
+None. Court staff only read the filing; scrutiny and registration act through
+their own actions (spec 0024, `scrutiny.*`, `registration.*`).
+
+### 13.2 Access table
+
+| Part | Endpoints | Filing side | Complainant's advocate | Accused side | Accused's advocate | Clerk | Court | Refused with | PRD |
+| --- | --- | :-: | :-: | :-: | :-: | :-: | --- | --- | --- |
+| Look up | `GET case-types/`, `case-types/{case_type}/`, `advocates/?search=` | any user | any user | any user | any user | any user | any user | — | — |
+| Find a case to join | `GET cases/by-number/{case_number}/` (metadata only) | any user, registered cases only | any user | any user | any user | any user | any user | `404 E00105` before registration | `JOIN-08a`, `JOIN-10`, `JOIN-11` |
+| List my filings | `GET cases/` | ✓ creator only | ✗ (empty list) | ✗ (empty list) | ✗ (empty list) | ✗ | ✗ | — | `LIFE-14` |
+| Start a filing | `POST cases/` (draft session; the case is created on first save, §9.1) | any user | any user | any user | any user | ✗ (until office access, 0040 #3.1) | ✗ | — | `FIL-06` |
+| Read the filing | `GET cases/{id}/`, `details/`, `details/{section}/`, `documents/`, `evidence/`, `affidavit/`, `participants/`, `representations/`, `poa-mandates/`, `complaint-pdf/` | ✓ | ✓ | ✓ once registered | ✓ once registered | ✗ (as advocate) | R | `404 E00105` | `ROLE-01`–`ROLE-07`, `JOIN-28`, `ASM-02`, `DET-12` |
+| Edit the filing | `POST cases/{id}/documents/`, `complainants/`, `accused/`, `witnesses/`, `advocates/`, `poa-holders/`, `evidence/`; `PUT details/{section}/`, `affidavit/`; `PATCH`/`DELETE case-participants/{id}/`, `case-documents/{id}/`, `case-evidence/{id}/`; `POST case-documents/{id}/replace/`; `DELETE representations/{id}/`, `poa-mandates/{id}/` | ✓ while editable | ✓ while editable | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E07001`; `409 E07029` outside the correction scope | `ROLE-06`, `ROLE-07`, `LIFE-13` |
+| Check and move on | `POST cases/{id}/validate/`, `submit-for-signing/`, `submit-for-payment/`, `submit-for-scrutiny/`, `return-to-draft/` | ✓ | ✓ | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E07004`; `400 E07005`, `E07006`; `409 E07039` | `LIFE-13`, `SIG-07`, §4 |
+| Prepare the copy to sign | `POST cases/{id}/complaint-pdf/` | ✓ | ✓ | ✗ | ✗ | ✗ | ✗ | `404 E00105`; `409 E07004` | `SIG-03` |
+| Open the copy being signed | `GET cases/{id}/complaint-pdf/signing/` | ✓; also a signatory with no account yet, matched by the number entered for them (`signing.signer_q`, efiling §18) | ✓ | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105` | `SIG-03` |
+| Record a signature | `POST cases/{id}/participants/{id}/sign/` | ✓ for a complainant or PoA holder, whose own e-sign made the signature (the e-sign authorizer lets only them sign) | ✓ records it; never signs for the client (§8) | ✗ | ✗ | ✗ (never signs, `ROLE-08`) | ✗ | `404 E00105`; `409 E07004`; `400 E07008`, `E07027`; `409 E07007` | `SIG-03`, `ROLE-08` |
+| Read the corrections and timeline | `GET cases/{id}/corrections/`, `scrutiny-history/` (spec 0024 #7.5, #7.6) | ✓ | ✓ | ✗ | ✗ | ✗ (as advocate) | R | `404 E00105` | `SCR-*`, 0024 §8.4 |
+| Answer the corrections | `POST cases/{id}/corrections/{flag_id}/explain/`, `corrections/submit/` | ✓ in `PENDING_CORRECTION` | ✓ in `PENDING_CORRECTION` | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E09001`; `409 E09012` | `SCR-*` |
+
+Filing side, columns and marks: 0040 #3 and #5.2. Witnesses are `✗` on every
+row.
+
+### 13.3 Visibility notes
+
+- **Lists:** `GET cases/` lists the cases the caller created (`created_by=me`
+  is the only filter). Widening it to every case the caller may read
+  (`visible_case_ids`, 0040 #4) is open.
+- **Before registration:** the case is the filing side's and its court
+  staff's alone. An accused who claimed their record (spec 0020 scenario 2),
+  and any advocate of an accused, gets `404` on every endpoint above, as on
+  the case's payments (spec 0017 #13).
+- **Court readers by stage:** from the first scrutiny round
+  (`Case.establishment_id`) to registration, anyone holding an establishment
+  action there; once `REGISTERED`, the staff of the case's courtroom
+  (`Case.court_id`). Not before the case is submitted for scrutiny.
+- **Hidden from the accused side:** corrections and the scrutiny timeline,
+  always. Identity proofs (`IDENTITY_PROOF`, `DCM-9`, `DCM-10`) are still
+  served to every reader, in `documents/` and inside `complaint-pdf/`; hiding
+  them from the accused side is open (0040 #4 C-2).
+- **States:** writes only in `DRAFT_IN_PROGRESS`, and in `PENDING_CORRECTION`
+  inside the scope the court opened (§7). In `PENDING_SIGN` the filer calls
+  `return-to-draft` first; from `PENDING_PAYMENT` on, writes are refused.
+- **Open:** a clerk's access waits for office access (`ROLE-02` vs `OFC-03`,
+  0040 Q-1); delete-draft (`LIFE-14`, creator only) has no endpoint.
+
+## 14. API Summary
 
 | Method | Endpoint | Purpose |
 |--------|----------|---------|
@@ -2029,7 +2090,7 @@ CREATE INDEX ON representation (advocate_id, is_active);
 | POST | `/cases/{id}/submit-for-signing` | Advance to signing |
 | POST | `/cases/{id}/participants/{id}/sign` | Record signature |
 
-## 14. References
+## 15. References
 
 - **Spec 0000**: API coding standards
 - **Spec 0005**: User model and authentication

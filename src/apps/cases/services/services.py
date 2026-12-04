@@ -33,7 +33,7 @@ from apps.api.errors import BusinessError
 from apps.files import documents
 
 from .. import errors
-from ..access import ensure_editable, reopens_on_edit, require_case_editor, require_case_viewer
+from ..access import ensure_editable, require_case_editor, require_case_viewer
 from ..models import (
     Case,
     CaseDocument,
@@ -272,29 +272,6 @@ def get_or_create_case(case_or_draft_id, user):
     return case
 
 
-@contextmanager
-def _reopened_if_changed(case, user):
-    """Run a write on the locked ``case``; send it back to draft if the write changed the filing.
-
-    Only for a case waiting for signatures or payment, never filed. A change
-    invalidates every signature (efiling ``LIFE-13``), so they are cleared and
-    the signing package superseded, as ``filing.return_to_draft`` does; the
-    filing is then checked and signed again from ``submit-for-signing``. That
-    is refused, and the write rolled back, while a signature is being made or
-    once a payment has started. A write that changes nothing (an unchanged
-    autosave) leaves the case and its signatures as they are (spec 0021 §7).
-    """
-    if not reopens_on_edit(case):
-        yield
-        return
-    from .filing import reopen_as_draft, signed_content
-
-    before = signed_content(case)
-    yield
-    if signed_content(case) != before:
-        reopen_as_draft(case, user, "Edited after submitting for signing")
-
-
 def lock_case(case):
     """Return ``case`` re-read with its row locked until the transaction ends.
 
@@ -315,8 +292,7 @@ def editing(case, user):
     with transaction.atomic():
         case = lock_case(case)
         ensure_editable(case)
-        with _reopened_if_changed(case, user):
-            yield case
+        yield case
         touch(case, user)
 
 
@@ -326,8 +302,7 @@ def editing_or_creating(case_or_draft_id, user):
     with transaction.atomic():
         case = lock_case(get_or_create_case(case_or_draft_id, user))
         ensure_editable(case)
-        with _reopened_if_changed(case, user):
-            yield case
+        yield case
         touch(case, user)
 
 

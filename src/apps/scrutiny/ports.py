@@ -33,7 +33,7 @@ from django.utils import timezone
 
 from apps.api.errors import BusinessError, define
 from apps.cases import errors as case_errors
-from apps.cases.access import require_case_editor, require_case_viewer
+from apps.cases.access import require_case_editor, require_filing_reader
 from apps.cases.models import Case, CaseDocument, CaseEvidence, CaseStatus
 from apps.cases.services import correction, numbering
 from apps.cases.services.case_types import EvidenceType, get_config
@@ -73,9 +73,10 @@ def workflow_version(case):
 def filing_side_case(case_id, user):
     """Return the case if ``user`` may read it as its filing side, or raise NotFound.
 
-    The case's court staff may read it too (``RLE-06``, ``apps.cases.access``).
+    The case's court staff may read it too (``RLE-06``, ``apps.cases.access``);
+    the accused side never does (#8.4).
     """
-    return require_case_viewer(case_id, user)
+    return require_filing_reader(case_id, user)
 
 
 def filing_side_case_for_action(case_id, user):

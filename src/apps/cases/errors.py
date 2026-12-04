@@ -120,8 +120,3 @@ SIGNED_OLDER_VERSION = define(
 SIGNING_IN_PROGRESS = define(
     "E07039", "A signature on this case is in progress; try again once it finishes.", status=409
 )
-PAYMENT_STARTED = define(
-    "E07040",
-    "A payment on this case has started or been made, so the filing can no longer be changed.",
-    status=409,
-)
