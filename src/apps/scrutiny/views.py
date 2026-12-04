@@ -472,6 +472,26 @@ class CorrectionExplainView(APIView):
         )
 
 
+class CorrectionRerecordView(APIView):
+    """POST /cases/{case_id}/corrections/{flag_id}/rerecord/ — record a flagged oath again at signing (#5.2)."""
+
+    @extend_schema(
+        request=None,
+        responses={
+            201: FlagResponseSerializer,
+            **error_responses(errors.ROUND_NOT_OPEN, errors.RERECORD_NOT_FOR_TARGET),
+        },
+    )
+    def post(self, request, case_id, flag_id):
+        """Answer a flagged oath: its complainant records it again at signing."""
+        permissions.filing_case_for_action(case_id, request.user)
+        response = responses.will_rerecord(case_id, flag_id, request.user)
+        return Response(
+            FlagResponseSerializer(selectors.response_view(response)).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
 class CorrectionSubmitView(APIView):
     """POST /cases/{case_id}/corrections/submit/ — resubmit the corrected case (#5.3)."""
 

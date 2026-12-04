@@ -283,11 +283,13 @@ def _targets_of(flag):
 
 
 class ScrutinyFlagResponse(BaseModel, BaseAuditableModel):
-    """The filer's answer to a raised flag: a correction, re-upload, re-recording or explanation (#3.6).
+    """The filer's answer to a raised flag: a correction, re-upload, re-record choice or explanation (#3.6).
 
     Recorded by ``apps.scrutiny.services.responses`` from the ``apps.cases``
-    change signals or the explain endpoint (#5.2). A flag may get several in
-    one correction; the latest decides whether it is answered.
+    change signals or the explain and rerecord endpoints (#5.2). A flag may get
+    several in one correction; the latest answer decides whether it is
+    answered. ``RERECORDED``, added when the oath is recorded at re-signing, is
+    a record, not an answer.
     """
 
     flag = models.ForeignKey(ScrutinyFlag, on_delete=models.CASCADE, related_name="responses")
@@ -330,8 +332,11 @@ class ScrutinyFlagResponse(BaseModel, BaseAuditableModel):
                 errors["kind"] = "Only a field or section flag is corrected."
             elif self.kind == ResponseKind.REUPLOADED and target != FlagTarget.DOCUMENT:
                 errors["kind"] = "Only a document flag is re-uploaded."
-            elif self.kind == ResponseKind.RERECORDED and target != FlagTarget.OATH:
-                errors["kind"] = "Only an oath flag is re-recorded."
+            elif (
+                self.kind in (ResponseKind.WILL_RERECORD, ResponseKind.RERECORDED)
+                and target != FlagTarget.OATH
+            ):
+                errors["kind"] = "Only an oath flag is recorded again."
         if errors:
             raise ValidationError(errors)
 

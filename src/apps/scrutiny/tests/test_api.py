@@ -342,6 +342,31 @@ def test_filer_corrects_and_resubmits(case, officer, filer):
     assert error_codes(response) == {None: ["E09001"]}
 
 
+def test_filer_chooses_to_record_a_flagged_oath_again(case, officer, filer, monkeypatch):
+    monkeypatch.setattr(ports, "oath_required", lambda case: True)
+    monkeypatch.setattr(ports, "oaths", lambda case: [{"id": "oath-1", "complainant": "Prateek"}])
+    oath = flags.draft(
+        case.pk, officer, target_type=FlagTarget.OATH, target_ref="oath-1", note="Inaudible."
+    )[0]
+    amount = draft_field(case, officer, "CHQ-3[0]")[0]
+    client_for(officer).post(url(case, "send-back"))
+    client = client_for(filer)
+    view = client.get(filer_url(case, "corrections")).json()
+    answers = {item["id"]: item["answers"] for item in view["flags"]}
+    assert answers == {
+        str(oath.pk): [ResponseKind.WILL_RERECORD, ResponseKind.EXPLAINED],
+        str(amount.pk): [ResponseKind.EXPLAINED],
+    }
+
+    response = client.post(filer_url(case, "corrections", str(amount.pk), "rerecord"))
+    assert (response.status_code, error_codes(response)) == (400, {None: ["E09023"]})
+    response = client.post(filer_url(case, "corrections", str(oath.pk), "rerecord"))
+    assert (response.status_code, response.json()["kind"]) == (201, ResponseKind.WILL_RERECORD)
+    assert response.json()["contested"] is False
+    oath.refresh_from_db()
+    assert oath.status == FlagStatus.RESPONDED
+
+
 def test_filer_corrects_through_the_filing_endpoints(case, officer, filer, document, settings):
     """The whole round trip: send back, correct and re-upload in apps.cases, resubmit (#5)."""
     settings.STORAGES = {
@@ -445,6 +470,7 @@ def test_court_readers_cannot_act_for_the_filer(case, officer):
     explain = filer_url(case, "corrections", str(flag.pk), "explain")
     for response in (
         client.post(explain, {"note": "The amount is right."}),
+        client.post(filer_url(case, "corrections", str(flag.pk), "rerecord")),
         client.post(filer_url(case, "corrections", "submit")),
     ):
         assert (response.status_code, error_codes(response)) == (404, {None: ["E00105"]})

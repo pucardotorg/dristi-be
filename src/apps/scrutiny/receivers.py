@@ -4,8 +4,9 @@ Until the 0011 engine sends ``state_entered``, a round opens when a case is
 saved in a stage status (``ports.STATUS_STAGE``). ``open_round`` returns the
 open round when there is one, so every other save in that status is a no-op.
 
-The filer's corrections, re-uploads and re-recorded oaths are recorded from the ``apps.cases``
-change signals, sent inside the write's transaction.
+The filer's corrections and re-uploads, and an oath recorded again at
+re-signing, are recorded from the ``apps.cases`` change signals, sent inside
+the write's transaction.
 """
 
 from django.db.models.signals import post_save
@@ -39,5 +40,5 @@ def record_document_replaced(sender, case_id, old_document_id, new_document_id, 
 
 @receiver(case_oath_recorded, dispatch_uid="scrutiny_record_oath_recorded")
 def record_oath_recorded(sender, case_id, oath_id, actor, **kwargs):
-    """Answer the raised flag on the oath recorded again (#5.2)."""
+    """Note on its flag an oath the filer chose to record again, once recorded at signing (#5.2)."""
     responses.record_oath_recorded(case_id, oath_id, actor)

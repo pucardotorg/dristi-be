@@ -67,6 +67,8 @@ EXPLANATION_REQUIRED = define("E09011", "An explanation needs a note.")
 NOTHING_TO_RESUBMIT = define("E09012", "Make a change before resubmitting.", status=409)
 # A flag sent back at Scrutiny is not answered; raised with the ids (#5.3).
 FLAGS_UNANSWERED = define("E09022", "Answer every flag before resubmitting.", status=409)
+# Choosing to record again at signing on a flag that is not on an oath (#5.2).
+RERECORD_NOT_FOR_TARGET = define("E09023", "Only a flagged oath can be recorded again.")
 
 # Advisory checks (#2.4). Logged, never returned: a failure degrades the detail
 # to one CHECKS_UNAVAILABLE alert instead of blocking the screen.

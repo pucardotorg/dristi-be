@@ -446,6 +446,10 @@ class CorrectionItemSerializer(serializers.Serializer):
     auto_marked_by = serializers.UUIDField(allow_null=True)
     response = FlagResponseSerializer(allow_null=True)
     open = serializers.BooleanField(help_text="Whether its target may be changed now.")
+    answers = serializers.ListField(
+        child=serializers.ChoiceField(choices=ResponseKind.choices),
+        help_text="Answers given directly: EXPLAINED for every item; an oath also WILL_RERECORD.",
+    )
 
 
 class CorrectionsSerializer(serializers.Serializer):

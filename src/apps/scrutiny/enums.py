@@ -65,9 +65,23 @@ class FlagStatus(models.TextChoices):
 
 
 class ResponseKind(models.TextChoices):
-    """How the filer answered a raised flag (#3.6, #5.2)."""
+    """How the filer answered a raised flag, and an oath recorded again at signing (#3.6, #5.2).
+
+    ``RERECORDED`` is a record added at re-signing, after the correction: it is
+    not an answer and does not change the flag's status (see ``ANSWERS``).
+    """
 
     CORRECTED = "CORRECTED", "Corrected"
     REUPLOADED = "REUPLOADED", "Re-uploaded"
-    RERECORDED = "RERECORDED", "Re-recorded"
+    WILL_RERECORD = "WILL_RERECORD", "To be recorded again at signing"
     EXPLAINED = "EXPLAINED", "Explained"
+    RERECORDED = "RERECORDED", "Re-recorded"
+
+
+# The responses that answer a flag; the latest of them decides its status (#5.2).
+ANSWERS = (
+    ResponseKind.CORRECTED,
+    ResponseKind.REUPLOADED,
+    ResponseKind.WILL_RERECORD,
+    ResponseKind.EXPLAINED,
+)

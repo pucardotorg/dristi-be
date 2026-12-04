@@ -99,18 +99,110 @@ def test_putting_the_flagged_document_back_unanswers_the_flag(
     assert status_of(flag) == FlagStatus.RAISED
 
 
-def test_re_recording_an_oath_answers_its_flag(case, officer, filer, monkeypatch):
+@pytest.fixture
+def oaths(monkeypatch):
     monkeypatch.setattr(ports, "oath_required", lambda case: True)
-    monkeypatch.setattr(ports, "oaths", lambda case: [{"id": "oath-1", "complainant": "Prateek"}])
-    flag = flags.draft(
-        case.pk, officer, target_type=FlagTarget.OATH, target_ref="oath-1", note="Inaudible."
+    monkeypatch.setattr(
+        ports,
+        "oaths",
+        lambda case: [
+            {"id": "oath-1", "complainant": "Prateek"},
+            {"id": "oath-2", "complainant": "Asha"},
+        ],
+    )
+
+
+@pytest.fixture
+def signing(monkeypatch):
+    """Capture the oaths scrutiny asks cases to record again at signing."""
+    sent = []
+
+    def send_to_signing(case, oaths_to_record=()):
+        sent.append(list(oaths_to_record))
+        case.status = CaseStatus.PENDING_SIGN
+        case.save()
+
+    monkeypatch.setattr(ports, "send_to_signing", send_to_signing)
+    return sent
+
+
+def flag_oath(case, officer, oath_id="oath-1"):
+    return flags.draft(
+        case.pk, officer, target_type=FlagTarget.OATH, target_ref=oath_id, note="Inaudible."
     )[0]
+
+
+def kinds(flag):
+    return [response.kind for response in flag.responses.all()]
+
+
+def test_a_recording_during_correction_does_not_answer_an_oath(case, officer, filer, oaths):
+    flag = flag_oath(case, officer)
     rounds.send_back(case.pk, officer)
-    case_oath_recorded.send(sender=None, case_id=case.pk, oath_id="other", actor=filer)
-    assert status_of(flag) == FlagStatus.RAISED
     case_oath_recorded.send(sender=None, case_id=case.pk, oath_id="oath-1", actor=filer)
+    assert status_of(flag) == FlagStatus.RAISED
+    assert kinds(flag) == []
+
+
+def test_record_again_at_signing_answers_an_oath(case, officer, filer, oaths):
+    flag = flag_oath(case, officer)
+    rounds.send_back(case.pk, officer)
+    responses.will_rerecord(case.pk, flag.pk, filer)
     assert status_of(flag) == FlagStatus.RESPONDED
-    assert flag.responses.get().kind == ResponseKind.RERECORDED
+    # Switching to keep as filed and back keeps the latest answer.
+    responses.explain(case.pk, flag.pk, filer, "The recording is clear.")
+    responses.will_rerecord(case.pk, flag.pk, filer)
+    assert status_of(flag) == FlagStatus.RESPONDED
+    assert kinds(flag) == [
+        ResponseKind.WILL_RERECORD,
+        ResponseKind.EXPLAINED,
+        ResponseKind.WILL_RERECORD,
+    ]
+
+
+def test_only_an_oath_flag_is_recorded_again(case, officer, filer):
+    flag = draft_field(case, officer, "CHQ-3[0]")[0]
+    rounds.send_back(case.pk, officer)
+    with pytest.raises(BusinessError) as excinfo:
+        responses.will_rerecord(case.pk, flag.pk, filer)
+    assert code(excinfo) == "E09023"
+    assert status_of(flag) == FlagStatus.RAISED
+
+
+def test_resubmission_asks_only_for_the_oaths_to_record_again(case, officer, filer, oaths, signing):
+    again = flag_oath(case, officer, "oath-1")
+    kept = flag_oath(case, officer, "oath-2")
+    rounds.send_back(case.pk, officer)
+    responses.explain(case.pk, again.pk, filer, "Clear.")
+    responses.will_rerecord(case.pk, again.pk, filer)
+    responses.will_rerecord(case.pk, kept.pk, filer)
+    responses.explain(case.pk, kept.pk, filer, "The recording is clear.")
+    responses.submit_correction(case.pk, filer)
+    assert signing == [["oath-1"]]
+
+
+def test_the_oath_recorded_at_signing_is_noted_on_its_flag(case, officer, filer, oaths, signing):
+    again = flag_oath(case, officer, "oath-1")
+    kept = flag_oath(case, officer, "oath-2")
+    rounds.send_back(case.pk, officer)
+    responses.will_rerecord(case.pk, again.pk, filer)
+    responses.explain(case.pk, kept.pk, filer, "The recording is clear.")
+    responses.submit_correction(case.pk, filer)
+    for oath_id in ("oath-1", "oath-2", "other"):
+        case_oath_recorded.send(sender=None, case_id=case.pk, oath_id=oath_id, actor=filer)
+    assert (status_of(again), kinds(again)) == (
+        FlagStatus.RESPONDED,
+        [ResponseKind.WILL_RERECORD, ResponseKind.RERECORDED],
+    )
+    # Kept as filed: a recording is not asked for, and one made anyway is not noted.
+    assert kinds(kept) == [ResponseKind.EXPLAINED]
+    # A second recording of the same oath is not noted twice.
+    case_oath_recorded.send(sender=None, case_id=case.pk, oath_id="oath-1", actor=filer)
+    assert kinds(again) == [ResponseKind.WILL_RERECORD, ResponseKind.RERECORDED]
+
+
+def test_a_first_recording_is_ignored(case, filer):
+    case_oath_recorded.send(sender=None, case_id=case.pk, oath_id="oath-1", actor=filer)
 
 
 # Resubmission (#5.3)

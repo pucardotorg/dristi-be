@@ -28,6 +28,11 @@ urlpatterns = [
         name="case-corrections-explain",
     ),
     path(
+        "cases/<uuid:case_id>/corrections/<uuid:flag_id>/rerecord/",
+        views.CorrectionRerecordView.as_view(),
+        name="case-corrections-rerecord",
+    ),
+    path(
         "cases/<uuid:case_id>/scrutiny-history/",
         views.FilerHistoryView.as_view(),
         name="case-scrutiny-history",

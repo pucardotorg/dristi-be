@@ -22,7 +22,7 @@ from apps.organizations.models import Organization
 from . import case_selectors, ports
 from . import court_actions as actions
 from .checks.service import evaluate_checks
-from .enums import FlagStatus, FlagTarget, ResponseKind, RoundDecision, RoundStage
+from .enums import ANSWERS, FlagStatus, FlagTarget, ResponseKind, RoundDecision, RoundStage
 from .models import ScrutinyFlag, ScrutinyRound
 
 TABS = ("registry", "advocate", "closed")
@@ -83,8 +83,9 @@ def response_view(response):
 
 
 def _last_response(flag):
-    responses = list(flag.responses.all())
-    return responses[-1] if responses else None
+    """Return the flag's latest answer, skipping an oath's ``RERECORDED`` record (#5.2)."""
+    answers = [response for response in flag.responses.all() if response.kind in ANSWERS]
+    return answers[-1] if answers else None
 
 
 def _chain(flag):
@@ -691,6 +692,17 @@ def _entry(kind, at, text, round_=None):
 # Filer correction view (#7.6)
 
 
+def _direct_answers(flag):
+    """The answers the filer gives an item directly, besides changing it (#5.2).
+
+    Every item may be explained. A flagged oath offers *Record again at
+    signing* (``WILL_RERECORD``) and *Keep as filed* (``EXPLAINED``).
+    """
+    if flag.target_type == FlagTarget.OATH:
+        return [ResponseKind.WILL_RERECORD, ResponseKind.EXPLAINED]
+    return [ResponseKind.EXPLAINED]
+
+
 def corrections(case):
     """Return the items of the latest send back, as the filing side corrects them.
 
@@ -738,6 +750,7 @@ def corrections(case):
             "auto_marked_by": flag.auto_marked_by_id,
             "response": response_view(response) if response else None,
             "open": flag.target_ref in scoped[flag.target_type],
+            "answers": _direct_answers(flag),
         }
         group = "document_issues" if flag.target_type == FlagTarget.DOCUMENT else "flags"
         view[group].append(item)
