@@ -12,6 +12,7 @@ from apps.organizations.tests.court_factories import (
     make_role,
     make_user,
 )
+from apps.users.models import User
 
 from . import court_actions as actions
 
@@ -101,5 +102,9 @@ class MyCourtRolesTests(TwoCourtsMixin, APITestCase):
 
     def test_unregistered_account_may_call_it(self):
         """Any signed-in account may call it, not only those past the citizen wizard."""
-        self.assertFalse(self.user.is_registration_complete)
-        self.assertEqual(self.client.get(URL).status_code, status.HTTP_200_OK)
+        unregistered = User.objects.create_user(mobile_number="+919100000999")
+        self.assertFalse(unregistered.is_registration_complete)
+        self.client.force_authenticate(unregistered)
+        response = self.client.get(URL)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.json()["establishments"], [])
