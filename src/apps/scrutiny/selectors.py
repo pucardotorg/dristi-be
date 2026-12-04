@@ -88,6 +88,13 @@ def _last_response(flag):
     return answers[-1] if answers else None
 
 
+def _rerecorded(flag):
+    """Return the ``RERECORDED`` record after the flag's latest answer, or None."""
+    responses = list(flag.responses.all())
+    latest = responses[-1] if responses else None
+    return latest if latest is not None and latest.kind == ResponseKind.RERECORDED else None
+
+
 def _chain(flag):
     """Return the earlier flags this one raises again, newest first."""
     history, item = [], flag.carried_from
@@ -594,11 +601,51 @@ def _sent_items(round_):
     ]
 
 
+def _history_item(flag):
+    """One item of a send back: what was wrong and how the filer answered in that round."""
+    answer = None if flag.status == FlagStatus.RAISED else _last_response(flag)
+    return {
+        "flag_id": flag.pk,
+        "target_type": flag.target_type,
+        "target_label": flag.target_label,
+        "reason_code": flag.reason_code,
+        "note": flag.note,
+        "value_at_flag": flag.value_at_flag,
+        "answer": {
+            "kind": answer.kind if answer else None,
+            "text": _answer_text(flag, answer),
+            "at": answer.responded_at if answer else None,
+            "note": answer.note if answer else "",
+        },
+    }
+
+
+def _answer_text(flag, answer):
+    """``corrected 13 Jul``, ``kept as filed 13 Jul``, ``not answered`` (#7.5)."""
+    if answer is None:
+        return "not answered"
+    if answer.kind == ResponseKind.WILL_RERECORD:
+        recorded = _rerecorded(flag)
+        if recorded is None:
+            return "to be recorded again at signing"
+        return f"re-recorded {_day(recorded.responded_at)}"
+    if answer.kind == ResponseKind.EXPLAINED and flag.target_type == FlagTarget.OATH:
+        return f"kept as filed {_day(answer.responded_at)}"
+    verb = {
+        ResponseKind.CORRECTED: "corrected",
+        ResponseKind.REUPLOADED: "re-uploaded",
+        ResponseKind.EXPLAINED: "explained",
+    }[answer.kind]
+    return f"{verb} {_day(answer.responded_at)}"
+
+
 def history(case, for_filer=False):
     """Return the round timeline and its header summary (#7.5).
 
     The filing side sees the same timeline without the court staff's names.
-    It holds the case's events only: there is no history for each flag.
+    Each send back lists its items with what was wrong and the filer's answer
+    in that round. There is no separate trail for a flag across rounds: a flag
+    raised again is a new item under the next send back.
     """
     rounds = list(
         ScrutinyRound.objects.filter(case=case)
@@ -653,14 +700,14 @@ def _round_entries(case, round_, previous, for_filer):
         entries.append(_entry("STARTED", round_.started_at, started, round_))
     if round_.decision == RoundDecision.SENT_BACK and scrutiny:
         items = _sent_items(round_)
-        entries.append(
-            _entry(
-                "SENT_BACK",
-                round_.decided_at,
-                f"Sent back with {_items(len(items))} · round {round_.number}",
-                round_,
-            )
+        entry = _entry(
+            "SENT_BACK",
+            round_.decided_at,
+            f"Sent back with {_items(len(items))} · round {round_.number}",
+            round_,
         )
+        entry["items"] = [_history_item(flag) for flag in items]
+        entries.append(entry)
     elif round_.decision == RoundDecision.SENT_BACK:
         entry = _entry(
             "SENT_BACK_AT_REGISTRATION", round_.decided_at, "Sent back at registration", round_

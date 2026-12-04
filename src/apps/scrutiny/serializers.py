@@ -414,6 +414,29 @@ class RegistrationDetailSerializer(serializers.Serializer):
 # Responses: history and correction (#7.5, #7.6)
 
 
+class HistoryAnswerSerializer(serializers.Serializer):
+    """How the filer answered an item in that round."""
+
+    kind = serializers.ChoiceField(choices=ResponseKind.choices, allow_null=True)
+    text = serializers.CharField(
+        help_text='"corrected 13 Jul", "to be recorded again at signing", "not answered"'
+    )
+    at = serializers.DateTimeField(allow_null=True)
+    note = serializers.CharField(allow_blank=True, help_text="The explanation, if explained.")
+
+
+class HistoryItemSerializer(serializers.Serializer):
+    """One item of a send back: what was wrong and the answer."""
+
+    flag_id = serializers.UUIDField()
+    target_type = serializers.ChoiceField(choices=FlagTarget.choices)
+    target_label = serializers.CharField()
+    reason_code = serializers.CharField(allow_blank=True)
+    note = serializers.CharField(allow_blank=True)
+    value_at_flag = serializers.JSONField(allow_null=True)
+    answer = HistoryAnswerSerializer()
+
+
 class HistoryEntrySerializer(serializers.Serializer):
     """One line of the round timeline."""
 
@@ -423,6 +446,9 @@ class HistoryEntrySerializer(serializers.Serializer):
     round = serializers.IntegerField(allow_null=True)
     stage = serializers.CharField(allow_null=True)
     comment = serializers.CharField(required=False)
+    items = HistoryItemSerializer(
+        many=True, required=False, help_text="A send back at Scrutiny: the items it raised."
+    )
 
 
 class HistorySerializer(serializers.Serializer):
