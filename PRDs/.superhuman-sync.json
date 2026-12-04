@@ -14,10 +14,217 @@
     "efiling.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-O7TYrxMn-4",
       "title": "E-Filing",
-      "contentHash": "a32bd8b3035d",
-      "pageUpdatedAt": 1796303653.008,
+      "contentHash": "125a39e2633e",
+      "pageUpdatedAt": 1796373537.644,
       "calloutElementId": "cl-sUwstgBvn-",
-      "note": "2026-11-10: patched in place (table cells and text blocks), no rebuild; sections hashes not recomputed. 2026-11-17 v50.16: Status line, callout and DCM-12 cells (grid-TpBE7PtM6j) patched in place. 2026-11-18 v50.17: Status line, callout, §5 police-station sentence, §8 persons-responsible line (new block), §20.2 batch 21 patched; ACC-3 row deleted and ACC-14 cell updated (grid-FAAg6kHyer); WIT-8 row added (grid-s22EreNnJR). 2026-11-19: patched in place to v50.19 (ACC-6/7, ACC-16/17, JUR-7/8, missing contacts, batch 22). Hash is of the committed file; the working copy also holds uncommitted PSS Act edits (v50.18) from another session, not synced. 2026-11-23: NOT synced. The page was edited on 2026-11-19 20:36 IST by Ashish Yadav (ashish.y@beehyv.com), after the last recorded sync; local is at v50.33 (PSS Act scope, LIT-2/LIT-17, date and IFSC validations, Visible-when wording, tooltips, JUR-9/11, synopsis field IDs). Resolve with the owner before overwriting. 2026-11-23 (later): owner approved overwriting Ashish Yadav's 2026-11-19 page edit. Patched in place to v50.33: status line and callout (v50.18 entry added too), §1 scope, CHQ-11, §11 delay paragraph, §14 natively-digital paragraph, §16.1 printed labels rebuilt as new blocks; cells changed in the LIT, ADV, ACC, CHQ, LDN, JUR, DCM-5 and SYN grids (single-code cells written as plain text, since one code mark is stored literally). `sections` not recorded. 2026-11-27: patched in place to v50.34 (Status line, callout, PRY-1 Type cell in grid-UGBc7eKxqI). 2026-11-28: patched in place to v50.36 (status, callout, §16.4 rows 1.2/1.3/2.1–2.4/3.2, §16.8 ACC-14…23 row, §16.9 link/case table/what-to-look-at, §20.2 batch 23). 2026-12-01: patched in place to v50.37 (status, callout, §16.5 cover row in grid-cwdaKe_cJN, §16.8 row in grid-6YdSR6hTWf). 2026-12-03: owner approved overwriting the page edit of 2026-12-02. Patched in place to v50.47 from the committed file, which leaves out the JUR-9 +16 days change (v50.38, v50.40, Q-7, legal basis paragraph): that stays uncommitted in the working copy, not synced. Cells: LIT-17, ACC-4/13/23, CHQ-10, LDN-1/1a/3/8, JUR-5/6a, WIT-8, Q-1; rows added: SYN-2a (appended at the end of the SYN table, not after SYN-1/2), Q-8; status, callout, §15 note, batch 17."
+      "note": "2026-11-10: patched in place (table cells and text blocks), no rebuild; sections hashes not recomputed. 2026-11-17 v50.16: Status line, callout and DCM-12 cells (grid-TpBE7PtM6j) patched in place. 2026-11-18 v50.17: Status line, callout, §5 police-station sentence, §8 persons-responsible line (new block), §20.2 batch 21 patched; ACC-3 row deleted and ACC-14 cell updated (grid-FAAg6kHyer); WIT-8 row added (grid-s22EreNnJR). 2026-11-19: patched in place to v50.19 (ACC-6/7, ACC-16/17, JUR-7/8, missing contacts, batch 22). Hash is of the committed file; the working copy also holds uncommitted PSS Act edits (v50.18) from another session, not synced. 2026-11-23: NOT synced. The page was edited on 2026-11-19 20:36 IST by Ashish Yadav (ashish.y@beehyv.com), after the last recorded sync; local is at v50.33 (PSS Act scope, LIT-2/LIT-17, date and IFSC validations, Visible-when wording, tooltips, JUR-9/11, synopsis field IDs). Resolve with the owner before overwriting. 2026-11-23 (later): owner approved overwriting Ashish Yadav's 2026-11-19 page edit. Patched in place to v50.33: status line and callout (v50.18 entry added too), §1 scope, CHQ-11, §11 delay paragraph, §14 natively-digital paragraph, §16.1 printed labels rebuilt as new blocks; cells changed in the LIT, ADV, ACC, CHQ, LDN, JUR, DCM-5 and SYN grids (single-code cells written as plain text, since one code mark is stored literally). `sections` not recorded. 2026-11-27: patched in place to v50.34 (Status line, callout, PRY-1 Type cell in grid-UGBc7eKxqI). 2026-11-28: patched in place to v50.36 (status, callout, §16.4 rows 1.2/1.3/2.1–2.4/3.2, §16.8 ACC-14…23 row, §16.9 link/case table/what-to-look-at, §20.2 batch 23). 2026-12-01: patched in place to v50.37 (status, callout, §16.5 cover row in grid-cwdaKe_cJN, §16.8 row in grid-6YdSR6hTWf). 2026-12-03: owner approved overwriting the page edit of 2026-12-02. Patched in place to v50.47 from the committed file, which leaves out the JUR-9 +16 days change (v50.38, v50.40, Q-7, legal basis paragraph): that stays uncommitted in the working copy, not synced. Cells: LIT-17, ACC-4/13/23, CHQ-10, LDN-1/1a/3/8, JUR-5/6a, WIT-8, Q-1; rows added: SYN-2a (appended at the end of the SYN table, not after SYN-1/2), Q-8; status, callout, §15 note, batch 17. 2026-12-04: rebuilt at v50.59 (owner approved clearing the page; comments lost). Callout kept (cl-sUwstgBvn-); three live views re-created in §20.1. Section elementIds are each chunk's first block.",
+      "sections": [
+        {
+          "key": "# E-Filing",
+          "elementId": "cl-AG4HdgzGTi",
+          "hash": "aba2e62d35fc"
+        },
+        {
+          "key": "1",
+          "elementId": "cl-JNr8xKyrCG",
+          "hash": "3844a9055e91"
+        },
+        {
+          "key": "2",
+          "elementId": "cl-G9Im-pRpGK",
+          "hash": "94e407b78c37"
+        },
+        {
+          "key": "3",
+          "elementId": "cl-e00UQ4dkE8",
+          "hash": "ff0e47278196"
+        },
+        {
+          "key": "## Sources and precedence",
+          "elementId": "cl-ka2WWCcowJ",
+          "hash": "85aa5944b4f0"
+        },
+        {
+          "key": "# 1. Scope",
+          "elementId": "cl-yMqYXmHLJP",
+          "hash": "ee12bcd19fcd"
+        },
+        {
+          "key": "# 2. Entry context",
+          "elementId": "cl-akivRdiW97",
+          "hash": "b58a5ea45656"
+        },
+        {
+          "key": "# 3. Roles and permissions",
+          "elementId": "cl-Wu0WJt6UGi",
+          "hash": "45ca3188d6d1"
+        },
+        {
+          "key": "# 4. Case lifecycle",
+          "elementId": "cl-qk2QDid3bg",
+          "hash": "668ec7e2d2d7"
+        },
+        {
+          "key": "# 5. Form structure",
+          "elementId": "cl-R7A8Es5B8Q",
+          "hash": "9344cee5b94c"
+        },
+        {
+          "key": "# 6. Litigant (Complainant) Details — `LIT`",
+          "elementId": "cl-7YqqkjDIxE",
+          "hash": "7fbff584b467"
+        },
+        {
+          "key": "# 7. Advocate Details — `ADV`",
+          "elementId": "cl-Xe7XMyfWm4",
+          "hash": "9851f3675147"
+        },
+        {
+          "key": "# 8. Accused Details — `ACC`",
+          "elementId": "cl-Xuk9x9HRZF",
+          "hash": "eca471300659"
+        },
+        {
+          "key": "# 9. Cheque and Return Memo — `CHQ`",
+          "elementId": "cl-ruy4mshhEe",
+          "hash": "578b088b53a6"
+        },
+        {
+          "key": "# 10. Legal Demand Notice — `LDN`",
+          "elementId": "cl-XDDBzp18GZ",
+          "hash": "0d5a373503f0"
+        },
+        {
+          "key": "# 11. Jurisdiction & Limitation — `JUR`",
+          "elementId": "cl-jEsCbMlou9",
+          "hash": "d8aed41288e8"
+        },
+        {
+          "key": "# 12. ADR, Prayer, Other Details — `PRY`",
+          "elementId": "cl-DxiAiT_bP-",
+          "hash": "c54c2e6f11f1"
+        },
+        {
+          "key": "# 13. Witness Details — `WIT`",
+          "elementId": "cl-HA7vQrHDmN",
+          "hash": "406a4c61b0c5"
+        },
+        {
+          "key": "# 14. Documents — `DCM`",
+          "elementId": "cl-doETCk6BNF",
+          "hash": "6a4462badb28"
+        },
+        {
+          "key": "# 14b. Affidavit — `PRY-4`",
+          "elementId": "cl-X0kw7kPeAF",
+          "hash": "796184692a4e"
+        },
+        {
+          "key": "# 15. Synopsis — `SYN`",
+          "elementId": "cl-W2QF5S-fhT",
+          "hash": "dd8ba72fd0a2"
+        },
+        {
+          "key": "# 16. Generated complaint PDF — `DOC`",
+          "elementId": "cl-6bbvq5Fluj",
+          "hash": "6c3fc937ced8"
+        },
+        {
+          "key": "## 16.4 The document, in print order — `DOC-06`",
+          "elementId": "cl-80EK5LxFZh",
+          "hash": "40c2415dcfa6"
+        },
+        {
+          "key": "## 16.8 Where the printed document differs from the flow",
+          "elementId": "cl-a-hbqJc6WU",
+          "hash": "f299088de216"
+        },
+        {
+          "key": "# 17. Prefilled text templates (verbatim, `Templates (1).pdf`)",
+          "elementId": "cl-y30NmmHy9e",
+          "hash": "6ead36cf8b15"
+        },
+        {
+          "key": "# 18. Signing — `SIG`",
+          "elementId": "cl-EDcN5XdGVU",
+          "hash": "c9cf8f912152"
+        },
+        {
+          "key": "## 18.3 Signing SMS — `SIG-11`",
+          "elementId": "cl-T_1IvD6HSY",
+          "hash": "e7fb12d40f75"
+        },
+        {
+          "key": "# 19. Payment — `PAY`",
+          "elementId": "cl-XFfJPY03ff",
+          "hash": "9a45b158ff20"
+        },
+        {
+          "key": "# 20. Pending tasks, notifications and events; decisions log",
+          "elementId": "cl-jrTWXtcuk9",
+          "hash": "49484d5ed9a3"
+        },
+        {
+          "key": "view: Pending tasks (Citizen-Side) — E-Filing",
+          "elementId": "table-GVAEXKidoO",
+          "hash": null
+        },
+        {
+          "key": "30",
+          "elementId": "cl-jLfbrUSOPh",
+          "hash": "b0b69338bbd7"
+        },
+        {
+          "key": "view: Notifications — E-Filing",
+          "elementId": "table-xX2xOthPMB",
+          "hash": null
+        },
+        {
+          "key": "32",
+          "elementId": "cl-B9VZAtEida",
+          "hash": "57d5e6193c58"
+        },
+        {
+          "key": "view: Events — E-Filing",
+          "elementId": "table-8OTXFJjXuK",
+          "hash": null
+        },
+        {
+          "key": "34",
+          "elementId": "cl-e0lccKwNTV",
+          "hash": "b124b242e620"
+        },
+        {
+          "key": "## 20.2 Owner decisions log",
+          "elementId": "cl-OZIqzzj96_",
+          "hash": "780cd24ee82e"
+        },
+        {
+          "key": "36",
+          "elementId": "cl-ZAGZcppsKn",
+          "hash": "0ae008a1710d"
+        },
+        {
+          "key": "# 21. Open questions — `Q`",
+          "elementId": "cl-tfpk917Hyu",
+          "hash": "a591a5c9d634"
+        },
+        {
+          "key": "# 22. Interaction patterns from the prototype",
+          "elementId": "cl-5HT2dnfFR5",
+          "hash": "7b60c5ad3251"
+        },
+        {
+          "key": "# 23. Glossary",
+          "elementId": "cl-620z4OZDiC",
+          "hash": "85b848f8de7d"
+        },
+        {
+          "key": "# 24. Enhancements",
+          "elementId": "cl-CyJUc2e9eV",
+          "hash": "8d5c63d8bd8a"
+        }
+      ]
     },
     "case-numbers.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-w5J9rG6X75",
@@ -314,10 +521,97 @@
     "cognizance-cheat-sheet.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-zUmlu_ENev",
       "title": "Cognizance Cheat Sheet",
-      "contentHash": "e76713954be7",
-      "pageUpdatedAt": 1794143683.812,
+      "contentHash": "3920e62eddfb",
+      "pageUpdatedAt": 1796372620.527,
       "calloutElementId": "cl-i7saWBgj1-",
-      "note": "2026-11-08: '-handover' file names replaced in place on the page (text and table cells), no rebuild. Links on pages with comments (account-creation, efiling, join-a-case, cognizance-cheat-sheet, scrutiny-registration, some status lines) show the new name but still point at the old -handover.md target. sections hashes not recomputed."
+      "note": "2026-11-08: '-handover' file names replaced in place on the page (text and table cells), no rebuild. Links on pages with comments (account-creation, efiling, join-a-case, cognizance-cheat-sheet, scrutiny-registration, some status lines) show the new name but still point at the old -handover.md target. sections hashes not recomputed. 2026-12-04: rebuilt (owner approved clearing the page; comments lost). Callout kept (cl-i7saWBgj1-); four live views re-created.",
+      "sections": [
+        {
+          "key": "# Cognizance Cheat Sheet",
+          "elementId": "cl-6JxJkmPGLx",
+          "hash": "d40e26fa4318"
+        },
+        {
+          "key": "## 1. Context",
+          "elementId": "cl-kAxtwdywX8",
+          "hash": "bb8b598d3ad8"
+        },
+        {
+          "key": "## 2. Where it lives",
+          "elementId": "cl-htoQhMjJkD",
+          "hash": "59faf3ff2abd"
+        },
+        {
+          "key": "## 3. What makes a case appear",
+          "elementId": "cl-KzCJBtpk_8",
+          "hash": "8b1716f813b3"
+        },
+        {
+          "key": "view: Pending tasks (Court Side) — Cognizance",
+          "elementId": "table-e71kC5HbBe",
+          "hash": null
+        },
+        {
+          "key": "5",
+          "elementId": "cl-rXtPb8y3gp",
+          "hash": "380c20e1d391"
+        },
+        {
+          "key": "## 4. Fields",
+          "elementId": "cl-rbL4LoqGdq",
+          "hash": "0370c0d7647b"
+        },
+        {
+          "key": "## 5. Files",
+          "elementId": "cl-fQzw1CK3dM",
+          "hash": "410e295b8fe2"
+        },
+        {
+          "key": "## 6. Actions",
+          "elementId": "cl-GhP-E_h4Wm",
+          "hash": "4161e9f04562"
+        },
+        {
+          "key": "## 7. Linked records",
+          "elementId": "cl-mPDTFTBCim",
+          "hash": "a699434aa65c"
+        },
+        {
+          "key": "view: Pending tasks (Citizen-Side) — Cognizance",
+          "elementId": "table-WgPYXB52Sp",
+          "hash": null
+        },
+        {
+          "key": "### Notifications",
+          "elementId": "cl-H8B2eW7jsI",
+          "hash": "65ac5c2cf5a5"
+        },
+        {
+          "key": "view: Notifications — Cognizance",
+          "elementId": "table-fBMgTiWA87",
+          "hash": null
+        },
+        {
+          "key": "### Events",
+          "elementId": "cl-s-fYNvz4Tk",
+          "hash": "72199396868f"
+        },
+        {
+          "key": "view: Events — Cognizance",
+          "elementId": "table-YZVgNFmwOP",
+          "hash": null
+        },
+        {
+          "key": "15",
+          "elementId": "edl-H_nWcOn8jI",
+          "hash": "cb3f91d54eee"
+        },
+        {
+          "key": "## 8. Open questions",
+          "elementId": "cl-f5f1np4dYK",
+          "hash": "67a6f02eb5ca"
+        }
+      ]
     },
     "process.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-7id_OHaaSJ",
@@ -562,32 +856,107 @@
     "scrutiny-registration.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-h9S6cM70_A",
       "title": "Scrutiny and Registration",
-      "contentHash": "4e0588f0cd32",
-      "pageUpdatedAt": 1796007731.211,
+      "contentHash": "a6eaf641f9d0",
+      "pageUpdatedAt": 1796372329.421,
       "calloutElementId": "cl-x8-19XCI0n",
       "sections": [
         {
-          "key": "# Scrutiny and Registration — Developer & Agent Handover",
-          "elementId": "cl-C3b_lOX0UY"
+          "key": "# Scrutiny and Registration",
+          "elementId": "cl-C3b_lOX0UY",
+          "hash": "b8e1a2901164"
         },
         {
-          "key": "1",
-          "elementId": "cl-giQYqF3reb"
+          "key": "# 1. Scope",
+          "elementId": "cl-r06hD0szHb",
+          "hash": "efcfa40d8ad7"
         },
         {
-          "key": "2",
-          "elementId": "cl-s3rKGiGXIP"
+          "key": "# 2. Roles and permissions",
+          "elementId": "cl-339wPXOoXd",
+          "hash": "c5f36f802328"
         },
         {
-          "key": "3",
-          "elementId": "cl-tXAIX87yHf"
+          "key": "# 3. Case lifecycle",
+          "elementId": "cl-KcX0H9q3sT",
+          "hash": "c2721d032595"
         },
         {
-          "key": "4",
-          "elementId": "cl-9t1Ux3TNnf"
+          "key": "# 4. Case routing — court establishment and courtroom",
+          "elementId": "cl-5R5FxJjuJO",
+          "hash": "c7432c6d2448"
+        },
+        {
+          "key": "# 5. Scrutiny",
+          "elementId": "cl-hpYJ6K71Ue",
+          "hash": "dac25e7c2501"
+        },
+        {
+          "key": "view: Pending tasks (Court Side) — Scrutiny and Registration",
+          "elementId": "table-OvYXzrn9IN",
+          "hash": null
+        },
+        {
+          "key": "7",
+          "elementId": "cl-giQYqF3reb",
+          "hash": "3c64eba918fd"
+        },
+        {
+          "key": "view: Pending tasks (Citizen-Side) — Scrutiny and Registration",
+          "elementId": "table-i0Uw4lusP4",
+          "hash": null
+        },
+        {
+          "key": "9",
+          "elementId": "cl-s3rKGiGXIP",
+          "hash": "c7205a8c405c"
+        },
+        {
+          "key": "# 6. Registration",
+          "elementId": "cl-AW6U8kTZJD",
+          "hash": "2a46638b4b58"
+        },
+        {
+          "key": "# 7. Registering at Scrutiny",
+          "elementId": "cl-9zcz6xFQdZ",
+          "hash": "cd5e45d0a165"
+        },
+        {
+          "key": "# 8. Editability on send-back",
+          "elementId": "cl-LFwRBgm3Md",
+          "hash": "56b1150a77ad"
+        },
+        {
+          "key": "# 9. Notifications and events; decisions log",
+          "elementId": "cl-2DwPQH1uaF",
+          "hash": "dbe834404544"
+        },
+        {
+          "key": "view: Notifications — Scrutiny and Registration",
+          "elementId": "table-eqtvnthi7I",
+          "hash": null
+        },
+        {
+          "key": "15",
+          "elementId": "cl-tXAIX87yHf",
+          "hash": "57d5e6193c58"
+        },
+        {
+          "key": "view: Events — Scrutiny and Registration",
+          "elementId": "table-H3lq7d-M7W",
+          "hash": null
+        },
+        {
+          "key": "17",
+          "elementId": "cl-9t1Ux3TNnf",
+          "hash": "e4a5dfd9dc37"
+        },
+        {
+          "key": "# 10. Glossary",
+          "elementId": "cl-fCbMwdsHR1",
+          "hash": "b247ddd13107"
         }
       ],
-      "note": "2026-11-08: '-handover' file names replaced in place on the page (text and table cells), no rebuild. Links on pages with comments (account-creation, efiling, join-a-case, cognizance-cheat-sheet, scrutiny-registration, some status lines) show the new name but still point at the old -handover.md target. sections hashes not recomputed. Patched 2026-11-20 at v3.7: Status and callout, SCR-16 paragraph, allocation paragraph, SCR-08 Register bullet; §4 open-questions table deleted (Q-1, Q-2 answered). sections hashes not recomputed. Patched 2026-11-30 at v3.8: Status and callout, SCR-16 paragraph, allocation paragraph. sections hashes not recomputed."
+      "note": "2026-11-08: '-handover' file names replaced in place on the page (text and table cells), no rebuild. Links on pages with comments (account-creation, efiling, join-a-case, cognizance-cheat-sheet, scrutiny-registration, some status lines) show the new name but still point at the old -handover.md target. sections hashes not recomputed. Patched 2026-11-20 at v3.7: Status and callout, SCR-16 paragraph, allocation paragraph, SCR-08 Register bullet; §4 open-questions table deleted (Q-1, Q-2 answered). sections hashes not recomputed. Patched 2026-11-30 at v3.8: Status and callout, SCR-16 paragraph, allocation paragraph. sections hashes not recomputed. 2026-12-04: patched in place; code block replaced (ecb-g9v-Yx1feC)."
     },
     "a-diary.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-pKkyj_LFi4",
@@ -815,49 +1184,84 @@
     "bulk-filing.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-HQEZP10hYG",
       "title": "Bulk Filing",
-      "contentHash": "82161484efd4",
-      "pageUpdatedAt": 1795776651.168,
+      "contentHash": "108e3d02e323",
+      "pageUpdatedAt": 1796371745.517,
       "calloutElementId": "cl-IwwclcUBOf",
       "sections": [
         {
           "key": "# Bulk Filing",
           "elementId": "cl-qzt7FS0LID",
-          "hash": "e8955be967a6"
+          "hash": "0fd0a055fc96"
         },
         {
-          "key": "v8.10 — 2026-11-13; **§3 lists every step before the batch is created**: Excel f",
+          "key": "1",
+          "elementId": "cl-KErtpcdCb7",
+          "hash": "8344cf10ef32"
+        },
+        {
+          "key": "2",
           "elementId": "cl-ST_XjpuF-d",
-          "hash": "1af07c5b15ba"
+          "hash": "4a1e3b78acc5"
+        },
+        {
+          "key": "3",
+          "elementId": "cl-ST_XjpuF-d",
+          "hash": "dac8d6a87a73"
+        },
+        {
+          "key": "## Sources and precedence",
+          "elementId": "cl-9Omb2vJipI",
+          "hash": "b01009ba1c0d"
+        },
+        {
+          "key": "# 1. What bulk filing is",
+          "elementId": "cl-W71Vlp-4dN",
+          "hash": "9edaa53c4bce"
+        },
+        {
+          "key": "# 2. The batch",
+          "elementId": "cl-ML4Hrj6FFv",
+          "hash": "b145453fe57f"
         },
         {
           "key": "# 3. From upload to filing",
           "elementId": "cl-dVJyo9ojiq",
-          "hash": "57e8ea6a129b"
+          "hash": "5fd63a0facf3"
         },
         {
-          "key": "## 3.7 Case details",
-          "elementId": "cl--1rJZh7UxV",
-          "hash": "4ef11cceaee4"
+          "key": "## 3.8 Documents",
+          "elementId": "cl-r4vEDDQMOG",
+          "hash": "bdee6faed586"
         },
         {
-          "key": "## 4.3 Columns",
-          "elementId": "cl-fxonpXdd2H",
-          "hash": "4fc345c51cb6"
+          "key": "# 4. The Excel format",
+          "elementId": "cl-zLOF7z8RFX",
+          "hash": "70a4fab5b168"
+        },
+        {
+          "key": "# 5. Enhancements",
+          "elementId": "cl-Q_JPjLKXpB",
+          "hash": "95bc950ba462"
+        },
+        {
+          "key": "# 6. Open questions",
+          "elementId": "cl-e5-gVLFoGl",
+          "hash": "68e903b0e4d9"
         }
       ],
-      "note": "2026-11-17 v8.22: Status line, callout and the Vakalatnamas cell (grid-F3TEvMilyT) patched in place; section hashes recomputed by key. 2026-11-19: patched in place to v8.23 (accused age row deleted, column counts). 2026-11-27: patched in place to v8.25 (Status line, callout; §3.5 grid-ex3ZRiTitR: BLK-10a/10h/10e rewritten, BLK-10c/10i/10d deleted; §5 bullets; Q-18 row deleted from grid-j4Ycv7Iv3k)."
+      "note": "2026-11-17 v8.22: Status line, callout and the Vakalatnamas cell (grid-F3TEvMilyT) patched in place; section hashes recomputed by key. 2026-11-19: patched in place to v8.23 (accused age row deleted, column counts). 2026-11-27: patched in place to v8.25 (Status line, callout; §3.5 grid-ex3ZRiTitR: BLK-10a/10h/10e rewritten, BLK-10c/10i/10d deleted; §5 bullets; Q-18 row deleted from grid-j4Ycv7Iv3k). 2026-12-04: patched in place to v8.26. Status chunks 2 and 3 both map to the page's second status block (cl-ST_XjpuF-d); the page splits the long status line differently."
     },
     "evidence-marking.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-uJ7EU__l31",
       "title": "Evidence Marking",
-      "contentHash": "3aa3ffcba98a",
-      "pageUpdatedAt": 1796038985.114,
+      "contentHash": "2b765adbd999",
+      "pageUpdatedAt": 1796371828.433,
       "calloutElementId": "cl-7uRzGyNRi6",
       "sections": [
         {
           "key": "# Evidence Marking",
           "elementId": "cl-9UG991cb9b",
-          "hash": "a73aa5361d7b"
+          "hash": "ff1b7a7d88c1"
         },
         {
           "key": "# 1. The flow",
@@ -872,7 +1276,7 @@
         {
           "key": "# 3. Numbers",
           "elementId": "cl-i0DIOQGJZU",
-          "hash": "389019fabba1"
+          "hash": "fe410163c408"
         },
         {
           "key": "# 4. After marking",
@@ -900,9 +1304,19 @@
           "hash": "5b9c83432ec1"
         },
         {
+          "key": "view: Pending tasks (Court Side) — Evidence Marking",
+          "elementId": "table-ERyXFRzdmh",
+          "hash": null
+        },
+        {
           "key": "## Pending tasks (Citizen-Side)",
           "elementId": "cl-FRcFHgHD4v",
           "hash": "e24db8ad4268"
+        },
+        {
+          "key": "view: Pending tasks (Citizen-Side) — Evidence Marking",
+          "elementId": "table-qmz9lte6Ly",
+          "hash": null
         },
         {
           "key": "## Notifications",
@@ -910,9 +1324,19 @@
           "hash": "c005f6296b6f"
         },
         {
+          "key": "view: Notifications — Evidence Marking",
+          "elementId": "table-Rt7Z8y7bmo",
+          "hash": null
+        },
+        {
           "key": "## Events",
           "elementId": "cl-MIs4nnO_0J",
           "hash": "f4776ba3d0fd"
+        },
+        {
+          "key": "view: Events — Evidence Marking",
+          "elementId": "table-ixPtcB0Ji-",
+          "hash": null
         },
         {
           "key": "# 9. Open questions",
@@ -920,7 +1344,7 @@
           "hash": "1dc029c5d0cf"
         }
       ],
-      "note": "Rebuilt 2026-11-27 at v2.18 (no comments on the page): body replaced, callout kept (cl-7uRzGyNRi6); four live views added in §8. Section elementIds are each chunk's first block."
+      "note": "Rebuilt 2026-11-27 at v2.18 (no comments on the page): body replaced, callout kept (cl-7uRzGyNRi6); four live views added in §8. Section elementIds are each chunk's first block. 2026-12-04: patched in place."
     },
     "cause-list-generation.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-1hS7eP_meC",
@@ -1064,16 +1488,82 @@
     "cis-integration.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-eBrQVdOTYN",
       "title": "CIS Integration",
-      "contentHash": "a601999eece2",
-      "pageUpdatedAt": 1793360847.193,
+      "contentHash": "89daba41f632",
+      "pageUpdatedAt": 1796372186.58,
       "calloutElementId": "cl-TulhviP9Yb",
       "sections": [
         {
           "key": "# CIS Integration",
           "elementId": "cl-ofHEbQpazs",
-          "hash": "585526392c21"
+          "hash": "61638b544ccb"
+        },
+        {
+          "key": "## 1. Context",
+          "elementId": "cl-TMUMB8-JiS",
+          "hash": "02306d9713b7"
+        },
+        {
+          "key": "## 2. Workflow",
+          "elementId": "cl-oo7U2YzcaN",
+          "hash": "2f9f726d6379"
+        },
+        {
+          "key": "## 3. From CIS to DRISTI",
+          "elementId": "cl-pKBCvG5oAW",
+          "hash": "04ecf088cefc"
+        },
+        {
+          "key": "## 4. From DRISTI to CIS",
+          "elementId": "cl-T05QW2MG89",
+          "hash": "1d74fcc26b51"
+        },
+        {
+          "key": "## 5. Open questions",
+          "elementId": "cl-Abp1W5psRt",
+          "hash": "0fac4e5fb43a"
+        },
+        {
+          "key": "## Linked records",
+          "elementId": "cl-s48FrCTiOa",
+          "hash": "352cf3c7eac0"
+        },
+        {
+          "key": "view: Pending tasks (Court Side) — CIS Integration",
+          "elementId": "table-Q4FVnfbNyD",
+          "hash": null
+        },
+        {
+          "key": "### Pending tasks (Citizen-Side)",
+          "elementId": "cl-BHuh-ILTtV",
+          "hash": "20c1668ccaf5"
+        },
+        {
+          "key": "view: Pending tasks (Citizen-Side) — CIS Integration",
+          "elementId": "table-X13tZRfr9k",
+          "hash": null
+        },
+        {
+          "key": "### Notifications",
+          "elementId": "cl-YsIGh7ePxC",
+          "hash": "65ac5c2cf5a5"
+        },
+        {
+          "key": "view: Notifications — CIS Integration",
+          "elementId": "table-0PoP8ErxdE",
+          "hash": null
+        },
+        {
+          "key": "### Events",
+          "elementId": "cl-yniUJzDelY",
+          "hash": "72199396868f"
+        },
+        {
+          "key": "view: Events — CIS Integration",
+          "elementId": "table-XLbb45mt1N",
+          "hash": null
         }
-      ]
+      ],
+      "note": "2026-12-04: patched in place to v0.2 (body written out from the placeholder); four live views added. The views are empty: the master tables have no \"cis-integration\" option in their PRDs column yet."
     },
     "case-file.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-WBYZ9C_w-f",
@@ -1128,14 +1618,19 @@
     "payment-settlement-systems-act.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-hEU_AKNZ_Z",
       "title": "Payment and Settlement Systems Act Cases",
-      "contentHash": "5a0ceffb10db",
-      "pageUpdatedAt": 1796303774.888,
+      "contentHash": "727d917bd02b",
+      "pageUpdatedAt": 1796372023.815,
       "calloutElementId": "cl-8kTOmx76kL",
       "sections": [
         {
           "key": "# Payment and Settlement Systems Act Cases",
           "elementId": "cl-p3YNtnak9u",
-          "hash": "b86b36224442"
+          "hash": "47fc1d03d51b"
+        },
+        {
+          "key": "1",
+          "elementId": "cl-nBIdz7eZxZ",
+          "hash": "79d194e62245"
         },
         {
           "key": "# 1. Section map",
@@ -1155,17 +1650,17 @@
         {
           "key": "# 4. Mandate and Failed Debit — `MND`, `DBT`",
           "elementId": "cl-9MVVl8lhyy",
-          "hash": "b3dc484d2381"
+          "hash": "172557e0ad36"
         },
         {
           "key": "# 5. Legal Demand Notice — `LDN`",
           "elementId": "cl-XYHBnOX_Ge",
-          "hash": "7e61dffb1e2d"
+          "hash": "2b16ff29482c"
         },
         {
           "key": "# 6. Jurisdiction & Limitation — `JUR`",
           "elementId": "cl-ea81zYLVsO",
-          "hash": "dc3baf5e1d34"
+          "hash": "419e9a7d95bb"
         },
         {
           "key": "# 7. Documents — `DCM`",
@@ -1175,12 +1670,12 @@
         {
           "key": "# 8. Synopsis — `SYN`",
           "elementId": "cl-gnu3Pgw_iL",
-          "hash": "e9f2410243c8"
+          "hash": "d10f1ea78137"
         },
         {
           "key": "# 9. Generated complaint PDF — `DOC`",
           "elementId": "cl-vH7kBhLfVR",
-          "hash": "513f9e8b9672"
+          "hash": "8129c4054b74"
         },
         {
           "key": "# 10. Prefilled text templates",
@@ -1190,7 +1685,7 @@
         {
           "key": "# 11. Open questions — `Q`",
           "elementId": "cl-GVQTFTaf4x",
-          "hash": "ce9e667356ee"
+          "hash": "f05dec9abcbf"
         },
         {
           "key": "view: Pending tasks (Court Side) — Payment and Settlement Systems Act Cases",
@@ -1228,7 +1723,7 @@
           "hash": null
         }
       ],
-      "note": "2026-12-01: patched in place to v1.48 (status, callout, Court heading row in grid-M5jl7O82lE). `sections` not recorded. 2026-12-03: owner approved overwriting Zara Dias's page edit of 2026-12-03. Patched in place to v1.50 from the committed file, which leaves out the JUR-9 +16 days change (legal basis paragraph, Q-11, Q-8 removal): that stays uncommitted in the working copy, not synced. Cells: DBT-5, LDN-1/1a/3/8, JUR-5, Q-10; rows: SYN-P14, SYN-P13 added (appended), Q-3 and Q-5 deleted; legal-basis paragraphs for DBT-5 and the bank block inserted; status, callout."
+      "note": "2026-12-01: patched in place to v1.48 (status, callout, Court heading row in grid-M5jl7O82lE). `sections` not recorded. 2026-12-03: owner approved overwriting Zara Dias's page edit of 2026-12-03. Patched in place to v1.50 from the committed file, which leaves out the JUR-9 +16 days change (legal basis paragraph, Q-11, Q-8 removal): that stays uncommitted in the working copy, not synced. Cells: DBT-5, LDN-1/1a/3/8, JUR-5, Q-10; rows: SYN-P14, SYN-P13 added (appended), Q-3 and Q-5 deleted; legal-basis paragraphs for DBT-5 and the bank block inserted; status, callout. 2026-12-04: patched in place from the committed file."
     },
     "e-post.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-mzCQ8BW4Ux",
