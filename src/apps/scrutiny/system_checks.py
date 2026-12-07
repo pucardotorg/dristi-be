@@ -1,8 +1,13 @@
-"""Startup validation of ``SCRUTINY_ESTABLISHMENT_ID`` (spec 0024 #2.2).
+"""Startup validation of where cases go (spec 0024 #2.5).
 
-Court roles count only at that establishment (``ports.roles_held``), so a
-missing or wrong value closes scrutiny rather than opening it to every court.
-These checks say so at startup instead of leaving every court user with 404s.
+The ``ROUTING`` business rule names the establishment every case entering
+scrutiny goes to, so a missing or broken rule refuses every submission for
+scrutiny (``E09019``). These checks say so at startup instead of leaving filers
+to find out after paying. They read the database, so they run with
+``check --database`` (and before ``migrate``).
+
+``scrutiny.W001``, ``E001`` and ``E002`` checked ``SCRUTINY_ESTABLISHMENT_ID``
+when scrutiny routed by it; they are retired, not reused.
 """
 
 import uuid
@@ -11,60 +16,68 @@ from django.conf import settings
 from django.core.checks import Error, Tags, Warning, register
 from django.db import DatabaseError
 
-HINT = (
-    "Set SCRUTINY_ESTABLISHMENT_ID to the organization id of this deployment's court establishment."
+ROUTING_HINT = (
+    "Seed or add in admin a business rule returning {'establishment': '<code>'} and an "
+    "active national-default ROUTING binding to it (spec 0024 #2.5)."
+)
+HEARINGS_HINT = (
+    "Set SCRUTINY_ESTABLISHMENT_ID to the id of the establishment the ROUTING rule names, "
+    "until hearings moves to court roles."
 )
 
 
-@register()
-def check_establishment_setting(app_configs, **kwargs):
-    """Warn when the establishment is unset; refuse a value that is not a UUID."""
-    value = settings.SCRUTINY_ESTABLISHMENT_ID
-    if not value:
-        return [
-            Warning(
-                "SCRUTINY_ESTABLISHMENT_ID is not set: nobody holds a court role, so every "
-                "scrutiny and registration endpoint is closed.",
-                hint=HINT,
-                id="scrutiny.W001",
-            )
-        ]
-    try:
-        uuid.UUID(str(value))
-    except ValueError:
-        return [
-            Error(
-                f"SCRUTINY_ESTABLISHMENT_ID must be a UUID, got {value!r}.",
-                hint=HINT,
-                id="scrutiny.E001",
-            )
-        ]
-    return []
-
-
 @register(Tags.database)
-def check_establishment_exists(app_configs, databases=None, **kwargs):
-    """Refuse an establishment that is not an active organization (run with ``check --database``)."""
-    if not databases or not settings.SCRUTINY_ESTABLISHMENT_ID:
-        return []
-    from apps.organizations.models import Organization
+def check_routing(app_configs, databases=None, **kwargs):
+    """Warn when nothing routes cases; refuse a rule that names no active establishment.
 
-    from .ports import configured_establishment
-
-    establishment_id = configured_establishment()
-    if establishment_id is None:
+    Also warn when hearings, which still scopes its roles by
+    ``SCRUTINY_ESTABLISHMENT_ID``, would look at another establishment than the
+    one cases are routed to.
+    """
+    if not databases:
         return []
+    from apps.core.rules.exceptions import RuleError
+
+    from .checks.contracts import ContractError
+    from .checks.routing import RoutingNotBoundError, routed_establishment
+
     try:
-        found = Organization.objects.active().filter(pk=establishment_id).exists()
+        establishment = routed_establishment()
     except DatabaseError:
         # Not migrated yet: ``migrate`` runs database checks before it creates the tables.
         return []
-    if found:
+    except RoutingNotBoundError:
+        return [
+            Warning(
+                "No active ROUTING binding: every case submitted for scrutiny is refused (E09019).",
+                hint=ROUTING_HINT,
+                id="scrutiny.W002",
+            )
+        ]
+    except (RuleError, ContractError) as exc:
+        return [
+            Error(
+                f"The ROUTING rule cannot place a case: {exc}",
+                hint=ROUTING_HINT,
+                id="scrutiny.E003",
+            )
+        ]
+    return _hearings_mismatch(establishment)
+
+
+def _hearings_mismatch(establishment):
+    try:
+        configured = uuid.UUID(str(settings.SCRUTINY_ESTABLISHMENT_ID))
+    except ValueError:
+        configured = None
+    if configured == establishment.pk:
         return []
+    shown = settings.SCRUTINY_ESTABLISHMENT_ID or "unset"
     return [
-        Error(
-            f"SCRUTINY_ESTABLISHMENT_ID {establishment_id} is not an active organization.",
-            hint=HINT,
-            id="scrutiny.E002",
+        Warning(
+            f"Cases are routed to {establishment.code}, but hearings scopes its roles by "
+            f"SCRUTINY_ESTABLISHMENT_ID ({shown}).",
+            hint=HEARINGS_HINT,
+            id="scrutiny.W003",
         )
     ]

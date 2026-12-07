@@ -44,6 +44,17 @@ def files_storage(settings):
 
 
 @pytest.fixture(autouse=True)
+def fee_rules(db):
+    """Load Kerala's filing fee rules, the deployment these tests stand for.
+
+    A test of another state calls ``fees_factories.seed_fee_rules`` itself.
+    """
+    from .fees_factories import seed_fee_rules
+
+    seed_fee_rules("kerala")
+
+
+@pytest.fixture(autouse=True)
 def clear_cache():
     """Start every test with no draft sessions."""
     caches[services.DRAFT_CACHE_ALIAS].clear()

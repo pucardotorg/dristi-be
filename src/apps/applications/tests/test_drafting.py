@@ -117,7 +117,7 @@ class TestCreate:
         assert Application.objects.get(pk=response.json()["id"]).hearing_id == hearing.pk
 
     def test_t10_case_not_registered(self, world):
-        case = make_case(world.court, status=CaseStatus.UNDER_SCRUTINY)
+        case = make_case(world.court, status=CaseStatus.DRAFT_IN_PROGRESS)
         party = add_party(case, ParticipantRole.COMPLAINANT, "X")
         represent(case, world.a1, party)
         response = create(world.a1, case)

@@ -61,6 +61,7 @@ register(
             "description",
             "is_active",
             "additional_attributes",
+            "court_level",
         ),
         fk_by_code={"parent": FkRef("organizations.Organization", "code")},
         m2m_by_code={"jurisdictions": FkRef("locations.Location", "code")},
@@ -256,5 +257,123 @@ register(
             "group": FkRef("auth.Group", "name"),
         },
         order=60,
+    )
+)
+
+# Court roles (spec 0029 #4, #11). A role is keyed by its code and its
+# establishment; an empty ``establishment`` is a deployment-wide role (matched
+# as NULL). Seeding is insert-only, so a role's actions are seeded once and
+# edited in admin afterwards.
+register(
+    SeedSpec(
+        model_label="organizations.CourtRole",
+        key=("code", "establishment"),
+        fields=("code", "name", "is_active"),
+        fk_by_code={"establishment": FkRef("organizations.Organization", "code")},
+        order=25,
+    )
+)
+
+# One action of a role, with its scope for a process action. ``role`` is the
+# role's code, or ``CODE.ESTABLISHMENT_CODE`` for an establishment's own role.
+# Keyed by role and action, so a scoped action listed with several scopes in
+# one role is entered in admin (or the file sets ``key`` in its header).
+register(
+    SeedSpec(
+        model_label="organizations.CourtRoleAction",
+        key=("role", "action"),
+        fields=("action", "scope"),
+        fk_by_code={"role": FkRef("organizations.CourtRole", natural_key=True)},
+        order=26,
+    )
+)
+
+# Test and pilot accounts' court access (spec 0029 #11 step 3): a courtroom on
+# a user's list, then a role at an establishment or a listed courtroom.
+register(
+    SeedSpec(
+        model_label="organizations.CourtroomAssignment",
+        key=("user", "courtroom"),
+        fields=("is_active",),
+        fk_by_code={
+            "user": FkRef("users.User", "mobile_number"),
+            "courtroom": FkRef("organizations.Organization", "code"),
+        },
+        order=61,
+    )
+)
+
+register(
+    SeedSpec(
+        model_label="organizations.RoleAssignment",
+        key=("user", "organization", "role"),
+        fields=("is_active",),
+        fk_by_code={
+            "user": FkRef("users.User", "mobile_number"),
+            "organization": FkRef("organizations.Organization", "code"),
+            "role": FkRef("organizations.CourtRole", natural_key=True),
+        },
+        order=62,
+    )
+)
+
+# Order types by state, then the catalogue, then its combination rules (spec 0039 #3.11).
+# Items load after hearing purposes (30), whose codes they cite as suggestions, and rules
+# after the items they name.
+register(
+    SeedSpec(
+        model_label="orders.OrderType",
+        key=("state_code", "code"),
+        fields=(
+            "state_code",
+            "code",
+            "label",
+            "allows_linked_documents",
+            "separate_diary_entry",
+            "diary_entry_label",
+            "signs_diary_entry",
+            "diary_entry_in_a_diary",
+            "number_series",
+            "pdf_heading",
+            "default_title",
+            "preselect_from",
+            "is_active",
+        ),
+        order=30,
+    )
+)
+
+register(
+    SeedSpec(
+        model_label="orders.OrderItemType",
+        key=("code",),
+        fields=(
+            "code",
+            "label",
+            "category",
+            "availability",
+            "target_type",
+            "field_schema",
+            "has_workflow",
+            "trigger_phase",
+            "stage_event",
+            "closes_case",
+            "outcome",
+            "sequence",
+            "states",
+            "is_active",
+        ),
+        m2m_by_code={"suggested_for_purposes": FkRef("hearings.HearingPurpose", "code")},
+        order=40,
+    )
+)
+
+register(
+    SeedSpec(
+        model_label="orders.OrderItemCombinationRule",
+        key=("code",),
+        fields=("code", "kind", "message", "is_active"),
+        m2m_by_code={"item_types": FkRef("orders.OrderItemType", "code")},
+        order=50,
     )
 )

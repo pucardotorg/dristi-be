@@ -14,14 +14,18 @@ from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema
 from rest_framework import generics, status
 from rest_framework.exceptions import NotFound
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
+from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
+from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 
 from apps.api import errors as api_errors
 from apps.api.schema import error_responses
+from apps.payments import errors as payment_errors
 from apps.pdf import errors as pdf_errors
 
 from . import errors
+from .access import require_case_viewer
 from .models import (
     EVIDENCE_ORDERING,
     JOINABLE_STATUSES,
@@ -49,6 +53,7 @@ from .serializers import (
     CaseDocumentUpdateSerializer,
     CaseDocumentUploadSerializer,
     CaseEvidenceSerializer,
+    CaseFeesSerializer,
     CaseListItemSerializer,
     CaseParticipantSerializer,
     CasePreviewSerializer,
@@ -62,6 +67,9 @@ from .serializers import (
     EvidenceUpdateSerializer,
     ParticipantCreateSerializer,
     ParticipantUpdateSerializer,
+    PhysicalSignCodeSerializer,
+    PhysicalSignConfirmSerializer,
+    PhysicalUploadRequestSerializer,
     PoaHolderCreatedSerializer,
     PoaHolderCreateSerializer,
     PoaMandateSerializer,
@@ -69,9 +77,20 @@ from .serializers import (
     ReturnToDraftSerializer,
     SignatureSerializer,
     SignedSerializer,
+    SubmitForSigningSerializer,
+    UpfrontProcessesInputSerializer,
+    UpfrontProcessesSerializer,
     WitnessCreateSerializer,
 )
-from .services import case_types, complaint_pdf, filing, participants, services
+from .services import (
+    case_types,
+    complaint_pdf,
+    fees,
+    filing,
+    participants,
+    physical_sign,
+    services,
+)
 from .services.case_types import DocumentType
 from .services.contacts import load_contacts
 
@@ -158,7 +177,9 @@ class CaseListView(generics.ListAPIView):
                 {"created_by": ["Only 'me' is supported."]}
             )
 
-        queryset = Case.objects.filter(created_by=self.request.user)
+        queryset = Case.objects.filter(created_by=self.request.user).exclude(
+            status=CaseStatus.DELETED
+        )
         if params.get("status"):
             statuses = params["status"].split(",")
             unknown = sorted(set(statuses) - set(CaseStatus.values))
@@ -204,14 +225,14 @@ class CaseByNumberView(generics.RetrieveAPIView):
     get=extend_schema(tags=TAGS, parameters=[OpenApiParameter("document_type", str)])
 )
 class CaseDocumentListView(generics.ListAPIView):
-    """GET /cases/{case_id}/documents — active documents. POST — upload one."""
+    """GET /cases/{case_id}/documents — active documents (filing side, court staff). POST — upload one (the filer)."""
 
     serializer_class = CaseDocumentSerializer
     parser_classes = [MultiPartParser, FormParser]
 
     def get_queryset(self):
         """Return the case's active documents, optionally of one type."""
-        case = services.get_case(self.kwargs["case_id"], self.request.user)
+        case = require_case_viewer(self.kwargs["case_id"], self.request.user)
         queryset = CaseDocument.objects.active().filter(case=case).select_related("document")
         if self.request.query_params.get("document_type"):
             queryset = queryset.filter(document_type=self.request.query_params["document_type"])
@@ -379,7 +400,7 @@ class CaseAffidavitView(APIView):
     @extend_schema(responses={200: CaseAffidavitReadSerializer})
     def get(self, request, case_id):
         """Return the affidavit as saved; ``null`` before it is first saved."""
-        case = services.get_case(case_id, request.user)
+        case = require_case_viewer(case_id, request.user)
         return Response({"case_id": case.id, "affidavit": case.affidavit})
 
     @extend_schema(
@@ -423,7 +444,7 @@ class CaseEvidenceListView(generics.ListAPIView):
 
     def get_queryset(self):
         """Return the case's active evidence, optionally of one type."""
-        case = services.get_case(self.kwargs["case_id"], self.request.user)
+        case = require_case_viewer(self.kwargs["case_id"], self.request.user)
         queryset = CaseEvidence.objects.active().filter(case=case).order_by(*EVIDENCE_ORDERING)
         if self.request.query_params.get("evidence_type"):
             # One type, or several separated by commas: CHEQUE,RETURN_MEMO.
@@ -595,7 +616,7 @@ class CaseParticipantListView(generics.ListAPIView):
 
     def get_queryset(self):
         """Return the case's active participants, optionally of one role."""
-        case = services.get_case(self.kwargs["case_id"], self.request.user)
+        case = require_case_viewer(self.kwargs["case_id"], self.request.user)
         queryset = (
             CaseParticipant.objects.active()
             .filter(case=case)
@@ -730,7 +751,7 @@ class PoaMandateListView(generics.ListAPIView):
 
     def get_queryset(self):
         """Return the case's active mandates."""
-        case = services.get_case(self.kwargs["case_id"], self.request.user)
+        case = require_case_viewer(self.kwargs["case_id"], self.request.user)
         return (
             PoaMandate.objects.active()
             .filter(case=case)
@@ -821,7 +842,7 @@ class RepresentationListView(generics.ListAPIView):
 
     def get_queryset(self):
         """Return the case's active representations."""
-        case = services.get_case(self.kwargs["case_id"], self.request.user)
+        case = require_case_viewer(self.kwargs["case_id"], self.request.user)
         return (
             Representation.objects.active()
             .filter(case=case)
@@ -853,12 +874,33 @@ class RepresentationDetailView(APIView):
 
 @extend_schema(tags=TAGS)
 class CasePreviewView(APIView):
-    """GET /cases/{case_id} — the whole filing, as the case recorded it."""
+    """GET /cases/{case_id} — the whole filing, as the case recorded it. DELETE — delete it."""
 
     @extend_schema(tags=TAGS, responses={200: CasePreviewSerializer})
     def get(self, request, case_id):
         """Return the case with everything active on it, and its details sections."""
         return Response(filing.get_preview(case_id, request.user))
+
+    @extend_schema(
+        tags=TAGS,
+        responses={
+            204: None,
+            **error_responses(
+                errors.NOT_THE_CREATOR,
+                errors.INVALID_STATUS_TRANSITION,
+                errors.SIGNING_IN_PROGRESS,
+                payment_errors.DEMAND_NOT_CANCELLABLE,
+            ),
+        },
+    )
+    def delete(self, request, case_id):
+        """Delete a filing, up to payment; only its creator (efiling ``LIFE-14``).
+
+        A case pending payment has its open filing bill cancelled first, so it
+        can no longer be paid. The case is then not found by anyone.
+        """
+        filing.delete_draft(case_id, request.user)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 @extend_schema(tags=TAGS)
@@ -897,31 +939,143 @@ class _CaseTransitionView(APIView):
         return Response(CaseSerializer(case).data)
 
 
-@_transition_schema(
-    errors.FILING_INCOMPLETE.example(
-        "At least one active accused is required.", field="participants.accused"
+@extend_schema_view(
+    post=extend_schema(
+        tags=TAGS,
+        request=SubmitForSigningSerializer,
+        responses={
+            200: CaseSerializer,
+            **error_responses(
+                errors.INVALID_STATUS_TRANSITION,
+                errors.FILING_INCOMPLETE.example(
+                    "At least one active accused is required.", field="participants.accused"
+                ),
+            ),
+        },
     )
 )
 class SubmitForSigningView(_CaseTransitionView):
-    """POST /cases/{case_id}/submit-for-signing — a complete draft moves to PENDING_SIGN."""
+    """POST /cases/{case_id}/submit-for-signing — a complete draft moves to PENDING_SIGN.
+
+    Body (optional): ``{"signing_option": "DIGITAL" | "PHYSICAL"}``, how every
+    party will sign (efiling SIG-04); ``DIGITAL`` when left out.
+    """
 
     transition = filing.submit_for_signing
 
+    def post(self, request, case_id):
+        """Freeze the draft for signing with the chosen signing option."""
+        serializer = SubmitForSigningSerializer(data=request.data or {})
+        serializer.is_valid(raise_exception=True)
+        case = filing.submit_for_signing(
+            case_id, request.user, serializer.validated_data["signing_option"]
+        )
+        return Response(CaseSerializer(case).data)
+
 
 @_transition_schema(
-    errors.SIGNATURES_PENDING.example("Complainant #1 has not signed.", field="participants.<id>")
+    errors.SIGNATURES_PENDING.example("Complainant #1 has not signed.", field="participants.<id>"),
+    errors.UPFRONT_SELECTION_INVALID.example(
+        "Summons for Accused #1: select at least one address.",
+        field="upfront_processes.<case_participant_id>.SUMMONS",
+    ),
+    errors.FILING_FEES_NOT_CONFIGURED,
 )
 class SubmitForPaymentView(_CaseTransitionView):
-    """POST /cases/{case_id}/submit-for-payment — once every signer has signed."""
+    """POST /cases/{case_id}/submit-for-payment — move to payment and raise the bill.
+
+    The last signature does this by itself; this asks again (the bill is raised
+    once). With nothing due the case goes straight to UNDER_SCRUTINY. The bill
+    is paid through ``/payments/demands/{demand_id}/payments/``; ``GET
+    /cases/{case_id}/fees`` gives the demand.
+    """
 
     transition = filing.submit_for_payment
 
 
-@_transition_schema()
+@_transition_schema(errors.PAYMENT_PENDING, errors.FILING_FEES_NOT_CONFIGURED)
 class SubmitForScrutinyView(_CaseTransitionView):
-    """POST /cases/{case_id}/submit-for-scrutiny — the case is filed and goes to scrutiny."""
+    """POST /cases/{case_id}/submit-for-scrutiny — a paid case is filed and goes to scrutiny.
+
+    Payment moves the case by itself; this asks again, and is refused while
+    the bill is unpaid (``E07043``). It races the payment notice: if this
+    request comes first after full payment, it files the case and returns 200;
+    if the notice came first, the case is already ``UNDER_SCRUTINY`` and this
+    returns ``E07004``. Both mean the case is filed; read its status.
+    """
 
     transition = filing.submit_for_scrutiny
+
+
+@extend_schema(tags=TAGS)
+class CaseFeesView(APIView):
+    """GET /cases/{case_id}/fees — the filing bill and the demand raised for it."""
+
+    @extend_schema(
+        tags=TAGS,
+        responses={200: CaseFeesSerializer, **error_responses(errors.FILING_FEES_NOT_CONFIGURED)},
+    )
+    def get(self, request, case_id):
+        """Return the bill as it stands now, line by line as rate x factors (efiling ``PAY-13``).
+
+        ``lines``, ``total_amount`` and ``amount_due`` are worked out from the
+        rules now, as a preview. What is payable is ``demand``: the open bill
+        as raised, with its own ``due_amount``. The two differ when a fee rule
+        has changed since the bill was raised; payment and filing go by
+        ``demand``.
+        """
+        return Response(CaseFeesSerializer(fees.fees_for(case_id, request.user)).data)
+
+
+@extend_schema(tags=TAGS)
+class CaseUpfrontProcessesView(APIView):
+    """GET /cases/{case_id}/upfront-processes — upfront process choices. PUT — set some."""
+
+    parser_classes = JSON_ONLY
+
+    @extend_schema(
+        tags=TAGS,
+        responses={
+            200: UpfrontProcessesSerializer,
+            **error_responses(errors.FILING_FEES_NOT_CONFIGURED),
+        },
+    )
+    def get(self, request, case_id):
+        """Return what the state offers, and each accused's rounds and addresses (efiling §19.2).
+
+        A process type the filer has not chosen shows the state's default,
+        at every address of the accused (``is_default``).
+        """
+        data = fees.upfront_processes_for(case_id, request.user)
+        return Response(UpfrontProcessesSerializer(data).data)
+
+    @extend_schema(
+        tags=TAGS,
+        request=UpfrontProcessesInputSerializer,
+        responses={
+            200: UpfrontProcessesSerializer,
+            **error_responses(
+                errors.UPFRONT_SELECTION_INVALID.example(
+                    "Choose between 1 and 4 rounds.", field="processes[0].rounds"
+                ),
+                errors.UPFRONT_NOT_OFFERED,
+                errors.CASE_NOT_EDITABLE,
+                errors.FIELD_NOT_OPEN_FOR_CORRECTION,
+                errors.FILING_FEES_NOT_CONFIGURED,
+            ),
+        },
+    )
+    def put(self, request, case_id):
+        """Set the rounds and addresses of the processes sent; the rest keep theirs.
+
+        Only while the case is a draft, or in correction with the accused open.
+        """
+        serializer = UpfrontProcessesInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = fees.set_upfront_processes(
+            case_id, request.user, serializer.validated_data["processes"]
+        )
+        return Response(UpfrontProcessesSerializer(data).data)
 
 
 @extend_schema(tags=TAGS)
@@ -1062,4 +1216,155 @@ class ReturnToDraftView(APIView):
         serializer = ReturnToDraftSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         case = filing.return_to_draft(case_id, request.user, serializer.validated_data["reason"])
+        return Response(CaseSerializer(case).data)
+
+
+# Signing on paper (efiling SIG-01/02, SIG-04, SIG-05, SIG-10)
+
+
+class SignConfirmThrottle(AnonRateThrottle):
+    """Per-IP limit on the open confirmation endpoints (the code's own attempt limit applies too)."""
+
+    scope = "case_sign_confirm"
+
+    def get_rate(self):
+        """30 requests a minute per client."""
+        return "30/min"
+
+
+@extend_schema(tags=TAGS)
+class SwitchToPhysicalView(APIView):
+    """POST /cases/{case_id}/signing-option/physical — sign on paper instead.
+
+    Only while the case is pending signature and nobody has signed digitally.
+    """
+
+    @extend_schema(
+        tags=TAGS,
+        request=None,
+        responses={
+            200: CaseSerializer,
+            **error_responses(errors.INVALID_STATUS_TRANSITION, errors.WRONG_SIGNING_OPTION),
+        },
+    )
+    def post(self, request, case_id):
+        """Switch the case's signing option to ``PHYSICAL``."""
+        case = physical_sign.switch_to_physical(case_id, request.user)
+        return Response(CaseSerializer(case).data)
+
+
+@extend_schema(tags=TAGS)
+class PhysicalUploadView(APIView):
+    """POST /cases/{case_id}/complaint-pdf/physical-upload — the physically signed copy."""
+
+    parser_classes = [MultiPartParser, FormParser]
+
+    @extend_schema(
+        tags=TAGS,
+        request=PhysicalUploadRequestSerializer,
+        responses={
+            200: ComplaintSigningPackageSerializer,
+            **error_responses(
+                errors.INVALID_STATUS_TRANSITION,
+                errors.WRONG_SIGNING_OPTION,
+                pdf_errors.STORAGE_UNAVAILABLE,
+            ),
+        },
+    )
+    def post(self, request, case_id):
+        """Store the signed copy and send every signatory a confirmation code by SMS.
+
+        Uploading again replaces the copy and every confirmation starts over.
+        """
+        serializer = PhysicalUploadRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        package = physical_sign.upload_signed_copy(
+            case_id, request.user, data["file"], data["reason"], data["reason_note"]
+        )
+        return Response(
+            ComplaintSigningPackageSerializer(package, context={"request": request}).data
+        )
+
+
+@extend_schema(tags=TAGS)
+class PhysicalSignSendCodeView(APIView):
+    """POST /cases/{case_id}/physical-sign/send-otp — send a signatory a new code.
+
+    Open without login: the signatory reaches it from the SMS link (SIG-05).
+    """
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    throttle_classes = [SignConfirmThrottle]
+    parser_classes = JSON_ONLY
+
+    @extend_schema(
+        tags=TAGS,
+        request=PhysicalSignCodeSerializer,
+        responses={
+            202: None,
+            **error_responses(
+                errors.SIGN_CONFIRMATION_INVALID.example(field="token"),
+                errors.SIGNED_COPY_NOT_UPLOADED,
+                errors.ALREADY_CONFIRMED,
+                errors.WRONG_SIGNING_OPTION,
+            ),
+        },
+    )
+    def post(self, request, case_id):
+        """Send the code to the mobile number entered for the signatory on the case."""
+        from apps.users.services.otp import ResendTooSoonError
+        from apps.users.views import OTPResendThrottled
+
+        serializer = PhysicalSignCodeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        participant_id = physical_sign.participant_from_token(
+            case_id, serializer.validated_data["token"]
+        )
+        try:
+            physical_sign.send_code(case_id, participant_id)
+        except ResendTooSoonError as exc:
+            raise OTPResendThrottled(wait=exc.retry_after) from exc
+        return Response(
+            {"detail": "A code has been sent to the signatory's mobile number."},
+            status=status.HTTP_202_ACCEPTED,
+        )
+
+
+@extend_schema(tags=TAGS)
+class PhysicalSignConfirmView(APIView):
+    """POST /cases/{case_id}/physical-sign/confirm — a signatory confirms with their code.
+
+    Open without login: the code proves the signatory's number (SIG-05). The
+    last confirmation moves the case to payment.
+    """
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    throttle_classes = [SignConfirmThrottle]
+    parser_classes = JSON_ONLY
+
+    @extend_schema(
+        tags=TAGS,
+        request=PhysicalSignConfirmSerializer,
+        responses={
+            200: CaseSerializer,
+            **error_responses(
+                errors.SIGN_CONFIRMATION_INVALID.example(field="otp"),
+                errors.SIGN_CONFIRMATION_INVALID.example(field="token"),
+                errors.SIGNED_COPY_NOT_UPLOADED,
+                errors.ALREADY_CONFIRMED,
+                errors.WRONG_SIGNING_OPTION,
+            ),
+        },
+    )
+    def post(self, request, case_id):
+        """Record the signatory's confirmation; returns the case and its new status."""
+        serializer = PhysicalSignConfirmSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        participant_id = physical_sign.participant_from_token(
+            case_id, serializer.validated_data["token"]
+        )
+        case, _ = physical_sign.confirm(case_id, participant_id, serializer.validated_data["otp"])
         return Response(CaseSerializer(case).data)

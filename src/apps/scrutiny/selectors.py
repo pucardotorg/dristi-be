@@ -16,11 +16,13 @@ from rest_framework.exceptions import NotFound
 
 from apps.cases.models import CaseParticipant, CaseStatus
 from apps.core import services as configuration
+from apps.organizations import selectors as court
 from apps.organizations.models import Organization
 
 from . import case_selectors, ports
+from . import court_actions as actions
 from .checks.service import evaluate_checks
-from .enums import CourtRole, FlagStatus, FlagTarget, ResponseKind, RoundDecision, RoundStage
+from .enums import FlagStatus, FlagTarget, ResponseKind, RoundDecision, RoundStage
 from .models import ScrutinyFlag, ScrutinyRound
 
 TABS = ("registry", "advocate", "closed")
@@ -160,11 +162,37 @@ def _courtroom(courtroom_id):
     return {"id": room.pk, "name": room.name} if room else None
 
 
+def prefilled_courtroom_id(round_):
+    """Return the latest courtroom chosen on ``round_``'s case, or None (``SCR-16``, #2.5).
+
+    The round's own when it has one (a registration round copies Forward's),
+    else that of the latest earlier round with one: send back never clears it.
+    Read from the rounds, never ``case.court_id``, which may be the filer's draft court.
+    """
+    if round_.courtroom_id:
+        return round_.courtroom_id
+    return (
+        ScrutinyRound.objects.filter(
+            case_id=round_.case_id, created_at__lt=round_.created_at, courtroom_id__isnull=False
+        )
+        .order_by("-created_at")
+        .values_list("courtroom_id", flat=True)
+        .first()
+    )
+
+
+def prefilled_courtroom(round_, rooms):
+    """Return the pre-filled courtroom among ``rooms`` (the active ones), or None (#2.5)."""
+    chosen = prefilled_courtroom_id(round_)
+    return next((room for room in rooms if chosen and str(room.pk) == str(chosen)), None)
+
+
 def _choices(round_):
+    rooms = ports.courtrooms(round_.establishment_id)
+    room = prefilled_courtroom(round_, rooms)
     return {
-        "courtrooms": [
-            {"id": room.pk, "name": room.name} for room in ports.courtrooms(round_.establishment_id)
-        ],
+        "courtroom": {"id": room.pk, "name": room.name} if room else None,
+        "courtrooms": [{"id": room.pk, "name": room.name} for room in rooms],
         "registration_types": [
             {"code": kind.code, "label": kind.label}
             for kind in ports.registration_types(round_.establishment_id)
@@ -172,20 +200,40 @@ def _choices(round_):
     }
 
 
-def allowed_actions(round_, roles):
-    """Return what the caller may do: the round's stage combined with the roles they hold (#7.2)."""
+def allowed_actions(round_, held):
+    """Return what the caller may do: the round's stage combined with their actions there (#7.2).
+
+    ``held`` is the action codes the caller is allowed at the round's
+    establishment (``organizations.selectors.actions_of``). Each step is
+    offered when its service would allow it.
+    """
     if not round_.is_open:
         return []
-    started = [] if round_.started_by_id else ["start"]
+
+    def allowed(*needed):
+        return all(action.code in held for action in needed)
+
     if round_.stage == RoundStage.SCRUTINY:
-        if CourtRole.SCRUTINY_OFFICER not in roles:
-            return []
+        offered = []
+        if allowed(actions.FLAG):
+            offered.append("flag")
+        if allowed(actions.SEND_BACK):
+            offered.append("send_back")
         # Forward is never offered to someone who would forward to themselves (SCR-11).
-        decide = "register" if CourtRole.CASE_REGISTERER in roles else "forward"
-        return [*started, "flag", "send_back", decide, "edit_title"]
-    if CourtRole.CASE_REGISTERER not in roles:
-        return []
-    return [*started, "register", "send_back", "edit_title"]
+        if allowed(actions.FORWARD):
+            offered.append("register" if allowed(actions.REGISTER) else "forward")
+        stage = actions.SCRUTINY_STAGE
+    else:
+        offered = []
+        if allowed(actions.REGISTER):
+            offered.append("register")
+        if allowed(actions.REGISTRATION_SEND_BACK):
+            offered.append("send_back")
+        stage = actions.REGISTRATION_STAGE
+    # Start is the duty's first step: any action of the stage allows it (spec 0029 #3.3).
+    if not round_.started_by_id and any(action.code in held for action in stage):
+        offered.insert(0, "start")
+    return offered
 
 
 # Lists (#7.1, #7.3)
@@ -222,8 +270,8 @@ def _tab_filter(tab, closed_since):
     return moved_on & Q(waiting_from__gte=closed_since)
 
 
-def scrutiny_list(user, *, establishment_id, tab="registry", claimed="anyone", search=""):
-    """Return ``{"counts", "rounds"}`` for the scrutiny officer's list (#7.1), of one establishment.
+def scrutiny_list(user, *, establishment_ids, tab="registry", claimed="anyone", search=""):
+    """Return ``{"counts", "rounds"}`` for the scrutiny officer's list (#7.1), of the establishments.
 
     One row per case, from its latest round: *with registry* while its
     scrutiny round is open, *with advocate* once sent back, *closed* once
@@ -243,7 +291,7 @@ def scrutiny_list(user, *, establishment_id, tab="registry", claimed="anyone", s
             output_field=DateTimeField(),
         )
     )
-    rounds = rounds.filter(establishment_id=establishment_id)
+    rounds = rounds.filter(establishment_id__in=establishment_ids)
     if claimed == "me":
         rounds = rounds.filter(started_by=user)
     elif claimed == "unassigned":
@@ -357,10 +405,10 @@ def scrutiny_rows(rounds, today=None):
     return rows
 
 
-def registration_list(user, *, establishment_id, search="", ordering="-waiting_days"):
-    """Return the open registration rounds of one establishment for the Case registerer (#7.3)."""
+def registration_list(user, *, establishment_ids, search="", ordering="-waiting_days"):
+    """Return the open registration rounds of the establishments for the Case registerer (#7.3)."""
     rounds = ScrutinyRound.objects.filter(
-        stage=RoundStage.REGISTRATION, decision="", establishment_id=establishment_id
+        stage=RoundStage.REGISTRATION, decision="", establishment_id__in=establishment_ids
     )
     if search and search.strip():
         rounds = _search(rounds, search.strip())
@@ -455,7 +503,7 @@ def scrutiny_detail(case, round_, user, today=None):
                 if flag.status in SENT
             ],
         },
-        "allowed_actions": allowed_actions(round_, ports.roles_held(user, round_.establishment_id)),
+        "allowed_actions": allowed_actions(round_, court.actions_of(user, round_.establishment_id)),
         "workflow_version": ports.workflow_version(case),
     }
     if ports.oath_required(case):
@@ -496,11 +544,10 @@ def registration_detail(case, round_, user, today=None):
             ],
         },
         "timeline": case_selectors.get_registration_timeline(case, entered, cleared, today),
-        "courtroom": _courtroom(round_.courtroom_id),
+        **_choices(round_),
         "registration_type": round_.registration_type,
-        "registration_types": _choices(round_)["registration_types"],
         "open_items": [flag_view(flag) for flag in flags if _is_carried_open(flag)],
-        "allowed_actions": allowed_actions(round_, ports.roles_held(user, round_.establishment_id)),
+        "allowed_actions": allowed_actions(round_, court.actions_of(user, round_.establishment_id)),
         "workflow_version": ports.workflow_version(case),
     }
 
@@ -646,6 +693,8 @@ def _round_entries(case, round_, previous, for_filer):
         entries.append(_entry("FORWARDED", round_.decided_at, text, round_))
     elif round_.decision == RoundDecision.REGISTERED:
         text = f"Registered · {case.case_number}" if case.case_number else "Registered"
+        room = _courtroom(round_.courtroom_id)
+        text = f"{text} · {room['name']}" if room else text
         entries.append(_entry("REGISTERED", round_.decided_at, text, round_))
     return entries
 

@@ -21,7 +21,6 @@ from apps.cases.services import services as case_services
 from apps.cases.services.case_types import CaseType, EvidenceType, get_config
 from apps.scrutiny import ports
 from apps.scrutiny.enums import (
-    CourtRole,
     DocumentIssue,
     FlagStatus,
     FlagTarget,
@@ -34,6 +33,7 @@ from apps.scrutiny.models import ScrutinyFlagResponse, ScrutinyRound
 from apps.scrutiny.services import flags, responses, rounds
 
 from .factories import (
+    SCRUTINY_OFFICER,
     add_cheque,
     add_courtroom,
     code,
@@ -64,8 +64,8 @@ def test_entering_scrutiny_opens_round_one(case, establishment):
     assert ScrutinyRound.objects.filter(case=case).count() == 1
 
 
-def test_start_records_first_starter_only(case, officer):
-    other = make_user(CourtRole.SCRUTINY_OFFICER)
+def test_start_records_first_starter_only(case, officer, establishment):
+    other = make_user(SCRUTINY_OFFICER, at=establishment)
     rounds.start(case.pk, officer, RoundStage.SCRUTINY)
     rounds.start(case.pk, other, RoundStage.SCRUTINY)
     assert open_round(case).started_by == officer
@@ -333,6 +333,190 @@ def test_courtroom_required_when_there_are_several(case, officer, establishment)
     assert (registration.stage, registration.courtroom_id) == (RoundStage.REGISTRATION, first.pk)
 
 
+# The courtroom (SCR-16, PRD v3.8): chosen at Forward and at Register, an
+# earlier choice pre-filled, never cleared by send back, final at registration.
+
+
+def deactivate(room):
+    room.is_active = False
+    room.save()
+
+
+def back_from_registration(case, registerer, filer):
+    """Send a forwarded case back at Registration and bring it to Scrutiny again."""
+    rounds.registration_send_back(case.pk, registerer, "Re-check the affidavit.")
+    correct_amount(case, filer, 2)
+    responses.submit_correction(case.pk, filer)
+    case.refresh_from_db()  # saved below: a stale copy would write back its court
+    enter(case, CaseStatus.UNDER_SCRUTINY)
+
+
+def test_register_keeps_forwards_courtroom(case, officer, registerer, establishment):
+    add_courtroom(establishment, "Courtroom 1")
+    second = add_courtroom(establishment, "Courtroom 2")
+    rounds.forward(case.pk, officer, courtroom_id=second.pk)
+    registration = rounds.register(case.pk, registerer)
+    case.refresh_from_db()
+    assert (case.status, case.court_id, registration.courtroom_id) == (
+        CaseStatus.REGISTERED,
+        second.pk,
+        second.pk,
+    )
+
+
+def test_register_changes_the_courtroom_under_register_alone(
+    case, officer, registerer, establishment
+):
+    first = add_courtroom(establishment, "Courtroom 1")
+    second = add_courtroom(establishment, "Courtroom 2")
+    rounds.forward(case.pk, officer, courtroom_id=first.pk)
+    registration = rounds.register(case.pk, registerer, courtroom_id=second.pk)
+    case.refresh_from_db()
+    forwarded = ScrutinyRound.objects.get(case=case, decision=RoundDecision.FORWARDED)
+    assert (case.court_id, registration.courtroom_id, forwarded.courtroom_id) == (
+        second.pk,
+        second.pk,
+        first.pk,
+    )
+
+
+@pytest.mark.parametrize("which", ["inactive", "elsewhere", "establishment", "unknown"])
+def test_register_refuses_a_courtroom_not_active_here(
+    case, officer, registerer, establishment, other_establishment, which
+):
+    first = add_courtroom(establishment, "Courtroom 1")
+    add_courtroom(establishment, "Courtroom 2")
+    rounds.forward(case.pk, officer, courtroom_id=first.pk)
+    if which == "inactive":
+        target = add_courtroom(establishment, "Courtroom 3")
+        deactivate(target)
+        target = target.pk
+    elif which == "elsewhere":
+        target = other_establishment.children.get().pk
+    elif which == "establishment":
+        target = establishment.pk
+    else:
+        target = uuid.uuid4()
+    with pytest.raises(BusinessError) as excinfo:
+        rounds.register(case.pk, registerer, courtroom_id=target)
+    assert (code(excinfo), field(excinfo)) == ("E09017", "courtroom_id")
+    case.refresh_from_db()
+    assert (case.status, case.court_id) == (CaseStatus.PENDING_REGISTRATION, first.pk)
+    assert open_round(case).stage == RoundStage.REGISTRATION
+
+
+def test_register_refuses_forwards_courtroom_deactivated_since(
+    case, officer, registerer, establishment
+):
+    first = add_courtroom(establishment, "Courtroom 1")
+    second = add_courtroom(establishment, "Courtroom 2")
+    rounds.forward(case.pk, officer, courtroom_id=first.pk)
+    deactivate(first)
+    with pytest.raises(BusinessError) as excinfo:
+        rounds.register(case.pk, registerer)
+    assert (code(excinfo), field(excinfo)) == ("E09017", "courtroom_id")
+    rounds.register(case.pk, registerer, courtroom_id=second.pk)
+    case.refresh_from_db()
+    assert case.court_id == second.pk
+
+
+def test_register_falls_back_to_the_only_active_courtroom(case, officer, registerer, establishment):
+    main = establishment.children.get(name="Main courtroom")
+    first = add_courtroom(establishment, "Courtroom 1")
+    rounds.forward(case.pk, officer, courtroom_id=first.pk)
+    deactivate(first)
+    rounds.register(case.pk, registerer)
+    case.refresh_from_db()
+    assert case.court_id == main.pk
+
+
+def test_registration_send_back_keeps_the_courtroom_and_prefills_it(
+    case, officer, registerer, filer, establishment
+):
+    add_courtroom(establishment, "Courtroom 1")
+    second = add_courtroom(establishment, "Courtroom 2")
+    rounds.forward(case.pk, officer, courtroom_id=second.pk)
+    back_from_registration(case, registerer, filer)
+    case.refresh_from_db()
+    # Send back does not clear it.
+    assert case.court_id == second.pk
+    round_ = open_round(case)
+    assert (round_.stage, round_.courtroom_id) == (RoundStage.SCRUTINY, None)
+    rounds.forward(case.pk, officer)
+    assert open_round(case).courtroom_id == second.pk
+
+
+def test_prefilled_courtroom_can_be_changed_at_forward(
+    case, officer, registerer, filer, establishment
+):
+    first = add_courtroom(establishment, "Courtroom 1")
+    second = add_courtroom(establishment, "Courtroom 2")
+    rounds.forward(case.pk, officer, courtroom_id=second.pk)
+    back_from_registration(case, registerer, filer)
+    rounds.forward(case.pk, officer, courtroom_id=first.pk)
+    case.refresh_from_db()
+    assert (case.court_id, open_round(case).courtroom_id) == (first.pk, first.pk)
+
+
+def test_prefill_survives_a_further_scrutiny_send_back(
+    case, officer, registerer, filer, establishment
+):
+    add_courtroom(establishment, "Courtroom 1")
+    second = add_courtroom(establishment, "Courtroom 2")
+    rounds.forward(case.pk, officer, courtroom_id=second.pk)
+    back_from_registration(case, registerer, filer)
+    draft_field(case, officer, "CHQ-3[0]")
+    rounds.send_back(case.pk, officer)
+    correct_amount(case, filer, 3)
+    responses.submit_correction(case.pk, filer)
+    enter(case, CaseStatus.UNDER_SCRUTINY)
+    rounds.forward(case.pk, officer, acknowledge_open_items=True)
+    assert open_round(case).courtroom_id == second.pk
+
+
+def test_register_at_scrutiny_uses_the_prefilled_courtroom(
+    case, officer, registerer, officer_registerer, filer, establishment
+):
+    add_courtroom(establishment, "Courtroom 1")
+    second = add_courtroom(establishment, "Courtroom 2")
+    rounds.forward(case.pk, officer, courtroom_id=second.pk)
+    back_from_registration(case, registerer, filer)
+    decided = rounds.register_at_scrutiny(case.pk, officer_registerer)
+    case.refresh_from_db()
+    assert (case.status, case.court_id, decided.courtroom_id) == (
+        CaseStatus.REGISTERED,
+        second.pk,
+        second.pk,
+    )
+
+
+def test_nothing_prefilled_before_any_forward(case, officer, filer, establishment):
+    add_courtroom(establishment, "Courtroom 1")
+    draft_field(case, officer, "CHQ-3[0]")
+    rounds.send_back(case.pk, officer)
+    correct_amount(case, filer)
+    responses.submit_correction(case.pk, filer)
+    enter(case, CaseStatus.UNDER_SCRUTINY)
+    with pytest.raises(BusinessError) as excinfo:
+        rounds.forward(case.pk, officer, acknowledge_open_items=True)
+    assert (code(excinfo), field(excinfo)) == ("E09017", "courtroom_id")
+
+
+def test_prefilled_courtroom_deactivated_must_be_chosen_again(
+    case, officer, registerer, filer, establishment
+):
+    first = add_courtroom(establishment, "Courtroom 1")
+    second = add_courtroom(establishment, "Courtroom 2")
+    rounds.forward(case.pk, officer, courtroom_id=second.pk)
+    back_from_registration(case, registerer, filer)
+    deactivate(second)
+    with pytest.raises(BusinessError) as excinfo:
+        rounds.forward(case.pk, officer)
+    assert (code(excinfo), field(excinfo)) == ("E09017", "courtroom_id")
+    rounds.forward(case.pk, officer, courtroom_id=first.pk)
+    assert open_round(case).courtroom_id == first.pk
+
+
 def test_open_items_travel_with_the_case(case, officer, registerer, filer):
     flag = draft_field(case, officer, "CHQ-3[0]")[0]
     rounds.send_back(case.pk, officer)
@@ -467,11 +651,6 @@ def test_removing_the_only_complainant_is_not_resubmitted(case, officer, filer):
     assert excinfo.value.detail["participants.complainants"][0].code == "E07005"
 
 
-def test_set_title(case, officer):
-    rounds.set_title(case.pk, officer, complainant="Prateek Agrawal", accused="Deepak Choudhary")
-    assert ports.detail(case).additional_details["case_title"]["accused"] == "Deepak Choudhary"
-
-
 def test_delay_is_measured_against_today(case):
     set_cause_of_action(case, (timezone.localdate() - datetime.timedelta(days=40)).isoformat())
     assert ports.delay_alert(case)
@@ -601,14 +780,6 @@ def test_forward_needs_the_scrutiny_officer_role(case, registerer):
     with pytest.raises(BusinessError) as excinfo:
         rounds.forward(case.pk, registerer)
     assert code(excinfo) == "E09008"
-
-
-def test_title_needs_an_open_round(case, officer):
-    draft_field(case, officer, "CHQ-3[0]")
-    rounds.send_back(case.pk, officer)
-    with pytest.raises(BusinessError) as excinfo:
-        rounds.set_title(case.pk, officer, complainant="A", accused="B")
-    assert code(excinfo) == "E09001"
 
 
 def test_plugin_edges(case):

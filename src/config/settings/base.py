@@ -65,11 +65,13 @@ INSTALLED_APPS = [
     "apps.payments",
     "apps.hearings",
     "apps.applications",
+    "apps.orders",
     "apps.notifications",
     # Addons
     "addon.cdac_sms_gateway",
     "apps.esign",
     "addon.cdac_esign",
+    "addon.dsc_esign",
     "addon.egras_payment_gateway",
     "addon.offline_payment",
 ]
@@ -426,6 +428,12 @@ CACHALOT_ONLY_CACHABLE_TABLES = (
     # Reference table edited in admin (spec 0023 #11.8).
     "hearings_hearingpurpose",
     "core_language",
+    # Reference tables edited in admin (spec 0039 #12.6).
+    "orders_ordertype",
+    "orders_orderitemtype",
+    "orders_orderitemtype_suggested_for_purposes",
+    "orders_orderitemcombinationrule",
+    "orders_orderitemcombinationrule_item_types",
 )
 CACHALOT_UNCACHABLE_TABLES = (
     "users_user",
@@ -594,9 +602,28 @@ CDAC_SMS_DEFAULT_NUMBER = env("CDAC_SMS_DEFAULT_NUMBER", default="")
 # ---------------------------------------------------------------------------
 # eSign (spec 0015)
 # ---------------------------------------------------------------------------
-# The provider is a dotted path so a second ESP — or the mock used locally and
-# in CI — is a configuration change, never a code change.
+# Providers are a name -> dotted-path registry so several methods (C-DAC, DSC)
+# can run together (spec 0038 #4). ESIGN_DEFAULT_PROVIDER is used when a caller
+# does not name a signing_method. Like payments (spec 0017 #9.3), the registry is
+# built from the environment in config.settings.production against a map of
+# available providers; here ESIGN_PROVIDERS stays empty so the deprecated single
+# ESIGN_PROVIDER alias drives local/CI on the mock provider.
+ESIGN_PROVIDERS = {}
+ESIGN_DEFAULT_PROVIDER = env("ESIGN_DEFAULT_PROVIDER", default="")
+# Names registered besides the default, resolved by the environment modules
+# against _AVAILABLE_ESIGN_PROVIDERS (so a provider keeps resolving for in-flight
+# transactions after the default moves).
+ESIGN_REGISTERED_PROVIDERS = [
+    name.strip() for name in env.list("ESIGN_REGISTERED_PROVIDERS", default=[]) if name.strip()
+]
 ESIGN_PROVIDER = env("ESIGN_PROVIDER", default="apps.esign.providers.mock.MockESignProvider")
+# Allow-list of signing methods offered to callers; empty means every registered
+# provider (per-state signingMethods, SGM-05, narrows this further).
+ESIGN_ENABLED_METHODS = [
+    name.strip() for name in env.list("ESIGN_ENABLED_METHODS", default=[]) if name.strip()
+]
+# Largest client-supplied PKCS#7 accepted at _complete (spec 0038 #6.3).
+ESIGN_MAX_CLIENT_SIGNATURE_BYTES = env.int("ESIGN_MAX_CLIENT_SIGNATURE_BYTES", default=262144)
 ESIGN_ENABLED = env.bool("ESIGN_ENABLED", default=True)
 ESIGN_TRANSACTION_TTL = env.int("ESIGN_TRANSACTION_TTL", default=900)
 ESIGN_CALLBACK_GRACE_PERIOD = env.int("ESIGN_CALLBACK_GRACE_PERIOD", default=300)
@@ -606,6 +633,9 @@ ESIGN_PLACEHOLDER_RETENTION = env.int("ESIGN_PLACEHOLDER_RETENTION", default=7)
 # Taking the redirect target from the request would make a public endpoint an
 # open redirect, so it is server-side configuration only.
 ESIGN_UI_REDIRECT_URL = env("ESIGN_UI_REDIRECT_URL", default="")
+# The frontend's base URL, for links sent by SMS (e.g. where a signatory
+# confirms a physically signed filing: {FRONTEND_URL}/cases/{case_id}/physical-sign).
+FRONTEND_URL = env("FRONTEND_URL", default="http://localhost:3000")
 ESIGN_CALLBACK_THROTTLE_RATE = env("ESIGN_CALLBACK_THROTTLE_RATE", default="60/min")
 ESIGN_CALLBACK_MAX_BODY_BYTES = env.int("ESIGN_CALLBACK_MAX_BODY_BYTES", default=262144)
 # Actor recorded against uploads made on the callback leg, which has no
@@ -653,6 +683,10 @@ PAYMENT_STATUS_POLL_MAX_INTERVAL_SECONDS = env.int(
 )
 PAYMENT_STATUS_POLL_BATCH_SIZE = env.int("PAYMENT_STATUS_POLL_BATCH_SIZE", default=200)
 PAYMENT_BATCH_MAX_DEMANDS = env.int("PAYMENT_BATCH_MAX_DEMANDS", default=50)
+# Payer-requested status checks (POST .../confirm/): a per-user rate (blank
+# disables it) and the least time between two provider calls for one payment.
+PAYMENT_CONFIRM_THROTTLE_RATE = env("PAYMENT_CONFIRM_THROTTLE_RATE", default="10/min")
+PAYMENT_CONFIRM_MIN_INTERVAL_SECONDS = env.int("PAYMENT_CONFIRM_MIN_INTERVAL_SECONDS", default=30)
 # Origin the mock provider's form posts back to (the API's own origin); empty
 # posts to a relative path. Unused by real providers.
 PAYMENT_MOCK_CALLBACK_BASE_URL = env("PAYMENT_MOCK_CALLBACK_BASE_URL", default="")
@@ -682,6 +716,26 @@ CDAC_ESIGN_VERIFY_RESPONSE_SIGNATURE = env.bool(
 # C-DAC signs eSign 2.1 responses with RSA-SHA1; accept them only when set.
 CDAC_ESIGN_ALLOW_SHA1_RESPONSE = env.bool("CDAC_ESIGN_ALLOW_SHA1_RESPONSE", default=False)
 CDAC_ESIGN_RESPONSE_FIELD = env("CDAC_ESIGN_RESPONSE_FIELD", default="")
+
+
+# ---------------------------------------------------------------------------
+# DSC eSign addon (addon.dsc_esign, spec 0038 #11)
+# ---------------------------------------------------------------------------
+# Register it by adding "dsc": "addon.dsc_esign.provider.DSCESignProvider" to
+# ESIGN_PROVIDERS. The agent URL is the local pyHanko signing agent the browser
+# posts the digest to (returned to the UI as action_url).
+DSC_ESIGN_AGENT_URL = env("DSC_ESIGN_AGENT_URL", default="http://localhost:1620/sign")
+# Registered-DSC binding (spec 0038 #8.1.4, open question #18.1): off by default
+# until the identity source is settled; when on, DSC_ESIGN_IDENTITY_RESOLVER must
+# resolve the signer's acceptable certificate fingerprints.
+DSC_ESIGN_REQUIRE_REGISTERED_CERT = env.bool("DSC_ESIGN_REQUIRE_REGISTERED_CERT", default=False)
+DSC_ESIGN_IDENTITY_RESOLVER = env("DSC_ESIGN_IDENTITY_RESOLVER", default="")
+# India CCA trust roots (PEM bundle or directory) for certificate-chain policy
+# (spec 0038 #8.1, #18.2). Without it, an untrusted/self-signed certificate is
+# refused unless DSC_ESIGN_ALLOW_UNTRUSTED_CERT is explicitly set (never in
+# production — a system check enforces it).
+DSC_ESIGN_TRUST_ROOTS = env("DSC_ESIGN_TRUST_ROOTS", default="")
+DSC_ESIGN_ALLOW_UNTRUSTED_CERT = env.bool("DSC_ESIGN_ALLOW_UNTRUSTED_CERT", default=False)
 
 
 # ---------------------------------------------------------------------------
@@ -772,9 +826,8 @@ PDF_MAX_SIGN_INPUT_BYTES = env.int("PDF_MAX_SIGN_INPUT_BYTES", default=20971520)
 # Scrutiny (apps.scrutiny, spec 0024)
 # ---------------------------------------------------------------------------
 # The one court establishment this deployment scrutinises and registers for
-# (RLE-00). Court roles are Django groups until per-court role assignments
-# exist, so they count only here: unset, nobody holds a court role and every
-# scrutiny and registration endpoint is closed.
+# (RLE-00): every case submitted for scrutiny goes there. Unset, every
+# submission is refused (E09019). Hearings also read it (spec 0023).
 SCRUTINY_ESTABLISHMENT_ID = env("SCRUTINY_ESTABLISHMENT_ID", default="")
 
 
@@ -855,3 +908,16 @@ LOGGING = {
         },
     },
 }
+
+
+# ---------------------------------------------------------------------------
+# Orders (spec 0039)
+# ---------------------------------------------------------------------------
+# Formats an order or Roznama number: a dotted path to a callable taking
+# ``court_code``, ``series``, ``seq``, ``year`` and ``state`` (spec 0039 #8.3).
+ORDERS_NUMBER_FORMATTER = "apps.orders.services.numbering.default_formatter"
+# Per-user rates of the live view's poll (GET /orders/{id}/changes/, every 2 s per
+# open draft) and of the text autosave (PATCH /orders/{id}/text/); blank disables
+# each. Both rebuild the rendered page, so a client looping on them is cut off.
+ORDERS_CHANGES_THROTTLE_RATE = env("ORDERS_CHANGES_THROTTLE_RATE", default="120/min")
+ORDERS_TEXT_THROTTLE_RATE = env("ORDERS_TEXT_THROTTLE_RATE", default="120/min")

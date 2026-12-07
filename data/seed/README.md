@@ -110,12 +110,21 @@ seeded instead of shipped as data migrations:
   `additional_attributes` are rejected until their keys are defined, so this
   loads before other models whatever order the files are given in.
 - `core/auth/groups.toml` — `BAR_ID_APPROVER` and the placeholder court-role
-  groups used by hearings.
+  groups hearings still reads (`HEARING_CONTROLLER`, `NEXT_HEARING_SETTER`,
+  `ORDER_DATA_FILLER`). Orders reads court roles assigned per courtroom
+  (spec 0029), not groups.
 - `core/cms/` — the default page categories and placeholder pages.
 - `core/dristi_requests/` — the request types (lawyer bar update, advocate and
   clerk registration) and their approval steps.
 - `core/hearings/hearing_purposes.toml` — the hearing purposes.
 - `core/messaging/` — the SMS templates (account, case filing, hearings).
+- `core/orders/` — the order types each state offers (`order_types.toml`:
+  Kerala, Gujarat, Punjab & Haryana), the order item catalogue
+  (`order_item_types.toml`, from `PRDs/order-template-catalogue.md`) and its
+  combination rules (`combination_rules.toml`) (spec 0039 #3.11). An item with
+  `has_workflow = true` needs a handler in `apps/orders/handlers`; a test checks
+  every seeded one has one. Items cite hearing purposes by code in
+  `suggested_for_purposes`, so they load after `core/hearings/`.
 - `core/scrutiny/` — the national `SCRUTINY_CHECKS_DEFAULT` rule and its
   binding.
 
@@ -125,6 +134,38 @@ reference data here, not in a migration.
 ```sh
 python manage.py seed data/seed/core/
 ```
+
+## Filing fees, one state per deployment
+
+Each state is its own deployment, and each seeds **only its own** filing fee
+rules (payment-logic.md v2.7, efiling.md §19):
+
+```sh
+python manage.py seed data/seed/kerala/payments/          # Kerala
+python manage.py seed data/seed/gujarat/payments/         # Gujarat
+python manage.py seed data/seed/punjab_haryana/payments/  # Punjab & Haryana
+```
+
+Each directory holds the same two business rules (spec 0019), read by
+`apps.cases.services.fee_rules`:
+
+- `FILING_UPFRONT_PROCESSES` — whether upfront process payment is offered at
+  filing (on in Kerala only), and each process type's rounds payable upfront
+  and default (`PMT-05`–`PMT-14`, `PAY-10`, `PAY-11`).
+- `FILING_FEES` — the bill's lines from the facts of the case: fee heads,
+  amounts, conditions, caps, the complaint-fee slab and remittance accounts
+  where known.
+
+Amounts live in the rules, not in code (`PMT-01`): change a fee by editing the
+rule in the admin, with a dry run first. Seeding is insert-only, so a change to
+a file here reaches an existing deployment only through the admin. Accounts the
+PRD marks *Not known* are left out. Until they are known (payment-logic.md
+`Q-1`), the e-GRAS provider finds those lines by charge type, and only through
+`EGRAS_SCHEME_MAP`: a charge type with no entry there fails the payment
+permanently (`EGRAS_SCHEME_UNMAPPED`), so map every charge type the state's
+rules bill before collecting. Until a deployment
+has its rules, the case stays in Pending Payment and asking for payment is
+refused with `E07040`.
 
 ## Bar-ID approvers (local / test)
 
@@ -143,6 +184,91 @@ by `mobile_number` and groups by `name`, and both must already exist; an unknown
 one skips the row. To make someone else an approver, add a row with their
 number. A requester is never their own approver, so register with a different
 number.
+
+## Court levels, roles and assignments (spec 0029)
+
+Court access is per environment, so nothing here is in `core/`. Mark an
+organization's place in the court hierarchy with `court_level`
+(`ESTABLISHMENT`, or `COURTROOM` under an establishment):
+
+```toml
+[seed]
+model = "organizations.Organization"
+
+[[rows]]
+code = "ERN_NI_COURT"
+organization_type = "magistrate_court"
+name = "NI Act Court, Ernakulam"
+parent = "ERN_DC"
+court_level = "ESTABLISHMENT"
+
+[[rows]]
+code = "ERN_NI_COURT_CR1"
+organization_type = "magistrate_court"
+name = "Courtroom 1"
+parent = "ERN_NI_COURT"
+court_level = "COURTROOM"
+```
+
+Roles (`organizations.CourtRole`) are keyed by `code` and `establishment`; leave
+`establishment` out for a deployment-wide role. Their actions
+(`organizations.CourtRoleAction`) name the role as `CODE`, or
+`CODE.ESTABLISHMENT_CODE` for an establishment's own role, and an action
+declared in some app's `court_actions.py`:
+
+```toml
+[seed]
+model = "organizations.CourtRoleAction"
+
+[[rows]]
+role = "BENCH_CLERK"
+action = "process.sign"
+scope = { process_types = ["NOTICE", "SUMMONS"] }
+```
+
+Test accounts get access with `organizations.CourtroomAssignment` (`user` by
+mobile number, `courtroom` by code), then `organizations.RoleAssignment`
+(`user`, `organization`, `role`). A role at a courtroom needs the courtroom on
+the user's list first; the files load in that order. Seeding is insert-only:
+change roles and assignments in admin afterwards.
+
+`example/court_roles.toml` and `example/court_role_actions.toml` seed
+deployment-wide roles holding each PRD role's actions: `SCRUTINY_OFFICER` and
+`CASE_REGISTERER` (`apps/scrutiny/court_actions.py`), and `ORDER_DRAFTER`,
+`ORDER_DATA_FILLER`, `ORDER_SIGNER` and `NEXT_HEARING_SETTER`
+(`apps/orders/court_actions.py`, `apps/hearings/court_actions.py`). Assign the
+order roles at a courtroom: they apply there and in no other courtroom. Hearings
+still reads its placeholder groups (`core/auth/groups.toml`), so until it moves
+to court actions, someone who marks attendance or starts hearings needs the
+group too. They are
+examples, not any state's titles: a state's real roles are its staff titles
+(`court-roles.md` §3), which differ by state, so they belong in that state's
+folder (for example `kerala/`), not in `core/`.
+
+### Where filed cases go
+
+Scrutiny places every filed case at the establishment its `ROUTING` business
+rule names (spec 0024 §2.5). The rule returns the establishment's **code**
+(`{"establishment": "ERN_NI_COURT"}`), which is the same in every environment,
+and a national-default `scrutiny.ScrutinyRuleBinding` with
+`decision = "ROUTING"` points at it. `example/scrutiny_routing_rules.toml` and
+`example/scrutiny_routing_bindings.toml` are the example state's pair.
+
+`core/` seeds no routing rule, because no establishment is right for every
+deployment: each state adds its own pair in its folder, next to the
+organizations it names. Without one, every submission for scrutiny is refused
+(`503 E09019`), and `manage.py check --database` warns (`scrutiny.W002`).
+Change where cases go in admin afterwards, by editing the bound rule or
+pointing the binding at another rule. The admin refuses only these:
+
+- **The binding:** saving it with a rule that names no active court
+  establishment; deactivating it, changing its decision, or deleting it.
+- **The bound rule:** an edit after which it names no active court
+  establishment; renaming, deactivating or deleting it.
+
+Nothing guards the establishment itself: changing its code or deactivating it
+in organizations, like any change made outside admin, is caught only by
+`manage.py check --database` (`scrutiny.E003`), which `migrate` also runs.
 
 ## Loading pincodes
 

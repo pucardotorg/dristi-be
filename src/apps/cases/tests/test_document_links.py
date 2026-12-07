@@ -477,7 +477,7 @@ class TestChangeDocument:
 
     def test_a_submitted_case_cannot_change(self, client, draft, pdf):
         document = uploaded(client, draft, pdf, "OTHER_SUPPORTING_DOCUMENT")
-        Case.objects.filter(pk=draft).update(status=CaseStatus.PENDING_SIGN)
+        Case.objects.filter(pk=draft).update(status=CaseStatus.UNDER_SCRUTINY)
 
         response = change(client, document["case_document_id"], {"display_name": "Ledger"})
 

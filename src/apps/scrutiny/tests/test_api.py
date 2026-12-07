@@ -1,7 +1,6 @@
 """Scrutiny, registration and filer-correction endpoints (spec 0024 #8, #10 API)."""
 
 import pytest
-from django.contrib.auth.models import Permission
 from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework.test import APIClient
 
@@ -171,7 +170,6 @@ def test_forward_follows_roles_and_courtrooms(case, officer, officer_registerer,
     assert (response.status_code, error_codes(response)) == (409, {None: ["E09007"]})
 
     room = add_courtroom(establishment, "Courtroom 1")
-    add_courtroom(establishment, "Courtroom 2")
     client = client_for(officer)
     response = client.post(url(case, "forward"), {}, format="json")
     assert error_codes(response) == {"courtroom_id": ["E09017"]}
@@ -199,14 +197,12 @@ def test_register_number_taken_at_the_same_moment_is_409(
     assert (response.status_code, error_codes(response)) == (409, {None: ["E09020"]})
 
 
-def test_edit_title(case, officer):
+def test_edit_title_is_gone(case, officer):
+    # No PRD asks for it (spec 0029 #3.3, #10.1).
     response = client_for(officer).patch(
         url(case, "title"), {"complainant": "Prateek", "accused": "Deepak"}, format="json"
     )
-    assert (response.status_code, response.json()) == (
-        200,
-        {"complainant": "Prateek", "accused": "Deepak", "meta": response.json()["meta"]},
-    )
+    assert response.status_code == 404
 
 
 def test_start_and_resolve(case, officer, filer):
@@ -235,9 +231,35 @@ def test_registration_list_detail_and_register(case, officer, registerer):
     assert [row["case_id"] for row in listed["results"]] == [str(case.pk)]
     detail = client.get(registration_url(case))
     assert detail.status_code == 200
-    assert detail.json()["allowed_actions"] == ["start", "register", "send_back", "edit_title"]
+    assert detail.json()["allowed_actions"] == ["start", "register", "send_back"]
     response = client.post(registration_url(case, "register"), {}, format="json")
     assert (response.status_code, response.json()["case_status"]) == (200, CaseStatus.REGISTERED)
+
+
+def test_register_changes_the_courtroom(case, officer, registerer, establishment):
+    first = add_courtroom(establishment, "Courtroom 1")
+    second = add_courtroom(establishment, "Courtroom 2")
+    client_for(officer).post(url(case, "forward"), {"courtroom_id": str(first.pk)}, format="json")
+    client = client_for(registerer)
+    detail = client.get(registration_url(case)).json()
+    assert detail["courtroom"]["id"] == str(first.pk)
+    assert {room["name"] for room in detail["courtrooms"]} == {
+        "Main courtroom",
+        "Courtroom 1",
+        "Courtroom 2",
+    }
+    for body in ({"courtroom_id": "not-a-uuid"}, {"courtroom_id": str(establishment.pk)}):
+        response = client.post(registration_url(case, "register"), body, format="json")
+        assert (response.status_code, list(error_codes(response))) == (400, ["courtroom_id"])
+    response = client.post(
+        registration_url(case, "register"), {"courtroom_id": str(second.pk)}, format="json"
+    )
+    assert (response.status_code, response.json()["round"]["courtroom_id"]) == (
+        200,
+        str(second.pk),
+    )
+    case.refresh_from_db()
+    assert case.court_id == second.pk
 
 
 def test_registration_detail_of_an_unforwarded_case(case, registerer):
@@ -375,12 +397,11 @@ def test_filer_history_and_access(case, officer, filer):
         assert stranger.get(path).status_code == 404
 
 
-def test_case_viewers_cannot_act_for_the_filer(case, officer):
+def test_court_readers_cannot_act_for_the_filer(case, officer):
     flag = draft_field(case, officer, "CHQ-3[0]")[0]
     client_for(officer).post(url(case, "send-back"))
-    viewer = make_user()
-    viewer.user_permissions.add(Permission.objects.get(codename="view_case"))
-    client = client_for(viewer)
+    # The officer reads the case as its court staff (RLE-06), but is not its filing side.
+    client = client_for(officer)
     assert client.get(filer_url(case, "corrections")).status_code == 200
     explain = filer_url(case, "corrections", str(flag.pk), "explain")
     for response in (

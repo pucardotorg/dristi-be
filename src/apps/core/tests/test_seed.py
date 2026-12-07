@@ -25,8 +25,10 @@ from apps.dristi_requests.models import ApprovalStep, RequestType
 from apps.hearings.models import HearingPurpose
 from apps.locations.models import Location
 from apps.messaging.models import MessageTemplate
-from apps.organizations.models import Organization
+from apps.orders.models import OrderItemCombinationRule, OrderItemType, OrderType
+from apps.organizations.models import CourtRole, Organization
 from apps.pdf.models import PDFTemplate, PDFTemplateVersion
+from apps.scrutiny.checks import routing
 from apps.scrutiny.models import ScrutinyRuleBinding
 
 EXAMPLE_DIR = settings.BASE_DIR.parent / "data" / "seed" / "example"
@@ -549,7 +551,10 @@ class TestCoreSeed:
     # the old data migrations inserted.
     SESSION = {
         Group: 4,
-        MessageTemplate: 20,
+        MessageTemplate: 21,
+        OrderType: 5,
+        OrderItemType: 23,
+        OrderItemCombinationRule: 5,
         HearingPurpose: 19,
         RequestType: 3,
         ApprovalStep: 3,
@@ -584,11 +589,11 @@ class TestCoreSeed:
         assert not any(model.objects.exists() for model in self.REST)
 
         output = run(str(CORE_DIR), "--strict")
-        assert "created 38, unchanged 57, skipped 0" in output
+        assert "created 38, unchanged 91, skipped 0" in output
         expected = {**self.SESSION, **self.REST}
         assert {m: m.objects.count() for m in expected} == expected
 
-        assert "created 0, unchanged 95, skipped 0" in run(str(CORE_DIR), "--strict")
+        assert "created 0, unchanged 129, skipped 0" in run(str(CORE_DIR), "--strict")
 
 
 def test_migrations_carry_no_data():
@@ -615,6 +620,15 @@ class TestDirectoryAndFlags:
         assert services.get_public_json("efiling_cheque_fraud", "identity_drop_down") == {
             "pan": "Pan Card",
             "epic_id": "Voter ID",
+        }
+        # The example state routes every case to its establishment (spec 0024 #2.5).
+        assert routing.routed_establishment().code == "ERN_NI_COURT"
+        # The example scrutiny roles hold their PRD roles' actions (spec 0029 #10.1).
+        officer = CourtRole.objects.get(code="SCRUTINY_OFFICER", establishment__isnull=True)
+        assert set(officer.actions.values_list("action", flat=True)) == {
+            "scrutiny.flag",
+            "scrutiny.send_back",
+            "scrutiny.forward",
         }
         assert "skipped 0" in output
 

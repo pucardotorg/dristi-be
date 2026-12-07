@@ -9,6 +9,13 @@ and pay its demands, whatever ``Demand.user_id`` says; everyone else gets
   ``Person`` is the user's;
 * an advocate: an active ``Representation`` of anyone on the case.
 
+Until the case is registered only its **filing side** is involved: the
+filer, complainants and their POA holders, and complainants' advocates
+(``apps.cases.access.filing_side``). The accused side reaches a case from
+registration, as it does the case itself (``JOIN-08a``, View Case §1;
+``cases.access.PARTY_READABLE_STATUSES``), so an accused who claimed their
+record does not see the filing fee of a case still being filed.
+
 Witnesses are not included: #13 lists advocates, clerks, litigants, PoA holders
 and parties in person. Clerks are not covered yet, because the cases module does
 not link a clerk to an advocate or a case. A participant or advocate who is
@@ -22,6 +29,7 @@ serializers and services never filter by user themselves.
 from django.db.models import Q, QuerySet
 from django.utils import timezone
 
+from apps.cases.access import PARTY_READABLE_STATUSES, filing_side
 from apps.cases.models import Case, CaseParticipant, ParticipantRole, Representation
 
 from .models import Demand, Payment
@@ -50,9 +58,12 @@ def involved_case_ids(user) -> QuerySet:
         .filter(Q(to_date__isnull=True) | Q(to_date__gt=now))
         .values("case_id")
     )
-    return Case.objects.filter(
-        Q(created_by=user) | Q(pk__in=as_participant) | Q(pk__in=as_advocate)
-    ).values("pk")
+    on_filing_side = Case.objects.filter(filing_side(user)).values("pk")
+    return (
+        Case.objects.filter(Q(created_by=user) | Q(pk__in=as_participant) | Q(pk__in=as_advocate))
+        .filter(Q(status__in=PARTY_READABLE_STATUSES) | Q(pk__in=on_filing_side))
+        .values("pk")
+    )
 
 
 def visible_demands(user, queryset: QuerySet | None = None) -> QuerySet:

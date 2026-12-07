@@ -2,10 +2,10 @@
 
 import datetime
 import itertools
+import json
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.contrib.auth.models import Group
 from django.utils import timezone
 
 from apps.cases.models import (
@@ -26,13 +26,19 @@ from apps.cases.services.case_types import (
     EvidenceType,
     get_config,
 )
+from apps.cases.tests.fees_factories import record_paid_bill
+from apps.core.models import BusinessRule
 from apps.files.tests.factories import make_file
-from apps.organizations.models import Organization, OrganizationType
+from apps.organizations import services as court_services
+from apps.organizations.enums import CourtLevel
+from apps.organizations.models import CourtRole, Organization, OrganizationType
 from apps.parties.models import Person
 from apps.parties.tests.factories import make_address
+from apps.scrutiny import court_actions as actions
 from apps.scrutiny import ports
-from apps.scrutiny.enums import FlagTarget
-from apps.scrutiny.models import ScrutinyRound
+from apps.scrutiny.checks import routing
+from apps.scrutiny.enums import Decision, FlagTarget
+from apps.scrutiny.models import ScrutinyRound, ScrutinyRuleBinding
 from apps.scrutiny.services import flags
 from apps.users.models import RegistrationStatus
 
@@ -40,24 +46,88 @@ User = get_user_model()
 _numbers = itertools.count(1)
 
 
-def make_user(*roles, name="User"):
-    """Return a registered account holding ``roles``, past every API gate."""
+# The PRD roles' scrutiny duties, as the actions a role holds (spec 0029 #3.3).
+SCRUTINY_OFFICER = actions.SCRUTINY_STAGE
+CASE_REGISTERER = actions.REGISTRATION_STAGE
+
+
+def make_user(*duties, name="User", at=None):
+    """Return a registered account past every API gate, allowed ``duties`` at ``at``.
+
+    Each duty is a tuple of actions (``SCRUTINY_OFFICER``, ``CASE_REGISTERER``)
+    or one action; they are held through one role assigned at the organization
+    ``at`` (an establishment, or a courtroom of one).
+    """
     user = User.objects.create_user(
         mobile_number=f"+91910000{next(_numbers):04d}",
         name=name,
         registration_status=RegistrationStatus.COMPLETE,
         terms_version_accepted=settings.CURRENT_TERMS_VERSION,
     )
-    for role in roles:
-        user.groups.add(Group.objects.get_or_create(name=role)[0])
+    if duties:
+        grant(user, at, *duties)
     return user
+
+
+def grant(user, organization, *duties):
+    """Give ``user`` a role of its own holding ``duties`` at ``organization``."""
+    assert organization is not None, "Say where the actions are held (at=...)."
+    held = []
+    for duty in duties:
+        for action in duty if isinstance(duty, tuple) else (duty,):
+            if action not in held:
+                held.append(action)
+    role = court_services.save_role(
+        CourtRole(code=f"TEST_ROLE_{next(_numbers)}", name="Test role"), actor=None
+    )
+    court_services.set_role_actions(role, held, actor=None)
+    if organization.court_level == CourtLevel.COURTROOM:
+        court_services.assign_courtroom(user, organization, actor=None)
+    court_services.assign_role(user, organization, role, actor=None)
+    return role
+
+
+def make_establishment(code, name):
+    """Return a court establishment with no courtroom."""
+    return Organization.objects.create(
+        code=code,
+        name=name,
+        organization_type=OrganizationType.MAGISTRATE_COURT,
+        court_level=CourtLevel.ESTABLISHMENT,
+    )
+
+
+ROUTING_RULE = "SCRUTINY_ROUTING_TEST"
+
+
+def route_to(establishment=None, *, output=None):
+    """Bind a ROUTING rule sending new cases to ``establishment``, or returning ``output``."""
+    result = output if output is not None else {"establishment": establishment.code}
+    BusinessRule.objects.update_or_create(
+        code=ROUTING_RULE,
+        defaults={
+            "name": "Test routing",
+            "engine": BusinessRule.RuleEngineType.RULE_ENGINE,
+            "rule_expression": json.dumps(result),
+            "rule_input_schema": routing.ROUTING_INPUT_SCHEMA,
+            "rule_output_schema": routing.ROUTING_OUTPUT_SCHEMA,
+            "is_active": True,
+        },
+    )
+    ScrutinyRuleBinding.objects.update_or_create(
+        decision=Decision.ROUTING,
+        organization=None,
+        is_active=True,
+        defaults={"rule_code": ROUTING_RULE},
+    )
 
 
 def add_courtroom(establishment, name):
     return Organization.objects.create(
-        code=name.upper().replace(" ", "_"),
+        code=f"{establishment.code}_{name.upper().replace(' ', '_')}",
         name=name,
         organization_type=OrganizationType.MAGISTRATE_COURT,
+        court_level=CourtLevel.COURTROOM,
         parent=establishment,
     )
 
@@ -227,7 +297,7 @@ def complete_filing(case, filer):
 
 
 def make_paid_case(filer, court, filing_number=None, **cheque):
-    """Return a complete case with one cheque, paid and not yet submitted for scrutiny.
+    """Return a complete case with one cheque, its filing bill paid, not yet submitted for scrutiny.
 
     ``court`` is the filer's ``court_id``: an establishment, a courtroom, another court or None.
     """
@@ -242,6 +312,7 @@ def make_paid_case(filer, court, filing_number=None, **cheque):
     add_cheque(case, 1, **cheque)
     complete_filing(case, filer)
     set_cause_of_action(case, cause_of_action().isoformat())
+    record_paid_bill(case)
     return case
 
 
@@ -249,6 +320,17 @@ def make_case(filer, establishment, filing_number=None, **cheque):
     """Return a complete, paid case with one cheque, just entered scrutiny."""
     case = make_paid_case(filer, establishment, filing_number, **cheque)
     enter(case, CaseStatus.UNDER_SCRUTINY)
+    return case
+
+
+def place_at(case, establishment):
+    """Move the case's open round to ``establishment``, as if another deployment served it.
+
+    Every case enters scrutiny at the configured establishment (#2.5), so a
+    case at a second establishment is placed there by hand.
+    """
+    ScrutinyRound.objects.filter(case=case, decision="").update(establishment_id=establishment.pk)
+    ports.place_case(case, establishment.pk)
     return case
 
 

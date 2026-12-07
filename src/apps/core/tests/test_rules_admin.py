@@ -12,6 +12,7 @@ from simple_history.admin import SimpleHistoryAdmin
 from apps.core.admin import BusinessRuleAdmin
 from apps.core.mixins import AuditUserAdminMixin
 from apps.core.models import BusinessRule
+from apps.core.rules import forms as rule_forms
 from apps.core.rules.forms import BusinessRuleAdminForm, json_equal
 from apps.core.rules.services import BusinessRuleService
 
@@ -249,3 +250,44 @@ class TestAdminSave:
         assert 'Dry run result: {"eligible": true}' in shown
         assert any(message.startswith("Dry run trace:") for message in shown)
         assert BusinessRule.objects.filter(code="SUMMONS_GENERATION_ELIGIBILITY").exists()
+
+
+@pytest.mark.django_db
+class TestDeleteChecks:
+    """A consumer's delete check keeps a rule it depends on (spec 0019 #9.1 step 5)."""
+
+    @pytest.fixture
+    def protected(self, monkeypatch):
+        monkeypatch.setattr(
+            rule_forms,
+            "_DELETE_CHECKS",
+            [lambda rule: "In use." if rule.code == "COURT_FEE_CALCULATION" else None],
+        )
+
+    def test_refusal_names_the_reason(self, protected):
+        assert rule_forms.delete_refusal(make_rule()) == "In use."
+        assert rule_forms.delete_refusal(make_rule(code="OTHER_RULE")) is None
+
+    def test_delete_page_refused_for_a_protected_rule(self, admin_client, protected):
+        rule = make_rule()
+        response = admin_client.post(
+            reverse("admin:core_businessrule_delete", args=[rule.pk]), {"post": "yes"}
+        )
+        assert response.status_code == 403
+        assert BusinessRule.objects.filter(pk=rule.pk).exists()
+
+    def test_bulk_delete_keeps_a_protected_rule(self, admin_client, protected):
+        rule, other = make_rule(), make_rule(code="OTHER_RULE")
+        admin_client.post(
+            reverse("admin:core_businessrule_changelist"),
+            {"action": "delete_selected", "_selected_action": [rule.pk, other.pk], "post": "yes"},
+        )
+        assert BusinessRule.objects.filter(pk=rule.pk).exists()
+
+    def test_unprotected_rule_deletes(self, admin_client, protected):
+        rule = make_rule(code="OTHER_RULE")
+        response = admin_client.post(
+            reverse("admin:core_businessrule_delete", args=[rule.pk]), {"post": "yes"}
+        )
+        assert response.status_code == 302
+        assert not BusinessRule.objects.filter(pk=rule.pk).exists()

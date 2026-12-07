@@ -1,69 +1,44 @@
 """What scrutiny needs from modules that are not built yet (spec 0024 #1.1, #2.2, #2.3).
 
-Spec 0024 relies on the 0011 workflow engine and its tasks, on court roles
-(``court-roles.md``) and on a contract ``apps.cases`` does not expose yet. Every
-call scrutiny makes to them goes through this module, so each stand-in below
-is replaced here, and only here, when the real one lands:
+Spec 0024 relies on the 0011 workflow engine and its tasks and on a contract
+``apps.cases`` does not expose yet. Every call scrutiny makes to them goes
+through this module, so each stand-in below is replaced here, and only here,
+when the real one lands:
 
 * Workflow — ``Case.status`` is moved directly, as ``apps.cases.services.filing``
   does (spec 0021 §7, option a). A round opens when a case is saved in a stage
   status (``receivers``), not on ``state_entered``.
 * Tasks — none yet: a case is on a list while its round is open, and *start*
   is the claim.
-* Roles — Django groups named after the role. A group is held across the
-  deployment, so roles count only at the one establishment
-  ``SCRUTINY_ESTABLISHMENT_ID`` names (``RLE-00``) and nowhere else; unset,
-  nobody holds a court role.
-* Cases contract — the cheque-bounce field catalogue and date chain below, the
-  case title kept in the detail row's ``additional_details``, courtrooms as
-  the establishment's child organizations, one registration type and no oath.
+* Establishment — not here: the ``ROUTING`` business rule names it
+  (``checks/routing.py``, #2.5).
+* Cases contract — the cheque-bounce field catalogue and date chain below,
+  one registration type and no oath.
+
+Court access is not a stand-in: services check actions with
+``apps.organizations.access`` (spec 0029 #10.1).
   The correction scope is ``apps.cases.services.correction``'s.
 """
 
 import calendar
 import datetime
 import re
-import uuid
 from dataclasses import dataclass
 
-from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from apps.api.errors import BusinessError, define
 from apps.cases import errors as case_errors
+from apps.cases.access import require_case_editor, require_filing_reader
 from apps.cases.models import Case, CaseDocument, CaseEvidence, CaseStatus
 from apps.cases.services import correction, numbering
 from apps.cases.services.case_types import EvidenceType, get_config
-from apps.cases.services.filing import (
-    get_filing_side_case,
-    get_viewable_case,
-    return_to_signing,
-)
-from apps.organizations.models import Organization
+from apps.cases.services.filing import return_to_signing
+from apps.organizations import selectors as court
 
 from . import errors as scrutiny_errors
-from .enums import CourtRole, RoundStage
-
-# Roles
-
-
-def configured_establishment():
-    """Return the id of the establishment this deployment serves, or None if unset or malformed."""
-    try:
-        return uuid.UUID(str(settings.SCRUTINY_ESTABLISHMENT_ID))
-    except ValueError:
-        return None
-
-
-def roles_held(user, establishment_id):
-    """Return the court roles ``user`` holds at the establishment; none at any other."""
-    configured = configured_establishment()
-    if configured is None or establishment_id is None or str(establishment_id) != str(configured):
-        return frozenset()
-    names = user.groups.filter(name__in=CourtRole.values).values_list("name", flat=True)
-    return frozenset(CourtRole(name) for name in names)
-
+from .enums import RoundStage
 
 # Workflow
 
@@ -95,14 +70,15 @@ def workflow_version(case):
 def filing_side_case(case_id, user):
     """Return the case if ``user`` may read it as its filing side, or raise NotFound.
 
-    Staff holding ``cases.view_case`` may read it too.
+    The case's court staff may read it too (``RLE-06``, ``apps.cases.access``);
+    the accused side never does (#8.4).
     """
-    return get_viewable_case(case_id, user)
+    return require_filing_reader(case_id, user)
 
 
 def filing_side_case_for_action(case_id, user):
     """Return the case if ``user`` is on its filing side (``ROLE-01``–``ROLE-05``), or raise NotFound."""
-    return get_filing_side_case(case_id, user)
+    return require_case_editor(case_id, user, editable=False)
 
 
 def move_case(case, status):
@@ -137,25 +113,26 @@ class RegistrationType:
 REGISTRATION_TYPES = (RegistrationType("CC", "Criminal complaint"),)
 
 
-def establishment_id(case):
-    """Return the establishment a case entering scrutiny goes to, or None if unconfigured.
-
-    Always the deployment's one establishment (``RLE-00``, #2.5), never the
-    filer's ``court_id``: that may be missing, a courtroom or another court,
-    and the courtroom is the Scrutiny officer's choice (``SCR-16``).
-    """
-    return configured_establishment()
-
-
 def courtrooms(establishment_id):
-    """Return the establishment's courtrooms; one with none of its own is its only courtroom."""
-    rooms = list(Organization.objects.active().filter(parent_id=establishment_id).order_by("name"))
-    return rooms or list(Organization.objects.filter(pk=establishment_id))
+    """Return the establishment's active courtrooms, by name (``SCR-16``)."""
+    return list(court.courtrooms(establishment_id))
 
 
 def registration_types(establishment_id):
     """Return the state's registration types."""
     return REGISTRATION_TYPES
+
+
+def place_case(case, establishment_id):
+    """Record on ``case`` the establishment it was filed at (spec 0029 #10.3).
+
+    Its court staff read it from then on (``RLE-06``). An update, not a save:
+    this runs while a round opens on the case's own ``post_save``, and must not
+    open another or change the version the filer holds.
+    """
+    if case.establishment_id != establishment_id:
+        Case.objects.filter(pk=case.pk).update(establishment_id=establishment_id)
+        case.establishment_id = establishment_id
 
 
 def set_court(case, courtroom_id):
@@ -379,13 +356,3 @@ def add_months(day, months):
 open_for_correction = correction.open_for_correction
 close_correction = correction.close_correction
 correction_scope = correction.get_scope
-
-
-# Case title (#4.6), kept on the detail row until apps.cases owns it
-
-
-def set_case_title(case, complainant, accused, actor):
-    """Store the display names the court gave the parties (*Edit case title*)."""
-    row = detail(case)
-    row.additional_details["case_title"] = {"complainant": complainant, "accused": accused}
-    row.save(update_fields=["additional_details", "updated_at"])

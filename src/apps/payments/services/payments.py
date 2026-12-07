@@ -19,9 +19,11 @@ import logging
 import uuid
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.db import IntegrityError, connection, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.api import errors as api_errors
@@ -1276,6 +1278,64 @@ class PaymentService:
         provider = registry.get(payment.provider)
         status = provider.fetch_status(provider_payment_id=payment.provider_payment_id)
         return cls.apply_provider_status(cls.provider_group(payment), status)
+
+    @classmethod
+    def request_status_check(cls, payment: Payment, *, actor) -> bool:
+        """The payer's "confirm": ask the provider now instead of waiting for the poller.
+
+        For a payer back from the gateway whose callback never landed. Only the
+        provider's own answer is applied, through ``apply_provider_status``, so
+        nothing the caller sends can change the outcome. A payment that is not
+        ``PENDING``, is at an ``ATTESTED`` provider (completed only by a recorded
+        collection, spec 0032 #4.1; its expiry is the poller's job), or whose
+        provider transaction was checked in the last
+        ``PAYMENT_CONFIRM_MIN_INTERVAL_SECONDS`` (by this or by the poller), is
+        left as it is. A provider error leaves it ``PENDING`` for the poller.
+        Returns whether the provider was asked.
+        """
+
+        from .. import conf
+
+        if payment.created_by_id != getattr(actor, "pk", None):
+            raise BusinessError(
+                errors.NOT_PAYMENT_CREATOR, "Only the user who started a payment can confirm it."
+            )
+        if (
+            payment.status != PaymentStatus.PENDING
+            or not (payment.provider and payment.provider_payment_id)
+            or registry.is_attested(payment.provider)
+        ):
+            return False
+
+        # Claim the check in one conditional UPDATE, so concurrent requests make
+        # one provider call. Only ``last_polled_at`` is set: the poller does not
+        # re-check at once, but ``poll_count`` (the poller's backoff exponent,
+        # spec 0017 #9.7) is left to the poller, so a payer refreshing the
+        # return page never stretches out the poller's next check.
+        now = timezone.now()
+        recent = now - timedelta(seconds=conf.confirm_min_interval_seconds())
+        group = cls.provider_group(payment)
+        claimed = (
+            Payment.objects.filter(pk__in=[p.pk for p in group], status=PaymentStatus.PENDING)
+            .filter(Q(last_polled_at__isnull=True) | Q(last_polled_at__lte=recent))
+            .update(last_polled_at=now)
+        )
+        if not claimed:
+            return False
+
+        try:
+            provider = registry.get(payment.provider)
+            status = provider.fetch_status(provider_payment_id=payment.provider_payment_id)
+        except (ProviderError, ProviderNotConfigured) as exc:
+            logger.warning("Could not check payment %s for its payer: %s", payment.pk, exc)
+            return True
+        except Exception:  # noqa: BLE001 - a provider bug leaves it to the poller (#9.7)
+            logger.exception(
+                "The %s provider failed to check payment %s.", payment.provider, payment.pk
+            )
+            return True
+        cls.apply_provider_status(group, status)
+        return True
 
 
 def _lock_provider_id(provider: str, provider_payment_id: str) -> None:

@@ -277,8 +277,10 @@ Copy `.env.example` to `.env` for local development. See `.env.prod.example` for
 | `MESSAGING_TASK_TIME_LIMIT` | Dramatiq time limit for `send_message` in milliseconds; must exceed any gateway timeout | `600000` |
 | `OTP_MAX_ATTEMPTS` | Wrong guesses allowed against one OTP before it is destroyed | `5` |
 | `ADVOCATE_SEARCH_THROTTLE_RATE` | Per-user rate of `GET /advocates?search=` (finding an advocate to add to a case); blank disables it | `60/min` |
+| `ORDERS_CHANGES_THROTTLE_RATE` | Per-user rate of `GET /orders/{id}/changes/`, the live view each open draft polls every 2 seconds; blank disables it | `120/min` |
+| `ORDERS_TEXT_THROTTLE_RATE` | Per-user rate of `PATCH /orders/{id}/text/`, the order text's autosave; blank disables it | `120/min` |
 | `PASSWORD_RESET_WINDOW_SECONDS` | How long a verified password-reset code allows the new password to be set, in seconds | `600` |
-| `SCRUTINY_ESTABLISHMENT_ID` | Organization id of the one court establishment this deployment scrutinises and registers for. Court roles count only there; empty closes every scrutiny and registration endpoint, and a paid case cannot be submitted for scrutiny (`503 E09019`). | `3f2b…-uuid` |
+| `SCRUTINY_ESTABLISHMENT_ID` | Organization id of the court establishment whose courts hearings serve, until hearings move to court roles. Scrutiny no longer reads it: the establishment filed cases go to is named by the `ROUTING` business rule and its binding (spec 0024 §2.5, seeded per state, editable in admin); with none, every submission for scrutiny is refused (`503 E09019`). `check --database` warns when no routing rule is bound (`scrutiny.W002`), refuses one that names no active court establishment (`scrutiny.E003`), and warns when this setting names a different establishment (`scrutiny.W003`). Unset or not a UUID, no hearing role counts anywhere (`hearings.W001`, every `check`). | `3f2b…-uuid` |
 | `CDAC_SMS_URL` | CDAC gateway endpoint (required when the CDAC backend is active) | `https://msdgweb.mgov.gov.in/esms/sendsmsrequestDLT` |
 | `CDAC_SMS_USERNAME` | CDAC username | `dristi` |
 | `CDAC_SMS_PASSWORD` | CDAC password; hashed (SHA-1) before transmission, never sent in plaintext | secret |
@@ -327,7 +329,11 @@ Copy `.env.example` to `.env` for local development. See `.env.prod.example` for
 | `PDF_SIGNATURE_HASH_ALGORITHM` | ByteRange digest algorithm (`SHA256`, `SHA384`, `SHA512`); must match the ESP request | `SHA256` |
 | `PDF_MAX_SIGN_INPUT_BYTES` | Largest PDF accepted by the signing primitives; keep it at or above `FILE_MAX_SIZE_BYTES`, or an accepted upload cannot be signed | `20971520` |
 | `CASE_PDF_TENANT_ID` | Tenant (state code) the e-filing complaint PDF is rendered for; the complaint template is seeded from `data/seed/core/pdf` | `kl` |
-| `ESIGN_PROVIDER` | Dotted path of the active eSign provider. The mock provider needs no C-DAC credentials and is the local/CI default. | `addon.cdac_esign.provider.CDACESignProvider` |
+| `ESIGN_DEFAULT_PROVIDER` | Name of the provider used when a caller does not pass `signing_method` (spec 0038). Resolved in production against the available map (`cdac`, `dsc`). | `cdac` |
+| `ESIGN_REGISTERED_PROVIDERS` | Comma-separated provider names registered besides the default, so in-flight transactions keep resolving after the default moves | `cdac,dsc` |
+| `ESIGN_ENABLED_METHODS` | Comma-separated signing methods offered to callers; empty means every registered provider | `cdac,dsc` |
+| `ESIGN_PROVIDER` | **Deprecated** single-provider alias, used only when the three keys above are empty (local/CI default is the mock provider) | `addon.cdac_esign.provider.CDACESignProvider` |
+| `ESIGN_MAX_CLIENT_SIGNATURE_BYTES` | Largest client-supplied PKCS#7 accepted at `_complete` (DSC) | `262144` |
 | `ESIGN_ENABLED` | Kill switch; initiation returns 503 when disabled | `True` |
 | `ESIGN_TRANSACTION_TTL` | Seconds a transaction waits for the ESP callback | `900` |
 | `ESIGN_CALLBACK_GRACE_PERIOD` | Seconds a late callback is still accepted | `300` |
@@ -335,6 +341,7 @@ Copy `.env.example` to `.env` for local development. See `.env.prod.example` for
 | `ESIGN_MAX_ATTEMPTS` | Maximum signing attempts per document | `3` |
 | `ESIGN_PLACEHOLDER_RETENTION` | Days a prepared (placeholder) PDF is kept after a transaction ends | `7` |
 | `ESIGN_UI_REDIRECT_URL` | Server-side redirect target the ESP callback sends the browser to. Required and `https://` in production. | `https://app.example.com/esign/return` |
+| `FRONTEND_URL` | Frontend base URL used in links sent by SMS, e.g. where each signatory confirms a physically signed filing (`{FRONTEND_URL}/cases/{case_id}/physical-sign?token=…`) | `https://app.example.com` |
 | `ESIGN_CALLBACK_THROTTLE_RATE` | Per-IP throttle for the public callback; blank disables it | `60/min` |
 | `ESIGN_CALLBACK_MAX_BODY_BYTES` | Largest callback body accepted | `262144` |
 | `ESIGN_SYSTEM_ACTOR_ID` | Actor recorded for callback-leg uploads when a transaction has no signer | `system` |
@@ -354,6 +361,11 @@ Copy `.env.example` to `.env` for local development. See `.env.prod.example` for
 | `CDAC_ESIGN_VERIFY_RESPONSE_SIGNATURE` | Verify the response XMLDSig; rejected as `False` in production | `True` |
 | `CDAC_ESIGN_ALLOW_SHA1_RESPONSE` | Also accept RSA-SHA1 / SHA-1 response signatures. C-DAC signs eSign 2.1 responses with SHA-1, so it must be `True` for them to verify | `False` |
 | `CDAC_ESIGN_RESPONSE_FIELD` | Form field the ESP delivers the response document under, when it is not one of the known names | `msg` |
+| `DSC_ESIGN_AGENT_URL` | Local pyHanko signing-agent URL returned to the browser as `action_url` when signing with a DSC token (spec 0038) | `http://localhost:1620/sign` |
+| `DSC_ESIGN_TRUST_ROOTS` | India CCA trust anchors (PEM bundle or directory) the DSC certificate must chain to. Required in production; without it, untrusted certs are refused unless `DSC_ESIGN_ALLOW_UNTRUSTED_CERT` is set | `/run/secrets/cca-trust-roots.pem` |
+| `DSC_ESIGN_ALLOW_UNTRUSTED_CERT` | Accept a certificate that does not chain to a trust root (self-signed). Non-production only; a system check forbids it in production | `False` |
+| `DSC_ESIGN_REQUIRE_REGISTERED_CERT` | Require the signing certificate to match the signer's registered DSC via `DSC_ESIGN_IDENTITY_RESOLVER` (spec 0038 #8.1.4) | `False` |
+| `DSC_ESIGN_IDENTITY_RESOLVER` | Dotted path of a callable returning the acceptable certificate fingerprints for a transaction's signer; required when the binding above is on | *(empty)* |
 | `PAYMENT_DEFAULT_PROVIDER` | Name (a key of the `PAYMENT_PROVIDERS` setting) of the provider new payments are started with; empty leaves payments `INITIATED` for an operator. Payments in flight keep their own provider. | `mock` locally, empty in production until a gateway addon ships |
 | `PAYMENT_REGISTERED_PROVIDERS` | Comma-separated provider names kept registered besides the default, so payments still pending at a provider that is no longer the default keep resolving through its callback and poller | empty; `egras` while switching away from e-GRAS |
 | `PAYMENT_SELECTABLE_PROVIDERS` | Comma-separated, ordered provider names a payer may choose per payment (`provider` on create); empty means the default only. Must include `PAYMENT_DEFAULT_PROVIDER`; every name is registered (spec 0032 #4.2) | `egras,offline` |
@@ -366,6 +378,8 @@ Copy `.env.example` to `.env` for local development. See `.env.prod.example` for
 | `PAYMENT_STATUS_POLL_MAX_INTERVAL_SECONDS` | Cap of the doubling poll interval | `21600` |
 | `PAYMENT_STATUS_POLL_BATCH_SIZE` | Provider transactions checked per poller run | `200` |
 | `PAYMENT_BATCH_MAX_DEMANDS` | Most demands one cross-demand payment may cover | `50` |
+| `PAYMENT_CONFIRM_THROTTLE_RATE` | Per-user rate of payer-requested status checks (`POST .../confirm/`); blank disables it | `10/min` |
+| `PAYMENT_CONFIRM_MIN_INTERVAL_SECONDS` | Least time between two provider checks of one payment asked for by its payer; a check sooner returns the payment as it is | `30` |
 | `PAYMENT_MOCK_CALLBACK_BASE_URL` | API origin the mock provider's form posts back to (local only) | `http://localhost:8000` |
 
 ## Services included

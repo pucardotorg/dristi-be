@@ -286,6 +286,7 @@ class TestDraftsAndListing:
         assert APIClient().get(reverse("case-list")).status_code in (401, 403)
 
 
+@pytest.mark.usefixtures("case_routing")
 class TestByNumber:
     def test_any_user_finds_a_registered_case(self, client_for, user, other_user):
         court = make_organization(organization_type=OrganizationType.MAGISTRATE_COURT)

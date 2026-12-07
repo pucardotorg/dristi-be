@@ -6,7 +6,7 @@ Proposed
 
 ## References
 
-- PRDs: `scrutiny-registration-handover.md` (`SCR-`, `REF-`, `LIFE-11`), `court-roles.md` (`RLE-`), `efiling-handover.md` (§3 `ROLE-`, §4 `LIFE-`, §9 `CHQ-11`, §10 `LDN-2`, §11 `JUR-`, §14 `DCM-`, §16 `DOC-`, §18 `SIG-07`, `SIG-10`, §18.2 `OTH-`, §19.4, `VAL-01/02`), `account-creation-handover.md` (`REG-31`, `REG-35`–`REG-37`), `case-numbers.md`, `cognizance-cheat-sheet.md`, `pending-tasks-handover.md`, `case-lifecycle-handover.md`
+- PRDs: `scrutiny-registration-handover.md` (`SCR-`, `REF-`, `LIFE-11`); the courtroom rule (`SCR-16`) follows its v3.8 (2026-11-30, renamed `scrutiny-registration.md`, on the `prds` branch at `f8b4338`; the copy in `PRDs/` on `main` is still v3.5), which answers `Q-1` and `Q-2` (questions 9 and 10), `court-roles.md` (`RLE-`), `efiling-handover.md` (§3 `ROLE-`, §4 `LIFE-`, §9 `CHQ-11`, §10 `LDN-2`, §11 `JUR-`, §14 `DCM-`, §16 `DOC-`, §18 `SIG-07`, `SIG-10`, §18.2 `OTH-`, §19.4, `VAL-01/02`), `account-creation-handover.md` (`REG-31`, `REG-35`–`REG-37`), `case-numbers.md`, `cognizance-cheat-sheet.md`, `pending-tasks-handover.md`, `case-lifecycle-handover.md`
 
 > **Scope note.** This module owns the court's review of a filed complaint:
 > rounds, flags, the filer's responses, and the three decisions — send back,
@@ -75,7 +75,7 @@ The PRD fixes the rules:
 * Any edit invalidates all signatures; the corrected case is signed again as at filing (`LIFE-13`, `SIG-07`). The bill is recalculated: higher collects the balance, otherwise payment is skipped (`LIFE-12`).
 * Every court action needs a role: Scrutiny officer for scrutiny, Case registerer for registration, both held per court establishment (`court-roles.md` `RLE-02c`).
 * Whether a case is registered at Scrutiny follows from roles, not a setting: a person holding both roles registers at Scrutiny and is not offered Forward; anyone else forwards (`SCR-06`, `SCR-11`, `SCR-12`). There is no outright rejection before registration.
-* A paid case goes to the court establishment with no courtroom; the Scrutiny officer chooses the courtroom at Forward or Register (`SCR-16`). There is no automatic allocation in this version.
+* A paid case goes to the court establishment with no courtroom. The courtroom is chosen at Register, at Scrutiny or at Registration, and also at Forward; an earlier choice on the case is pre-filled and can be changed, and the one set at registration is final (`SCR-16`). There is no automatic allocation in this version.
 * A state may register a case as one of several types, each with its own number series: chosen at Forward, editable and final at Register (`SCR-13`).
 * Where the state requires an oath, each oath video is reviewed and flagged on its own (`SCR-14`); a paper upload shows its reason (`SCR-15`).
 * A cheque presented after its validity is a warning under the presentation date, never a flag by itself (`SCR-05a`, `SCR-08a`).
@@ -93,7 +93,7 @@ does, in the registration transaction.
 
 * Send every paid filing to its court establishment and open the *Scrutinise case* task for the establishment's Scrutiny officers.
 * Gate every action on the court role it needs (`court-roles.md`), held at the establishment, enforced server-side; derive Register at Scrutiny from the roles a person holds.
-* Let the Scrutiny officer choose the courtroom and, where the state has several, the registration type.
+* Let the courtroom be chosen at Forward and at Register, and, where the state has several, the registration type.
 * Carry the advisory checks as a business rule bound to a jurisdiction, evaluated by [`0019`](0019-business-rules.md), with a hard line between what rules decide and what code does.
 * Hold scrutiny as numbered rounds, one per entry into the scrutiny or registration state.
 * Let the officer draft flags on fields, sections, documents and oath videos, compose them across a session, and raise them all at once on send back.
@@ -134,7 +134,8 @@ apps/scrutiny/
 │   ├── models.py           # ScrutinyRuleBinding (imported into apps.scrutiny.models)
 │   ├── contracts.py        # CHECKS input/output JSON Schemas (#2.4)
 │   ├── resolver.py         # binding resolution along the court hierarchy (#2.4)
-│   └── service.py          # evaluate, dry-run (#2.4)
+│   ├── service.py          # evaluate, dry-run (#2.4)
+│   └── routing.py          # ROUTING contract, establishment for a case, dry-run (#2.5)
 ├── management/commands/scrutiny_check_policies.py
 ├── selectors.py            # list rows, detail assembly, history
 ├── permissions.py          # role checks at the establishment (#2.2)
@@ -196,7 +197,7 @@ configuration, and the advisory checks as rules:
 | Who scrutinises | holders of the Scrutiny officer role (staff title Scrutiny officer) | same; one person across five courtrooms today | same | role assignment | `court-roles.md` §3, `RLE-02c` |
 | Who registers | holders of the Case registerer role (Magistrate) | holders of the Case registerer role (Magistrate in `court-roles.md` §3.2; the scrutiny PRD says the scrutiny officer and registrar are the same person — question 8) | holders of the Case registerer role (Magistrate) | role assignment | `SCR-08`, `SCR-11`, `SCR-13` |
 | Register at Scrutiny | when one person holds both roles | same | same | roles held | `SCR-11`, `SCR-12` |
-| Courtroom | chosen by the Scrutiny officer at Forward or Register; none shown when the establishment has one courtroom | same | same | the officer | `SCR-16` |
+| Courtroom | chosen at Forward and at Register (at Scrutiny or Registration), an earlier choice pre-filled; none shown when the establishment has one courtroom | same | same | whoever forwards or registers | `SCR-16` |
 | Registration types | one: criminal complaint | three: eCC Criminal Case · eCR EN Criminal Inquiry Case · eCR MA Criminal Miscellaneous Application | one: NACT | per-state configuration | `SCR-13`, `case-numbers.md` |
 | Oath review | when the state requires an oath | same | same | per-state configuration (`oathRequired`) | `SCR-14`, e-filing `OTH-2` |
 | Advisory checks | common set | common set | common set | business rule `CHECKS` | `SCR-05`, `SCR-05a`, e-filing `LDN-2` |
@@ -210,7 +211,7 @@ no automatic courtroom allocation in this version (batch 14).
 | --- | --- | --- | --- |
 | Which actions a person gets at Scrutiny and Registration | the roles they hold at the court establishment (`SCR-06`, `SCR-08`, `SCR-11`) | `permissions.py`, server-side (`RLE-04`) | a rule, a configuration value, or a staff title (`RLE-08`) |
 | Whether the case passes through Registration | follows from those roles: a person holding both registers at Scrutiny (`SCR-11`, `SCR-12`) | `services.rounds` choosing the workflow transition | a setting |
-| Which courtroom gets the case | the Scrutiny officer, at Forward or Register (`SCR-16`) | `apps.cases.services.set_court()` | automatic allocation in this version; the filer |
+| Which courtroom gets the case | whoever forwards or registers; the one set at Register is final (`SCR-16`) | `apps.cases.services.set_court()` | automatic allocation in this version; the filer |
 | Registration type | the Scrutiny officer at Forward; the Case registerer at Register, final there (`SCR-13`) | `apps.cases.services.register_case()` | a pre-selected type at Forward |
 | Which registration types exist; whether the oath is required | per-state configuration owned by `apps.cases` (#2.3) | read through selectors | scrutiny |
 | Which advisory checks the officer sees | business rule `CHECKS`, bound to a jurisdiction (#2.4) | `selectors` attaching warnings to fields | a check blocking an action (`SCR-05a`: information, not a flag) |
@@ -272,8 +273,8 @@ deliberately has no per-organization variants, so this module owns the binding.
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `decision` | `CharField(16, choices=Decision)` | `CHECKS` in this version |
-| `organization` | `FK("organizations.Organization", null=True, on_delete=PROTECT)` | the establishment or High Court the binding applies to; `NULL` is the national default |
+| `decision` | `CharField(16, choices=Decision)` | `CHECKS` (advisory checks, below) or `ROUTING` (the establishment a case goes to, #2.5) |
+| `organization` | `FK("organizations.Organization", null=True, on_delete=PROTECT)` | the establishment or High Court the binding applies to; `NULL` is the national default, the only scope `ROUTING` allows (#2.5) |
 | `rule_code` | `CharField(50)` | a `BusinessRule.code`, e.g. `SCRUTINY_CHECKS_DEFAULT` |
 | `note` | `CharField(255, blank=True)` | why this jurisdiction differs |
 
@@ -283,7 +284,12 @@ deliberately has no per-organization variants, so this module owns the binding.
 For a case at establishment *E*, the binding is the first active one on *E*,
 then on each ancestor of *E* (`Organization.get_ancestors()`), then the
 national default. A state's checks are bound once, on its High Court. Every
-deployment ships a national default.
+deployment ships a national default for `CHECKS` in `data/seed/core`.
+
+`ROUTING` is resolved only from the national default (#2.5), so `clean()`
+refuses a `ROUTING` binding on an organization: it would never be read. The
+national default is seeded per state, not in `data/seed/core`, because no
+establishment is right for every deployment.
 
 **Contract.** The input is facts computed by the case-type plugin, never by
 the rule; the output is a list of warnings. Both are validated against the
@@ -350,11 +356,14 @@ fields without alerts and one alert `CHECKS_UNAVAILABLE`, and the failure is
 logged at error (`E09014`, `E09015` in the log line).
 
 **Validation.** Saving a binding in admin dry-runs the rule through
-`BusinessRuleService.dry_run()` with a sample input and checks the output
-against the contract. `manage.py scrutiny_check_policies` reports
-establishments with no binding, bindings to inactive rules and dry-run
-failures; CI runs it against the seeded fixtures. Rules and the default binding
-are seeded by data migration.
+`BusinessRuleService.dry_run()` with its decision's sample input and checks the
+output against that decision's contract; a `ROUTING` rule must also name an
+active court establishment. `manage.py scrutiny_check_policies` reports
+establishments with no `CHECKS` binding, a deployment with no `ROUTING`
+binding, bindings to inactive rules and dry-run failures; its tests run it
+against test fixtures, and the seed tests check that the example seed routes.
+CI does not run it as a separate step. Rules and bindings are seeded from
+`data/seed/`.
 
 A later version will **suggest** a courtroom that the Scrutiny officer can
 change — for example from Gujarat's mapping of financial institutions to
@@ -369,20 +378,57 @@ belongs to that establishment and has **no courtroom**. Its *Scrutinise case*
 task goes to the establishment's `SCRUTINY_OFFICER` holders, due `+0`,
 visible to Only Users (`SCR-09`).
 
-The establishment is the one `SCRUTINY_ESTABLISHMENT_ID` names, never the
-`court_id` the filer gave the draft: that may be missing, a courtroom or another
-court, and is ignored until the courtroom is chosen. Where no establishment is
-configured, the submission is refused (`503 E09019`) and the case stays in
-`PENDING_PAYMENT`, rather than entering scrutiny with no round that anyone can
-see. A case returning to a stage keeps the establishment of its previous round.
+The establishment is named by a **business rule**, the `ROUTING` decision
+bound like the checks (#2.4). The filer picks no court, and the case's
+`court_id` is the courtroom chosen at Forward or Register (`SCR-16`), empty
+when the case is routed, so the rule is not given it. A state changes where
+cases go in admin, without a release.
 
-The Scrutiny officer chooses the courtroom, from the establishment's
-courtrooms, as part of **Forward for registration** or **Register at Scrutiny**
-(`SCR-16`, #4.4). Nothing is pre-selected. Where the establishment has one
-courtroom no choice is shown and the case goes to it. Send back chooses no
-courtroom. From Cognizance onward the case's work goes to the role holders of
-that courtroom. Moving a registered case to another courtroom is outside this
-module.
+* **Contract.** Input `{"case_type", "filed_on"}`; output `{"establishment": "<code>"}`. A **code**, not an id:
+  codes are the same in every environment. In this version each state's rule
+  returns its one establishment (`RLE-00`); the inputs are for spec 0029 P-2.
+  The national-default binding is seeded per state, not in `data/seed/core`,
+  and is the only `ROUTING` binding (#2.4).
+* **Guarded edits.** Saving the binding dry-runs its rule (#2.4); the active
+  binding cannot be deactivated, given another decision or deleted in admin
+  (another rule is bound by changing its `rule_code`). The bound rule is
+  re-checked when it is edited in the business-rule admin (0019 #9.1 step 5):
+  renaming or deactivating it, or an edit after which the sample no longer names
+  an active court establishment, is refused, and it cannot be deleted. Changing
+  the establishment itself (its code, or deactivating it in organizations) is
+  caught only by the startup checks below.
+* **Once.** Evaluated when a case's first round opens; a case returning to a
+  stage keeps its round's establishment, so a changed rule affects new cases only.
+* **Fails closed.** No binding, a missing rule, an evaluation or contract
+  failure, or a code that is not an active court establishment refuses the
+  submission (`503 E09019`), rolled back, the case left in `PENDING_PAYMENT`.
+* **Startup checks** (`check --database`): `scrutiny.W002` no binding;
+  `E003` the rule names no active establishment; `W003` hearings'
+  `SCRUTINY_ESTABLISHMENT_ID` names another establishment (hearings scopes its
+  roles by it until it moves to court roles).
+
+Who may act at the establishment is decided by court roles (spec 0029 #10.1).
+
+The courtroom is chosen from the establishment's active courtrooms at
+**Register**, at Scrutiny (#4.4) or at Registration (#6.1), and also at
+**Forward for registration** (`SCR-16`). If a courtroom was chosen at an
+earlier action on the case, it is **pre-filled** and can be changed; otherwise
+nothing is pre-filled. Send back does not ask for a courtroom and does not clear
+one already chosen, so a case sent back from Registration and resubmitted comes
+to Scrutiny with Forward's choice pre-filled. Where the establishment has one
+courtroom no choice is shown and the case goes to it. The courtroom set at
+registration is final. From Cognizance onward the case's work goes to the role
+holders of that courtroom. Moving a registered case to another courtroom is
+outside this module.
+
+The pre-filled courtroom is the latest one recorded on the case's rounds: the
+open round's own `courtroom_id` (a registration round copies Forward's, #4.1),
+else that of the latest earlier round that has one. It is read from the rounds,
+never from `case.court_id`, which may still hold the filer's draft court. It is
+used only while it is still an active courtroom of the establishment: court
+access counts only active organizations (spec 0029 #6), so a case sent to a
+deactivated courtroom would reach nobody. A deactivated one is not pre-filled,
+and the action needs a courtroom again (`E09017`).
 
 
 ### 3. Data model
@@ -451,7 +497,7 @@ One per entry of the case into `scrutiny` or `registration`.
 | `visit_id` | `UUIDField(unique=True)` | the workflow visit |
 | `establishment_id` | `UUIDField(db_index=True)` | the court establishment the round is at; scrutiny and registration happen here (`RLE-02c`) |
 | `routing_reason` | `CharField(32, choices=RoutingReason, blank=True)` | `FILER_SKIPPED_WARNING`, `LOW_READ_CONFIDENCE`, `NOT_MACHINE_READ`, `RANDOM_CHECK`, `RESUBMITTED`; display only (question 1) |
-| `courtroom_id` | `UUIDField(null=True)` | the courtroom chosen at Forward or Register (`SCR-16`); empty until then |
+| `courtroom_id` | `UUIDField(null=True)` | the courtroom chosen at Forward or Register (`SCR-16`); on a registration round, Forward's choice until Register sets the final one; empty on a scrutiny round until then |
 | `registration_type` | `CharField(32, blank=True)` | the type chosen at Forward (shown pre-selected at Registration) or at Register, where it is final (`SCR-13`); empty when the state has one type |
 | `started_by` / `started_at` | `FK(User, null=True)` / `DateTimeField(null=True)` | first *start* |
 | `decision` | `CharField(16, choices=RoundDecision, blank=True)` | `SENT_BACK`, `FORWARDED`, `REGISTERED`; empty while open |
@@ -621,7 +667,7 @@ POST /api/v1/scrutiny/{case_id}/register/     (Scrutiny officer and Case registe
 ```
 
 1. The action must match the roles the actor holds at the establishment (#2.2): Forward needs `SCRUTINY_OFFICER` without `CASE_REGISTERER`; Register needs both (`SCR-11`). Otherwise `403 E09008`, or `409 E09007` when the actor holds the roles for the other action. The service passes `context={"registers_at_scrutiny": true|false}` to `move_case`, and the workflow's transition conditions check it ([`0011`](0011-case-workflows.md) #10.2): roles decide, the workflow enforces.
-2. **Courtroom** (`SCR-16`): `courtroom_id` is required and must be one of the establishment's courtrooms; nothing is pre-selected (`E09017`). Where the establishment has one courtroom it may be omitted and that courtroom is used. `apps.cases.services.set_court()` stores it.
+2. **Courtroom** (`SCR-16`, #2.5): `courtroom_id`, when sent, must be one of the establishment's active courtrooms (`E09017`). Omitted, the pre-filled courtroom is used — an earlier choice on the case, still active — else the establishment's only courtroom; with neither, `E09017`. At a case's first scrutiny nothing is pre-filled. `apps.cases.services.set_court()` stores it.
 3. **Registration type** (`SCR-13`): where the state has more than one type, `registration_type` is required and must be one of them; nothing is pre-selected (`E09018`). At Register it is final. Where the state has one type it is omitted and that type is used.
 4. Unresolved flags — carried drafts and anything `RAISED`/`RESPONDED` — need `acknowledge_open_items = true` (`409 E09006` with the count). They are not cleared: they **travel with the case**, recorded in `open_items_at_decision`, and appear on the registration round and the cognizance screen.
 5. Other remaining `DRAFT` flags (never sent) are withdrawn.
@@ -712,12 +758,17 @@ registered at Scrutiny never reaches it. Every action in this stage needs the
 
 ```json
 POST /api/v1/registration/{case_id}/register/
-{ "registration_type": "ECC", "acknowledge_open_items": true }
+{ "courtroom_id": "…", "registration_type": "ECC", "acknowledge_open_items": true }
 ```
 
 The type chosen at Forward is shown pre-selected and may be changed; it is
-final here (`SCR-13`). The courtroom chosen at Forward is kept (question 10).
-Same open-item rule as #4.4. `register_case`, then `move_case(case,
+final here (`SCR-13`). So is the courtroom (`SCR-16`, `SCR-08`): Forward's
+choice is pre-filled, `courtroom_id` may name another active courtroom of the
+establishment, and omitted it keeps Forward's choice if still active — the same
+rule as #4.4 step 2. Choosing it is part of Register and needs no court action
+beyond `registration.register` (spec 0029 #10.1). The courtroom goes through
+`apps.cases.services.set_court()` and onto the registration round; the
+forwarding round keeps Forward's choice. Same open-item rule as #4.4. `register_case`, then `move_case(case,
 "register")` → `cognizance`; the round's `decision = REGISTERED`.
 
 The *Register case* timeline states the statutory limit under each step it
@@ -824,6 +875,7 @@ then filing number. Case columns come from one batched
     { "code": "PRESENTED_AFTER_VALIDITY", "severity": "WARNING", "field_refs": ["CHQ-8[0]"],
       "message": "Presented after validity — valid until 04/07/2019" }
   ],
+  "courtroom": null,
   "courtrooms": [ { "id": "…", "name": "Courtroom 1" }, { "id": "…", "name": "Courtroom 2" } ],
   "registration_types": [ { "code": "ECC", "label": "eCC Criminal Case" } ],
   "flags": { "draft": [ ], "carried": [ ], "raised_last_round": [ ] },
@@ -841,7 +893,7 @@ then filing number. Case columns come from one batched
 * `oaths` is present only where the state requires an oath: one per complainant, with who recorded it and when; `carried_over` is true when it was not recorded again in a later round (`SCR-14`). Selecting one plays the video in the centre panel.
 * `paper_upload` is present only when the case was signed by uploading a physically signed copy (`SCR-15`).
 * `alerts` are the `CHECKS` rule's output for today (#2.4), shown as a warning line under each field in `field_refs`; advisory only (`SCR-05a`).
-* `courtrooms` lists the establishment's courtrooms for the Forward / Register choice; a single courtroom means no choice is shown (`SCR-16`). `registration_types` lists the state's types; one type means no choice is shown (`SCR-13`).
+* `courtrooms` lists the establishment's active courtrooms for the Forward / Register choice; a single courtroom means no choice is shown (`SCR-16`). `courtroom` is the pre-filled one (#2.5): `null` at a first scrutiny, or when the earlier choice is no longer active. `registration_types` lists the state's types; one type means no choice is shown (`SCR-13`).
 * `allowed_actions` combine the workflow's available transitions and the roles the caller holds at the establishment: *Forward* for a Scrutiny officer only, *Register* for one who also holds Case registerer (`SCR-11`).
 
 #### 7.3 Registration list
@@ -855,7 +907,7 @@ then filing number. Case columns come from one batched
 | `days_since_submitted` | days since the case was filed (the screen's *Days since submitted*) |
 | `days_since_cleared` | days since forwarded |
 | `open_items` | carried from scrutiny |
-| `courtroom`, `registration_type` | chosen at Forward |
+| `courtroom`, `registration_type` | chosen at Forward; either may change at Register |
 
 #### 7.4 Registration detail
 
@@ -864,7 +916,8 @@ then filing number. Case columns come from one batched
 * `summary` — from `apps.cases.selectors.get_registration_summary`: parties; cheque amount, number, drawee bank and branch; dishonour bank, branch and return reason; demand notice mode, tracking number and reply; jurisdiction under S.142(2); other complaints between the parties; prayer — compensation and interim compensation under S.143A;
 * `scrutiny` — cleared by, rounds (count of scrutiny-stage rounds), days taken from first entry into scrutiny to forward, and `rounds` for *Show rounds* (#7.5);
 * `timeline` — cheque dated, presented, returned, notice sent, notice served, cause of action, complaint filed, scrutiny, waiting, each with its date and a qualifier computed by the plugin: *within 3 months of the cheque date* (or *beyond 3 months of the cheque date* with `warning: true`, `SCR-08a`), *within 30 days of the return*, *beyond 1 month of the cause of action*. Multiple cheques give one line per cheque;
-* `courtroom`, `registration_type` (pre-selected, editable) and `registration_types`;
+* `courtroom` (pre-filled with Forward's choice while it is active, else `null`; editable) and `courtrooms`, the establishment's active courtrooms (a single one means no choice is shown, `SCR-16`);
+* `registration_type` (pre-selected, editable) and `registration_types`;
 * `open_items` — carried flags with their responses;
 * `allowed_actions` — `register`, `send_back`;
 * `workflow_version`.
@@ -882,7 +935,7 @@ then filing number. Case columns come from one batched
 | Sent back with N items · round R | decision; each item with `target_label`, what was wrong (`note` or `value_at_flag`) and its latest state |
 | Resubmitted · {filer} · M of N items answered | `submit_correction` log; response counts |
 | Returned to scrutiny · K items contested | next round created; `EXPLAINED` count |
-| Forwarded · {courtroom} · Registered · {case number} · Sent back at registration | decisions |
+| Forwarded · {courtroom} · Registered · {case number} · {courtroom} · Sent back at registration | decisions |
 
 Item states read "corrected 13 Jul", "answered 13 Jul", "re-uploaded 30 Jul,
 still open", "resolved 3 Aug". The header summary is
@@ -990,9 +1043,9 @@ Domain prefix `09` in `apps.api.errors.DOMAINS`, recorded in
 | `E09014` | `CHECKS_NOT_BOUND` | 500 | logged, never returned: no binding resolves for `CHECKS`, or the bound rule is missing or inactive (#2.4) |
 | `E09015` | `CHECKS_EVALUATION_FAILED` | 500 | logged, never returned: the checks rule failed or broke its contract (#2.4) |
 | `E09016` | `OATH_NOT_REQUIRED` | 400 | flagging an oath where the state requires none (`OTH-2`) |
-| `E09017` | `COURTROOM_REQUIRED` | 400 | Forward or Register without a courtroom, or with one not in the establishment (`SCR-16`); `field = courtroom_id` |
+| `E09017` | `COURTROOM_REQUIRED` | 400 | Forward or Register without a courtroom and with none pre-filled, or with one that is not an active courtroom of the establishment (`SCR-16`); `field = courtroom_id` |
 | `E09018` | `REGISTRATION_TYPE_REQUIRED` | 400 | Forward or Register without a registration type where the state has several, or with an unknown one (`SCR-13`); `field = registration_type` |
-| `E09019` | `SCRUTINY_NOT_CONFIGURED` | 503 | a case enters scrutiny or registration with no establishment configured (#2.5); the submission is rolled back |
+| `E09019` | `SCRUTINY_NOT_CONFIGURED` | 503 | a case enters scrutiny and the `ROUTING` rule names no active court establishment: no binding, a missing rule, an evaluation or contract failure, or an unknown or inactive code (#2.5); the submission is rolled back |
 | `E09020` | `CASE_NUMBER_TAKEN` | 409 | Register or Register at Scrutiny: the number the series gave was taken by a write outside numbering at the same moment; the decision is rolled back and can be retried |
 
 Workflow errors (`E08xxx`) from [`0011`](0011-case-workflows.md) pass through
@@ -1049,7 +1102,8 @@ change.
 
 ### 10. Testing
 
-* **Routing:** a paid case goes to the establishment with no courtroom; *Scrutinise case* opens for every `SCRUTINY_OFFICER` holder there; Forward and Register require a courtroom of the establishment with none pre-selected, and need none when it has one courtroom; Send back sets no courtroom.
+* **Routing:** a paid case goes to the establishment with no courtroom; *Scrutinise case* opens for every `SCRUTINY_OFFICER` holder there; Forward and Register require a courtroom of the establishment with none pre-filled at a first scrutiny, and need none when it has one courtroom; Send back sets no courtroom and clears none.
+* **Courtroom (`SCR-16`):** Register at Registration with no `courtroom_id` keeps Forward's courtroom, and with another active one moves the case there, needing only `registration.register`; an inactive courtroom or one of another establishment is `E09017`, and so is Forward's choice deactivated since Forward when no other is sent. After a send back at Registration and resubmission, the scrutiny detail pre-fills Forward's choice, Forward or Register without `courtroom_id` uses it, and with another changes it; a further scrutiny send back keeps it pre-filled; a scrutiny send back before any Forward pre-fills nothing.
 * **Rounds:** opened on entry to scrutiny and registration, numbered by visit, idempotent on `visit_id`; one open round per case; carried flags copied as drafts with `carried_from`, originals `CARRIED`.
 * **Flags:** validation per target type, record index range, generated documents refused; note rules; date-chain auto-marking per cheque and per delivered/undelivered branch; withdrawal of the source removes unedited children; linked field and document flags saved together and removed independently.
 * **Delay alert:** evaluated against today; absent when a condonation prayer exists; adds the delay fields to the scope on send back.
@@ -1058,6 +1112,7 @@ change.
 * **Oath:** absent where `oathRequired` is off (`E09016` on flagging); one entry per complainant with who recorded it and when; flagged one at a time; only flagged oaths are in the correction scope; a Registration send back does not reopen the oath; an unflagged oath shows as carried over in the next round.
 * **Paper upload reason:** shown only for a case signed by upload.
 * **Checks rule:** binding on the establishment beats the High Court, which beats the national default; each seeded check fires on its fixture, including *Presented after validity — valid until …* under the presentation date; output validated twice; failure degrades to `CHECKS_UNAVAILABLE` without blocking the screen; admin refuses a binding whose rule fails the dry run; `scrutiny_check_policies` reports unbound establishments.
+* **Routing rule (#2.5):** the first round goes where the bound rule names; later rounds keep it after the rule changes; no binding, an unknown code, a courtroom's code or a malformed result refuse with `503 E09019` and leave the case in `PENDING_PAYMENT`; admin refuses a `ROUTING` binding naming no active establishment or scoped to an organization; the binding admin refuses deactivating, re-purposing or deleting the active `ROUTING` binding; the business-rule admin refuses renaming, deactivating, breaking or deleting the bound rule; `W002`, `E003`, `W003` fire; the policy command reports a missing `ROUTING` binding.
 * **Boundaries:** no rule or setting can grant an action, change where a case is registered, widen the correction scope, or make an alert block.
 * **Send back:** raises every draft; scope contains exactly the targets, chain dates and delay fields; case moves to `pending_correction`; *Correct defects* opens; draft flags never visible to the filer before it.
 * **Responses:** field change → `CORRECTED`; document replacement → `REUPLOADED`; explain → `EXPLAINED` shown as contested; multiple edits keep the last.
@@ -1098,7 +1153,7 @@ cd src && python manage.py check
 | 12 | Rejection before registration | allowed / not | Not (scrutiny PRD §6) |
 | 13 | Who may act | designations per state / court roles | Court roles held at the establishment (`court-roles.md`); each state assigns them to its own staff titles |
 | 14 | Where a case is registered | setting / follows from roles | Follows from roles (`SCR-11`); the `registrationPoint` setting is removed (PRD batch 10) |
-| 15 | Courtroom | automatic allocation / officer chooses | The Scrutiny officer chooses at Forward or Register (`SCR-16`); a suggestion comes later |
+| 15 | Courtroom | automatic allocation / chosen by people | Chosen at Forward and at Register, an earlier choice pre-filled, final at registration (`SCR-16`, PRD v3.8); a suggestion comes later |
 | 16 | State differences | code branches / configuration / business rules | Roles for who acts; per-state configuration for registration types and the oath; a business rule ([`0019`](0019-business-rules.md)) only for the advisory checks |
 | 17 | Which checks rule applies where | per-organization rows in 0019 / bindings owned here | Bindings owned here, resolved up the court hierarchy — 0019 stays domain-free |
 | 18 | Advisory checks | hard-coded / rule-driven | Rule-driven, never blocking (`SCR-05a`) |
@@ -1115,8 +1170,8 @@ cd src && python manage.py check
 6. The PRD keeps the ID card court-only (`DCM-9`, `DCM-10`). Should the scrutiny bundle mark it as such, and must the filer-side correction view hide a flag on it from the accused side?
 7. Which checks does each state want in the *What to check* panel, and at which severity?
 8. Gujarat: the scrutiny PRD says the scrutiny officer and the registrar are the same person, so cases are registered at Scrutiny (`SCR-13`); `court-roles.md` §3.2 gives Case registerer to the Magistrate and not to the Scrutiny officer. Which assignment is intended?
-9. After a send back, is the courtroom chosen earlier kept or pre-selected, or does the Scrutiny officer choose afresh (scrutiny PRD `Q-1`)?
-10. At Registration, can the Case registerer change the courtroom the Scrutiny officer chose (scrutiny PRD `Q-2`)?
+9. ~~After a send back, is the courtroom chosen earlier kept or pre-selected, or does the Scrutiny officer choose afresh (scrutiny PRD `Q-1`)?~~ **Answered** (PRD v3.8): pre-filled and changeable; send back does not clear it (#2.5).
+10. ~~At Registration, can the Case registerer change the courtroom the Scrutiny officer chose (scrutiny PRD `Q-2`)?~~ **Answered** (PRD v3.8): yes, at Register, and the courtroom set at registration is final (#6.1).
 11. Which states require the oath (e-filing `Q-6`)?
 
 ---

@@ -5,6 +5,7 @@ from pathlib import Path
 
 import environ
 from debug_toolbar.settings import PANELS_DEFAULTS
+from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 environ.Env.read_env(BASE_DIR.parent / ".env")
@@ -12,6 +13,9 @@ os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings.local")
 
 from .base import *  # noqa: E402,F401,F403
 from .base import (  # noqa: E402,F401
+    ESIGN_DEFAULT_PROVIDER,
+    ESIGN_ENABLED_METHODS,
+    ESIGN_REGISTERED_PROVIDERS,
     INSTALLED_APPS,
     MESSAGING_BACKENDS,
     MIDDLEWARE,
@@ -54,6 +58,30 @@ MESSAGING_BACKENDS = {**MESSAGING_BACKENDS, "sms": "apps.messaging.senders.sms.D
 
 # Keep the mock eSign provider locally so no C-DAC keystore is required
 ESIGN_PROVIDER = env("ESIGN_PROVIDER", default="apps.esign.providers.mock.MockESignProvider")
+
+# Opt into several eSign methods locally (spec 0038 #4), as production does:
+# e.g. ESIGN_DEFAULT_PROVIDER=cdac, ESIGN_REGISTERED_PROVIDERS=dsc and
+# ESIGN_ENABLED_METHODS=cdac,dsc in .env. Leave all empty to keep the single
+# ESIGN_PROVIDER above. Only one callback provider (mock or cdac) may be named.
+_LOCAL_ESIGN_PROVIDERS = {
+    "mock": "apps.esign.providers.mock.MockESignProvider",
+    "cdac": "addon.cdac_esign.provider.CDACESignProvider",
+    "dsc": "addon.dsc_esign.provider.DSCESignProvider",
+}
+_wanted_esign = {
+    name
+    for name in {ESIGN_DEFAULT_PROVIDER, *ESIGN_REGISTERED_PROVIDERS, *ESIGN_ENABLED_METHODS}
+    if name
+}
+if _wanted_esign - set(_LOCAL_ESIGN_PROVIDERS):
+    raise ImproperlyConfigured(
+        "ESIGN_DEFAULT_PROVIDER / ESIGN_REGISTERED_PROVIDERS / ESIGN_ENABLED_METHODS name "
+        f"unknown eSign providers: {sorted(_wanted_esign - set(_LOCAL_ESIGN_PROVIDERS))}."
+    )
+if _wanted_esign:
+    ESIGN_PROVIDERS = {
+        name: path for name, path in _LOCAL_ESIGN_PROVIDERS.items() if name in _wanted_esign
+    }
 
 # Pay through the mock provider locally so no gateway credentials are required.
 # Opt into the e-GRAS addon for local testing by setting

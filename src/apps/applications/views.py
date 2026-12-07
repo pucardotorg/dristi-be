@@ -31,6 +31,9 @@ from .serializers import (
     ApplicationCreateSerializer,
     ApplicationDetailSerializer,
     ApplicationRowSerializer,
+    ApplicationSignConfirmSerializer,
+    ApplicationSignSerializer,
+    ApplicationSignUploadSerializer,
     ApplicationTypeSerializer,
     ApplicationTypesSerializer,
     ApplicationWriteSerializer,
@@ -49,9 +52,6 @@ from .serializers import (
     ProceedToSignSerializer,
     QueueCountsSerializer,
     QueueRowSerializer,
-    SignConfirmSerializer,
-    SignSerializer,
-    SignUploadSerializer,
 )
 from .services import drafting, objections, signing
 from .services.calendar import today
@@ -453,7 +453,7 @@ class ApplicationViewSet(viewsets.GenericViewSet):
 
     @extend_schema(
         operation_id="applications_sign",
-        request=SignSerializer,
+        request=ApplicationSignSerializer,
         responses={
             201: ESignStartSerializer,
             **error_responses(
@@ -465,7 +465,7 @@ class ApplicationViewSet(viewsets.GenericViewSet):
     def sign(self, request, pk=None):
         """Start Aadhaar e-sign on the copy to sign (#6.7)."""
         access.get_visible(pk, request.user)
-        data = _valid(SignSerializer, request.data)
+        data = _valid(ApplicationSignSerializer, request.data)
         result = signing.initiate(
             pk,
             request.user,
@@ -476,20 +476,20 @@ class ApplicationViewSet(viewsets.GenericViewSet):
 
     @extend_schema(
         operation_id="applications_sign_confirm",
-        request=SignConfirmSerializer,
+        request=ApplicationSignConfirmSerializer,
         responses=error_responses(*SIGN_ERRORS, errors.SIGNATURE_NOT_VALID),
     )
     @action(detail=True, methods=["post"], url_path="sign/confirm")
     def sign_confirm(self, request, pk=None):
         """Record a successful e-sign; idempotent on the transaction (#6.7)."""
         access.get_visible(pk, request.user)
-        data = _valid(SignConfirmSerializer, request.data)
+        data = _valid(ApplicationSignConfirmSerializer, request.data)
         application = signing.confirm(pk, request.user, transaction_id=data["transaction_id"])
         return _detail_response(application, request.user)
 
     @extend_schema(
         operation_id="applications_sign_upload",
-        request={"multipart/form-data": SignUploadSerializer},
+        request={"multipart/form-data": ApplicationSignUploadSerializer},
         responses=error_responses(*SIGN_ERRORS, errors.DOCUMENT_NOT_ACCEPTED.example(field="file")),
     )
     @action(
@@ -501,7 +501,7 @@ class ApplicationViewSet(viewsets.GenericViewSet):
     def sign_upload(self, request, pk=None):
         """Upload a physically signed copy, where the state enables it (#6.7)."""
         access.get_visible(pk, request.user)
-        data = _valid(SignUploadSerializer, request.data)
+        data = _valid(ApplicationSignUploadSerializer, request.data)
         application = signing.upload_signed_copy(pk, request.user, data["file"])
         return _detail_response(application, request.user)
 

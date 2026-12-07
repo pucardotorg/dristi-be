@@ -28,6 +28,7 @@ EXPECTED = {
     # spec 0033 #16.6: daily at 00:05 IST
     "expire_hearing_linked_applications": "35 18 * * *",
     "close_objection_windows": "35 18 * * *",
+    "sweep_stranded_runs": "*/5 * * * *",
 }
 
 

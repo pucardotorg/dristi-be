@@ -36,16 +36,16 @@ class DocumentUploadSerializer(serializers.Serializer):
     field_path = serializers.CharField(max_length=128, required=False, allow_blank=True)
 
 
-class SignSerializer(serializers.Serializer):
+class ApplicationSignSerializer(serializers.Serializer):
     method = serializers.ChoiceField(choices=SigningMethod.choices)
     sign_placeholder = SignPlaceholderSerializer(required=False)
 
 
-class SignConfirmSerializer(serializers.Serializer):
+class ApplicationSignConfirmSerializer(serializers.Serializer):
     transaction_id = serializers.UUIDField()
 
 
-class SignUploadSerializer(serializers.Serializer):
+class ApplicationSignUploadSerializer(serializers.Serializer):
     file = serializers.FileField()
 
 

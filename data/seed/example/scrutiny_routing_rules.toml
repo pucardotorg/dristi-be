@@ -1,0 +1,30 @@
+# Where filed cases go (spec 0024 #2.5): the ROUTING rule for this example state.
+# It names the establishment by code, which is the same in every environment.
+# One establishment per deployment in this version (RLE-00), so it reads no input.
+
+[seed]
+model = "core.BusinessRule"
+
+[[rows]]
+code = "SCRUTINY_ROUTING_EXAMPLE"
+name = "Scrutiny routing (example state)"
+description = "Names the court establishment every filed case goes to for scrutiny (spec 0024 #2.5)."
+engine = "rule_engine"
+rule_expression = '{"establishment": "ERN_NI_COURT"}'
+
+[rows.rule_input_schema]
+type = "object"
+required = ["case_type", "filed_on"]
+additionalProperties = false
+
+[rows.rule_input_schema.properties]
+case_type = { type = "string", minLength = 1 }
+filed_on = { type = "string", format = "date" }
+
+[rows.rule_output_schema]
+type = "object"
+required = ["establishment"]
+additionalProperties = false
+
+[rows.rule_output_schema.properties]
+establishment = { type = "string", minLength = 1 }
