@@ -217,7 +217,7 @@ class CaseListItemSerializer(CaseSerializer):
 
 
 class CaseDocumentUploadSerializer(serializers.Serializer):
-    """Multipart body of POST /cases/{id}/documents.
+    """Multipart body of POST /cases/{id}/case-documents.
 
     ``document_type`` must be a known type here; whether the case's type
     accepts it is checked by the service.

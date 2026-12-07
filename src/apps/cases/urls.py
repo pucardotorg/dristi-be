@@ -77,7 +77,7 @@ urlpatterns = [
         name="case-upfront-processes",
     ),
     path(
-        "cases/<uuid:case_id>/documents/",
+        "cases/<uuid:case_id>/case-documents/",
         views.CaseDocumentListView.as_view(),
         name="case-document-list",
     ),
@@ -85,6 +85,11 @@ urlpatterns = [
         "cases/<uuid:case_id>/case-documents/<uuid:case_document_id>/",
         views.CaseDocumentDetailView.as_view(),
         name="case-document-detail",
+    ),
+    path(
+        "cases/<uuid:case_id>/case-documents/<uuid:case_document_id>/stream/",
+        views.CaseDocumentStreamView.as_view(),
+        name="case-document-stream",
     ),
     path(
         "cases/<uuid:case_id>/case-documents/<uuid:case_document_id>/replace/",

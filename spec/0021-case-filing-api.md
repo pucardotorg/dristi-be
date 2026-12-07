@@ -195,7 +195,7 @@ Every upload requires a case ID and a `document_type`. Only **case-level documen
 ### 3.1 Upload Document
 
 ```
-POST /cases/{case_id_or_draft_session_id}/documents
+POST /cases/{case_id_or_draft_session_id}/case-documents
 ```
 
 **Request (multipart/form-data):**
@@ -254,7 +254,7 @@ If document upload is the first action, the case must exist before we can link t
 ### 3.2 List Documents
 
 ```
-GET /cases/{case_id}/documents?document_type={type}
+GET /cases/{case_id}/case-documents?document_type={type}
 ```
 
 **Query Parameters:**
@@ -277,6 +277,28 @@ GET /cases/{case_id}/documents?document_type={type}
 ```
 
 Used for in-step previews and completeness checks.
+
+The list, the detail and the stream below share one access rule: whoever may
+read the case (`require_case_viewer`, the "Read the filing" row of §9.6). A
+caller who can open one document can list them all, and the reverse.
+
+```
+GET /cases/{case_id}/case-documents/{case_document_id}
+```
+
+One document, in the same shape as a list item. Whoever may read the case
+(`require_case_viewer`, the "Read the filing" row of §9.6) may read its
+documents: the filing side, every party once registered, and the court staff
+`RLE-06` names. A removed document, or one filed on another case, is `404`.
+
+```
+GET /cases/{case_id}/case-documents/{case_document_id}/stream?download={bool}
+```
+
+The uploaded file itself, with its stored content type and file name, under
+the same access rule. Sent `inline` so the browser can show a PDF or image;
+`download=true` sends it as an attachment. A file over `FILE_MAX_READ_BYTES` is
+`413` with `E07048`; a stored file that no longer exists is `404`.
 
 ### 3.3 Change or Delete Document
 
@@ -2106,7 +2128,7 @@ Evidence and document lists use the project's default page-number pagination
 
 ```
 GET /cases/{id}/evidence?evidence_type=CHEQUE&page=1
-GET /cases/{id}/documents?page=2
+GET /cases/{id}/case-documents?page=2
 ```
 
 But the full preview (`GET /cases/{id}`) returns everything — it's cached and intended for one-time assembly.
@@ -2135,7 +2157,7 @@ CREATE INDEX ON representation (advocate_id, is_active);
 ### 12.1 Happy Path
 
 1. User creates draft: `POST /cases` with `case_type=CHEQUE_BOUNCE`
-2. Uploads cheque scan: `POST /cases/{id}/documents` with `document_type=BOUNCED_CHEQUE`
+2. Uploads cheque scan: `POST /cases/{id}/case-documents` with `document_type=BOUNCED_CHEQUE`
 3. Adds complainant: `POST /cases/{id}/complainants`
 4. Adds accused: `POST /cases/{id}/accused`
 5. Adds evidence: `POST /cases/{id}/evidence` with `evidence_type=CHEQUE`
@@ -2183,8 +2205,8 @@ their own actions (spec 0024, `scrutiny.*`, `registration.*`).
 | Find a case to join | `GET cases/by-number/{case_number}/` (metadata only) | any user, registered cases only | any user | any user | any user | any user | any user | `404 E00105` before registration | `JOIN-08a`, `JOIN-10`, `JOIN-11` |
 | List my filings | `GET cases/` | ✓ creator only | ✗ (empty list) | ✗ (empty list) | ✗ (empty list) | ✗ | ✗ | — | `LIFE-14` |
 | Start a filing | `POST cases/` (draft session; the case is created on first save, §9.1) | any user | any user | any user | any user | ✗ (until office access, 0040 #3.1) | ✗ | — | `FIL-06` |
-| Read the filing | `GET cases/{id}/`, `details/`, `details/{section}/`, `documents/`, `evidence/`, `affidavit/`, `participants/`, `representations/`, `poa-mandates/`, `complaint-pdf/` | ✓ | ✓ | ✓ once registered | ✓ once registered | ✗ (as advocate) | R | `404 E00105` | `ROLE-01`–`ROLE-07`, `JOIN-28`, `ASM-02`, `DET-12` |
-| Edit the filing | `POST cases/{id}/documents/`, `complainants/`, `accused/`, `witnesses/`, `advocates/`, `poa-holders/`, `evidence/`; `PUT details/{section}/`, `affidavit/`; `PATCH`/`DELETE case-participants/{id}/`, `case-documents/{id}/`, `case-evidence/{id}/`; `POST case-documents/{id}/replace/`; `DELETE representations/{id}/`, `poa-mandates/{id}/` | ✓ while editable | ✓ while editable | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E07001`; `409 E07029` outside the correction scope | `ROLE-06`, `ROLE-07`, `LIFE-13` |
+| Read the filing | `GET cases/{id}/`, `details/`, `details/{section}/`, `case-documents/`, `case-documents/{id}/`, `case-documents/{id}/stream/`, `evidence/`, `affidavit/`, `participants/`, `representations/`, `poa-mandates/`, `complaint-pdf/` | ✓ | ✓ | ✓ once registered | ✓ once registered | ✗ (as advocate) | R | `404 E00105` | `ROLE-01`–`ROLE-07`, `JOIN-28`, `ASM-02`, `DET-12` |
+| Edit the filing | `POST cases/{id}/case-documents/`, `complainants/`, `accused/`, `witnesses/`, `advocates/`, `poa-holders/`, `evidence/`; `PUT details/{section}/`, `affidavit/`; `PATCH`/`DELETE case-participants/{id}/`, `case-documents/{id}/`, `case-evidence/{id}/`; `POST case-documents/{id}/replace/`; `DELETE representations/{id}/`, `poa-mandates/{id}/` | ✓ while editable | ✓ while editable | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E07001`; `409 E07029` outside the correction scope | `ROLE-06`, `ROLE-07`, `LIFE-13` |
 | Delete the filing | `DELETE cases/{id}/` | ✓ creator only, until paid | `403 E07049` | ✗ | ✗ | ✗ | ✗ | `404 E00105`; `403 E07049`; `409 E07004`, `E07039`, `E06021` | `LIFE-14` |
 | Check and move on | `POST cases/{id}/validate/`, `submit-for-signing/`, `submit-for-payment/`, `submit-for-scrutiny/`, `return-to-draft/` | ✓ | ✓ | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E07004`; `400 E07005`, `E07006`; `409 E07039` | `LIFE-13`, `SIG-07`, §4 |
 | Prepare the copy to sign | `POST cases/{id}/complaint-pdf/` | ✓ | ✓ | ✗ | ✗ | ✗ | ✗ | `404 E00105`; `409 E07004` | `SIG-03` |
@@ -2211,7 +2233,7 @@ row.
   (`Case.court_id`). Not before the case is submitted for scrutiny.
 - **Hidden from the accused side:** corrections and the scrutiny timeline,
   always. Identity proofs (`IDENTITY_PROOF`, `DCM-9`, `DCM-10`) are still
-  served to every reader, in `documents/` and inside `complaint-pdf/`; hiding
+  served to every reader, in `case-documents/` and inside `complaint-pdf/`; hiding
   them from the accused side is open (0040 #4 C-2).
 - **States:** writes only in `DRAFT_IN_PROGRESS`, and in `PENDING_CORRECTION`
   inside the scope the court opened (§7). In `PENDING_SIGN` the filer calls
@@ -2232,8 +2254,10 @@ row.
 | GET | `/cases/{id}` | Preview full filing |
 | DELETE | `/cases/{id}` | Delete the filing, up to payment; creator only; cancels its open bill (`LIFE-14`) |
 | POST | `/cases/{id}/validate` | Completeness check |
-| POST | `/cases/{id_or_draft}/documents` | Upload document (creates case if first action) |
-| GET | `/cases/{id}/documents?document_type=` | List documents |
+| POST | `/cases/{id_or_draft}/case-documents` | Upload document (creates case if first action) |
+| GET | `/cases/{id}/case-documents?document_type=` | List documents |
+| GET | `/cases/{case_id}/case-documents/{case_document_id}` | One document's details |
+| GET | `/cases/{case_id}/case-documents/{case_document_id}/stream` | Stream the uploaded file |
 | DELETE | `/cases/{case_id}/case-documents/{case_document_id}` | Remove document |
 | POST | `/cases/{id_or_draft}/complainants` | Add complainant (creates case if first action) |
 | POST | `/cases/{id_or_draft}/accused` | Add accused (creates case if first action) |

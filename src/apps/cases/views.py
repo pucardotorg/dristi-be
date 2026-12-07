@@ -9,7 +9,7 @@ representation is changed under its case (``/cases/{case_id}/case-documents/{id}
 ever reach their own cases.
 """
 
-from django.http import HttpResponse
+from django.http import FileResponse, HttpResponse
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import generics, status
@@ -226,7 +226,7 @@ class CaseByNumberView(generics.RetrieveAPIView):
     get=extend_schema(tags=TAGS, parameters=[OpenApiParameter("document_type", str)])
 )
 class CaseDocumentListView(generics.ListAPIView):
-    """GET /cases/{case_id}/documents — active documents (filing side, court staff). POST — upload one (the filer)."""
+    """GET /cases/{case_id}/case-documents — active documents (filing side, court staff). POST — upload one (the filer)."""
 
     serializer_class = CaseDocumentSerializer
     parser_classes = [MultiPartParser, FormParser]
@@ -269,10 +269,52 @@ class CaseDocumentListView(generics.ListAPIView):
 
 
 @extend_schema(tags=TAGS)
+class CaseDocumentStreamView(APIView):
+    """GET /cases/{case_id}/case-documents/{case_document_id}/stream — the uploaded file."""
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter(
+                "download",
+                bool,
+                description="Send as an attachment rather than for display in the browser.",
+            )
+        ],
+        responses={
+            (200, "application/octet-stream"): OpenApiTypes.BINARY,
+            **error_responses(errors.DOCUMENT_TOO_LARGE),
+        },
+    )
+    def get(self, request, case_id, case_document_id):
+        """Stream an active document's file, if the caller may view its case.
+
+        Sent inline with its stored content type, so a PDF or image shows in
+        the browser; ``?download=true`` sends it as an attachment instead.
+        """
+        stream, metadata = filing.open_document(case_id, case_document_id, request.user)
+        return FileResponse(
+            stream,
+            as_attachment=request.query_params.get("download") in ("true", "1"),
+            filename=metadata["file_name"],
+            content_type=metadata["content_type"],
+        )
+
+
+@extend_schema(tags=TAGS)
 class CaseDocumentDetailView(APIView):
-    """PATCH /cases/{case_id}/case-documents/{case_document_id} — links and details. DELETE — soft delete."""
+    """/cases/{case_id}/case-documents/{case_document_id}.
+
+    GET — the document (anyone who may read the case). PATCH — links and
+    details. DELETE — soft delete (both the filing side, while editable).
+    """
 
     parser_classes = JSON_ONLY
+
+    @extend_schema(responses=CaseDocumentSerializer)
+    def get(self, request, case_id, case_document_id):
+        """Return an active document of a case the caller may read."""
+        document = filing.get_viewable_document(case_id, case_document_id, request.user)
+        return Response(CaseDocumentSerializer(document).data)
 
     @extend_schema(
         request=CaseDocumentUpdateSerializer,
