@@ -14,7 +14,7 @@ _numbers = count(1)
 def make_user(**kwargs):
     """Create an active user with a unique mobile number.
 
-    An employee's account, which court access needs (spec 0040 #6), unless it
+    An employee's account, which court access needs (spec 0042 #6), unless it
     is given a citizen ``role`` or admin flags.
     """
     number = kwargs.pop("mobile_number", None) or f"+91900000{next(_numbers):04d}"

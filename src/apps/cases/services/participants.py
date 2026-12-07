@@ -195,9 +195,9 @@ def _get_represented(case, data, field):
     return [found[pk] for pk in case_participant_ids]
 
 
-def get_mandate(poa_mandate_id, user):
-    """Return an active mandate on one of ``user``'s cases, or raise ``NotFound``."""
-    return get_active_case_item(PoaMandate, poa_mandate_id, user)
+def get_mandate(poa_mandate_id, user, case_id=None):
+    """Return an active mandate on one of ``user``'s cases (``case_id``, if given), or raise ``NotFound``."""
+    return get_active_case_item(PoaMandate, poa_mandate_id, user, case_id)
 
 
 def revoke_mandate(mandate, user):
@@ -239,9 +239,9 @@ def add_advocate(case_or_draft_id, user, data):
     return representations
 
 
-def get_representation(representation_id, user):
-    """Return an active representation on one of ``user``'s cases, or raise ``NotFound``."""
-    return get_active_case_item(Representation, representation_id, user)
+def get_representation(representation_id, user, case_id=None):
+    """Return an active representation on one of ``user``'s cases (``case_id``, if given), or raise ``NotFound``."""
+    return get_active_case_item(Representation, representation_id, user, case_id)
 
 
 def end_representation(representation, user):
@@ -508,9 +508,9 @@ def _change_person(person, user, **fields):
         clear_preview_cache(case_id)
 
 
-def get_participant(case_participant_id, user):
-    """Return an active participant on one of ``user``'s cases, or raise ``NotFound``."""
-    return get_active_case_item(CaseParticipant, case_participant_id, user)
+def get_participant(case_participant_id, user, case_id=None):
+    """Return an active participant on one of ``user``'s cases (``case_id``, if given), or raise ``NotFound``."""
+    return get_active_case_item(CaseParticipant, case_participant_id, user, case_id)
 
 
 def update_participant(participant, user, data):

@@ -1,0 +1,33 @@
+sequenceDiagram
+    autonumber
+    actor A as Administrator
+    participant DA as Django admin
+    participant BE as Backend (users, organizations)
+
+    Note over A,BE: Spec 0042 §2, §3, §5, §8. There is no API for this: it is done in Django admin.
+
+    alt New employee
+        A->>DA: Users › Employees › Add<br/>{mobile_number, name, email (optional), password1, password2}
+        DA->>BE: EmployeeCreationForm → User.objects.create_employee(...)
+        alt Mobile number taken, email taken, passwords differ or too weak
+            BE-->>DA: Form errors, nothing saved
+        else Valid
+            BE-->>DA: Saved: is_employee = true, registration_status = COMPLETE,<br/>role = null, is_staff = false, no terms accepted
+        end
+    else Existing staff account (before 0042)
+        A->>DA: Users › Users, select accounts, "Convert to employee account"
+        DA->>BE: is_employee = true for accounts with no citizen role
+        BE-->>DA: "n account(s) converted", citizens are skipped
+        Note over DA,BE: organizations.W002 (manage.py check --database default) lists<br/>active court assignments still held by accounts that are not employees'
+    end
+
+    A->>DA: Organizations › Courtroom assignments › Add {user, courtroom},<br/>then Role assignments › Add {user, organization, role}
+    DA->>BE: The user picker offers active employees only
+    alt Account is not an employee's
+        BE-->>DA: clean() refuses: "... cannot hold court access"
+    else Employee
+        BE-->>DA: Saved through the services: the employee holds the role's actions there
+    end
+    Note over DA,BE: The employee's own page lists its courtrooms and roles read-only,<br/>with the effective court access
+
+    Note over A,DA: The administrator gives the employee the mobile number and password

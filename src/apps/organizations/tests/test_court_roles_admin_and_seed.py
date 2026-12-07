@@ -165,7 +165,7 @@ class CourtRoleAdminTests(TwoCourtsMixin, TestCase):
     def test_an_error_on_a_read_only_field_is_shown_not_a_500(self):
         user = make_user()
         assignment = assign(user, self.room_a1, make_role("TYPIST", [actions.EDIT]))
-        # Given court access before spec 0040, and not yet converted.
+        # Given court access before spec 0042, and not yet converted.
         User.objects.filter(pk=user.pk).update(is_employee=False)
         listed = CourtroomAssignment.objects.get(user=user)
         for url, row in (

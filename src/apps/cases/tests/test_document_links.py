@@ -10,7 +10,7 @@ from apps.cases.models import Case, CaseDocument, CaseEvidence, CaseStatus
 from apps.cases.services import services
 from apps.files.models import File
 
-from .conftest import DEMAND_NOTICE_INFO, RETURN_MEMO_INFO, error_codes
+from .conftest import DEMAND_NOTICE_INFO, RETURN_MEMO_INFO, error_codes, item_url
 from .test_api import add_cheque, add_evidence, upload
 from .test_participants import PERSON, add, add_complainant
 
@@ -81,7 +81,7 @@ class TestEvidenceScanType:
         dispatch = uploaded(client, draft, pdf, "PROOF_OF_DISPATCH")
 
         response = client.patch(
-            reverse("case-evidence-detail", args=[cheque["case_evidence_id"]]),
+            item_url("case-evidence-detail", cheque["case_evidence_id"]),
             {"case_document_id": dispatch["case_document_id"]},
             format="json",
         )
@@ -191,7 +191,7 @@ class TestParticipantLinks:
             case_participant_id=complainant["case_participant_id"],
         )
 
-        client.delete(reverse("case-participant-detail", args=[complainant["case_participant_id"]]))
+        client.delete(item_url("case-participant-detail", complainant["case_participant_id"]))
 
         # The document stays on the case, and can still be changed.
         renamed = change(client, document["case_document_id"], {"display_name": "Aadhaar"})
@@ -265,7 +265,7 @@ class TestEvidenceLinks:
             client, draft, pdf, "PROOF_OF_DISPATCH", case_evidence_id=notice["case_evidence_id"]
         )
 
-        client.delete(reverse("case-evidence-detail", args=[notice["case_evidence_id"]]))
+        client.delete(item_url("case-evidence-detail", notice["case_evidence_id"]))
 
         renamed = change(client, document["case_document_id"], {"display_name": "Speed post"})
         assert renamed.status_code == 200, renamed.json()
@@ -315,7 +315,7 @@ class TestDocumentDetails:
 
 
 def change(client, case_document_id, body):
-    url = reverse("case-document-detail", args=[case_document_id])
+    url = item_url("case-document-detail", case_document_id)
     return client.patch(url, body, format="json")
 
 
@@ -426,7 +426,7 @@ class TestChangeDocument:
 
     def test_a_removed_document_is_not_found(self, client, draft, pdf):
         document = uploaded(client, draft, pdf, "OTHER_SUPPORTING_DOCUMENT")
-        client.delete(reverse("case-document-detail", args=[document["case_document_id"]]))
+        client.delete(item_url("case-document-detail", document["case_document_id"]))
 
         response = change(client, document["case_document_id"], {"display_name": "Ledger"})
 
@@ -435,7 +435,7 @@ class TestChangeDocument:
     def test_a_form_body_is_refused(self, client, draft, pdf):
         """A form body would read ``is_digital`` left out as null, and erase it."""
         document = uploaded(client, draft, pdf, "OTHER_SUPPORTING_DOCUMENT", is_digital="true")
-        url = reverse("case-document-detail", args=[document["case_document_id"]])
+        url = item_url("case-document-detail", document["case_document_id"])
 
         response = client.patch(url, {"display_name": "Ledger"}, format="multipart")
 

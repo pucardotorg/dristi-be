@@ -1,4 +1,4 @@
-"""Employee accounts: the model rule, ``create_employee`` and the Employee admin (spec 0040)."""
+"""Employee accounts: the model rule, ``create_employee`` and the Employee admin (spec 0042)."""
 
 import pytest
 from django.contrib.admin.sites import site
@@ -7,6 +7,7 @@ from django.test import RequestFactory
 from django.urls import reverse
 
 from apps.users.models import Employee, RegistrationStatus, Role, User
+from apps.users.services.terms import accept_current_terms
 
 EMPLOYEE_MOBILE = "+919800000001"
 CITIZEN_MOBILE = "+919800000002"
@@ -292,3 +293,43 @@ class TestIsEmployeeInResponses:
             content_type="application/json",
         )
         assert response.json()["is_employee"] is False
+
+
+class TestTermsGate:
+    """Employees are not asked for the citizen terms (spec 0042 #4, ``REG-06``)."""
+
+    def login(self, client, mobile_number):
+        response = client.post(
+            reverse("session"),
+            {"mobile_number": mobile_number, "password": PASSWORD},
+            content_type="application/json",
+        )
+        assert response.status_code == 200
+        return response.json()
+
+    def test_employee_is_not_sent_to_terms(self, client, employee):
+        assert employee.terms_version_accepted is None
+        body = self.login(client, EMPLOYEE_MOBILE)
+        assert (body["is_employee"], body["next"]) == (True, None)
+        assert client.get(reverse("user-me")).json()["has_current_terms"] is False
+
+    def test_new_terms_version_does_not_stop_an_employee(self, client, employee, settings):
+        accept_current_terms(employee)
+        settings.CURRENT_TERMS_VERSION += 1
+        assert self.login(client, EMPLOYEE_MOBILE)["next"] is None
+
+    def test_citizen_is_still_sent_to_terms(self, client, db):
+        User.objects.create_user(
+            CITIZEN_MOBILE,
+            password=PASSWORD,
+            role=Role.LITIGANT,
+            registration_status=RegistrationStatus.COMPLETE,
+        )
+        assert self.login(client, CITIZEN_MOBILE)["next"] == "terms"
+
+    def test_unconverted_staff_account_is_still_sent_to_terms(self, client, db):
+        """Only the flag exempts: a staff account awaiting conversion is gated as before."""
+        User.objects.create_user(
+            CITIZEN_MOBILE, password=PASSWORD, registration_status=RegistrationStatus.COMPLETE
+        )
+        assert self.login(client, CITIZEN_MOBILE)["next"] == "terms"

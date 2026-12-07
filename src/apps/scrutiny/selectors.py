@@ -22,7 +22,7 @@ from apps.organizations.models import Organization
 from . import case_selectors, ports
 from . import court_actions as actions
 from .checks.service import evaluate_checks
-from .enums import FlagStatus, FlagTarget, ResponseKind, RoundDecision, RoundStage
+from .enums import ANSWERS, FlagStatus, FlagTarget, ResponseKind, RoundDecision, RoundStage
 from .models import ScrutinyFlag, ScrutinyRound
 
 TABS = ("registry", "advocate", "closed")
@@ -43,13 +43,10 @@ REGISTRATION_ORDERING = {
     "-waiting_days": ("case__filed_at", "case__filing_number"),
     "waiting_days": ("-case__filed_at", "case__filing_number"),
 }
-RESPONSE_VERBS = {
-    ResponseKind.CORRECTED: "corrected",
-    ResponseKind.REUPLOADED: "re-uploaded",
-    ResponseKind.EXPLAINED: "answered",
-}
 # Every status a flag can be in once it has been sent to the filer.
 SENT = (FlagStatus.RAISED, FlagStatus.RESPONDED, FlagStatus.CARRIED, FlagStatus.RESOLVED)
+# Sent to the filer and not yet settled by the officer's next decision (#4.5).
+UNSETTLED = (FlagStatus.RAISED, FlagStatus.RESPONDED)
 
 
 # Shared pieces
@@ -86,12 +83,20 @@ def response_view(response):
 
 
 def _last_response(flag):
+    """Return the flag's latest answer, skipping an oath's ``RERECORDED`` record (#5.2)."""
+    answers = [response for response in flag.responses.all() if response.kind in ANSWERS]
+    return answers[-1] if answers else None
+
+
+def _rerecorded(flag):
+    """Return the ``RERECORDED`` record after the flag's latest answer, or None."""
     responses = list(flag.responses.all())
-    return responses[-1] if responses else None
+    latest = responses[-1] if responses else None
+    return latest if latest is not None and latest.kind == ResponseKind.RERECORDED else None
 
 
 def _chain(flag):
-    """Return the earlier copies of a carried item, newest first."""
+    """Return the earlier flags this one raises again, newest first."""
     history, item = [], flag.carried_from
     while item is not None:
         history.append(
@@ -137,15 +142,20 @@ def _round_flags(round_):
     )
 
 
-def _is_carried_open(flag):
-    return flag.status == FlagStatus.DRAFT and flag.carried_from_id is not None
+def _round_summary(case):
+    """``"3 rounds · 1 item open since 7 Jul"``: since the earliest open item was first raised.
 
-
-def _round_summary(case, round_):
-    """``"3 rounds · 1 item open since 7 Jul"``: since the earliest open item was first raised."""
+    Open: sent back and not yet settled by the officer's decision; one raised
+    again stays open through its source until then, and through its own copy
+    once that is sent. Dates marked by the chain are not counted.
+    """
     count = ScrutinyRound.objects.filter(case=case).count()
     text = f"{count} round{'' if count == 1 else 's'}"
-    open_items = [flag for flag in _round_flags(round_) if _is_carried_open(flag)]
+    open_items = list(
+        ScrutinyFlag.objects.filter(
+            round__case=case, status__in=UNSETTLED, auto_marked_by__isnull=True
+        ).select_related("round", "carried_from__round")
+    )
     if not open_items:
         return text
     raised = []
@@ -311,47 +321,53 @@ def scrutiny_list(user, *, establishment_ids, tab="registry", claimed="anyone", 
     return {"counts": counts, "rounds": page}
 
 
-def _flag_stats(round_ids):
-    """Return per round: open carried items, how many were answered or contested, items raised."""
-    distinct = {"distinct": True}
-    rows = (
-        ScrutinyFlag.objects.filter(round_id__in=round_ids)
-        .values("round_id")
-        .annotate(
-            open=Count(
-                "pk", filter=Q(status=FlagStatus.DRAFT, carried_from__isnull=False), **distinct
-            ),
-            answered=Count(
-                "pk",
-                filter=Q(status=FlagStatus.DRAFT, carried_from__responses__isnull=False),
-                **distinct,
-            ),
-            contested=Count(
-                "pk",
-                filter=Q(
-                    status=FlagStatus.DRAFT, carried_from__responses__kind=ResponseKind.EXPLAINED
-                ),
-                **distinct,
-            ),
-            raised=Count(
-                "pk",
-                filter=Q(
-                    status__in=(FlagStatus.RAISED, FlagStatus.RESPONDED),
-                    auto_marked_by__isnull=True,
-                ),
-                **distinct,
-            ),
-        )
+def _flag_stats(rounds):
+    """Return per round: the items it sent back, and of the previous round's, how many were answered or contested.
+
+    A send back's items are its own flags; answered and contested are read
+    from the flags the previous round sent back, by each one's latest answer.
+    Dates marked by the chain are not counted.
+    """
+    round_ids = [round_.pk for round_ in rounds]
+    earlier = (
+        ScrutinyRound.objects.filter(case_id__in={round_.case_id for round_ in rounds})
+        .values_list("pk", "case_id", "created_at")
+        .order_by("created_at")
     )
-    stats = defaultdict(lambda: {"open": 0, "answered": 0, "contested": 0, "raised": 0})
-    for row in rows:
-        stats[row.pop("round_id")] = row
+    previous, last = {}, {}
+    for pk, case_id, _created in earlier:
+        previous[pk] = last.get(case_id)
+        last[case_id] = pk
+    wanted = set(round_ids) | {previous.get(pk) for pk in round_ids} - {None}
+    flags = (
+        ScrutinyFlag.objects.filter(
+            round_id__in=wanted, status__in=SENT, auto_marked_by__isnull=True
+        )
+        .prefetch_related("responses")
+        .order_by("created_at")
+    )
+    by_round = defaultdict(list)
+    for flag in flags:
+        by_round[flag.round_id].append(flag)
+    stats = defaultdict(lambda: {"answered": 0, "contested": 0, "raised": 0, "sent": 0})
+    for pk in round_ids:
+        sent = by_round.get(previous.get(pk), [])
+        latest = [_last_response(flag) for flag in sent]
+        stats[pk] = {
+            "raised": len(by_round.get(pk, [])),
+            "sent": len(sent),
+            "answered": sum(1 for response in latest if response is not None),
+            "contested": sum(
+                1
+                for response in latest
+                if response is not None and response.kind == ResponseKind.EXPLAINED
+            ),
+        }
     return stats
 
 
 def _stage_and_reason(round_, summary, stat):
     """Return the list's stage and its reason line (#7.1)."""
-    open_line = f"{_items(stat['open'])} open" if stat["open"] else ""
     if round_.decision == RoundDecision.SENT_BACK:
         # A registration send back raises no items, only the registerer's comment.
         if round_.stage == RoundStage.REGISTRATION:
@@ -360,9 +376,9 @@ def _stage_and_reason(round_, summary, stat):
     if round_.decision == RoundDecision.REGISTERED:
         return "REGISTERED", summary["case_number"] or ""
     if round_.stage == RoundStage.REGISTRATION or round_.decision:
-        return "FORWARDED", open_line
+        return "FORWARDED", ""
     if round_.started_by_id:
-        return "UNDER_SCRUTINY", open_line
+        return "UNDER_SCRUTINY", ""
     if round_.number == 1:
         return (
             "AWAITING_SCRUTINY",
@@ -370,9 +386,9 @@ def _stage_and_reason(round_, summary, stat):
         )
     if stat["contested"]:
         return "AWAITING_RESCRUTINY", f"{_items(stat['contested'])} contested"
-    if stat["open"] and stat["answered"] == stat["open"]:
+    if stat["sent"] and stat["answered"] == stat["sent"]:
         return "AWAITING_RESCRUTINY", "All items answered"
-    return "AWAITING_RESCRUTINY", open_line
+    return "AWAITING_RESCRUTINY", ""
 
 
 def scrutiny_rows(rounds, today=None):
@@ -380,7 +396,7 @@ def scrutiny_rows(rounds, today=None):
     rounds = list(rounds)
     today = today or timezone.localdate()
     summaries = case_selectors.get_case_summaries({round_.case_id for round_ in rounds})
-    stats = _flag_stats([round_.pk for round_ in rounds])
+    stats = _flag_stats(rounds)
     rows = []
     for round_ in rounds:
         summary = summaries[round_.case_id]
@@ -421,7 +437,6 @@ def registration_rows(rounds, today=None):
     rounds = list(rounds)
     today = today or timezone.localdate()
     summaries = case_selectors.get_case_summaries({round_.case_id for round_ in rounds})
-    stats = _flag_stats([round_.pk for round_ in rounds])
     rooms = Organization.objects.in_bulk({round_.courtroom_id for round_ in rounds} - {None})
     rows = []
     for round_ in rounds:
@@ -436,7 +451,6 @@ def registration_rows(rounds, today=None):
                 "advocates": summary["advocates"],
                 "days_since_submitted": (today - submitted).days if submitted else None,
                 "days_since_cleared": (today - _local(round_.created_at)).days,
-                "open_items": stats[round_.pk]["open"],
                 "courtroom": {"id": room.pk, "name": room.name} if room else None,
                 "registration_type": round_.registration_type,
                 "round": round_.number,
@@ -469,6 +483,12 @@ def scrutiny_detail(case, round_, user, today=None):
         .order_by("-created_at")
         .first()
     )
+    # Each flag of the previous round raised again here, by its draft (#4.5).
+    raised_again = {
+        flag.carried_from_id: flag.pk
+        for flag in flags
+        if flag.status == FlagStatus.DRAFT and flag.carried_from_id is not None
+    }
     establishment = Organization.objects.filter(pk=round_.establishment_id).first()
     detail = {
         "case": {
@@ -483,7 +503,7 @@ def scrutiny_detail(case, round_, user, today=None):
             "stage": round_.stage,
             "number": round_.number,
             "started_by": _person(round_.started_by),
-            "summary": _round_summary(case, round_),
+            "summary": _round_summary(case),
         },
         "sections": sections,
         "bundle": bundle,
@@ -492,14 +512,9 @@ def scrutiny_detail(case, round_, user, today=None):
         + evaluate_checks(establishment, case_selectors.check_facts(case, today)),
         **_choices(round_),
         "flags": {
-            "draft": [
-                flag_view(flag)
-                for flag in flags
-                if flag.status == FlagStatus.DRAFT and flag.carried_from_id is None
-            ],
-            "carried": [flag_view(flag) for flag in flags if flag.carried_from_id is not None],
+            "draft": [flag_view(flag) for flag in flags if flag.status == FlagStatus.DRAFT],
             "raised_last_round": [
-                flag_view(flag)
+                {**flag_view(flag), "raised_again_flag_id": raised_again.get(flag.pk)}
                 for flag in (_round_flags(previous) if previous else [])
                 if flag.status in SENT
             ],
@@ -532,7 +547,6 @@ def registration_detail(case, round_, user, today=None):
     if round_.stage != RoundStage.REGISTRATION or forwarded is None:
         raise NotFound("No registration for this case.")
     entered, cleared = _local(scrutiny_rounds[0].created_at), _local(forwarded.decided_at)
-    flags = _round_flags(round_)
     return {
         "case": {"id": case.pk, **_case_block(case)},
         "summary": case_selectors.get_registration_summary(case),
@@ -547,7 +561,6 @@ def registration_detail(case, round_, user, today=None):
         "timeline": case_selectors.get_registration_timeline(case, entered, cleared, today),
         **_choices(round_),
         "registration_type": round_.registration_type,
-        "open_items": [flag_view(flag) for flag in flags if _is_carried_open(flag)],
         "allowed_actions": allowed_actions(round_, court.actions_of(user, round_.establishment_id)),
         "workflow_version": ports.workflow_version(case),
     }
@@ -575,28 +588,10 @@ def _round_brief(round_):
         "item_count": round_.flags.filter(status__in=SENT, auto_marked_by__isnull=True).count()
         if round_.decision == RoundDecision.SENT_BACK
         else 0,
-        "open_items_at_decision": round_.open_items_at_decision,
     }
 
 
 # History (#7.5)
-
-
-def _item_state(flag):
-    """``corrected 13 Jul``, ``re-uploaded 30 Jul, still open``, ``resolved 3 Aug``."""
-    latest = flag
-    while (following := latest.carried_to.first()) is not None:
-        latest = following
-    if latest.status == FlagStatus.RESOLVED:
-        return f"resolved {_day(latest.resolved_at)}"
-    response = _last_response(flag)
-    state = (
-        f"{RESPONSE_VERBS[response.kind]} {_day(response.responded_at)}"
-        if response
-        else "not answered"
-    )
-    reviewed = latest is not flag and latest.round.started_at is not None
-    return f"{state}, still open" if reviewed else state
 
 
 def _sent_items(round_):
@@ -607,11 +602,51 @@ def _sent_items(round_):
     ]
 
 
+def _history_item(flag):
+    """One item of a send back: what was wrong and how the filer answered in that round."""
+    answer = None if flag.status == FlagStatus.RAISED else _last_response(flag)
+    return {
+        "flag_id": flag.pk,
+        "target_type": flag.target_type,
+        "target_label": flag.target_label,
+        "reason_code": flag.reason_code,
+        "note": flag.note,
+        "value_at_flag": flag.value_at_flag,
+        "answer": {
+            "kind": answer.kind if answer else None,
+            "text": _answer_text(flag, answer),
+            "at": answer.responded_at if answer else None,
+            "note": answer.note if answer else "",
+        },
+    }
+
+
+def _answer_text(flag, answer):
+    """``corrected 13 Jul``, ``kept as filed 13 Jul``, ``not answered`` (#7.5)."""
+    if answer is None:
+        return "not answered"
+    if answer.kind == ResponseKind.WILL_RERECORD:
+        recorded = _rerecorded(flag)
+        if recorded is None:
+            return "to be recorded again at signing"
+        return f"re-recorded {_day(recorded.responded_at)}"
+    if answer.kind == ResponseKind.EXPLAINED and flag.target_type == FlagTarget.OATH:
+        return f"kept as filed {_day(answer.responded_at)}"
+    verb = {
+        ResponseKind.CORRECTED: "corrected",
+        ResponseKind.REUPLOADED: "re-uploaded",
+        ResponseKind.EXPLAINED: "explained",
+    }[answer.kind]
+    return f"{verb} {_day(answer.responded_at)}"
+
+
 def history(case, for_filer=False):
     """Return the round timeline and its header summary (#7.5).
 
     The filing side sees the same timeline without the court staff's names.
-    Draft flags never appear: only items that were sent back are listed.
+    Each send back lists its items with what was wrong and the filer's answer
+    in that round. There is no separate trail for a flag across rounds: a flag
+    raised again is a new item under the next send back.
     """
     rounds = list(
         ScrutinyRound.objects.filter(case=case)
@@ -626,7 +661,7 @@ def history(case, for_filer=False):
         entries += _round_entries(case, round_, previous, for_filer)
         previous = round_
     return {
-        "summary": _round_summary(case, rounds[-1]) if rounds else "",
+        "summary": _round_summary(case) if rounds else "",
         "entries": entries,
     }
 
@@ -644,7 +679,7 @@ def _round_entries(case, round_, previous, for_filer):
         )
         resubmitted = "Resubmitted"
         if items:
-            resubmitted += f" · {answered} of {_items(len(items))} answered"
+            resubmitted += f" · {_items(answered)} answered"
         entries.append(_entry("RESUBMITTED", round_.created_at, resubmitted, round_))
         entries.append(
             _entry(
@@ -672,15 +707,7 @@ def _round_entries(case, round_, previous, for_filer):
             f"Sent back with {_items(len(items))} · round {round_.number}",
             round_,
         )
-        entry["items"] = [
-            {
-                "flag_id": flag.pk,
-                "label": flag.target_label,
-                "what": flag.note or flag.value_at_flag,
-                "state": _item_state(flag),
-            }
-            for flag in items
-        ]
+        entry["items"] = [_history_item(flag) for flag in items]
         entries.append(entry)
     elif round_.decision == RoundDecision.SENT_BACK:
         entry = _entry(
@@ -711,6 +738,17 @@ def _entry(kind, at, text, round_=None):
 
 
 # Filer correction view (#7.6)
+
+
+def _direct_answers(flag):
+    """The answers the filer gives an item directly, besides changing it (#5.2).
+
+    Every item may be explained. A flagged oath offers *Record again at
+    signing* (``WILL_RERECORD``) and *Keep as filed* (``EXPLAINED``).
+    """
+    if flag.target_type == FlagTarget.OATH:
+        return [ResponseKind.WILL_RERECORD, ResponseKind.EXPLAINED]
+    return [ResponseKind.EXPLAINED]
 
 
 def corrections(case):
@@ -760,6 +798,7 @@ def corrections(case):
             "auto_marked_by": flag.auto_marked_by_id,
             "response": response_view(response) if response else None,
             "open": flag.target_ref in scoped[flag.target_type],
+            "answers": _direct_answers(flag),
         }
         group = "document_issues" if flag.target_type == FlagTarget.DOCUMENT else "flags"
         view[group].append(item)

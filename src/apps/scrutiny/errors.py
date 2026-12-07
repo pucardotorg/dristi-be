@@ -20,12 +20,18 @@ GENERATED_DOCUMENT_NOT_FLAGGABLE = define(
     "E09013", "A generated document cannot be flagged; flag its fields instead."
 )
 OATH_NOT_REQUIRED = define("E09016", "This state does not require an oath.")
+# Raise again takes a raised or answered flag of the previous round, sent back
+# at Scrutiny (#4.5).
+FLAG_NOT_RAISABLE = define(
+    "E09021", "Only a flag sent back in the previous round can be raised again.", status=409
+)
 
 # Decisions (#4.3, #4.4, #6)
 NOTHING_TO_SEND_BACK = define("E09005", "Flag at least one item before sending the case back.")
-# Raised with the number of unresolved flags in the message.
-OPEN_ITEMS_NOT_ACKNOWLEDGED = define(
-    "E09006", "The case has open items; acknowledge them to continue.", status=409
+# Forward or Register at Scrutiny while a flag is drafted, new or raised again;
+# raised with the count in the message (#4.4).
+FLAGS_MARKED = define(
+    "E09006", "Send the marked flags back or remove them before you continue.", status=409
 )
 # Forward by someone also allowed to register at the case's establishment, or
 # Register at Scrutiny by someone who is not (SCR-11).
@@ -58,9 +64,11 @@ SCRUTINY_NOT_CONFIGURED = define(
 
 # Correction (#5)
 EXPLANATION_REQUIRED = define("E09011", "An explanation needs a note.")
-NOTHING_TO_RESUBMIT = define(
-    "E09012", "Answer at least one item or make a change before resubmitting.", status=409
-)
+NOTHING_TO_RESUBMIT = define("E09012", "Make a change before resubmitting.", status=409)
+# A flag sent back at Scrutiny is not answered; raised with the ids (#5.3).
+FLAGS_UNANSWERED = define("E09022", "Answer every flag before resubmitting.", status=409)
+# Choosing to record again at signing on a flag that is not on an oath (#5.2).
+RERECORD_NOT_FOR_TARGET = define("E09023", "Only a flagged oath can be recorded again.")
 
 # Advisory checks (#2.4). Logged, never returned: a failure degrades the detail
 # to one CHECKS_UNAVAILABLE alert instead of blocking the screen.

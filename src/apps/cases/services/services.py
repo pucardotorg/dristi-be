@@ -196,13 +196,18 @@ def _first_participant_name(role):
     return Subquery(first)
 
 
-def get_active_case_item(model, object_id, user):
+def get_active_case_item(model, object_id, user, case_id=None):
     """Return an active row of ``model`` (a document, evidence, participant …) to change.
 
     Only on a case ``user`` may edit (``access.require_case_editor``): other
     users' items are not found, and a case no longer editable is refused.
+    With ``case_id`` (the case in the URL), an item of another case is not
+    found either.
     """
-    instance = model.objects.active().filter(pk=object_id).first()
+    found = model.objects.active().filter(pk=object_id)
+    if case_id is not None:
+        found = found.filter(case_id=case_id)
+    instance = found.first()
     try:
         instance.case = require_case_editor(instance.case_id if instance else None, user)
     except NotFound:
@@ -447,7 +452,7 @@ def add_document(
         raise
 
 
-def update_document(case_document_id, user, changes):
+def update_document(case_document_id, user, changes, *, case_id=None):
     """Change a case document's links and details; its file and type cannot change.
 
     ``changes`` is a validated ``CaseDocumentUpdateSerializer`` body: a field
@@ -459,9 +464,9 @@ def update_document(case_document_id, user, changes):
     The row is read again under the case lock, and only the changed fields are
     written, so a concurrent removal or change is not undone.
     """
-    case = get_active_case_item(CaseDocument, case_document_id, user).case
+    case = get_active_case_item(CaseDocument, case_document_id, user, case_id).case
     with editing(case, user):
-        document = get_active_case_item(CaseDocument, case_document_id, user)
+        document = get_active_case_item(CaseDocument, case_document_id, user, case_id)
         fields = ["updated_by", "updated_at"]
         for field in DOCUMENT_FIELD_NAMES.values():
             if field in changes:
@@ -492,7 +497,7 @@ def _with_details(details, **values):
     return details
 
 
-def remove_document(case_document_id, user):
+def remove_document(case_document_id, user, *, case_id=None):
     """Soft-delete a case document. The stored file is kept.
 
     Evidence that pointed at it is unlinked, so no evidence keeps showing a
@@ -500,16 +505,16 @@ def remove_document(case_document_id, user):
     every other write does, so this cannot interleave with a change to the
     same document.
     """
-    case = get_active_case_item(CaseDocument, case_document_id, user).case
+    case = get_active_case_item(CaseDocument, case_document_id, user, case_id).case
     with editing(case, user) as case:
         correction.check_write(case, user, DOCUMENTS_PART, whole=True)
         # Re-read under the lock: a concurrent write may have removed it.
-        document = get_active_case_item(CaseDocument, case_document_id, user)
+        document = get_active_case_item(CaseDocument, case_document_id, user, case_id)
         deactivate(document, user)
         _relink_evidence(document, None, user)
 
 
-def replace_document(case_document_id, user, upload):
+def replace_document(case_document_id, user, upload, *, case_id=None):
     """File ``upload`` in place of a case document, of the same type; return the new document.
 
     The old document is soft-deleted, its file kept, and the evidence linked
@@ -517,12 +522,12 @@ def replace_document(case_document_id, user, upload):
     document is re-uploaded (spec 0024 #5.2); an unflagged one may be replaced
     only when the documents section is open.
     """
-    old = get_active_case_item(CaseDocument, case_document_id, user)
+    old = get_active_case_item(CaseDocument, case_document_id, user, case_id)
     file_id = _store_file(upload, user, old.case.case_type)
     try:
         with editing(old.case, user) as case:
             # Re-read under the lock: a concurrent write may have removed it.
-            old = get_active_case_item(CaseDocument, case_document_id, user)
+            old = get_active_case_item(CaseDocument, case_document_id, user, case_id)
             # The new file takes the old one's place, links and details included.
             document = CaseDocument(
                 case=case,
@@ -635,9 +640,9 @@ def add_evidence(case_or_draft_id, user, *, evidence_type, evidence_info, case_d
     return evidence
 
 
-def get_evidence(case_evidence_id, user):
-    """Return active evidence on one of ``user``'s cases, or raise ``NotFound``."""
-    return get_active_case_item(CaseEvidence, case_evidence_id, user)
+def get_evidence(case_evidence_id, user, case_id=None):
+    """Return active evidence on one of ``user``'s cases (``case_id``, if given), or raise ``NotFound``."""
+    return get_active_case_item(CaseEvidence, case_evidence_id, user, case_id)
 
 
 def update_evidence(evidence, user, *, evidence_info=_UNSET, case_document_id=_UNSET):

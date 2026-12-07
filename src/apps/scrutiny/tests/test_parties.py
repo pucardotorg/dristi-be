@@ -329,6 +329,20 @@ def test_a_party_edit_answers_only_that_partys_flags(case, officer, filer):
     assert not first.responses.exists()
 
 
+def test_a_party_edit_answers_a_flag_on_a_blank_value(case, officer, filer):
+    # A party write carries no value of its own, so it cannot look like the
+    # blank value flagged being put back.
+    CaseParticipant.objects.filter(pk=accused(case, 1).pk).update(age_at_filing=None)
+    flag = draft_field(case, officer, "ACC-3[0]", note="The age is missing.")[0]
+    assert flag.value_at_flag in (None, "")
+    rounds.send_back(case.pk, officer)
+
+    participants.update_participant(accused(case, 1), filer, {"age_at_filing": 41})
+
+    flag.refresh_from_db()
+    assert flag.status == FlagStatus.RESPONDED
+
+
 def test_a_poa_holder_flag_opens_the_holder(case, officer, filer):
     complainant = party(case, ParticipantRole.COMPLAINANT)
     complainant.poa_given = True

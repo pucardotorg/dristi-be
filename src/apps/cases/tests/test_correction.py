@@ -20,7 +20,7 @@ from apps.cases.models import (
 from apps.cases.services import correction
 from apps.parties.tests.factories import make_address, make_person
 
-from .conftest import CHEQUE_INFO, DEMAND_NOTICE_INFO, RETURN_MEMO_INFO, error_codes
+from .conftest import CHEQUE_INFO, DEMAND_NOTICE_INFO, RETURN_MEMO_INFO, error_codes, item_url
 from .test_rules import add_cheque, upload
 
 pytestmark = pytest.mark.django_db
@@ -67,11 +67,11 @@ def details_url(case_id, section):
 
 
 def evidence_url(filing):
-    return reverse("case-evidence-detail", args=[filing["evidence"]])
+    return item_url("case-evidence-detail", filing["evidence"])
 
 
 def replace_url(document_id):
-    return reverse("case-document-replace", args=[document_id])
+    return item_url("case-document-replace", document_id)
 
 
 def send_back(case_id, **scope):
@@ -201,7 +201,7 @@ class TestMarkedScope:
     def test_adding_and_removing_need_the_section_open(self, client, filing, pdf):
         send_back(filing["case"], fields=["CHQ-3[0]"])
         case_id = filing["case"]
-        document_url = reverse("case-document-detail", args=[filing["document"]])
+        document_url = item_url("case-document-detail", filing["document"])
 
         assert error_codes(add_cheque(client, case_id)) == {"evidence_type": ["E07029"]}
         assert error_codes(upload(client, case_id, pdf())) == {"document_type": ["E07029"]}
@@ -255,7 +255,7 @@ class TestMarkedScope:
             address=make_address(),
             ordinal=1,
         )
-        url = reverse("case-participant-detail", args=[participant.pk])
+        url = item_url("case-participant-detail", participant.pk)
         body = {"name_at_filing": "Prateek Agrawal"}
 
         send_back(filing["case"], sections=["ACC"])
@@ -287,6 +287,19 @@ class TestMarkedScope:
             )
         ]
         assert scope_of(filing["case"])["changed"] is True
+
+    def test_a_replacement_may_be_replaced_again(self, client, filing, pdf, sent):
+        send_back(filing["case"], documents=[filing["document"]])
+        first = client.post(replace_url(filing["document"]), {"file": pdf()})
+        first_id = first.json()["case_document_id"]
+        assert first_id in scope_of(filing["case"])["documents"]
+
+        second = client.post(replace_url(first_id), {"file": pdf()})
+        assert second.status_code == 201
+        assert [event["old_document_id"] for _kind, event in sent] == [
+            uuid.UUID(filing["document"]),
+            uuid.UUID(first_id),
+        ]
 
 
 class TestOtherStates:

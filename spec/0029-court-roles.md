@@ -202,7 +202,7 @@ never by a string literal, so a typo fails at import.
 
 * No code checks a role, a role's code or a role's name (`RLE-08`). A static test enforces it (#12).
 * `User.role` stays the citizen user type (spec 0005).
-* Only an employee's account (`User.is_employee`, spec 0040) holds a courtroom or a court role, and only its assignments grant anything. A citizen account (`User.role` set: litigant, POA holder, advocate or clerk) is refused as such; any other account is told to become an employee's. An assignment held by an account that is not an employee's is reported by `W002` (#9.3).
+* Only an employee's account (`User.is_employee`, spec 0042) holds a courtroom or a court role, and only its assignments grant anything. A citizen account (`User.role` set: litigant, POA holder, advocate or clerk) is refused as such; any other account is told to become an employee's. An assignment held by an account that is not an employee's is reported by `W002` (#9.3).
 * Django groups, `is_staff` and `is_superuser` allow no court action. `is_staff` keeps its Django meaning: admin access.
 * The database stores action codes as plain strings (no `choices`), validated against the registry, so adding an action needs no migration.
 
@@ -773,7 +773,7 @@ migration command.
 * **Roles:** a scope on an unscoped action is refused, and so is an empty scope list; an unscoped action twice in one role is refused; a role scoped to establishment A cannot be assigned at B; adding a courtroom action to a role assigned at an establishment is refused; editing a role's actions changes every holder's access on the next call and is recorded in history.
 * **Assignments:**
   - A courtroom assignment without the courtroom on the list is refused.
-  - An account that is not an employee's (a citizen, or one not converted) is refused a courtroom and a role by the services, both models' `clean()`, admin and seeding, grants nothing through the selectors, and is reported by `W002` (spec 0040 #6).
+  - An account that is not an employee's (a citizen, or one not converted) is refused a courtroom and a role by the services, both models' `clean()`, admin and seeding, grants nothing through the selectors, and is reported by `W002` (spec 0042 #6).
   - A role with courtroom actions assigned at an establishment is refused.
   - A second active `(user, organization, role)` is refused; a deactivated one assigned again is reactivated.
   - Removing a courtroom deactivates the role assignments there.
@@ -833,7 +833,7 @@ This spec:
 
 | #   | Question                                                                                                                                                                                  |
 | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| O-1 | Should an employee account be marked as such (a flag or user type)? **Settled by spec 0040**: `User.is_employee`, required for court access (#3.2). |
+| O-1 | Should an employee account be marked as such (a flag or user type)? **Settled by spec 0042**: `User.is_employee`, required for court access (#3.2). |
 | O-2 | Should Account approver actions be assignable at a level above the establishment (a state-wide approver), given P-3?                                                                      |
 | O-3 | Should a role edit that removes an action from many users at once need a second administrator's confirmation, or is history plus the admin warning (#9.1) enough?                         |
 | O-4 | Should `/court-roles/me/` drop `roles` entirely, so the frontend cannot branch on them, or keep them for display?                                                                     |

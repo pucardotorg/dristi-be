@@ -32,7 +32,7 @@ from apps.payments.enums import DemandStatus
 from apps.payments.models import Demand
 from apps.payments.services import DemandService
 
-from .conftest import error_codes
+from .conftest import error_codes, item_url
 from .fees_factories import pay_demand, seed_fee_rules
 from .test_filing import (
     JURISDICTION,
@@ -234,7 +234,7 @@ class TestUpfrontProcesses:
         complete(client, draft, pdf)
         accused = accused_of(draft)
         response = client.patch(
-            reverse("case-participant-detail", args=[accused.pk]),
+            item_url("case-participant-detail", accused.pk),
             {"addresses": [ADDRESS_DEFAULTS, SECOND_ADDRESS]},
             format="json",
         )
@@ -769,7 +769,7 @@ class TestResubmission:
         complainant = complete(client, draft, pdf)
         accused = accused_of(draft)
         response = client.patch(
-            reverse("case-participant-detail", args=[accused.pk]),
+            item_url("case-participant-detail", accused.pk),
             {"addresses": [ADDRESS_DEFAULTS, SECOND_ADDRESS]},
             format="json",
         )
