@@ -323,7 +323,7 @@ Every mobile number, email and address of a party in a case, one row each, for e
 | `value` | varchar(256) | NULLABLE | The number or email; NULL for an address |
 | `address_id` | uuid | FK → address, NULLABLE, ON DELETE PROTECT | The address; set only for `ADDRESS` |
 | `ordinal` | smallint | NOT NULL | 1, 2, 3… per owner and type; 1 is the primary |
-| `is_active` | boolean | NOT NULL, default true | A replaced contact is deactivated, not deleted |
+| `is_active` | boolean | NOT NULL, default true | Until the case is first filed, a replaced contact is changed in place or deleted; once filed, it is deactivated, not deleted (spec 0021 §4.1) |
 | `created_by`, `updated_by`, `created_at`, `updated_at` | | | From `BaseModel` / `BaseAuditableModel` (full history) |
 
 **Whose a contact is:**

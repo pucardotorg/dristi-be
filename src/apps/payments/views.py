@@ -31,7 +31,7 @@ from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import AllowAny, BasePermission
 from rest_framework.response import Response
 from rest_framework.settings import api_settings
-from rest_framework.throttling import AnonRateThrottle, SimpleRateThrottle
+from rest_framework.throttling import AnonRateThrottle, SimpleRateThrottle, UserRateThrottle
 from rest_framework.views import APIView
 
 from apps.api import errors as api_errors
@@ -109,6 +109,25 @@ PAYMENT_CREATION_ERRORS = (
     errors.PROVIDER_OPTION_INVALID.example(field="provider_options.bank"),
     errors.PROVIDER_NOT_AVAILABLE.example(field="provider"),
 )
+
+CONFIRM_ERRORS = (
+    errors.NOT_PAYMENT_CREATOR.example("Only the user who started a payment can confirm it."),
+)
+
+
+class PaymentConfirmThrottle(UserRateThrottle):
+    """Per-user limit on payer-requested status checks (``PAYMENT_CONFIRM_THROTTLE_RATE``).
+
+    Each check may cost a provider round trip; the per-payment limit is
+    ``PAYMENT_CONFIRM_MIN_INTERVAL_SECONDS``, applied by the service.
+    """
+
+    scope = "payments_confirm"
+
+    def get_rate(self):
+        """The configured rate, or ``None`` to disable throttling."""
+
+        return conf.confirm_throttle_rate() or None
 
 
 class DemandFilterSerializer(serializers.Serializer):
@@ -296,6 +315,7 @@ class DemandViewSet(
             errors.PROVIDER_REPLAY_MISMATCH,
         ),
     ),
+    confirm=extend_schema(request=None, responses=error_responses(*CONFIRM_ERRORS)),
 )
 class PaymentViewSet(mixins.RetrieveModelMixin, viewsets.GenericViewSet):
     """Retrieve a payment (the client's source of truth), cancel it, re-show its action."""
@@ -348,6 +368,20 @@ class PaymentViewSet(mixins.RetrieveModelMixin, viewsets.GenericViewSet):
         payment = self.get_queryset().get(pk=payment.pk)
         return Response(PaymentSerializer(payment).data)
 
+    @action(detail=True, methods=["post"], throttle_classes=[PaymentConfirmThrottle])
+    def confirm(self, request, *args, **kwargs):
+        """Ask the provider for the outcome now, e.g. when the payer is back from the gateway.
+
+        Takes no body: the outcome is always the provider's. Returns the payment
+        as ``GET`` does; a payment that is not ``PENDING``, or was checked a
+        moment ago, is returned as it is. Keep reading ``GET`` while it is
+        ``PENDING``; the redirect's ``status`` is only a hint.
+        """
+
+        payment = self.get_object()
+        PaymentService.request_status_check(payment, actor=request.user)
+        return Response(self.get_serializer(self.get_queryset().get(pk=payment.pk)).data)
+
 
 @extend_schema_view(
     create=extend_schema(
@@ -370,6 +404,11 @@ class PaymentViewSet(mixins.RetrieveModelMixin, viewsets.GenericViewSet):
     retrieve=extend_schema(
         parameters=[OpenApiParameter("batch_id", OpenApiTypes.UUID, OpenApiParameter.PATH)],
         responses=BatchSerializer,
+    ),
+    confirm=extend_schema(
+        request=None,
+        parameters=[OpenApiParameter("batch_id", OpenApiTypes.UUID, OpenApiParameter.PATH)],
+        responses={200: BatchSerializer, **error_responses(*CONFIRM_ERRORS)},
     ),
 )
 class BatchViewSet(viewsets.GenericViewSet):
@@ -424,7 +463,22 @@ class BatchViewSet(viewsets.GenericViewSet):
     def retrieve(self, request, *args, batch_id=None, **kwargs):
         """The payments of one batch."""
 
+        return self._batch_response(request.user, batch_id)
+
+    @action(detail=True, methods=["post"], throttle_classes=[PaymentConfirmThrottle])
+    def confirm(self, request, *args, batch_id=None, **kwargs):
+        """Ask the provider for the outcome of a batch now; see the payment ``confirm``."""
+
         payments = selectors.batch_payments(request.user, batch_id)
+        if not payments:
+            raise NotFound()
+        # The payments of a batch share one creator and one provider transaction.
+        PaymentService.request_status_check(payments[0], actor=request.user)
+        return self._batch_response(request.user, batch_id)
+
+    @staticmethod
+    def _batch_response(user, batch_id) -> Response:
+        payments = selectors.batch_payments(user, batch_id)
         if not payments:
             raise NotFound()
         context = {"attestations": selectors.attestations_for(payments)}

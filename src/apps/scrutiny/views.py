@@ -376,6 +376,7 @@ class RegistrationViewSet(viewsets.GenericViewSet):
             200: ScrutinyDecisionSerializer,
             **error_responses(
                 *DECISION_ERRORS,
+                errors.COURTROOM_REQUIRED.example(field="courtroom_id"),
                 errors.REGISTRATION_TYPE_REQUIRED.example(field="registration_type"),
                 errors.OPEN_ITEMS_NOT_ACKNOWLEDGED,
                 errors.CASE_NUMBER_TAKEN,
@@ -384,12 +385,13 @@ class RegistrationViewSet(viewsets.GenericViewSet):
     )
     @action(detail=True, methods=["post"])
     def register(self, request, case_id=None):
-        """Register the case; the type chosen at Forward is kept unless changed (#6.1)."""
+        """Register the case; Forward's courtroom and type are kept unless changed (#6.1)."""
         permissions.court_case(case_id, request.user)
         data = _valid(RegisterSerializer, request.data)
         round_ = rounds.register(
             case_id,
             request.user,
+            courtroom_id=data["courtroom_id"],
             registration_type=data["registration_type"],
             acknowledge_open_items=data["acknowledge_open_items"],
             expected_version=expected_version(request),

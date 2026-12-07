@@ -703,11 +703,15 @@ class TestCalendarEntries:
 def test_schema_documents_the_hearings_errors(stranger):
     response = client_for(stranger).get("/api/schema/?format=json")
     schema = response.json()
-    assert all(f"E100{n:02d}" in schema["info"]["description"] for n in range(1, 26))
+    # The error code catalogue lives in the ErrorCodeCatalogue component schema (issue #420).
+    catalogue = schema["components"]["schemas"]["ErrorCodeCatalogue"]["description"]
+    assert all(f"E100{n:02d}" in catalogue for n in range(1, 26))
     hearings_ops = [
         op
         for path, item in schema["paths"].items()
-        if "/hearings" in path or path.startswith(("/api/v1/hearing-purposes", "/api/v1/courts/"))
+        if ("/hearings" in path or path.startswith(("/api/v1/hearing-purposes", "/api/v1/courts/")))
+        # The cause list's Next hearing column is mounted here but owned by orders.
+        and not path.endswith("/next-hearing/")
         for method, op in item.items()
         if method in ("get", "post", "put", "delete")
     ]

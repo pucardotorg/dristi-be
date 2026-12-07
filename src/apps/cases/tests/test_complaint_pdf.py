@@ -288,6 +288,36 @@ class TestSigningPackage:
         fetched = client.get(reverse("case-complaint-signing", args=[draft]))
         assert fetched.json()["current_file_id"] == first.json()["current_file_id"]
 
+    def test_a_fully_signed_round_is_still_returned(self, client, draft, pending):
+        """Once everyone has signed, the completed package stays readable while PENDING_SIGN."""
+        first = prepare(client, draft).json()
+        CaseParticipant.objects.filter(pk=pending["case_participant_id"]).update(has_signed=True)
+        ComplaintSigningPackage.objects.filter(case_id=draft).update(
+            status=SigningPackageStatus.COMPLETE
+        )
+
+        fetched = client.get(reverse("case-complaint-signing", args=[draft]))
+        again = prepare(client, draft)
+
+        assert fetched.status_code == 200
+        assert fetched.json()["status"] == "COMPLETE"
+        assert fetched.json()["signatories"][0]["has_signed"] is True
+        # Preparing again returns the completed round; nothing new is created.
+        assert again.status_code == 200
+        assert again.json()["signing_round"] == first["signing_round"] == 1
+        assert again.json()["current_file_id"] == first["current_file_id"]
+        assert ComplaintSigningPackage.objects.filter(case_id=draft).count() == 1
+        assert CaseParticipant.objects.get(pk=pending["case_participant_id"]).has_signed
+
+    def test_a_new_round_starts_with_no_signature(self, client, draft, pending):
+        """A new copy is never signed: a round prepared over stale signatures clears them."""
+        CaseParticipant.objects.filter(pk=pending["case_participant_id"]).update(has_signed=True)
+
+        body = prepare(client, draft).json()
+
+        assert body["signatories"][0]["has_signed"] is False
+        assert not CaseParticipant.objects.get(pk=pending["case_participant_id"]).has_signed
+
     def test_nothing_to_fetch_before_it_is_prepared(self, client, draft, pending):
         assert client.get(reverse("case-complaint-signing", args=[draft])).status_code == 404
 

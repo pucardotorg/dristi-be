@@ -39,6 +39,11 @@ class ChargeType(models.TextChoices):
     EPOST_FEE = "EPOST_FEE", "e-Post fee"
     VAKALATNAMA_FEE = "VAKALATNAMA_FEE", "Vakalatnama fee"
     APPLICATION_FEE = "APPLICATION_FEE", "Application fee"
+    # Gujarat, per affidavit filed (payment-logic.md §3.2).
+    AFFIDAVIT_FEE = "AFFIDAVIT_FEE", "Affidavit fee"
+    # Punjab & Haryana's flat process fee at filing, covering every process for
+    # the life of the case (payment-logic.md PMT-09, §3.3).
+    TALWANA_FEE = "TALWANA_FEE", "Process fees (Talwana)"
     COST = "COST", "Cost"
     OTHER_FEE = "OTHER_FEE", "Other fee"
 

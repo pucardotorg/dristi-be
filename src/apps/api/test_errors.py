@@ -146,6 +146,13 @@ class ErrorItemsTests(SimpleTestCase):
             [("profile.bar_number", "bad"), ("items[1].qty", "too small"), (None, "whole object")],
         )
 
+    def test_error_data_survives_an_empty_detail(self):
+        exc = exceptions.ValidationError({})
+        exc.error_data = {"allowed_actions": ["sign"]}
+        items = error_items(exc)
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["data"], {"allowed_actions": ["sign"]})
+
     def test_unknown_code_falls_back_by_status(self):
         class Teapot(exceptions.APIException):
             status_code = 403
@@ -500,9 +507,13 @@ class ErrorSchemaTests(APITestCase):
         self.assertIn("ErrorResponse", self.schema["components"]["schemas"])
 
     def test_catalogue_is_listed_in_the_description(self):
-        description = self.schema["info"]["description"]
+        # Rendered in Swagger's Schemas section (end of page), not info.description (issue #420).
+        schemas = self.schema["components"]["schemas"]
+        description = schemas["ErrorCodeCatalogue"]["description"]
         for error in errors.all_errors():
             self.assertIn(f"| `{error.code}` | {error.status} |", description)
+        # Pinned last so it renders at the very bottom of the Schemas section.
+        self.assertEqual(list(schemas)[-1], "ErrorCodeCatalogue")
 
     def test_every_operation_documents_errors(self):
         for path_item in self.schema["paths"].values():

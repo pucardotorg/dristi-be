@@ -78,8 +78,10 @@ class MoveOnSerializer(serializers.Serializer):
 
 
 class RegisterSerializer(serializers.Serializer):
-    """Register at Registration (#6.1); the type chosen at Forward is kept unless changed."""
+    """Register at Registration (#6.1); Forward's courtroom and type are kept unless changed."""
 
+    # Omitted: Forward's courtroom, while still active (SCR-16).
+    courtroom_id = serializers.UUIDField(required=False, allow_null=True, default=None)
     registration_type = serializers.CharField(
         required=False, allow_blank=True, max_length=32, default=""
     )
@@ -327,6 +329,9 @@ class ScrutinyDetailSerializer(serializers.Serializer):
     )
     checklist = serializers.ListField(child=serializers.CharField())
     alerts = AlertSerializer(many=True)
+    courtroom = NamedSerializer(
+        allow_null=True, help_text="Pre-filled: an earlier choice, if active."
+    )
     courtrooms = NamedSerializer(many=True)
     registration_types = RegistrationTypeSerializer(many=True)
     flags = DetailFlagsSerializer()
@@ -387,7 +392,8 @@ class RegistrationDetailSerializer(serializers.Serializer):
     summary = serializers.DictField(help_text="Parties, cheques, dishonour, notice, cause, prayer.")
     scrutiny = ScrutinyBlockSerializer()
     timeline = TimelineLineSerializer(many=True)
-    courtroom = NamedSerializer(allow_null=True)
+    courtroom = NamedSerializer(allow_null=True, help_text="Pre-filled: Forward's, if active.")
+    courtrooms = NamedSerializer(many=True)
     registration_type = serializers.CharField()
     registration_types = RegistrationTypeSerializer(many=True)
     open_items = FlagSerializer(many=True)

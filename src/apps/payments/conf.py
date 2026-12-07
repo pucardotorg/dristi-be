@@ -17,6 +17,8 @@ DEFAULT_POLL_MAX_INTERVAL_SECONDS = 21600
 DEFAULT_POLL_BATCH_SIZE = 200
 DEFAULT_BATCH_MAX_DEMANDS = 50
 DEFAULT_COLLECTION_LOOKUP_THROTTLE_RATE = "120/min"
+DEFAULT_CONFIRM_THROTTLE_RATE = "10/min"
+DEFAULT_CONFIRM_MIN_INTERVAL_SECONDS = 30
 
 
 def providers() -> dict[str, str]:
@@ -77,6 +79,22 @@ def callback_max_body_bytes() -> int:
 
     return int(
         getattr(settings, "PAYMENT_CALLBACK_MAX_BODY_BYTES", DEFAULT_CALLBACK_MAX_BODY_BYTES)
+    )
+
+
+def confirm_throttle_rate() -> str:
+    """Per-user rate of payer-requested status checks; empty disables throttling."""
+
+    return getattr(settings, "PAYMENT_CONFIRM_THROTTLE_RATE", DEFAULT_CONFIRM_THROTTLE_RATE) or ""
+
+
+def confirm_min_interval_seconds() -> int:
+    """Least time between two provider checks of one payment asked for by its payer."""
+
+    return int(
+        getattr(
+            settings, "PAYMENT_CONFIRM_MIN_INTERVAL_SECONDS", DEFAULT_CONFIRM_MIN_INTERVAL_SECONDS
+        )
     )
 
 

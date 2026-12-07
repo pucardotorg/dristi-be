@@ -277,8 +277,10 @@ Copy `.env.example` to `.env` for local development. See `.env.prod.example` for
 | `MESSAGING_TASK_TIME_LIMIT` | Dramatiq time limit for `send_message` in milliseconds; must exceed any gateway timeout | `600000` |
 | `OTP_MAX_ATTEMPTS` | Wrong guesses allowed against one OTP before it is destroyed | `5` |
 | `ADVOCATE_SEARCH_THROTTLE_RATE` | Per-user rate of `GET /advocates?search=` (finding an advocate to add to a case); blank disables it | `60/min` |
+| `ORDERS_CHANGES_THROTTLE_RATE` | Per-user rate of `GET /orders/{id}/changes/`, the live view each open draft polls every 2 seconds; blank disables it | `120/min` |
+| `ORDERS_TEXT_THROTTLE_RATE` | Per-user rate of `PATCH /orders/{id}/text/`, the order text's autosave; blank disables it | `120/min` |
 | `PASSWORD_RESET_WINDOW_SECONDS` | How long a verified password-reset code allows the new password to be set, in seconds | `600` |
-| `SCRUTINY_ESTABLISHMENT_ID` | Organization id of the one court establishment this deployment scrutinises and registers for (`RLE-00`): every case submitted for scrutiny goes there, and its courtrooms are the ones a case can be sent to. Empty refuses every submission for scrutiny (`503 E09019`); `manage.py check` warns (`scrutiny.W001`) and `check --database` refuses one that is not an active court establishment (`scrutiny.E002`). Hearings also read it until they move to court roles. | `3f2b…-uuid` |
+| `SCRUTINY_ESTABLISHMENT_ID` | Organization id of the court establishment whose courts hearings serve, until hearings move to court roles. Scrutiny no longer reads it: the establishment filed cases go to is named by the `ROUTING` business rule and its binding (spec 0024 §2.5, seeded per state, editable in admin); with none, every submission for scrutiny is refused (`503 E09019`). `check --database` warns when no routing rule is bound (`scrutiny.W002`), refuses one that names no active court establishment (`scrutiny.E003`), and warns when this setting names a different establishment (`scrutiny.W003`). Unset or not a UUID, no hearing role counts anywhere (`hearings.W001`, every `check`). | `3f2b…-uuid` |
 | `CDAC_SMS_URL` | CDAC gateway endpoint (required when the CDAC backend is active) | `https://msdgweb.mgov.gov.in/esms/sendsmsrequestDLT` |
 | `CDAC_SMS_USERNAME` | CDAC username | `dristi` |
 | `CDAC_SMS_PASSWORD` | CDAC password; hashed (SHA-1) before transmission, never sent in plaintext | secret |
@@ -339,6 +341,7 @@ Copy `.env.example` to `.env` for local development. See `.env.prod.example` for
 | `ESIGN_MAX_ATTEMPTS` | Maximum signing attempts per document | `3` |
 | `ESIGN_PLACEHOLDER_RETENTION` | Days a prepared (placeholder) PDF is kept after a transaction ends | `7` |
 | `ESIGN_UI_REDIRECT_URL` | Server-side redirect target the ESP callback sends the browser to. Required and `https://` in production. | `https://app.example.com/esign/return` |
+| `FRONTEND_URL` | Frontend base URL used in links sent by SMS, e.g. where each signatory confirms a physically signed filing (`{FRONTEND_URL}/cases/{case_id}/physical-sign?token=…`) | `https://app.example.com` |
 | `ESIGN_CALLBACK_THROTTLE_RATE` | Per-IP throttle for the public callback; blank disables it | `60/min` |
 | `ESIGN_CALLBACK_MAX_BODY_BYTES` | Largest callback body accepted | `262144` |
 | `ESIGN_SYSTEM_ACTOR_ID` | Actor recorded for callback-leg uploads when a transaction has no signer | `system` |
@@ -375,6 +378,8 @@ Copy `.env.example` to `.env` for local development. See `.env.prod.example` for
 | `PAYMENT_STATUS_POLL_MAX_INTERVAL_SECONDS` | Cap of the doubling poll interval | `21600` |
 | `PAYMENT_STATUS_POLL_BATCH_SIZE` | Provider transactions checked per poller run | `200` |
 | `PAYMENT_BATCH_MAX_DEMANDS` | Most demands one cross-demand payment may cover | `50` |
+| `PAYMENT_CONFIRM_THROTTLE_RATE` | Per-user rate of payer-requested status checks (`POST .../confirm/`); blank disables it | `10/min` |
+| `PAYMENT_CONFIRM_MIN_INTERVAL_SECONDS` | Least time between two provider checks of one payment asked for by its payer; a check sooner returns the payment as it is | `30` |
 | `PAYMENT_MOCK_CALLBACK_BASE_URL` | API origin the mock provider's form posts back to (local only) | `http://localhost:8000` |
 
 ## Services included

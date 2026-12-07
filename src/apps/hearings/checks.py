@@ -1,9 +1,36 @@
 """Startup checks for hearings configuration (spec 0023 #4)."""
 
-from django.core.checks import Error, Tags, register
+from django.conf import settings
+from django.core.checks import Error, Tags, Warning, register
 from django.db import DatabaseError
 
-from . import conf
+from . import conf, ports
+
+
+@register()
+def check_establishment_setting(app_configs, **kwargs):
+    """Warn when ``SCRUTINY_ESTABLISHMENT_ID`` is unset or not a UUID.
+
+    Hearing roles count only at that establishment and its courtrooms
+    (``ports.court_roles``), so without it nobody holds a hearing role anywhere.
+    Scrutiny no longer reads it (it routes by the ``ROUTING`` rule, spec 0024
+    #2.5); drop this check with the setting once hearings moves to court roles.
+    """
+    if ports.configured_establishment() is not None:
+        return []
+    shown = settings.SCRUTINY_ESTABLISHMENT_ID
+    problem = f"is not a UUID ({shown!r})" if shown else "is not set"
+    return [
+        Warning(
+            f"SCRUTINY_ESTABLISHMENT_ID {problem}: no hearing role counts in any court, "
+            "so every hearings action is refused.",
+            hint=(
+                "Set SCRUTINY_ESTABLISHMENT_ID to the organization id of the establishment "
+                "the scrutiny ROUTING rule names."
+            ),
+            id="hearings.W001",
+        )
+    ]
 
 
 @register(Tags.database)

@@ -1,8 +1,9 @@
 """Who may see and pay a demand (spec 0017 #13, #18 "Case access").
 
 Access follows ``Demand.case``: the filer, active complainants, accused and POA
-holders, and advocates with an active representation on the case. Everyone
-else, witnesses included, gets 404.
+holders, and advocates with an active representation on the case. Until the
+case is registered, only its filing side (``JOIN-08a``). Everyone else,
+witnesses included, gets 404.
 """
 
 from datetime import timedelta
@@ -14,7 +15,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.api import errors as api_errors
-from apps.cases.models import ParticipantRole, Representation
+from apps.cases.models import Case, CaseStatus, ParticipantRole, Representation
 from apps.payments import access
 from apps.users.models import AdvocateProfile, ApprovalStatus
 
@@ -43,6 +44,23 @@ def pay_body(demand, key="k"):
 
 def sees(user, demand) -> bool:
     return access.visible_demands(user).filter(pk=demand.pk).exists()
+
+
+def register(case_id):
+    """Mark the case registered, from when the accused side reaches it."""
+    Case.objects.filter(pk=case_id).update(status=CaseStatus.REGISTERED)
+
+
+def advocate_of_accused(make_user, involve, case_id):
+    advocate = make_user("Accused's advocate")
+    profile = AdvocateProfile.objects.create(
+        user=advocate,
+        bar_registration_id=f"KER/{advocate.pk.hex[:8]}",
+        approval_status=ApprovalStatus.ACCEPTED,
+    )
+    client = involve(make_user("Accused"), case_id, ParticipantRole.ACCUSED)
+    Representation.objects.create(case_id=case_id, advocate=profile, case_participant=client)
+    return advocate
 
 
 @pytest.fixture
@@ -75,6 +93,7 @@ class TestWhoIsInvolved:
     )
     def test_parties_and_poa_holders(self, raise_demand, make_user, involve, role):
         demand = raise_demand()
+        register(demand.case_id)
         party = make_user("Party")
         involve(party, demand.case_id, role)
         assert sees(party, demand)
@@ -82,6 +101,36 @@ class TestWhoIsInvolved:
     def test_an_advocate_on_the_case(self, raise_demand, advocate_on):
         demand = raise_demand()
         assert sees(advocate_on(demand.case_id), demand)
+
+    @pytest.mark.parametrize(
+        "case_status",
+        [
+            CaseStatus.DRAFT_IN_PROGRESS,
+            CaseStatus.PENDING_PAYMENT,
+            CaseStatus.UNDER_SCRUTINY,
+            CaseStatus.PENDING_CORRECTION,
+            CaseStatus.PENDING_REGISTRATION,
+        ],
+    )
+    def test_the_accused_side_is_not_involved_until_registration(
+        self, raise_demand, make_user, involve, case_status
+    ):
+        demand = raise_demand()
+        Case.objects.filter(pk=demand.case_id).update(status=case_status)
+        accused = make_user("Accused")
+        involve(accused, demand.case_id, ParticipantRole.ACCUSED)
+        advocate = advocate_of_accused(make_user, involve, demand.case_id)
+        complainant = make_user("Complainant")
+        involve(complainant, demand.case_id)
+
+        assert not sees(accused, demand)
+        assert not sees(advocate, demand)
+        assert sees(complainant, demand)
+
+    def test_an_advocate_of_the_accused_once_registered(self, raise_demand, make_user, involve):
+        demand = raise_demand()
+        register(demand.case_id)
+        assert sees(advocate_of_accused(make_user, involve, demand.case_id), demand)
 
     def test_witnesses_are_not_involved(self, raise_demand, make_user, involve):
         demand = raise_demand()
@@ -140,6 +189,7 @@ class TestLeavingTheCase:
 class TestOverTheApi:
     def test_anyone_involved_can_see_and_pay(self, raise_demand, user, make_user, involve):
         demand = raise_demand()
+        register(demand.case_id)
         accused = make_user("Accused")
         involve(accused, demand.case_id, ParticipantRole.ACCUSED)
 
@@ -159,6 +209,7 @@ class TestOverTheApi:
         from apps.payments.services import PaymentService
 
         demand = raise_demand()
+        register(demand.case_id)
         accused = make_user("Accused")
         involve(accused, demand.case_id, ParticipantRole.ACCUSED)
         first, *rest = (str(i) for i in item_ids(demand))
@@ -174,6 +225,17 @@ class TestOverTheApi:
         demand = Demand.objects.get(pk=demand.pk)
         assert demand.status == "PAID"
         assert {p.created_by for p in demand.payments.all()} == {user, accused}
+
+    def test_an_accused_gets_404_on_a_case_not_yet_registered(
+        self, raise_demand, make_user, involve
+    ):
+        demand = raise_demand()
+        accused = make_user("Accused")
+        involve(accused, demand.case_id, ParticipantRole.ACCUSED)
+
+        assert_error(client_for(accused).get(detail_url(demand)), api_errors.NOT_FOUND)
+        response = client_for(accused).post(pay_url(demand), pay_body(demand), format="json")
+        assert_error(response, api_errors.NOT_FOUND)
 
     def test_outsider_gets_404_everywhere(self, raise_demand, other_user):
         demand = raise_demand()

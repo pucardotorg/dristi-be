@@ -64,6 +64,7 @@ INSTALLED_APPS = [
     "apps.scrutiny",
     "apps.payments",
     "apps.hearings",
+    "apps.orders",
     "apps.notifications",
     # Addons
     "addon.cdac_sms_gateway",
@@ -426,6 +427,12 @@ CACHALOT_ONLY_CACHABLE_TABLES = (
     # Reference table edited in admin (spec 0023 #11.8).
     "hearings_hearingpurpose",
     "core_language",
+    # Reference tables edited in admin (spec 0039 #12.6).
+    "orders_ordertype",
+    "orders_orderitemtype",
+    "orders_orderitemtype_suggested_for_purposes",
+    "orders_orderitemcombinationrule",
+    "orders_orderitemcombinationrule_item_types",
 )
 CACHALOT_UNCACHABLE_TABLES = (
     "users_user",
@@ -625,6 +632,9 @@ ESIGN_PLACEHOLDER_RETENTION = env.int("ESIGN_PLACEHOLDER_RETENTION", default=7)
 # Taking the redirect target from the request would make a public endpoint an
 # open redirect, so it is server-side configuration only.
 ESIGN_UI_REDIRECT_URL = env("ESIGN_UI_REDIRECT_URL", default="")
+# The frontend's base URL, for links sent by SMS (e.g. where a signatory
+# confirms a physically signed filing: {FRONTEND_URL}/cases/{case_id}/physical-sign).
+FRONTEND_URL = env("FRONTEND_URL", default="http://localhost:3000")
 ESIGN_CALLBACK_THROTTLE_RATE = env("ESIGN_CALLBACK_THROTTLE_RATE", default="60/min")
 ESIGN_CALLBACK_MAX_BODY_BYTES = env.int("ESIGN_CALLBACK_MAX_BODY_BYTES", default=262144)
 # Actor recorded against uploads made on the callback leg, which has no
@@ -672,6 +682,10 @@ PAYMENT_STATUS_POLL_MAX_INTERVAL_SECONDS = env.int(
 )
 PAYMENT_STATUS_POLL_BATCH_SIZE = env.int("PAYMENT_STATUS_POLL_BATCH_SIZE", default=200)
 PAYMENT_BATCH_MAX_DEMANDS = env.int("PAYMENT_BATCH_MAX_DEMANDS", default=50)
+# Payer-requested status checks (POST .../confirm/): a per-user rate (blank
+# disables it) and the least time between two provider calls for one payment.
+PAYMENT_CONFIRM_THROTTLE_RATE = env("PAYMENT_CONFIRM_THROTTLE_RATE", default="10/min")
+PAYMENT_CONFIRM_MIN_INTERVAL_SECONDS = env.int("PAYMENT_CONFIRM_MIN_INTERVAL_SECONDS", default=30)
 # Origin the mock provider's form posts back to (the API's own origin); empty
 # posts to a relative path. Unused by real providers.
 PAYMENT_MOCK_CALLBACK_BASE_URL = env("PAYMENT_MOCK_CALLBACK_BASE_URL", default="")
@@ -893,3 +907,16 @@ LOGGING = {
         },
     },
 }
+
+
+# ---------------------------------------------------------------------------
+# Orders (spec 0039)
+# ---------------------------------------------------------------------------
+# Formats an order or Roznama number: a dotted path to a callable taking
+# ``court_code``, ``series``, ``seq``, ``year`` and ``state`` (spec 0039 #8.3).
+ORDERS_NUMBER_FORMATTER = "apps.orders.services.numbering.default_formatter"
+# Per-user rates of the live view's poll (GET /orders/{id}/changes/, every 2 s per
+# open draft) and of the text autosave (PATCH /orders/{id}/text/); blank disables
+# each. Both rebuild the rendered page, so a client looping on them is cut off.
+ORDERS_CHANGES_THROTTLE_RATE = env("ORDERS_CHANGES_THROTTLE_RATE", default="120/min")
+ORDERS_TEXT_THROTTLE_RATE = env("ORDERS_TEXT_THROTTLE_RATE", default="120/min")

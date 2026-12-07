@@ -18,6 +18,41 @@ from .exceptions import (
 )
 from .services import BusinessRuleService
 
+# Checks a consuming module registers, from its AppConfig.ready(), to refuse an
+# edit that breaks how it uses a rule (spec 0019 #9.1 step 5). Each is called
+# with the rule as edited (unsaved) and the code it had before (None when new),
+# and raises ValidationError to refuse the save.
+_SAVE_CHECKS = []
+
+
+def register_save_check(check):
+    """Run ``check(rule, original_code)`` whenever a rule is saved in admin."""
+    if check not in _SAVE_CHECKS:
+        _SAVE_CHECKS.append(check)
+    return check
+
+
+# Checks a consuming module registers to keep a rule it depends on from being
+# deleted in admin (spec 0019 #9.1 step 5). Each is called with the rule and
+# returns why it must be kept, or None.
+_DELETE_CHECKS = []
+
+
+def register_delete_check(check):
+    """Run ``check(rule)`` before a rule is deleted in admin; a reason it returns refuses it."""
+    if check not in _DELETE_CHECKS:
+        _DELETE_CHECKS.append(check)
+    return check
+
+
+def delete_refusal(rule):
+    """Return the first registered reason ``rule`` may not be deleted, or None."""
+    for check in _DELETE_CHECKS:
+        reason = check(rule)
+        if reason:
+            return reason
+    return None
+
 
 def json_equal(left, right):
     """Compare two JSON values strictly: ``True`` is not ``1``, but ``500`` is ``500.0``."""
@@ -91,6 +126,7 @@ class BusinessRuleAdminForm(forms.ModelForm):
         rule = BusinessRule(
             **{field: cleaned.get(field) for field in rule_fields},
             code=cleaned.get("code") or "",
+            is_active=bool(cleaned.get("is_active")),
         )
         if self.instance.pk:
             rule.pk = self.instance.pk
@@ -106,6 +142,12 @@ class BusinessRuleAdminForm(forms.ModelForm):
             raise ValidationError({exc.field: str(exc)}) from exc
         except (RuleDefinitionError, EngineNotAvailable) as exc:
             raise ValidationError({"rule_expression": str(exc)}) from exc
+
+        # Step 5, run first as it needs no sample: the consumers' own checks.
+        # The instance still holds the saved values until _post_clean().
+        original_code = self.instance.code if self.instance.pk else None
+        for check in _SAVE_CHECKS:
+            check(rule, original_code)
 
         # Step 4: dry run, unless it is optional and no sample was given.
         if not self._raw_value_given("test_input"):

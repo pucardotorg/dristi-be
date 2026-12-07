@@ -839,6 +839,16 @@ order:
 3. Run the static identifier check of #2.6 against `rule_input_schema`.
 4. **Dry run**: evaluate `rule_expression` against a sample input and validate the
    output against `rule_output_schema`.
+5. **Consumer checks**: run every check a consuming module registered with
+   `apps.core.rules.forms.register_save_check()` (from its `AppConfig.ready()`).
+   Each gets the rule as edited and its previous code, and raises
+   `ValidationError` to refuse an edit that breaks how that module uses the rule
+   — for example scrutiny's `ROUTING` rule (0024 #2.5), where a broken rule would
+   refuse every filing. Core never names a consumer. Step 5 needs no sample, so
+   it runs before step 4 and even when step 4 is optional. Likewise a check
+   registered with `register_delete_check()` gets the rule and returns why it
+   must be kept, or None; the admin then offers no delete for it, singly or in
+   the bulk action.
 
 For step 4 the form exposes a non-model textarea, `test_input`, holding a sample
 payload:
@@ -862,7 +872,7 @@ Rules:
 * `test_input` and `expected_result` are **not persisted** in this iteration.
   Promoting them to columns (a stored regression sample per rule) is #11.8.
 * `RULES_ADMIN_DRY_RUN_REQUIRED` (#8) controls whether step 4 is mandatory; it
-  MUST default to on. Steps 1–3 are always mandatory.
+  MUST default to on. Steps 1–3 and 5 are always mandatory.
 
 ### 10. Testing
 

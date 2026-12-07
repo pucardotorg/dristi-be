@@ -4,8 +4,9 @@
 # (dristi_requests/request_types.toml).
 #
 # HEARING_CONTROLLER, NEXT_HEARING_SETTER and ORDER_DATA_FILLER are the
-# placeholder court roles (spec 0023 #1.2, apps/hearings/ports.py). Remove
-# them with ports.py once court roles are held per courtroom (spec 0026).
+# placeholder court roles hearings still reads (spec 0023 #1.2, apps/hearings/ports.py).
+# Remove them with that port once hearings checks court actions (spec 0029). Orders
+# already does: its roles are court roles assigned per courtroom, not groups.
 
 [seed]
 model = "auth.Group"
