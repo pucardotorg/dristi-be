@@ -91,12 +91,13 @@ def move_case(case, status):
 FILING_INCOMPLETE = case_errors.FILING_INCOMPLETE
 
 
-def send_to_signing(case):
+def send_to_signing(case, oaths_to_record=()):
     """Send the locked, corrected ``case`` to be signed again; cases clears the signatures.
 
-    Refused with ``FILING_INCOMPLETE`` if the correction left the filing incomplete.
+    Cases asks again at signing only for ``oaths_to_record``. Refused with
+    ``FILING_INCOMPLETE`` if the correction left the filing incomplete.
     """
-    return_to_signing(case)
+    return_to_signing(case, oaths_to_record)
 
 
 # Court establishment and courtrooms (#2.5)

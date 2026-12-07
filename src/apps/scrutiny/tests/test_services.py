@@ -198,7 +198,8 @@ def test_correction_round_trip(case, officer, filer):
     rounds.send_back(case.pk, officer)
     with pytest.raises(BusinessError) as excinfo:
         responses.submit_correction(case.pk, filer)
-    assert code(excinfo) == "E09012"
+    assert code(excinfo) == "E09022"
+    assert str(flag.pk) in str(excinfo.value.detail)
     with pytest.raises(BusinessError) as excinfo:
         responses.explain(case.pk, flag.pk, filer, " ")
     assert (code(excinfo), field(excinfo)) == ("E09011", "note")
@@ -210,15 +211,15 @@ def test_correction_round_trip(case, officer, filer):
     enter(case, CaseStatus.UNDER_SCRUTINY)
     second = open_round(case)
     assert (second.number, second.routing_reason) == (2, RoutingReason.RESUBMITTED)
-    carried = second.flags.get()
-    assert (carried.status, carried.carried_from_id) == (FlagStatus.DRAFT, flag.pk)
+    # Nothing is copied: the answered flag waits for the officer's decision (#4.1).
+    assert not second.flags.exists()
     flag.refresh_from_db()
-    assert flag.status == FlagStatus.CARRIED
+    assert flag.status == FlagStatus.RESPONDED
     assert ports.correction_scope(case) is None
 
-    flags.resolve(case.pk, carried.pk, officer)
+    rounds.forward(case.pk, officer)
     flag.refresh_from_db()
-    assert flag.status == FlagStatus.RESOLVED
+    assert (flag.status, flag.resolved_by) == (FlagStatus.RESOLVED, officer)
 
 
 def test_correction_clears_the_signatures(case, officer, filer):
@@ -301,11 +302,11 @@ def test_document_replacement_answers_its_flag(case, officer, filer, document):
     assert response.kind == ResponseKind.REUPLOADED
 
 
-def test_resolve_needs_a_carried_draft(case, officer):
+def test_raise_again_needs_a_flag_sent_back_last_round(case, officer):
     flag = draft_field(case, officer, "CHQ-3[0]")[0]
     with pytest.raises(BusinessError) as excinfo:
-        flags.resolve(case.pk, flag.pk, officer)
-    assert code(excinfo) == "E09002"
+        flags.raise_again(case.pk, flag.pk, officer)
+    assert code(excinfo) == "E09021"
 
 
 # Forward and register (#4.4, #6)
@@ -470,7 +471,7 @@ def test_prefill_survives_a_further_scrutiny_send_back(
     correct_amount(case, filer, 3)
     responses.submit_correction(case.pk, filer)
     enter(case, CaseStatus.UNDER_SCRUTINY)
-    rounds.forward(case.pk, officer, acknowledge_open_items=True)
+    rounds.forward(case.pk, officer)
     assert open_round(case).courtroom_id == second.pk
 
 
@@ -498,7 +499,7 @@ def test_nothing_prefilled_before_any_forward(case, officer, filer, establishmen
     responses.submit_correction(case.pk, filer)
     enter(case, CaseStatus.UNDER_SCRUTINY)
     with pytest.raises(BusinessError) as excinfo:
-        rounds.forward(case.pk, officer, acknowledge_open_items=True)
+        rounds.forward(case.pk, officer)
     assert (code(excinfo), field(excinfo)) == ("E09017", "courtroom_id")
 
 
@@ -517,26 +518,32 @@ def test_prefilled_courtroom_deactivated_must_be_chosen_again(
     assert open_round(case).courtroom_id == first.pk
 
 
-def test_open_items_travel_with_the_case(case, officer, registerer, filer):
+def test_no_flag_goes_past_scrutiny(case, officer, officer_registerer, registerer, filer):
     flag = draft_field(case, officer, "CHQ-3[0]")[0]
     rounds.send_back(case.pk, officer)
     responses.explain(case.pk, flag.pk, filer, "The amount is right.")
     responses.submit_correction(case.pk, filer)
     enter(case, CaseStatus.UNDER_SCRUTINY)
-    draft_field(case, officer, "CHQ-1[0]")  # never sent: withdrawn on forward
+    new = draft_field(case, officer, "CHQ-1[0]")[0]
+    for decide, actor in (
+        (rounds.forward, officer),
+        (rounds.register_at_scrutiny, officer_registerer),
+    ):
+        with pytest.raises(BusinessError) as excinfo:
+            decide(case.pk, actor)
+        assert code(excinfo) == "E09006"
+    flags.withdraw(case.pk, new.pk, officer)
+    (again,) = flags.raise_again(case.pk, flag.pk, officer)
     with pytest.raises(BusinessError) as excinfo:
         rounds.forward(case.pk, officer)
     assert code(excinfo) == "E09006"
-    forwarded = rounds.forward(case.pk, officer, acknowledge_open_items=True)
-    assert (forwarded.open_items_acknowledged, forwarded.open_items_at_decision) == (True, 1)
-    assert not forwarded.flags.filter(status=FlagStatus.DRAFT, carried_from__isnull=True).exists()
+    flags.withdraw(case.pk, again.pk, officer)
 
-    registration = open_round(case)
-    assert registration.flags.get().target_ref == "CHQ-3[0]"
-    with pytest.raises(BusinessError) as excinfo:
-        rounds.register(case.pk, registerer)
-    assert code(excinfo) == "E09006"
-    rounds.register(case.pk, registerer, acknowledge_open_items=True)
+    rounds.forward(case.pk, officer)
+    flag.refresh_from_db()
+    assert flag.status == FlagStatus.RESOLVED
+    assert not open_round(case).flags.exists()
+    rounds.register(case.pk, registerer)
     case.refresh_from_db()
     assert case.status == CaseStatus.REGISTERED
     assert case.case_number == f"CC/1/{timezone.now().year}"
@@ -766,14 +773,16 @@ def test_no_round_for_a_case_in_no_stage(filer, establishment):
     assert rounds.open_round(case) is None
 
 
-def test_carried_dates_keep_their_chain(case, officer, filer):
+def test_raising_a_chain_date_again_marks_its_dates_again(case, officer, filer):
     source = draft_field(case, officer, "CHQ-9[0]")[0]
     rounds.send_back(case.pk, officer)
     responses.explain(case.pk, source.pk, filer, "The date is right.")
     responses.submit_correction(case.pk, filer)
     enter(case, CaseStatus.UNDER_SCRUTINY)
-    carried = {flag.target_ref: flag for flag in open_round(case).flags.all()}
-    assert carried["LDN-2[0]"].auto_marked_by == carried["CHQ-9[0]"]
+    created = flags.raise_again(case.pk, source.pk, officer)
+    marked = {flag.target_ref: flag for flag in created}
+    assert marked["CHQ-9[0]"].carried_from == source
+    assert marked["LDN-2[0]"].auto_marked_by == marked["CHQ-9[0]"]
 
 
 def test_forward_needs_the_scrutiny_officer_role(case, registerer):
