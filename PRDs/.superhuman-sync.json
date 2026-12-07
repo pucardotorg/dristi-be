@@ -1346,72 +1346,77 @@
     "bulk-filing.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-HQEZP10hYG",
       "title": "Bulk Filing",
-      "contentHash": "108e3d02e323",
-      "pageUpdatedAt": 1796371745.517,
-      "calloutElementId": "cl-IwwclcUBOf",
+      "contentHash": "9c788cee28a6",
+      "pageUpdatedAt": 1796649251.569,
+      "calloutElementId": "cl-Td-uD_VGJm",
       "sections": [
         {
           "key": "# Bulk Filing",
-          "elementId": "cl-qzt7FS0LID",
-          "hash": "0fd0a055fc96"
+          "elementId": "cl-2s5TzD3Peb",
+          "hash": "a0022613215c"
         },
         {
           "key": "1",
-          "elementId": "cl-KErtpcdCb7",
-          "hash": "8344cf10ef32"
+          "elementId": "cl-EDwwsvd5Nd",
+          "hash": "f008aedafeac"
         },
         {
           "key": "2",
-          "elementId": "cl-ST_XjpuF-d",
-          "hash": "4a1e3b78acc5"
-        },
-        {
-          "key": "3",
-          "elementId": "cl-ST_XjpuF-d",
-          "hash": "dac8d6a87a73"
+          "elementId": "cl-MvU7--K2ea",
+          "hash": "f5999a39a54c"
         },
         {
           "key": "## Sources and precedence",
-          "elementId": "cl-9Omb2vJipI",
-          "hash": "b01009ba1c0d"
+          "elementId": "cl-qIRXBJ85kC",
+          "hash": "d842619d9ef2"
         },
         {
           "key": "# 1. What bulk filing is",
-          "elementId": "cl-W71Vlp-4dN",
-          "hash": "9edaa53c4bce"
+          "elementId": "cl-lSMH1k8gOa",
+          "hash": "db12e6e6ee73"
         },
         {
           "key": "# 2. The batch",
-          "elementId": "cl-ML4Hrj6FFv",
-          "hash": "b145453fe57f"
+          "elementId": "cl-J7DpTn253v",
+          "hash": "e62a5d2bb083"
         },
         {
           "key": "# 3. From upload to filing",
-          "elementId": "cl-dVJyo9ojiq",
-          "hash": "5fd63a0facf3"
+          "elementId": "cl-wf_9mKmRu1",
+          "hash": "4007e072fc42"
         },
         {
-          "key": "## 3.8 Documents",
-          "elementId": "cl-r4vEDDQMOG",
-          "hash": "bdee6faed586"
+          "key": "## 3.7 Fix & check",
+          "elementId": "cl-3b3jBBY89V",
+          "hash": "e0d4b5332862"
         },
         {
           "key": "# 4. The Excel format",
-          "elementId": "cl-zLOF7z8RFX",
-          "hash": "70a4fab5b168"
+          "elementId": "cl-awhtnGWahJ",
+          "hash": "a1c3df14d982"
         },
         {
-          "key": "# 5. Enhancements",
-          "elementId": "cl-Q_JPjLKXpB",
-          "hash": "95bc950ba462"
+          "key": "## 4.4 Reading values",
+          "elementId": "cl-14jIJT_tH8",
+          "hash": "45cafca6254d"
         },
         {
-          "key": "# 6. Open questions",
-          "elementId": "cl-e5-gVLFoGl",
-          "hash": "68e903b0e4d9"
+          "key": "# 5. Filing through the API",
+          "elementId": "cl-qGIUO7_EBy",
+          "hash": "0284f1fe8cf4"
+        },
+        {
+          "key": "# 6. Enhancements",
+          "elementId": "cl-XmMmMumDOf",
+          "hash": "b653895289fd"
+        },
+        {
+          "key": "# 7. Open questions",
+          "elementId": "cl-JrLqESS3rc",
+          "hash": "9f6e78de9644"
         }
       ],
-      "note": "2026-11-17 v8.22: Status line, callout and the Vakalatnamas cell (grid-F3TEvMilyT) patched in place; section hashes recomputed by key. 2026-11-19: patched in place to v8.23 (accused age row deleted, column counts). 2026-11-27: patched in place to v8.25 (Status line, callout; §3.5 grid-ex3ZRiTitR: BLK-10a/10h/10e rewritten, BLK-10c/10i/10d deleted; §5 bullets; Q-18 row deleted from grid-j4Ycv7Iv3k). 2026-12-04: patched in place to v8.26. Status chunks 2 and 3 both map to the page's second status block (cl-ST_XjpuF-d); the page splits the long status line differently."
+      "note": "2026-12-07: rebuilt from scratch at v8.51 (owner approved; page had no comments). Sections recorded per chunk; the Status line is split into chunks 0-2."
     },
     "evidence-marking.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-uJ7EU__l31",
