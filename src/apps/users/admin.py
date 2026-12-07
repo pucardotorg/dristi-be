@@ -81,7 +81,7 @@ class UserAdmin(AuditUserAdminMixin, admin.ModelAdmin):
         return effective_court_access(obj)
 
     def get_search_results(self, request, queryset, search_term):
-        """The court assignment pages' user pickers offer active employees only (spec 0040 #6)."""
+        """The court assignment pages' user pickers offer active employees only (spec 0042 #6)."""
         queryset, may_have_duplicates = super().get_search_results(request, queryset, search_term)
         asking = (request.GET.get("model_name"), request.GET.get("field_name"))
         if asking in _COURT_ACCESS_PICKERS:
@@ -90,7 +90,7 @@ class UserAdmin(AuditUserAdminMixin, admin.ModelAdmin):
 
     @admin.action(description="Convert to employee account", permissions=["change"])
     def convert_to_employee(self, request, queryset):
-        """Mark existing staff accounts as employees' (spec 0040 #8); citizens are refused."""
+        """Mark existing staff accounts as employees' (spec 0042 #8); citizens are refused."""
         citizens = queryset.filter(role__isnull=False).count()
         converted = queryset.filter(role__isnull=True, is_employee=False).update(
             is_employee=True,
@@ -123,7 +123,7 @@ def _unclaimed_email(email, current=None):
 
 
 class EmployeeCreationForm(BaseUserCreationForm):
-    """Mobile number, name, optional email and a password the policy accepts (spec 0040 #3)."""
+    """Mobile number, name, optional email and a password the policy accepts (spec 0042 #3)."""
 
     class Meta:
         model = Employee
@@ -152,7 +152,7 @@ class EmployeeChangeForm(forms.ModelForm):
 
 @admin.register(Employee)
 class EmployeeAdmin(AuditUserAdminMixin, admin.ModelAdmin):
-    """Court employees' accounts (spec 0040 #3).
+    """Court employees' accounts (spec 0042 #3).
 
     Courtrooms and roles are assigned on their own admin pages and listed here
     read-only.

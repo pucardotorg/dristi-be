@@ -393,7 +393,7 @@ class CourtroomAssignment(BaseModel, BaseActivatableModel, BaseAuditableModel):
         ]
 
     def clean(self):
-        """Refuse a non-employee (spec 0040 #6), and a courtroom that is not an active courtroom."""
+        """Refuse a non-employee (spec 0042 #6), and a courtroom that is not an active courtroom."""
         super().clean()
         if not self.is_active or self.courtroom_id is None:
             return
@@ -457,7 +457,7 @@ class RoleAssignment(BaseModel, BaseActivatableModel, BaseAuditableModel):
 def court_access_problem(user):
     """Return why ``user`` cannot hold court access, as a field -> message dict.
 
-    Only an employee's account may hold a courtroom or a court role (spec 0040
+    Only an employee's account may hold a courtroom or a court role (spec 0042
     #6, settling spec 0029 ``O-1``). A citizen account (``User.role`` set) is
     named as such; any other account is told to become an employee's.
 

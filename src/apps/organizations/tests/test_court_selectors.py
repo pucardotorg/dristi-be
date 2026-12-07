@@ -44,7 +44,7 @@ class SelectorTests(TwoCourtsMixin, TestCase):
         self.assertEqual(selectors.actions_of(user, self.room_a2.pk), frozenset())
 
     def test_an_account_that_is_not_an_employees_gets_nothing(self):
-        """Spec 0040 #6: an assignment left on a non-employee grants nothing."""
+        """Spec 0042 #6: an assignment left on a non-employee grants nothing."""
         get_user_model().objects.filter(pk=self.magistrate.pk).update(is_employee=False)
         user = get_user_model().objects.get(pk=self.magistrate.pk)
         self.assertFalse(selectors.can(user, actions.SIGN, self.room_a1.pk))
