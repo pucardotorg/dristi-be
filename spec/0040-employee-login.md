@@ -5,7 +5,8 @@
 Proposed
 
 Builds on `main`, with spec 0005 (registration and login) and spec 0029 (court
-actions, roles and assignments) merged. Step 1 of #9 is implemented in PR #417.
+actions, roles and assignments) merged. Step 1 of #9 is implemented in PR #417,
+step 2 in PR #447.
 Settles 0029's open question `O-1` (#1).
 
 ## References
@@ -146,9 +147,16 @@ The same `users_user` table; `Employee` is a proxy model with its own admin.
 * **Terms gate.** `HasAcceptedCurrentTerms` is in the default permission
   classes, so every view that does not set its own (scrutiny, hearings, orders)
   answers `403 E01007` to an account without the current terms. The PRD asks
-  for terms only from self-registering users (`REG-06`). `HasAcceptedCurrentTerms`
-  passes `is_employee` accounts, and `next_step()` does not return `"terms"`
-  for them.
+  for terms only from self-registering users (`REG-06`). `owes_terms(user)` is
+  true only for an account that is not an employee's and lacks the current
+  terms. `HasAcceptedCurrentTerms` and `next_step()` both use it, so the gate
+  and `next` agree: an employee passes, and `next` is never `"terms"` for one,
+  even after the terms version changes. Citizens, and staff accounts not yet
+  converted (#8), are gated as before.
+* `has_current_terms` in `GET /users/me/` still reports whether the current
+  terms were accepted, so it is `false` for most employees. Clients route on
+  `next`, not on this field. `POST /users/me/terms` still records an employee's
+  acceptance like anyone else's.
 
 ### 5. Court access requires an employee account
 
@@ -195,14 +203,18 @@ No data migration (`AGENTS.md`). Right after deploying:
   non-employee's assignment; `W002` reports it; the pickers list active
   employees only.
 * Terms gate: an employee without accepted terms reaches a scrutiny endpoint;
-  `next` is not `"terms"`.
+  `next` is not `"terms"`, also after the terms version changes; a citizen and
+  an unconverted staff account are still sent to `"terms"`.
 
 ### 9. Implementation steps
 
-| Step | Contents | Depends on |
-| --- | --- | --- |
-| 1 | #1, #2, #3, #5, #7, and `is_employee` in responses (#4) | — |
-| 2 | Terms gate passes employees (#4) | 1 |
+| Step | Contents | Depends on | PR |
+| --- | --- | --- | --- |
+| 1 | #1, #2, #3, #5, #7, and `is_employee` in responses (#4) | — | #417 |
+| 2 | Terms gate passes employees (#4) | 1 | #447 |
+
+Neither step is deployed on its own: step 2 merges before the first deployment,
+so no client sees an employee sent to the terms screen.
 
 No new error codes or settings.
 
