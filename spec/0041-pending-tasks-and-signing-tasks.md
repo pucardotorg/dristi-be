@@ -15,7 +15,8 @@ next.
 - PRDs:
   - `pending-tasks-handover.md` v1 (2026-09-14): §1, §2 (attributes 1–12), §3 (statuses), §4 (batch note).
   - `efiling-handover.md` v49 (2026-10-24):
-    - `SIG-03`, `SIG-05`, `SIG-06`, `SIG-07`, `SIG-11`;
+    - `SIG-03`, `SIG-05`, `SIG-06`, `SIG-07`, `SIG-08`, `SIG-11`;
+    - `OTH-3` (the PoA holder acts for the complainant at signing);
     - `LIFE-13`, `LIFE-14`;
     - `ROLE-08`;
     - `DOC-02`;
@@ -23,7 +24,7 @@ next.
     - §20.1 ("the action that changes a case also creates and closes these tasks, in the same transaction; tasks never move the case. A sign task can close without the case changing stage, when that person's signature is no longer needed").
   - `signing-methods.md` v2: methods, `SGM-04` (batch).
   - `account-creation-handover.md` v19.2: `REG-62`, `REG-63`.
-- Master tables (Coda, not mirrored in the repo): *Pending tasks (Citizen-Side) — E-Filing* for task names and labels; *Notifications* for SMS wording. Names marked *(proposed)* below are checked against them before seeding.
+- Master tables (Coda): *Pending tasks (Citizen-Side)* and *Pending tasks (Court Side)*, copied into #12; *Notifications* for SMS wording (not mirrored). The Coda tables stay the source of truth; the Sign task's name, label and visibility below are taken from them.
 - Specs:
   - [`0000`](0000-api-coding-spec.md) §9.2;
   - [`0011`](0011-case-workflows.md) #2.5, #2.10, #7, #9.3, #9.5, #10.1;
@@ -72,7 +73,8 @@ next.
 - The 0011 engine: workflow definitions, states, visits, templates, transitions, automatic tasks, claiming.
 - Who must sign, advocate signing, `AdvocateSignature` (0021 §8, signing work).
 - Upload of a physically signed copy (`SIG-01`/`02`, `SIG-05`, `SIG-10`), oath recording (`OTH-*`), batch signing (`SGM-04`), multi-document placement (`SIG-09`).
-- `SAME_SIDE` and `COURTROOM` visibility (stored, not served yet).
+- `COURTROOM` visibility (stored, not served yet). `SAME_SIDE` is served, because the Sign task uses it (#6).
+- The other tasks in #12. Each is built by its own module on this store.
 - Merging two `Person` rows of one user.
 
 ---
@@ -200,6 +202,7 @@ class Slot:
     key: UUID          # case_participant_id, or AdvocateProfile.pk
     name: str
     label: str         # "Complainant 2", "PoA holder for Complainant 1", "Advocate for Complainant 1, 2"
+    covers: tuple[UUID, ...] = ()   # advocate slots: the litigants (participant ids) the advocate represents
 
 def required_signatories(case) -> list[Slot]: ...
 def slots_of(package) -> list[Slot]: ...   # the slots stored on a ComplaintSigningPackage
@@ -210,8 +213,22 @@ e-sign authorizer, the fully-signed check and the Sign tasks all read
 `slots_of(package)`, so they cannot disagree.
 
 Until advocate signing ships, `required_signatories` returns participant
-slots only (`SIGNING_ROLES`, as today), and the Sign task works unchanged for
+slots only (`SIGNING_ROLES`), and the Sign task works unchanged for
 them. Advocate slots then appear with no change here.
+
+**A complainant who gave a PoA does not sign; their PoA holder does (D9).**
+- A complainant who is the `represented_participant` of an active `PoaMandate` on the case has no slot.
+- The PoA holder signs in their place (`SIG-03` "or their PoA-holder", `OTH-3`).
+- A PoA holder is one participant, so they have one slot even when they act for two complainants. Its label names everyone they sign for: "PoA holder for Complainant 1, 2".
+- Mandates are read when the package is built and stored with its slots. Parties can't change during `PENDING_SIGN` (#5.2), so the slots hold for the whole round.
+- This changes today's code, which asks every `SIGNING_ROLES` participant to sign: the complainant *and* their PoA holder. The fully-signed check, the e-sign authorizer and the complaint PDF's signature blocks all follow, because they read `slots_of(package)`.
+
+**One advocate signature per litigant (D11).**
+- Every active advocate of a complainant-side litigant gets an advocate slot, and so a Sign task. That includes juniors auto-added with the filing advocate (`FIL-05`). `covers` lists the litigants the slot's advocate represents on the case.
+- A litigant is covered once **any one** of their advocates has signed. One advocate's signature covers every litigant they represent.
+- After each advocate signature, every other advocate slot whose `covers` are now all covered is **no longer needed**. Its task expires (#5.2), and the e-sign authorizer refuses that advocate for the rest of the round.
+- An advocate who also represents a litigant nobody has covered yet stays needed. For example, A represents complainants 1 and 2 and B represents only complainant 1. If B signs, A is still needed for complainant 2. If A signs, B's task expires.
+- **Fully signed** means every participant slot is signed and every litigant with an advocate is covered.
 
 ### 4. `TaskService` (`apps.workflows.services.tasks`)
 
@@ -239,20 +256,22 @@ Rules:
 
 #### 5.1 Definition
 
+From the master table's *Sign case file* row (#12.1):
+
 | # | Attribute (handover §2) | Value |
 | --- | --- | --- |
-| 1 | Task name | `Sign complaint — {case_title}` *(proposed)* |
-| 2 | Due date | none (no PRD sets one) |
-| 3 | Creation trigger | the case enters `PENDING_SIGN` (#5.2) |
-| 4 | Closure trigger | completed when that slot's signature is recorded; expired when the round is voided or the slot disappears (#5.2) |
-| 5 | Users | #5.3 |
+| 1 | Task name | `Sign case file for {case_name}` |
+| 2 | Due date | +0 days: today, when it opens |
+| 3 | Creation trigger | the filer chooses e-sign: `submit_for_signing`, and `return_to_signing` after a correction (#5.2). E-sign is the only mode built, so every round opens the tasks. When upload of a signed copy lands, that mode opens *Record oath* tasks instead (#12.1), not Sign tasks. |
+| 4 | Closure trigger | completed when that slot's signature is recorded. Expired when the case goes back to draft, or when the signature is no longer needed because another advocate signed for the same litigants (D11, #5.2). |
+| 5 | Users | the specific user whose signature is needed (#5.3) |
 | 6 | Category | `SIGN` |
-| 7 | Link | `/cases/{case_id}/sign` *(to confirm with the frontend)* |
+| 7 | Link | the case file signing page. For a complainant or PoA holder in a state that requires the oath, the same page asks for it (`OTH-3`). Route `/cases/{case_id}/sign` *(to confirm with the frontend, Q-1)* |
 | 8 | Status | Open · Completed · Expired · Archived |
 | 9 | Case | the case |
-| 10 | Visibility | `USERS_ONLY` |
+| 10 | Visibility | `SAME_SIDE`: everyone on the complainant side sees it; only its users act (#6) |
 | 11 | Creation date | when it opened |
-| 12 | Action label | `Sign document` *(proposed; handover §2 example)* |
+| 12 | Action label | `Sign` |
 
 ```toml
 [seed]
@@ -260,19 +279,20 @@ model = "workflows.TaskDefinition"
 
 [[rows]]
 task_key = "sign_complaint"
-name = "Sign complaint — {case_title}"
-action_label = "Sign document"
+name = "Sign case file for {case_name}"
+action_label = "Sign"
 side = "CITIZEN"
 category = "SIGN"
-visibility = "USERS_ONLY"
+visibility = "SAME_SIDE"
 link = "/cases/{case_id}/sign"
-config_schema = { type = "object", required = ["case_id", "case_title", "slot_label"], properties = { case_id = { type = "string" }, case_title = { type = "string" }, slot_label = { type = "string" } } }
+config_schema = { type = "object", required = ["case_id", "case_name", "slot_label"], properties = { case_id = { type = "string" }, case_name = { type = "string" }, slot_label = { type = "string" } } }
 ```
 
 Each task has:
 - `reference = ("CASE_PARTICIPANT", case_participant_id)` or `("ADVOCATE", advocate_id)`;
 - `side = "COMPLAINANT"`;
-- `context = {case_id, case_title, slot_label}`.
+- `due_date` = the day it opens;
+- `context = {case_id, case_name, slot_label}`.
 
 The list shows "Complainant 2" or "PoA holder for Complainant 1", as #404 asks.
 
@@ -285,16 +305,16 @@ Every row runs in the transaction of the action named.
 | `filing.submit_for_signing` (DRAFT → PENDING_SIGN) | open one `sign_complaint` per slot of the new package |
 | `filing.return_to_signing` (correction → PENDING_SIGN) | same: a new round, new tasks |
 | `filing.record_signature` (participant slot) | `complete_for(reference=("CASE_PARTICIPANT", pid), actor=caller)` |
-| `filing.record_advocate_signature` (advocate slot, 0021 §8) | `complete_for(reference=("ADVOCATE", advocate_id), actor=caller)` |
+| `filing.record_advocate_signature` (advocate slot, 0021 §8) | `complete_for(reference=("ADVOCATE", advocate_id), actor=caller)`, then `expire_for(reference=("ADVOCATE", other_id), reason=NO_LONGER_RELEVANT)` for every advocate slot no longer needed (D11) |
 | `filing.return_to_draft`, and an edit that reopens the draft (`_clear_signatures`, `LIFE-13`) | `expire_for(case, task_key="sign_complaint", reason=SUPERSEDED)` |
 | Draft deleted (`LIFE-14`, when built) | `expire_for(case, reason=NO_LONGER_RELEVANT)` |
 | Upload of a signed copy (when built) | completes every open `sign_complaint` of the round |
 
 Notes:
-- **A slot can't disappear mid-round.** Parties and advocates can't change while `PENDING_SIGN` without first sending the case back to draft, which supersedes the package and expires every Sign task. So no per-slot expiry is needed in this round of work.
+- **A slot can't disappear mid-round.** Parties and advocates can't change while `PENDING_SIGN` without first sending the case back to draft, which supersedes the package and expires every Sign task. The only per-slot expiry is an advocate slot that is no longer needed (D11).
 - **Every new round opens new tasks.** A closed task never reopens (#2.4).
 - **Old packages keep their old slots.** A package opened before advocate slots existed has none, so no advocate task opens for that round (#3).
-- **The filer sees everyone's progress** through `signatories[].has_signed` on `GET /cases/{id}/complaint-pdf/signing`. Their own task list holds only their own slot's task.
+- **The filer sees everyone's progress.** Every Sign task is `SAME_SIDE`, so the filer and the complainant side's advocates see who still has to sign in their list (`can_act: false`), as well as through `signatories[].has_signed` on `GET /cases/{id}/complaint-pdf/signing`.
 
 #### 5.3 Users
 
@@ -303,10 +323,11 @@ account is linked (#7):
 
 | Slot | Users |
 | --- | --- |
-| Participant (complainant, PoA holder, institution representative) | `person.user` if linked; else every **active** account whose mobile equals the participant's primary mobile on this case (`signer_q`'s rule); else none yet |
-| Advocate | `advocate.user` |
+| Participant (complainant without a PoA, PoA holder, institution representative) | `person.user` if linked; else every **active** account whose mobile equals the participant's primary mobile on this case (`signer_q`'s rule); else none yet |
+| Advocate (one per active advocate of a complainant-side litigant, D11) | `advocate.user` |
 
 - **No clerk is ever a user** (`ROLE-08`).
+- **A complainant who gave a PoA gets no Sign task.** Their PoA holder's task is the one to act on (#3, D9). The complainant still sees it, as part of the complainant side.
 - **Accused and witnesses never get a Sign task.**
 - **A task may open with no users.** For example, complainant 2 may have no account yet (efiling §18). It becomes visible when #7 sets them.
 
@@ -316,23 +337,34 @@ All under `/api/v1/`, default permission gates (spec 0040 #2), domain `08`.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/tasks/` | tasks the caller is a user of |
+| GET | `/tasks/` | tasks the caller can see |
 | GET | `/tasks/counts/` | open counts per `task_key` and per `category` |
 | POST | `/tasks/{id}/archive/` | `OPEN → ARCHIVED` |
 | POST | `/tasks/{id}/restore/` | `ARCHIVED → OPEN` |
 
+**Who sees a task** (handover §2, attribute 10) is decided by one selector, `tasks_for(user)`:
+
+| Visibility | Rows |
+| --- | --- |
+| `USERS_ONLY` | `CaseTaskUser.user = caller` |
+| `SAME_SIDE` | the caller is a user of the task, **or** is on the task's `side` of its case. For `COMPLAINANT` that is the filing side: the case's filer, an active complainant or PoA holder whose person is the caller, or an active advocate of either (spec 0040 #4). `ACCUSED` is the same rule for the accused side, used by later tasks. |
+| `COURTROOM` | not served in this slice |
+
+Seeing a task never lets the caller act on it. The module still checks the action: a Sign task seen by the filer doesn't let them sign for complainant 2.
+
 **`GET /tasks/`**
-- **Rows:** `CaseTaskUser.user = caller`. Only `USERS_ONLY` is served in this slice.
-- **Filters:** `category`, `task` (repeatable `task_key`), `status` (default `OPEN`), `case`, `overdue` (`true`/`false`).
+- **Rows:** `tasks_for(caller)`.
+- **Filters:** `category`, `task` (repeatable `task_key`), `status` (default `OPEN`), `case`, `overdue` (`true`/`false`), `mine` (`true`: only tasks the caller can act on).
 - **Ordering:** `created_at` (default, newest first), `due_date`. Paginated (spec 0000).
 - **Item:**
 
   ```json
   {
-    "task_id": "…", "task_key": "sign_complaint", "name": "Sign complaint — Ramesh Kumar v/s Suresh Patel",
-    "action_label": "Sign document", "link": "/cases/…/sign", "category": "SIGN",
-    "status": "OPEN", "due_date": null, "overdue": false, "created_at": "…",
+    "task_id": "…", "task_key": "sign_complaint", "name": "Sign case file for Ramesh Kumar v/s Suresh Patel",
+    "action_label": "Sign", "link": "/cases/…/sign", "category": "SIGN",
+    "status": "OPEN", "due_date": "2026-12-07", "overdue": false, "created_at": "…",
     "reference": {"type": "CASE_PARTICIPANT", "id": "…"}, "slot_label": "Complainant 2",
+    "can_act": false,
     "case": {"case_id": "…", "case_type": "CHEQUE_BOUNCE", "filing_number": null,
              "case_number": null, "status": "PENDING_SIGN", "title": "Ramesh Kumar v/s Suresh Patel"}
   }
@@ -340,10 +372,13 @@ All under `/api/v1/`, default permission gates (spec 0040 #2), domain `08`.
 
   The case summary comes from `apps.cases.selectors`, batched: the query count is fixed whatever the page size.
 
-**`GET /tasks/counts/`** returns `{"by_task": {"sign_complaint": 2}, "by_category": {"SIGN": 2}}` for the caller's open tasks. It takes the same filters except `status`.
+  `can_act` is true when the caller is one of the task's users. The frontend shows the action button only then, and otherwise shows the task as waiting on `slot_label`.
+
+**`GET /tasks/counts/`** returns `{"by_task": {"sign_complaint": 2}, "by_category": {"SIGN": 2}}` for the caller's open tasks. It takes the same filters except `status`, including `mine`.
 
 **Archive / restore**
-- Only a user of the task may archive or restore it. Anyone else gets `404 E00105`: they can't see it.
+- Only a user of the task may archive or restore it. Archiving hides the task for everyone who sees it, so someone who only sees it can't put it away for the signatory.
+- A caller who sees the task but isn't its user gets `403 E08010 NOT_TASK_USER`. A caller who can't see it gets `404 E00105`.
 - Archiving a task that is not `OPEN`, or restoring one that is not `ARCHIVED`, is `409 E08011 TASK_NOT_OPEN`.
 - A task archived and then completed by its module becomes `COMPLETED` as usual.
 
@@ -351,10 +386,10 @@ All under `/api/v1/`, default permission gates (spec 0040 #2), domain `08`.
 
 | Code | Name | Status | When |
 | --- | --- | --- | --- |
-| `E08010` | `NOT_TASK_USER` | 403 | reserved for claiming (engine); not raised in this slice |
+| `E08010` | `NOT_TASK_USER` | 403 | archive or restore by someone who sees the task but isn't its user; later also claiming (engine) |
 | `E08011` | `TASK_NOT_OPEN` | 409 | archive of a task not `OPEN`; restore of one not `ARCHIVED` |
 
-Swagger: the views declare `error_responses(errors.TASK_NOT_OPEN)`. The
+Swagger: archive and restore declare `error_responses(errors.NOT_TASK_USER, errors.TASK_NOT_OPEN)`. The
 list is a paginated `list_action`.
 
 ### 7. Linking accounts to Sign tasks
@@ -435,18 +470,74 @@ Assert codes and fields, not messages (AGENTS.md). Run once against PostgreSQL (
   - mobile match without a link;
   - no users when nobody matches;
   - never a clerk, the accused or a witness.
+- **PoA (D9):**
+  - a complainant with an active PoA mandate has no slot and no task; their PoA holder has both;
+  - a revoked mandate puts the complainant's slot back in the next round;
+  - a PoA holder acting for two complainants has one slot, labelled with both;
+  - the case is fully signed without the represented complainant's signature, and the e-sign authorizer refuses that complainant.
+- **One advocate per litigant (D11):**
+  - two advocates of complainant 1 each get a task; when one signs, the other's task expires `NO_LONGER_RELEVANT` and that advocate's e-sign is refused;
+  - A (complainants 1, 2) and B (complainant 1): B signing leaves A's task open; A signing expires B's;
+  - the case is fully signed once every litigant with an advocate is covered, without every advocate signing;
+  - an auto-added junior gets a task, closed when any advocate of the same litigants signs.
 - **Linking:**
   - OTP sign-up and sign-in link a complainant, a PoA holder and an institution representative, and fill the task's users;
   - a user who already owns a person is skipped and logged, but still sees the task;
   - the accused is not linked;
   - nothing happens before commit.
 - **API:**
-  - `GET /tasks/` returns only the caller's tasks, filtered by `category=SIGN`, with the case summary in a fixed number of queries;
-  - counts;
+  - `GET /tasks/` returns the caller's own tasks, filtered by `category=SIGN`, with the case summary in a fixed number of queries;
+  - `SAME_SIDE`: the filer, another complainant and the complainant's advocate see complainant 2's Sign task with `can_act: false`; `mine=true` hides it;
+  - the accused, the accused's advocate and a witness don't see it;
+  - counts, with and without `mine`;
   - archive and restore, plus `E08011`;
-  - another user's task is 404.
+  - archive by someone who only sees the task is `403 E08010`; by someone who can't see it, `404`.
 - **Isolation:** `apps.users` does not import `apps.cases`; `apps.workflows` reads cases only through `apps.cases.selectors`.
 - **SMS:** the stub broker receives one message per opened task that has a mobile, and none for a task with none.
+
+### 12. Master pending-task tables
+
+A snapshot of the Coda master tables, taken 2026-12-07. Coda stays the source
+of truth: if the two differ, Coda wins and this section is updated. Only
+*Sign case file* is built by this spec (#5). Every other row is built by its
+own module, on this store.
+
+#### 12.1 Citizen side
+
+| Task name | Due date | Created when | Closed when | Users | Category | Link to workflow | Visibility | Action label | PRD |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Sign case file for {case name} | +0 days | The user filing the case selects the e-sign mode of signing. | The user completes the signature. The signature is no longer needed (another advocate signed for the litigant they represent). The case file is moved back to draft. | Specific user whose signature is needed | Sign | Opens the case file signing page. For a complainant in a state that requires the oath, the same page asks them to record it (OTH-3). | Same side of case | Sign | efiling, payment-settlement-systems-act |
+| Complete payment for {case name} | +0 days | All signatures for the case file are completed. | The payment is completed. | All users on the complainant side | Pay | Opens the payment modal | Same side of case | Pay | efiling, payment-settlement-systems-act |
+| Correct defects in {case name} | +X days, X = days until delay applies, or 0 if it already applies | The scrutiny officer sends the case back for corrections. | The case moves to pending signature. | All users with advocate rights on the complainant side | File/Submit | Opens the defect correction screen | Same side of case | Correct | scrutiny-registration |
+| File objection to {application type} — {case name} | The respond-by date the order sets; by default the day before the decision date (ALC-13). Re-dated when the decision date moves, including to before the respond-by date (ALC-15). | An order that sets a decision date after today and asks the other party to respond takes effect (ALC-11, ALC-12). | Completed: the objection is submitted (ALC-12, ALC-37). Expired: the application is decided or dismissed before an objection comes in (ALC-12), or expires (ALC-30). | All users on the side opposite the one that raised the application (ALC-24) | File/Submit | Opens the application | Same side of case | File Objection | application-lifecycle |
+| Pay ₹{amount} process fee for {process type} — {case name} | The expiry date of the round's processes (EXP-01); what sets it is open (Q-6) | An order of a Process-category type is issued, and the round's court fee, net of the case's pool, plus any e-Post channel fee, leaves a balance (FEE-05, FEE-06). Nothing is created where nothing is due. | The payment is completed (FEE-08). The expiry date (hearing date − 1 day) passes; the task closes with the processes (EXP-02). | All users on the side of the party directed to take steps (PRC-07, AUT-02) | Pay | Opens the payment modal, with the amount per process and what the pool already covers (FEE-04, FEE-05) | Same side of case | Pay | process |
+| Submit envelope for {process type} - {case name} | The process's expiry date (EXP-01); what sets it is open (Q-6) | An RPAD or Police (RPAD) process is created; one task per process, so two addresses mean two tasks (STP-01, STP-03). | Court staff record receipt of the envelope (STP-02); the party cannot close it. The expiry date passes (EXP-02). | All users on the side of the party directed to take steps (PRC-07, AUT-02) | File/Submit | Opens the process details: the address the envelope must carry (the recipient's for RPAD, the police station's for Police (RPAD)) and where to hand it in | Same side of case | View details | process |
+| Pay ₹{amount} vakalatnama fee for {case name} | +0 days | An advocate uploads a vakalatnama in Join a Case and leaves before paying (JOIN-54). | The payment is completed. The advocate gets access to the case another way (for example by going through the flow again). | All users on the same side | Pay | Opens the payment modal for the vakalatnama fee | Same side of case | Pay | join-a-case |
+| Sign application for {application type} — {case name} | +0 days | The application is sent for signature (Proceed to sign) and moves to Pending Signature (ALC-28). | Completed: the signer signs (ALC-28). Expired: the application is moved back to Draft (ALC-31) or deleted (ALC-39). | The person in Raised by; for PoA Change, the incoming PoA holder (ALC-28) | Sign | Opens the application signing page | Only Users | Sign | application-lifecycle |
+| Complete payment for {application type} — {case name} | +0 days | The signer signs and the application moves to Pending Payment (ALC-28, ALC-29). Not raised for a type with no fee: signing submits it (ALC-01). | Completed: the payment is completed (ALC-29). Expired: the application is deleted (ALC-39). | All users on the same side of the case as the application (ALC-29) | Pay | Opens the payment modal for the application fee | Same side of case | Pay | application-lifecycle |
+| Sign documents — {case name} | +0 days | A clerk sends a document submission for signing (DSB-18). | Completed when the advocate in Raised by signs it. Closes when the submission is deleted (DSB-28). | The advocate in Raised by (DSB-25) | Sign | Opens the submission for signing | Only Users | Sign | document-submission |
+| Record oath for {case name} | +0 days | The filer uploads a physically signed copy of the case file, in a state that requires the oath (OTH-2). One task per complainant, PoA holder or institution's authorised representative whose oath is due (OTH-3). | The person records their oath. The case file is moved back to draft. | Specific user whose oath is due | Sign | Opens the case file signing page at the oath step (OTH-3) | Same side of case | Record oath | efiling, payment-settlement-systems-act |
+
+#### 12.2 Court side
+
+Only the two Sign tasks have a category. "All courtroom employees" is
+`COURTROOM` visibility, which this spec stores but does not serve yet.
+
+| Task name | Due date | Created when | Closed when | Users | Category | Link to workflow | Visibility | Action label | PRD |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Scrutinise case | +0 days | The case is submitted, or resubmitted after correction. | The case is sent back for corrections, forwarded for registration, or registered at Scrutiny (by someone who also holds the Case registerer role). | Scrutiny officer | — | Open the case in the scrutiny view | Only Users | — | scrutiny-registration |
+| Register case | +0 days | The case is forwarded for registration from Scrutiny. | The case is registered, or sent back for corrections. | Case registerer | — | Open the case in the registration view | Only Users | — | scrutiny-registration |
+| Take Cognizance | +0 days | The case is registered. | Cognizance is taken, or the case is dismissed. | Magistrate | — | Opens the case in the cognizance view | Only Users | — | cognizance-cheat-sheet |
+| Review application — {applicationType} in {caseName} | The next working day after submission (ALC-03); re-dated to the date a deferral order names (ALC-34) | The application is submitted (ALC-01, ALC-03). | Completed: an order onboarding (ALC-04) or dismissing (ALC-19) the application takes effect; deferring review re-dates the task, it does not close it (ALC-34). Expired: the application expires (ALC-30). | Order drafter and Order signer (ALC-03) | — | Opens the application to onboard it, defer its review or dismiss it, each by order (ALC-04, ALC-34, ALC-19) | Only Users | Review | application-lifecycle |
+| Decide application — {applicationType} in {caseName} | +0 days when the decision is set for today; otherwise the decision date (ALC-21). Re-dated when the decision date moves (ALC-15). | An order onboarding the application takes effect (ALC-21). | Completed: an order accepting or rejecting the application takes effect (ALC-21, ALC-36). Expired: the application expires (ALC-30). | Order drafter and Order signer (ALC-21) | — | Opens the order screen with the order item for the application already added, and the application, its documents and any objection alongside (ALC-14, ALC-32) | All courtroom employees | Decide | application-lifecycle |
+| Approve registration | +0 days | An advocate submits a registration, a clerk submits one under `clerkApproval: required`, or either resubmits after a rejection. | The registration is approved, or rejected with a reason (REG-22). | Account approver; which approvers receive it is open (account creation handover Q-3) | — | Open the registration with its Bar ID or clerk ID card photo | Only Users | — | account-creation |
+| Draft order — {orderTitle} | None | A draft order is created, from a hearing or the case (DFT-05). An order sent for signing is moved back to draft (SND-05); a new task opens, since a closed task never reopens. | Completed: the order is sent for signing (SND-01). Expired: the draft is discarded (DFT-06). | Order drafter | — | Opens the draft on the order screen | All courtroom employees | Continue drafting | order-generation |
+| Sign order — {orderTitle} | None | The order is sent for signing (SND-01, SND-07), including each time again after being moved back to draft. | Completed: the order is signed (SGN-02). Expired: the order is moved back to draft (SND-05). | Order signer. Several are signed in one action only with a DSC; with Aadhaar e-sign, one at a time (SGN-03, SGN-06). | Sign | Opens the order in Pending orders to sign it | All courtroom employees | Sign | order-generation |
+| Fill order data — {orderTitle} | None | The order is sent for signing (SND-07), alongside Sign order; the two run in parallel. Each time it is sent again after going back to draft, order data marked complete goes back to not complete, keeping its values (SND-08). | Completed: the order data is marked complete (CMP-01). Expired: the order is moved back to draft (SND-05). | Order data filler | — | Opens the order in Pending orders to fill its order data | All courtroom employees | Fill order data | order-generation |
+| Receive envelope — {processType} to {recipientName} | None | An RPAD or Police (RPAD) process is created (STP-01), alongside the citizen-side task to hand in the envelope. | Completed: receipt of the envelope is recorded (STP-02). Expired: the process expires (EXP-02) or is recalled (PIA-01). | Envelope receiver, for the process's type and channel (court-roles RLE-09) | — | Opens the process to record receipt of its envelope | All courtroom employees | Record receipt | process |
+| Sign {processType} — {recipientName} | None | The process's fee (§7) and, for RPAD and Police (RPAD), envelope (§8) prerequisites are met (SGN-02). | Completed: the process is signed (SGN-04). Expired: the process expires (EXP-02) or is recalled (PIA-01). | Process signer, for the process's type and channel (court-roles RLE-09). Several can be selected and signed in one action, each still signed separately (SGN-03). | Sign | Opens the process to sign it | All courtroom employees | Sign | process |
+| Send {processType} — {recipientName} by {channel} | None | The process is signed (SGN-04), on every channel: on a manual channel the dispatcher marks it sent, on a system channel they click Send. Not created where it is signed and sent in one click (DSP-02). | Completed: the process is sent, or marked sent (DSP-03). Expired: the process expires (EXP-02) or is recalled (PIA-01). | Process dispatcher, for the process's type and channel (court-roles RLE-09) | — | Opens the process to send it, or to mark it sent | All courtroom employees | Send (system channel) / Mark as sent (manual) | process |
+| Record outcome — {processType} to {recipientName} by {channel} | None | The process is sent, on a channel whose status update is Manual (§6.2). Not created where the status update is by the system. | Completed: a terminal outcome is recorded (DSP-08). Expired: the process expires (EXP-02) or is recalled (PIA-01). | Process reporter, for the process's type and channel (court-roles RLE-09) | — | Opens the process to record its outcome | All courtroom employees | Record outcome | process |
 
 ## Design decisions
 
@@ -458,6 +549,9 @@ Assert codes and fields, not messages (AGENTS.md). Run once against PostgreSQL (
 | D6 | `case` in the open-task uniqueness | 0011's `(task, reference_type, reference_id)` | An advocate slot is referenced by `advocate_id`, which repeats across cases. |
 | D7 | Link `Person.user` only on OTP sign-up / sign-in; resolve task users by mobile at open | Also bind when a party is added and the number has an account | No silent binding of an account to a person nobody verified. The mobile match already shows the task. |
 | D8 | Skip linking when the user already owns a person | Merge persons | `Person.user` is one-to-one. Merging is its own work; the mobile match covers the gap. |
+| D9 | A complainant who gave a PoA has no slot; only their PoA holder signs | Both sign (today's `SIGNING_ROLES`) | Owner decision. `SIG-03` asks for the complainant "or their PoA-holder"; `OTH-3` / `SIG-08` already have the PoA holder act for the complainant at signing. |
+| D10 | Sign tasks are `SAME_SIDE`, with `can_act` per row | `USERS_ONLY` | The master table (#12.1) sets "Same side of case": the filer and advocates follow who still has to sign. `can_act` keeps the button for the signatory alone. |
+| D11 | One advocate signature per litigant: every advocate gets a task, the rest expire once their litigants are covered | Every advocate signs; or one shared task per litigant | Owner decision for now. The master table (#12.1) gives the task to the "specific user" and closes it when "another advocate signed for the litigant they represent". A task per advocate keeps that, and keeps one task per slot (D1). |
 | — | No endpoint completes a task | `POST /tasks/{id}/complete/` | Tasks follow actions and never move a case (§20.1). The module that does the work completes the task. |
 | — | `GET /tasks/?category=SIGN` | `GET /users/me/signature-requests` (#404) | One list for every kind of task. |
 
@@ -466,14 +560,12 @@ Assert codes and fields, not messages (AGENTS.md). Run once against PostgreSQL (
 | # | Question | Blocks |
 | --- | --- | --- |
 | Q-1 | Task name, action label and link route against the Coda master table and the frontend | seed (#5.1) |
-| Q-2 | Which advocates sign (0021 §8 D2): every active advocate of a complainant, or one per complainant (`SIG-03`, `DOC-02`)? Must every auto-added junior (`FIL-05`) sign? Changes only `required_signatories`. | step 4 |
-| Q-3 | A complainant who gave a PoA (D9): does only the PoA holder sign (`SIG-03` "or their PoA-holder", `OTH-3`)? Changes which slots exist. | slots |
 | Q-4 | Packages open at deploy time: finish without advocate slots (this spec), or supersede them all (voids signatures already made)? | step 4 rollout |
 | Q-5 | Should an archived Sign task still send the SMS reminder if reminders are added later? | later |
 
 ## Out of scope
 
-- The workflow engine and the rest of 0011 (states, visits, templates, transitions, claiming, automatic tasks, `SAME_SIDE` / `COURTROOM` lists).
+- The workflow engine and the rest of 0011 (states, visits, templates, transitions, claiming, automatic tasks, `COURTROOM` lists).
 - Advocate signing itself, `AdvocateSignature`, signer access to the complaint PDF (0021 §8).
 - Upload of a signed copy, oath recording, batch signing.
 - Person merge; widening `GET /cases/` beyond the filer (0021's access table, spec 0040 #4 `visible_case_ids`).
