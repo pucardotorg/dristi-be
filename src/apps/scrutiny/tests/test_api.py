@@ -76,7 +76,7 @@ def test_lists_need_a_court_role(case, filer):
 
 
 def test_employee_reaches_the_lists_without_accepting_terms(case, establishment):
-    """The terms are asked of citizens only (spec 0040 #4, ``REG-06``)."""
+    """The terms are asked of citizens only (spec 0042 #4, ``REG-06``)."""
     employee = User.objects.create_employee("+919800000101", "court-passphrase", name="Clerk")
     grant(employee, establishment, SCRUTINY_OFFICER, CASE_REGISTERER)
     assert employee.terms_version_accepted is None

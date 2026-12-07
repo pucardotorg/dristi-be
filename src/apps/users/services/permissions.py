@@ -52,7 +52,7 @@ def owes_terms(user):
     """Whether `user` must accept the current terms before going further.
 
     Only self-registering users are asked for the terms (`REG-06`). A court
-    employee's account is created by an administrator and never is (spec 0040 #4).
+    employee's account is created by an administrator and never is (spec 0042 #4).
     """
     return not user.is_employee and not user.has_current_terms
 

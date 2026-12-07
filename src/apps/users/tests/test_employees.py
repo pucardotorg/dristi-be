@@ -296,7 +296,7 @@ class TestIsEmployeeInResponses:
 
 
 class TestTermsGate:
-    """Employees are not asked for the citizen terms (spec 0040 #4, ``REG-06``)."""
+    """Employees are not asked for the citizen terms (spec 0042 #4, ``REG-06``)."""
 
     def login(self, client, mobile_number):
         response = client.post(
