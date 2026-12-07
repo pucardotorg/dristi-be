@@ -135,6 +135,38 @@ reference data here, not in a migration.
 python manage.py seed data/seed/core/
 ```
 
+## Filing fees, one state per deployment
+
+Each state is its own deployment, and each seeds **only its own** filing fee
+rules (payment-logic.md v2.7, efiling.md §19):
+
+```sh
+python manage.py seed data/seed/kerala/payments/          # Kerala
+python manage.py seed data/seed/gujarat/payments/         # Gujarat
+python manage.py seed data/seed/punjab_haryana/payments/  # Punjab & Haryana
+```
+
+Each directory holds the same two business rules (spec 0019), read by
+`apps.cases.services.fee_rules`:
+
+- `FILING_UPFRONT_PROCESSES` — whether upfront process payment is offered at
+  filing (on in Kerala only), and each process type's rounds payable upfront
+  and default (`PMT-05`–`PMT-14`, `PAY-10`, `PAY-11`).
+- `FILING_FEES` — the bill's lines from the facts of the case: fee heads,
+  amounts, conditions, caps, the complaint-fee slab and remittance accounts
+  where known.
+
+Amounts live in the rules, not in code (`PMT-01`): change a fee by editing the
+rule in the admin, with a dry run first. Seeding is insert-only, so a change to
+a file here reaches an existing deployment only through the admin. Accounts the
+PRD marks *Not known* are left out. Until they are known (payment-logic.md
+`Q-1`), the e-GRAS provider finds those lines by charge type, and only through
+`EGRAS_SCHEME_MAP`: a charge type with no entry there fails the payment
+permanently (`EGRAS_SCHEME_UNMAPPED`), so map every charge type the state's
+rules bill before collecting. Until a deployment
+has its rules, the case stays in Pending Payment and asking for payment is
+refused with `E07040`.
+
 ## Bar-ID approvers (local / test)
 
 Registration and bar-ID requests route their approval step to the

@@ -28,6 +28,7 @@ from ..models import (
     CaseStatus,
     ComplaintSigningPackage,
     ContactType,
+    SigningOption,
 )
 from ..models import SigningPackageStatus as Status
 
@@ -46,6 +47,9 @@ def can_sign_case_filing(*, user, entity_type, entity_id, organization_id=None, 
             case__status=CaseStatus.PENDING_SIGN,
             status=Status.OPEN,
         )
+        # Every party signs the same way (efiling SIG-04): a case being signed
+        # on paper takes no e-signature.
+        .exclude(case__signing_option=SigningOption.PHYSICAL)
         .only("case_id", "current_file_id")
         .first()
     )

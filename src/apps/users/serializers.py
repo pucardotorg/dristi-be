@@ -402,6 +402,7 @@ class CurrentUserSerializer(serializers.ModelSerializer):
             "name",
             "email",
             "role",
+            "is_employee",
             "registration_status",
             "terms_accepted_at",
             "terms_version_accepted",

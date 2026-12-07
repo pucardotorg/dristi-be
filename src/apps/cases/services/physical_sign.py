@@ -1,0 +1,356 @@
+"""Signing a filing on paper: upload the signed copy, each signer confirms (efiling §18).
+
+The filer chooses ``SigningOption.PHYSICAL`` at submit-for-signing; every
+party then signs the same way (``SIG-04``). The flow:
+
+1. The complaint PDF to sign is prepared as for digital signing
+   (``complaint_pdf.get_or_create_signing_package``) and downloaded.
+2. Every signatory signs the printed copy; the filer uploads the scan with the
+   reason digital signing was not used (``upload_signed_copy``, ``SIG-10``).
+   The scan becomes the signing package's current file, and every signatory is
+   sent a one-time code by SMS, to the mobile number entered for them on the
+   case, with a link to confirm on their own device (``SIG-05``, §18.3).
+3. Each signatory confirms with their code (``confirm``). The code proves the
+   number, so no login is needed: a complainant without an account confirms
+   from the link (§18). When the last one confirms, every signatory counts as
+   signed and the case moves on to payment in the same transaction.
+
+Uploading again replaces the copy and resets every confirmation, so each
+signatory confirms the copy they actually signed.
+"""
+
+import logging
+
+from django.conf import settings
+from django.core import signing
+from django.db import transaction
+from django.utils import timezone
+
+from apps.api.errors import BusinessError
+from apps.esign.constants import ACTIVE_STATUSES, EntityType
+from apps.esign.models import ESignTransaction
+from apps.pdf.services.documents import delete_documents, store_document, tags_for
+from apps.users.services.otp import (
+    Purpose,
+    ResendTooSoonError,
+    issue_otp,
+    revoke_otp,
+    verify_and_consume_otp,
+)
+
+from .. import errors
+from ..access import require_case_editor
+from ..models import (
+    CaseContact,
+    CaseParticipant,
+    CaseStatus,
+    ContactType,
+    SigningOption,
+    SigningPackageStatus,
+)
+from .complaint_pdf import TEMPLATE_KEY, open_package
+from .filing import enter_payment
+from .services import clear_preview_cache, lock_case, touch
+
+logger = logging.getLogger(__name__)
+
+# Each signatory's own link carries a token naming them (spec 0021 §8.1).
+CONFIRM_PATH = "/cases/{case_id}/physical-sign?token={token}"
+
+
+def _signer(case_id):
+    """Signs a signatory's link token; the salt binds it to the case."""
+    return signing.Signer(salt=f"cases.physical-sign:{case_id}")
+
+
+def signatory_token(case_id, case_participant_id):
+    """The token in a signatory's link: their participant id, signed for this case."""
+    return _signer(case_id).sign(str(case_participant_id))
+
+
+def participant_from_token(case_id, token):
+    """Return the participant id a link token names, or raise ``E07046`` on ``token``."""
+    try:
+        return _signer(case_id).unsign(token)
+    except signing.BadSignature:
+        raise errors.SIGN_CONFIRMATION_INVALID.validation_error(
+            {"token": [errors.SIGN_CONFIRMATION_INVALID.message]}
+        ) from None
+
+
+def _code_scope(case, file_id):
+    """What a confirmation code is for: this case's uploaded copy ``file_id``.
+
+    Codes are keyed by number, and one number can sign on several cases, so the
+    code is bound to the case and the exact copy: a code sent for one case, or
+    for a copy since replaced, verifies nowhere else.
+    """
+    return f"{case.pk}:{file_id}"
+
+
+def _physical_case(case):
+    """Refuse unless ``case`` is pending signature and being signed on paper."""
+    if case.status != CaseStatus.PENDING_SIGN:
+        raise BusinessError(
+            errors.INVALID_STATUS_TRANSITION,
+            f"A signed copy is taken only while the case is {CaseStatus.PENDING_SIGN}; "
+            f"this one is {case.status}.",
+        )
+    if case.signing_option != SigningOption.PHYSICAL:
+        raise BusinessError(errors.WRONG_SIGNING_OPTION)
+
+
+def _open_package(case):
+    package = open_package(case)
+    if package is None:
+        raise BusinessError(
+            errors.INVALID_STATUS_TRANSITION, "Prepare the complaint PDF to sign first."
+        )
+    return package
+
+
+def switch_to_physical(case_id, user):
+    """Change a case pending signature from digital to physical signing.
+
+    Upload is the fallback when digital signing has not worked (``SIG-01/02``),
+    so it is allowed only while nobody has signed digitally: every party signs
+    the same way (``SIG-04``). Once someone has, the case returns to draft and
+    is submitted again.
+    """
+    with transaction.atomic():
+        case = lock_case(require_case_editor(case_id, user, editable=False))
+        if case.status != CaseStatus.PENDING_SIGN:
+            raise BusinessError(
+                errors.INVALID_STATUS_TRANSITION,
+                f"The signing option is changed only while the case is "
+                f"{CaseStatus.PENDING_SIGN}; this one is {case.status}.",
+            )
+        if case.signing_option == SigningOption.PHYSICAL:
+            return case
+        # As return-to-draft: a digital signature under way would be orphaned.
+        if ESignTransaction.objects.filter(
+            entity_type=EntityType.CASE_FILING.value,
+            entity_id=str(case.pk),
+            status__in=ACTIVE_STATUSES,
+        ).exists():
+            raise BusinessError(errors.SIGNING_IN_PROGRESS)
+        if CaseParticipant.objects.filter(case=case, has_signed=True).exists():
+            raise BusinessError(
+                errors.WRONG_SIGNING_OPTION,
+                "Someone has already signed digitally; return the case to draft to switch.",
+            )
+        case.signing_option = SigningOption.PHYSICAL
+        case.updated_by = user
+        case.save(update_fields=["signing_option", "updated_by", "updated_at"])
+        clear_preview_cache(case.pk)
+    return case
+
+
+def upload_signed_copy(case_id, user, upload, reason, reason_note=""):
+    """Store the physically signed copy and send every signatory a confirmation code.
+
+    ``upload`` has passed the PDF upload check. Replaces an earlier upload and
+    resets every confirmation. Once the upload commits, the previous scan is
+    deleted, every code sent for it is revoked and new codes are sent; a
+    failure there is logged and never undoes the committed upload.
+    """
+    case = require_case_editor(case_id, user, editable=False)
+    stored = store_document(
+        upload.read(),
+        filename=f"complaint-{case.pk}-signed.pdf",
+        user_id=user.pk,
+        tags=[*tags_for(TEMPLATE_KEY, str(case.pk)), "physically-signed"],
+    )
+    try:
+        with transaction.atomic():
+            case = lock_case(case)
+            _physical_case(case)
+            package = _open_package(case)
+            previous = (
+                str(package.current_file_id)
+                if package.physical_uploaded_at and package.current_file_id
+                else None
+            )
+            package.current_file_id = stored
+            package.physical_reason = reason
+            package.physical_reason_note = reason_note or ""
+            package.physical_uploaded_by = user
+            package.physical_uploaded_at = timezone.now()
+            package.physical_confirmed = []
+            package.updated_by = user
+            package.save()
+            CaseParticipant.objects.filter(case=case, has_signed=True).update(
+                has_signed=False, updated_at=timezone.now()
+            )
+            touch(case, user)
+            signers = list(package.signatories)
+            # Robust: a failure after the commit is logged, never raised into
+            # the ``except`` below, which would delete the committed scan.
+            if previous:
+                transaction.on_commit(lambda: delete_documents([previous]), robust=True)
+            transaction.on_commit(
+                lambda: _send_codes(case, signers, str(stored), previous), robust=True
+            )
+    except Exception:
+        delete_documents([stored])
+        raise
+    return package
+
+
+def send_code(case_id, case_participant_id):
+    """Send one signatory a new confirmation code (the resend from the link).
+
+    Open without login, like ``confirm``. Says nothing about whether the
+    participant exists beyond what the link already holds.
+    """
+    case, package, row = _signatory(case_id, case_participant_id)
+    if case_participant_id in package.physical_confirmed:
+        raise BusinessError(errors.ALREADY_CONFIRMED)
+    _send_code(case, row, scope=_code_scope(case, package.current_file_id))
+    return package
+
+
+def confirm(case_id, case_participant_id, otp):
+    """Confirm a signatory's signature on the uploaded copy with their code.
+
+    The last confirmation marks every signatory signed, completes the signing
+    package and moves the case to ``PENDING_PAYMENT``, in one transaction.
+    Returns ``(case, package)``.
+
+    A code goes to a number, so it confirms every signatory with that number:
+    the same person signing in two roles, or a PoA holder sharing a
+    co-complainant's number (LIT-3), holds one code for all of them.
+    """
+    case, package, _ = _signatory(case_id, case_participant_id)
+    if case_participant_id in package.physical_confirmed:
+        raise BusinessError(errors.ALREADY_CONFIRMED)
+    uploaded_at = package.physical_uploaded_at
+    scope = _code_scope(case, package.current_file_id)
+    mobile = _mobile_of(case_participant_id)
+    if not mobile or not verify_and_consume_otp(
+        mobile, otp, Purpose.CASE_SIGN_CONFIRM, scope=scope
+    ):
+        raise errors.SIGN_CONFIRMATION_INVALID.validation_error(
+            {"otp": [errors.SIGN_CONFIRMATION_INVALID.message]}
+        )
+
+    with transaction.atomic():
+        case = lock_case(case)
+        _physical_case(case)
+        package = _open_package(case)
+        if not package.physical_uploaded_at:
+            raise BusinessError(errors.SIGNED_COPY_NOT_UPLOADED)
+        # A copy uploaded since the code was checked: it was sent for the old one.
+        if package.physical_uploaded_at != uploaded_at:
+            raise errors.SIGN_CONFIRMATION_INVALID.validation_error(
+                {"otp": [errors.SIGN_CONFIRMATION_INVALID.message]}
+            )
+        confirmed = [
+            row["key"]
+            for row in package.signatories
+            if row["key"] == case_participant_id or _mobile_of(row["key"]) == mobile
+        ]
+        package.physical_confirmed = [
+            *package.physical_confirmed,
+            *(key for key in confirmed if key not in package.physical_confirmed),
+        ]
+        required = {row["key"] for row in package.signatories}
+        if required <= set(package.physical_confirmed):
+            CaseParticipant.objects.filter(pk__in=required).update(
+                has_signed=True,
+                signature_document_id=package.current_file_id,
+                updated_at=timezone.now(),
+            )
+            package.status = SigningPackageStatus.COMPLETE
+        package.save(update_fields=["physical_confirmed", "status", "updated_at"])
+        if package.status == SigningPackageStatus.COMPLETE:
+            enter_payment(case, None)
+        clear_preview_cache(case.pk)
+    return case, package
+
+
+def _signatory(case_id, case_participant_id):
+    """Return ``(case, package, signatory row)`` for a signatory of a physical case."""
+    from ..models import Case
+
+    case = Case.objects.filter(pk=case_id).first()
+    if case is None:
+        raise errors.SIGN_CONFIRMATION_INVALID.validation_error(
+            {"token": [errors.SIGN_CONFIRMATION_INVALID.message]}
+        )
+    _physical_case(case)
+    package = _open_package(case)
+    if not package.physical_uploaded_at:
+        raise BusinessError(errors.SIGNED_COPY_NOT_UPLOADED)
+    row = next((r for r in package.signatories if r["key"] == case_participant_id), None)
+    if row is None:
+        raise errors.SIGN_CONFIRMATION_INVALID.validation_error(
+            {"token": [errors.SIGN_CONFIRMATION_INVALID.message]}
+        )
+    return case, package, row
+
+
+def _mobile_of(case_participant_id):
+    """The signatory's primary mobile number on the case: where codes go (SIG-05)."""
+    return (
+        CaseContact.objects.active()
+        .filter(case_participant_id=case_participant_id, contact_type=ContactType.MOBILE_NUMBER)
+        .order_by("ordinal")
+        .values_list("value", flat=True)
+        .first()
+    )
+
+
+def _send_codes(case, signers, file_id, previous_file_id=None):
+    """Revoke the codes sent for the earlier copy and send each number one for ``file_id``.
+
+    Runs after the upload commits, so a failure here is logged per number and
+    never stops the rest or undoes the upload; the signatory can ask again
+    with ``send-otp``. Signatories sharing a number get one code (``confirm``).
+    """
+    by_number = {}
+    for row in signers:
+        mobile = _mobile_of(row["key"])
+        if not mobile:
+            logger.warning(
+                "event=PHYSICAL_SIGN_CODE_NOT_SENT case=%s participant=%s reason=no_mobile",
+                case.pk,
+                row["key"],
+            )
+            continue
+        by_number.setdefault(mobile, []).append(row)
+    for mobile, rows in by_number.items():
+        if previous_file_id:
+            revoke_otp(mobile, Purpose.CASE_SIGN_CONFIRM, scope=_code_scope(case, previous_file_id))
+        try:
+            _send_code(case, rows[0], mobile, scope=_code_scope(case, file_id))
+        except ResendTooSoonError:
+            logger.warning(
+                "event=PHYSICAL_SIGN_CODE_NOT_SENT case=%s participants=%s reason=resend_cooldown",
+                case.pk,
+                ",".join(row["key"] for row in rows),
+            )
+        except Exception:
+            logger.exception(
+                "event=PHYSICAL_SIGN_CODE_NOT_SENT case=%s participants=%s",
+                case.pk,
+                ",".join(row["key"] for row in rows),
+            )
+
+
+def _send_code(case, row, mobile=None, *, scope):
+    mobile = mobile or _mobile_of(row["key"])
+    if not mobile:
+        return
+    link = settings.FRONTEND_URL.rstrip("/") + CONFIRM_PATH.format(
+        case_id=case.pk, token=signatory_token(case.pk, row["key"])
+    )
+    issue_otp(
+        mobile,
+        Purpose.CASE_SIGN_CONFIRM,
+        scope=scope,
+        context={
+            "case_number": case.case_number or case.filing_number or str(case.pk)[:8],
+            "link": link,
+        },
+    )
