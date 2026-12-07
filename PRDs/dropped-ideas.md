@@ -1245,3 +1245,55 @@ It was held by the Magistrate, Bench clerk / Reader and Typist in Kerala and Guj
 | `CIS-19` | `[GAP]` Gujarat: what DRISTI sends to CIS when an order takes effect (`Q-1`). |
 | `CIS-20` | `[GAP]` Gujarat: whether DRISTI sends process dispatch status to CIS (`Q-1`). |
 | `CIS-21` | `[GAP]` Gujarat: what DRISTI sends to CIS when the case is disposed of (`Q-1`). |
+
+---
+
+## Repeated cheque rows not imported (bulk-filing.md `BLK-37`)
+
+**Dropped 2026-12-07.** There is no reason to refuse a row that repeats an earlier row's cheque number and amount; it is imported like any other row.
+
+**Now:** `BLK-37` of [`bulk-filing.md`](bulk-filing.md).
+
+### From bulk-filing.md §4.5
+
+> | `BLK-37` | **[OWNER]** These rows cannot be created and are not imported: a row with no accused name; a row repeating the cheque number and amount of a row higher in the file. Before the batch is created, the filer sees each such row, with its row number in the file and the reason, and can download them to correct. |
+
+---
+
+## Files and rows that create no drafts (bulk-filing.md `BLK-35a`, `BLK-37`)
+
+**Dropped 2026-12-07.** There is no reason not to create a draft when details are missing; every row of the file becomes a draft, and what it lacks is fixed on Fix & check.
+
+**Now:** `BLK-35`, `BLK-10k` of [`bulk-filing.md`](bulk-filing.md).
+
+### From bulk-filing.md §4.4, §4.5
+
+> | `BLK-35a` | **[OWNER]** A file with no column for the accused's name, the cheque number or the cheque amount creates no cases, and the filer is told which columns are missing.<br>*Which fields are essential, so that no draft is created without them, will be refined over time.* |
+> | `BLK-37` | **[OWNER]** These rows cannot be created and are not imported: a row with no accused name. Before the batch is created, the filer sees each such row, with its row number in the file and the reason, and can download them to correct. |
+
+---
+
+## No restriction on a batch's cases (bulk-filing.md `BLK-08`, `BLK-08b`)
+
+**Dropped 2026-12-07.** The PRD no longer sets how far a batch's cases can move apart; design and engineering settle it with the simplest approach that works. The earlier rule let every case move on, and be removed, on its own.
+
+**Now:** `BLK-08` of [`bulk-filing.md`](bulk-filing.md).
+
+### From bulk-filing.md §2 and §3
+
+> | `BLK-08` | **[OWNER]** The batch places no restriction on its cases. Until a case is filed, it can be removed from the batch, and it can move ahead without the rest of the batch. Which of these the screens offer is a design choice. |
+> | `BLK-08b` | **[OWNER]** A batch from which every case has been removed no longer exists. |
+
+> A batch goes through these steps, in this order. Once the batch is created, each case goes through the remaining steps on its own, without waiting for the rest of its batch (`BLK-08`).
+
+---
+
+## Batch movement left to design (bulk-filing.md `BLK-08`)
+
+**Dropped 2026-12-07.** The PRD now sets how a batch's cases move: they move through the steps together, the batch going on a step at a time, and each case moves on its own between Fix & check and Add documents only. A case taken out becomes an individual filing instead of being deleted.
+
+**Now:** `BLK-08` of [`bulk-filing.md`](bulk-filing.md).
+
+### From bulk-filing.md §2
+
+> | `BLK-08` | **[OWNER]** How far the cases of a batch can move apart is left to design and engineering. The aim is the simplest approach: as little to build, and as few edge cases, as possible, even where that gives the filer less freedom. Every restriction must have a reason. For example, until a case is filed it is still the filer's to change, so there is no reason to let it be removed from the batch before it is signed but not after. The approach has to answer:<br>• whether some cases can go on to the next step while others stay behind;<br>• whether some cases can be filed while the rest stay as drafts;<br>• whether a case can be edited while others of the batch are already filed;<br>• whether a case, or every case, can be removed from a batch, and what then happens to the case and to the batch.<br>*Suggested approach: the batch moves through the steps together, going on once every case is ready. Until it is filed, a case can be removed at any step, which deletes it; the filer can file it on its own or in a new batch. Removing the last case deletes the batch. Signing, the oath and payment cover every case, and the cases are filed together. This keeps one step per batch, so cases signed at different times, partly paid batches and filed cases sitting beside drafts cannot arise. The prototype instead lets each case move on its own.* |
