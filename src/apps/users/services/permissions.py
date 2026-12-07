@@ -48,9 +48,19 @@ class IsNotAwaitingApproval(BasePermission):
         return approval_status_of(user) not in (ApprovalStatus.PENDING, ApprovalStatus.REJECTED)
 
 
+def owes_terms(user):
+    """Whether `user` must accept the current terms before going further.
+
+    Only self-registering users are asked for the terms (`REG-06`). A court
+    employee's account is created by an administrator and never is (spec 0040 #4).
+    """
+    return not user.is_employee and not user.has_current_terms
+
+
 class HasAcceptedCurrentTerms(BasePermission):
     """Allows only accounts holding the terms version currently in force.
 
+    Employees pass: the terms are asked of citizens only (see `owes_terms`).
     Kept separate from IsAuthenticatedAndRegistered: the remedies differ — one
     sends the user to the wizard, the other to a re-acceptance screen.
     """
@@ -59,9 +69,9 @@ class HasAcceptedCurrentTerms(BasePermission):
     code = errors.TERMS_NOT_CURRENT.code
 
     def has_permission(self, request, view):
-        """Return whether the caller's accepted terms are current."""
+        """Return whether the caller holds the current terms or is not asked for them."""
         user = request.user
-        return bool(user and user.is_authenticated and user.has_current_terms)
+        return bool(user and user.is_authenticated and not owes_terms(user))
 
 
 def next_step(user):
@@ -75,6 +85,6 @@ def next_step(user):
         return "profile"
     if approval_status_of(user) == ApprovalStatus.REJECTED:
         return "resubmit"
-    if not user.has_current_terms:
+    if owes_terms(user):
         return "terms"
     return None
