@@ -120,3 +120,32 @@ SIGNED_OLDER_VERSION = define(
 SIGNING_IN_PROGRESS = define(
     "E07039", "A signature on this case is in progress; try again once it finishes.", status=409
 )
+
+# Filing fees (efiling §19, payment-logic.md)
+# The state's fee rules are missing, inactive or broken: the bill cannot be
+# drawn, so the case does not move on unpaid.
+FILING_FEES_NOT_CONFIGURED = define(
+    "E07040", "Filing fees cannot be worked out right now; try again later.", status=503
+)
+# Upfront process payment is off in this state (payment-logic.md PMT-06).
+UPFRONT_NOT_OFFERED = define(
+    "E07041", "Upfront process payment is not offered in this state.", status=409
+)
+# A choice of rounds or addresses that cannot be billed (efiling PAY-10, PAY-12).
+UPFRONT_SELECTION_INVALID = define("E07042", "This upfront process choice cannot be billed.")
+# The filing bill is open and unpaid; it is paid through apps.payments.
+PAYMENT_PENDING = define("E07043", "The filing fee has not been paid yet.", status=409)
+
+# Physical signing (efiling SIG-01/02, SIG-04, SIG-05, SIG-10).
+WRONG_SIGNING_OPTION = define(
+    "E07044", "This step does not apply to how this case is being signed.", status=409
+)
+SIGNED_COPY_NOT_UPLOADED = define("E07045", "Upload the physically signed copy first.", status=409)
+SIGN_CONFIRMATION_INVALID = define("E07046", "The code is wrong or has expired.")
+ALREADY_CONFIRMED = define("E07047", "This signatory has already confirmed.", status=409)
+
+# Deleting a draft (efiling LIFE-14): only its creator, and only before payment.
+# E07048 is taken on the unmerged enhancement/cases_document_apis branch.
+NOT_THE_CREATOR = define(
+    "E07049", "Only the user who created this filing can delete it.", status=403
+)

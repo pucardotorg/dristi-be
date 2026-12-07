@@ -11,10 +11,11 @@ class CasesConfig(AppConfig):
     verbose_name = "Cases"
 
     def ready(self):
-        """Register the settings checks and the e-sign authorizer for case filings."""
+        """Register the settings checks, the payment receiver and the e-sign authorizer."""
         from apps.esign.constants import EntityType
         from apps.esign.permissions import register_entity_authorizer
 
+        from . import receivers  # noqa: F401
         from .services import checks  # noqa: F401
         from .services.signing import can_sign_case_filing
 

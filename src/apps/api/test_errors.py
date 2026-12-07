@@ -507,9 +507,13 @@ class ErrorSchemaTests(APITestCase):
         self.assertIn("ErrorResponse", self.schema["components"]["schemas"])
 
     def test_catalogue_is_listed_in_the_description(self):
-        description = self.schema["info"]["description"]
+        # Rendered in Swagger's Schemas section (end of page), not info.description (issue #420).
+        schemas = self.schema["components"]["schemas"]
+        description = schemas["ErrorCodeCatalogue"]["description"]
         for error in errors.all_errors():
             self.assertIn(f"| `{error.code}` | {error.status} |", description)
+        # Pinned last so it renders at the very bottom of the Schemas section.
+        self.assertEqual(list(schemas)[-1], "ErrorCodeCatalogue")
 
     def test_every_operation_documents_errors(self):
         for path_item in self.schema["paths"].values():

@@ -4,6 +4,7 @@ import uuid
 
 import pytest
 from django.urls import reverse
+from django.utils import timezone
 
 from apps.cases import signals
 from apps.cases.models import (
@@ -110,7 +111,7 @@ class TestReplacingADocument:
         assert CaseDocument.objects.get(pk=filing["document"]).is_active
 
     def test_not_after_submission(self, client, filing, pdf):
-        Case.objects.filter(pk=filing["case"]).update(status=CaseStatus.PENDING_SIGN)
+        Case.objects.filter(pk=filing["case"]).update(status=CaseStatus.UNDER_SCRUTINY)
 
         response = client.post(replace_url(filing["document"]), {"file": pdf()})
 
@@ -308,7 +309,10 @@ class TestOtherStates:
 
     def test_a_case_back_in_signing_is_read_only_again(self, client, filing):
         send_back(filing["case"], mode="ALL")
-        Case.objects.filter(pk=filing["case"]).update(status=CaseStatus.PENDING_SIGN)
+        # Corrected and resubmitted: filed before, so an edit does not reopen it as a draft.
+        Case.objects.filter(pk=filing["case"]).update(
+            status=CaseStatus.PENDING_SIGN, filed_at=timezone.now()
+        )
 
         response = change_cheque(client, filing, amount=60000.0)
 

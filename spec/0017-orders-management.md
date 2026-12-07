@@ -360,6 +360,8 @@ OTHER
 | `VAKALATNAMA_FEE` | join a case | from the fee master |
 | `APPLICATION_FEE` | applications | per application type, where it carries one |
 | `COST` | order | amount fixed by the court |
+| `AFFIDAVIT_FEE` | filing (Gujarat) | 2 per affidavit |
+| `TALWANA_FEE` | filing (Punjab & Haryana) | 50, flat; covers every process for the life of the case |
 | `OTHER_FEE` | any | — |
 
 Amounts are illustrative; the raising module always takes them from the fee master.
@@ -1145,6 +1147,7 @@ timestamps are `read_only_fields`.
 
 * Baseline from [`0000`](0000-api-coding-spec.md) #6: `IsAuthenticatedAndRegistered`. There is no anonymous demand or payment endpoint.
 * **Case scoped.** Access follows `Demand.case`. Anyone involved in the case — a user with an active `CasePersonRelationship` on it ([`0003`](0003-case-relationships.md)): advocate, clerk, litigant, PoA holder, party in person — can list, retrieve and pay its demands, and see their items and payments. Anyone else cannot, including users of the same organization.
+* **Until the case is registered, only its filing side is involved**: the filer, complainants and their PoA holders, and complainants' advocates ([`0021`](0021-case-filing-api.md) §9.6, `apps.cases.access.filing_side`). The accused side reaches a case from registration, as it does the case itself (`JOIN-08a`, View Case §1), so an accused who has claimed their record does not see or pay the filing fee of a case still being filed.
 * "Active" uses `CasePersonRelationship.objects.active()`. Someone removed from the case loses access immediately, including to payments they made.
 * Every queryset is filtered to the cases the caller is involved in, in `selectors.py`, before any lookup. A caller asking for a demand, item or payment on a case they are not involved in gets `404` with the common not-found code `E00105`, not `403`, so the API does not reveal that the record exists.
 * `Demand.user_id` does not limit who pays. Any involved user may pay any demand on the case, and several of them may pay different items of the same demand.
@@ -1306,7 +1309,7 @@ in the addon's own settings block, not here.
 
 ## Open questions
 
-1. Who is the first consumer — the case filing bill, or process fees?
+1. ~~Who is the first consumer — the case filing bill, or process fees?~~ The case filing bill: `apps.cases` raises it at the last signature and files the case when it is paid ([0021](0021-case-filing-api.md) §8.1).
 2. Should access be narrowed to one side of the case (e.g. only the filer's side pays for an application), or to citizen-side roles only, excluding the judge and witnesses?
 3. Is `organization_id` sufficient scoping, or does a demand need an explicit court/establishment identifier of its own?
 4. Should demands expire — a `due_date` that auto-cancels unpaid items — or is expiry owned by the raising module?

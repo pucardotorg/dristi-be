@@ -33,12 +33,12 @@ from apps.api.errors import BusinessError
 from apps.files import documents
 
 from .. import errors
+from ..access import ensure_editable, require_case_editor, require_case_viewer
 from ..models import (
     Case,
     CaseDocument,
     CaseEvidence,
     CaseParticipant,
-    CaseStatus,
     ParticipantRole,
     link_type_errors,
 )
@@ -196,37 +196,38 @@ def _first_participant_name(role):
     return Subquery(first)
 
 
-def get_case(case_id, user):
-    """Return ``user``'s case, or raise ``NotFound``. Other users' cases are not found."""
-    case = _get_owned_case(case_id, user)
-    if case is None:
-        raise NotFound("Case not found.")
-    return case
-
-
 def get_active_case_item(model, object_id, user):
-    """Return an active row of ``model`` (a document, evidence, participant …) on ``user``'s case.
+    """Return an active row of ``model`` (a document, evidence, participant …) to change.
 
-    Ownership is checked through the item's case, so other users' items are
-    not found.
+    Only on a case ``user`` may edit (``access.require_case_editor``): other
+    users' items are not found, and a case no longer editable is refused.
     """
-    found = model.objects.active().select_related("case")
-    instance = found.filter(pk=object_id, case__created_by=user).first()
-    if instance is None:
-        raise NotFound(f"{model._meta.verbose_name.capitalize()} not found.")
+    instance = model.objects.active().filter(pk=object_id).first()
+    try:
+        instance.case = require_case_editor(instance.case_id if instance else None, user)
+    except NotFound:
+        raise NotFound(f"{model._meta.verbose_name.capitalize()} not found.") from None
     return instance
 
 
+def _editable_case(case_or_draft_id, user):
+    """Return the case ``user`` may edit, or None if there is no such case (maybe a draft session)."""
+    try:
+        return require_case_editor(case_or_draft_id, user)
+    except NotFound:
+        return None
+
+
 def get_case_type(case_or_draft_id, user):
-    """Return the case type of ``user``'s editable case or live draft session.
+    """Return the case type of a case ``user`` may edit, or of their live draft session.
 
     For writes: raises ``NotFound`` for anything else, and ``CASE_NOT_EDITABLE``
     for a submitted case. Lets a write be validated against its case type
-    before a case is created or a file is stored.
+    before a case is created or a file is stored. A draft session, before the
+    first save, is its creator's alone: no one else is on it yet.
     """
-    case = _get_owned_case(case_or_draft_id, user)
+    case = _editable_case(case_or_draft_id, user)
     if case is not None:
-        ensure_editable(case)
         return case.case_type
     draft = _get_owned_draft(case_or_draft_id, user)
     if draft is not None:
@@ -235,7 +236,7 @@ def get_case_type(case_or_draft_id, user):
 
 
 def get_or_create_case(case_or_draft_id, user):
-    """Return ``user``'s editable case, creating it from their draft session on first save.
+    """Return a case ``user`` may edit, creating it from their draft session on first save.
 
     Must run inside ``transaction.atomic()`` so the case and the data saved
     with it commit or roll back together.
@@ -245,18 +246,15 @@ def get_or_create_case(case_or_draft_id, user):
     through and ``get_or_create`` hands the others that row. Exactly one case
     is created per draft.
     """
-    case = _get_owned_case(case_or_draft_id, user)
+    case = _editable_case(case_or_draft_id, user)
     if case is not None:
-        ensure_editable(case)
         return case
 
     draft = _get_owned_draft(case_or_draft_id, user)
     if draft is None:
         # A concurrent first save may have created the case, and dropped the
         # draft, since the lookup above.
-        case = get_case(case_or_draft_id, user)
-        ensure_editable(case)
-        return case
+        return require_case_editor(case_or_draft_id, user)
 
     case, created = Case.objects.get_or_create(
         pk=uuid.UUID(str(case_or_draft_id)),
@@ -273,16 +271,6 @@ def get_or_create_case(case_or_draft_id, user):
         key = _get_draft_key(case_or_draft_id)
         transaction.on_commit(lambda: _draft_cache().delete(key))
     return case
-
-
-def ensure_editable(case):
-    """Raise ``CASE_NOT_EDITABLE`` unless the case is a draft or sent back for correction.
-
-    A case in correction takes only writes inside its scope: each write
-    checks that with ``correction.check_write`` once the case is locked.
-    """
-    if case.status not in (CaseStatus.DRAFT_IN_PROGRESS, CaseStatus.PENDING_CORRECTION):
-        raise BusinessError(errors.CASE_NOT_EDITABLE)
 
 
 def lock_case(case):
@@ -362,10 +350,6 @@ def deactivate(row, user, **ended):
     for field, value in ended.items():
         setattr(row, field, value)
     row.save(update_fields=["is_active", *ended, "updated_by", "updated_at"])
-
-
-def _get_owned_case(case_id, user):
-    return Case.objects.filter(pk=case_id, created_by=user).first()
 
 
 def _get_owned_draft(draft_session_id, user):
@@ -534,7 +518,6 @@ def replace_document(case_document_id, user, upload):
     only when the documents section is open.
     """
     old = get_active_case_item(CaseDocument, case_document_id, user)
-    ensure_editable(old.case)
     file_id = _store_file(upload, user, old.case.case_type)
     try:
         with editing(old.case, user) as case:
@@ -743,13 +726,13 @@ def save_affidavit(case_or_draft_id, user, affidavit):
 
 
 def get_details(case_id, user):
-    """Return every details section of ``user``'s case."""
-    return get_detail_sections(get_case(case_id, user))
+    """Return every details section of a case ``user`` may read."""
+    return get_detail_sections(require_case_viewer(case_id, user))
 
 
 def get_details_section(case_id, user, section):
-    """Return one details section of ``user``'s case; ``{}`` before it is first saved."""
-    case = get_case(case_id, user)
+    """Return one details section of a case ``user`` may read; ``{}`` before it is first saved."""
+    case = require_case_viewer(case_id, user)
     _require_allowed(section, get_config(case.case_type).sections, "section", case.case_type)
     return get_detail_sections(case)[section]
 

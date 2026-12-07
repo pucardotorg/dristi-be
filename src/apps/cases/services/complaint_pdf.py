@@ -20,6 +20,7 @@ import json
 from django.conf import settings
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import transaction
+from django.utils import timezone
 from PIL import Image, ImageOps, UnidentifiedImageError
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.utils import ImageReader
@@ -39,6 +40,7 @@ from apps.pdf.services.documents import delete_documents, store_document, tags_f
 from apps.pdf.services.generator import document_filename, render_document_with_anchors
 
 from .. import errors
+from ..access import require_case_editor, require_case_viewer
 from ..models import (
     SIGNING_ROLES,
     Case,
@@ -60,8 +62,6 @@ from .case_types import (
 )
 from .filing import (
     _raise_not_ready,
-    get_filing_side_case,
-    get_viewable_case,
     preview_data,
     validation_errors,
 )
@@ -276,7 +276,7 @@ def render_preview(case_id, user):
     what is shown is exactly what was, or is being, signed. A case pending
     signature whose package is not prepared yet is still rendered.
     """
-    case = get_viewable_case(case_id, user)
+    case = require_case_viewer(case_id, user)
     if case.status != CaseStatus.DRAFT_IN_PROGRESS:
         signed = current_signing_file(case)
         if signed is not None:
@@ -296,12 +296,7 @@ def current_signing_file(case):
     complete once everyone has signed. Its current file carries every
     signature recorded on it.
     """
-    package = (
-        ComplaintSigningPackage.objects.filter(case=case)
-        .exclude(status=SigningPackageStatus.SUPERSEDED)
-        .order_by("-signing_round")
-        .first()
-    )
+    package = current_package(case)
     if package is None or package.current_file_id is None:
         return None
     try:
@@ -317,7 +312,7 @@ def current_signing_file(case):
 
 
 def get_signing_package(case_id, user):
-    """Return the case's open signing package, or ``None``.
+    """Return the round's signing package (open or complete), or ``None``.
 
     Readable by the filing side and by anyone who signs as one of the case's
     signatories (``signing.signer_q``): a complainant with no account yet signs
@@ -327,8 +322,10 @@ def get_signing_package(case_id, user):
     signs_here = Case.objects.filter(
         pk__in=CaseParticipant.objects.active().filter(signer_q(user)).values("case_id")
     )
-    case = signs_here.filter(pk=case_id).first() or get_filing_side_case(case_id, user)
-    return case, open_package(case)
+    case = signs_here.filter(pk=case_id).first() or require_case_editor(
+        case_id, user, editable=False
+    )
+    return case, current_package(case)
 
 
 def open_package(case):
@@ -338,15 +335,32 @@ def open_package(case):
     ).first()
 
 
+def current_package(case):
+    """Return the round's signing package: open while being signed, complete once all signed.
+
+    The latest package that is not superseded, or ``None`` before the round's
+    complaint PDF is prepared. A return to draft supersedes it, so a new round
+    starts from nothing.
+    """
+    return (
+        ComplaintSigningPackage.objects.filter(case=case)
+        .exclude(status=SigningPackageStatus.SUPERSEDED)
+        .order_by("-signing_round")
+        .first()
+    )
+
+
 def get_or_create_signing_package(case_id, user):
     """Return ``(package, created)``: the complaint PDF this signing round signs.
 
     Only while the case is ``PENDING_SIGN``. The first call of a round renders
     the complaint, appends every uploaded document and stores the result; every
-    later call returns that same package, so all signers sign the same bytes.
+    later call returns that same package -- open or, once everyone has signed,
+    complete -- so all signers sign the same bytes and a signed round is never
+    replaced by an unsigned copy. A new copy needs a new round: return to draft.
     The case row is locked, so concurrent calls create one package.
     """
-    case = get_filing_side_case(case_id, user)
+    case = require_case_editor(case_id, user, editable=False)
     with transaction.atomic():
         case = lock_case(case)
         if case.status != CaseStatus.PENDING_SIGN:
@@ -355,10 +369,15 @@ def get_or_create_signing_package(case_id, user):
                 f"The complaint PDF to sign is prepared only while the case is "
                 f"{CaseStatus.PENDING_SIGN}; this one is {case.status}.",
             )
-        existing = open_package(case)
+        existing = current_package(case)
         if existing is not None:
             return existing, False
         _require_complete(case)
+        # A new round's copy carries no signature yet: none recorded earlier
+        # counts for it.
+        CaseParticipant.objects.filter(case=case, has_signed=True).update(
+            has_signed=False, signature_document=None, updated_at=timezone.now()
+        )
         try:
             package = _build_package(case, user)
         except PDFError as exc:
@@ -533,4 +552,7 @@ def superseded_file_ids(package):
     while current in signed and signed[current] not in ids:
         current = signed[current]
         ids.append(current)
+    # A physically signed copy is the current file without any e-sign behind it.
+    if package.current_file_id:
+        ids.append(str(package.current_file_id))
     return list(dict.fromkeys(ids))

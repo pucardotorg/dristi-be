@@ -17,7 +17,7 @@ from apps.hearings.tests.factories import (  # noqa: F401  (re-exported)
 )
 from apps.orders import court_actions
 from apps.organizations import services as court_services
-from apps.organizations.tests.court_factories import assign, make_role
+from apps.organizations.tests.court_factories import assign, make_employee, make_role
 
 # The PRD roles the tests give people, each as the court actions it bundles (spec 0029 #4).
 DRAFTER = "ORDER_DRAFTER"
@@ -47,6 +47,7 @@ def make_staff(*roles, court, name="User"):
     still reads, so the same person can start a hearing or mark the roll.
     """
     user = make_user(*(role for role in roles if role in HearingRole.values), name=name)
+    make_employee(user)
     actions = [action for role in roles for action in ROLE_ACTIONS.get(role, ())]
     role = make_role(f"ORDERS_TEST_{next(_roles)}", actions) if actions else None
     for courtroom in court if isinstance(court, tuple) else (court,):
