@@ -4,7 +4,7 @@ sequenceDiagram
     participant FE as Frontend
     participant BE as Backend
 
-    Note over E,BE: Spec 0042 §4, §6. The same login as citizens (spec 0005), with a session cookie + X-CSRFToken on writes.
+    Note over E,BE: Spec 0042 §4, §6. The same login as citizens (spec 0005), session cookie auth.<br/>POST and DELETE /sessions/ need no CSRF token, every other write needs X-CSRFToken.
 
     E->>FE: Mobile number, Continue
     alt Password
@@ -32,7 +32,7 @@ sequenceDiagram
         FE-->>E: Courtroom choice
         E->>FE: Pick a courtroom
     end
-    Note over FE,BE: The chosen courtroom is held by the client (§6), never sent as state.<br/>Show actions from `actions`, roles are labels only (RLE-08).
+    Note over FE,BE: The client holds the chosen courtroom (§6), the server stores none. Pass it as ?court= where an endpoint asks.<br/>Show actions from `actions`, roles are labels only (RLE-08).
 
     E->>FE: Open a court screen
     FE->>BE: e.g. GET /scrutiny/, GET /registration/,<br/>GET /diary-entries/?court={courtroom_id}

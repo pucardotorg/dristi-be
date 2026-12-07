@@ -18,15 +18,16 @@ sequenceDiagram
         A->>DA: Users › Users, select accounts, "Convert to employee account"
         DA->>BE: is_employee = true for accounts with no citizen role
         BE-->>DA: "n account(s) converted", citizens are skipped
-        Note over DA,BE: organizations.W002 lists active court assignments<br/>still held by accounts that are not employees'
+        Note over DA,BE: organizations.W002 (manage.py check --database default) lists<br/>active court assignments still held by accounts that are not employees'
     end
 
-    A->>DA: Employee's change page › Court access inlines<br/>(courtroom assignment, role assignment)
-    DA->>BE: Pickers list active employees only
+    A->>DA: Organizations › Courtroom assignments › Add {user, courtroom},<br/>then Role assignments › Add {user, organization, role}
+    DA->>BE: The user picker offers active employees only
     alt Account is not an employee's
-        BE-->>DA: clean() refuses the assignment
+        BE-->>DA: clean() refuses: "... cannot hold court access"
     else Employee
-        BE-->>DA: Saved: the employee holds the role's actions there
+        BE-->>DA: Saved through the services: the employee holds the role's actions there
     end
+    Note over DA,BE: The employee's own page lists its courtrooms and roles read-only,<br/>with the effective court access
 
     Note over A,DA: The administrator gives the employee the mobile number and password
