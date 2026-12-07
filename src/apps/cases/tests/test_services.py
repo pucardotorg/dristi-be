@@ -52,7 +52,7 @@ class TestDraftSessions:
     def test_concurrent_first_save_gets_the_case_the_other_created(self, user, draft):
         # The other request created the case after this one looked for it.
         create_from(draft, user)
-        with patch.object(services, "_get_owned_case", return_value=None):
+        with patch.object(services, "_editable_case", return_value=None):
             case = create_from(draft, user)
 
         assert str(case.pk) == draft

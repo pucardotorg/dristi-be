@@ -4,8 +4,14 @@ The lifecycle moves forward one step at a time, each step checking its own
 precondition:
 
     DRAFT_IN_PROGRESS --submit-for-signing--> PENDING_SIGN      (filing is complete)
-    PENDING_SIGN      --submit-for-payment--> PENDING_PAYMENT   (every signer has signed)
-    PENDING_PAYMENT   --submit-for-scrutiny-> UNDER_SCRUTINY    (filed_at is set)
+    PENDING_SIGN      --last signature------> PENDING_PAYMENT   (every signer has signed;
+                                                                 the bill is raised)
+    PENDING_PAYMENT   --bill paid-----------> UNDER_SCRUTINY    (filed_at is set)
+
+The last signature moves the case on by itself (efiling §4); so does payment,
+which ``apps.payments`` announces (``services.fees``). ``submit-for-payment``
+and ``submit-for-scrutiny`` remain for a client to ask again, and refuse a
+case whose signatures or payment are not complete. Nothing due skips payment.
 
     PENDING_CORRECTION --return-to-signing--> PENDING_SIGN      (complete; signatures cleared)
 
@@ -13,18 +19,21 @@ Scrutiny calls ``return_to_signing`` when the filer submits a correction, so
 the corrected case is signed again from scratch.
 
 The transitions live here rather than in the workflow service (spec 0021 §7,
-option a). Leaving ``DRAFT_IN_PROGRESS`` freezes the filing: every write in
-``services`` and ``participants`` is refused from then on.
+option a). Only a draft is edited: in ``PENDING_SIGN`` the filer calls
+``return_to_draft`` first (``LIFE-13``, efiling §4, §18), and from
+``PENDING_PAYMENT`` on every write in ``services`` and ``participants`` is
+refused, except a correction in scope while the case is ``PENDING_CORRECTION``.
 """
 
+import logging
 import re
 
 from django.core.cache import cache
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
-from django.db.models import Prefetch, Q
+from django.db.models import Prefetch
 from django.utils import timezone
-from rest_framework.exceptions import NotFound
+from rest_framework.exceptions import NotFound, ValidationError
 
 from apps.api.errors import BusinessError
 from apps.esign.constants import ACTIVE_STATUSES, EntityType, ESignStatus
@@ -34,9 +43,9 @@ from apps.parties.models import PAN_CIN_REQUIRED_MESSAGE
 from apps.pdf.services.documents import delete_documents
 
 from .. import errors
+from ..access import require_case_editor, require_case_viewer
 from ..models import (
     EVIDENCE_ORDERING,
-    FILING_SIDE_ROLES,
     PARTICIPANT_ORDERING,
     POA_MANDATE_ORDERING,
     POLICE_STATION_ROLES,
@@ -52,11 +61,13 @@ from ..models import (
     ParticipantRole,
     PoaMandate,
     Representation,
+    SigningOption,
     SigningPackageStatus,
     has_visible_text,
     scan_type_message,
 )
 from ..serializers import CasePreviewSerializer
+from . import fees
 from .case_types import (
     EVIDENCE_SCAN_TYPES,
     DocumentType,
@@ -69,7 +80,6 @@ from .contacts import contacts_of, first, load_contacts
 from .services import (
     PREVIEW_TTL_SECONDS,
     clear_preview_cache,
-    get_case,
     get_detail_sections,
     get_preview_cache_key,
     lock_case,
@@ -77,55 +87,9 @@ from .services import (
 )
 from .signing import is_signer
 
+logger = logging.getLogger(__name__)
+
 # Preview (spec 0021 §6.1, §6.2)
-
-
-def _filing_side(user):
-    """Match the cases ``user`` is on the filing side of.
-
-    The filer, an active complainant or POA holder who is the user, or an
-    active advocate of a complainant.
-    """
-    return (
-        Q(created_by=user)
-        | Q(
-            participants__person__user=user,
-            participants__is_active=True,
-            participants__role__in=FILING_SIDE_ROLES,
-        )
-        | Q(
-            representations__advocate__user=user,
-            representations__is_active=True,
-            representations__case_participant__role__in=FILING_SIDE_ROLES,
-        )
-    )
-
-
-def _find_case(found, case_id):
-    case = found.filter(pk=case_id).distinct().first()
-    if case is None:
-        raise NotFound("Case not found.")
-    return case
-
-
-def get_viewable_case(case_id, user):
-    """Return a case ``user`` may preview, or raise ``NotFound`` (spec 0021 §9.6).
-
-    The filing side and staff holding ``cases.view_case`` may. Anyone else,
-    the accused and witnesses included, is told the case does not exist.
-    """
-    if user.has_perm("cases.view_case"):
-        return _find_case(Case.objects.all(), case_id)
-    return _find_case(Case.objects.filter(_filing_side(user)), case_id)
-
-
-def get_filing_side_case(case_id, user):
-    """Return a case ``user`` may act on as its filing side, or raise ``NotFound``.
-
-    As ``get_viewable_case`` without the staff ``cases.view_case`` reading
-    access: viewing a case is no right to answer for its filer.
-    """
-    return _find_case(Case.objects.filter(_filing_side(user)), case_id)
 
 
 def get_preview(case_id, user):
@@ -134,17 +98,17 @@ def get_preview(case_id, user):
     Every write clears the entry (``services.touch``), so a cached preview is
     never stale. Access is checked before the cache is read.
     """
-    return preview_data(get_viewable_case(case_id, user))
+    return preview_data(require_case_viewer(case_id, user))
 
 
 def get_viewable_document(case_id, case_document_id, user):
-    """Return an active document of a case ``user`` may preview, or raise ``NotFound``.
+    """Return an active document of a case ``user`` may read, or raise ``NotFound``.
 
-    Viewing follows the case (``get_viewable_case``): its filing side and
-    staff holding ``cases.view_case``. A removed document, or one filed on
-    another case, is not found.
+    Reading follows the case (``access.require_case_viewer``), as the document
+    list does: its filing side, its registered parties and its court staff. A
+    removed document, or one filed on another case, is not found.
     """
-    case = get_viewable_case(case_id, user)
+    case = require_case_viewer(case_id, user)
     document = (
         CaseDocument.objects.active()
         .select_related("document")
@@ -184,9 +148,13 @@ def preview_data(case):
     key = get_preview_cache_key(case.pk)
     data = cache.get(key)
     if data is None:
-        data = dict(CasePreviewSerializer(_load_preview(case.pk)).data)
+        data = _assemble(case.pk)
         cache.set(key, data, PREVIEW_TTL_SECONDS)
     return data
+
+
+def _assemble(case_id):
+    return dict(CasePreviewSerializer(_load_preview(case_id)).data)
 
 
 def _load_preview(case_id):
@@ -251,7 +219,7 @@ ADVOCATE_NUMBER_MESSAGE = "Please do not enter the advocate's number here."
 
 def validate_case(case_id, user):
     """Return ``(is_valid, errors)`` for ``user``'s case."""
-    problems = validation_errors(get_case(case_id, user))
+    problems = validation_errors(require_case_editor(case_id, user, editable=False))
     return not problems, problems
 
 
@@ -700,59 +668,124 @@ def validation_errors(case):
     if config.details_evidence_checks:
         for section, problem in config.details_evidence_checks(sections, evidence):
             error(f"details.{section}", str(problem))
+    for field, message in _upfront_problems(case):
+        error(field, message)
     return problems
+
+
+def _upfront_problems(case):
+    """Return the upfront process choices that cannot be billed (efiling ``PAY-10``, ``PAY-12``).
+
+    Where the state's fee rules cannot be read, none are reported here: the
+    payment step refuses the case itself (``FILING_FEES_NOT_CONFIGURED``).
+    """
+    try:
+        return fees.selection_problems(fees.upfront_selection(case))
+    except BusinessError as exc:
+        if exc.error is not errors.FILING_FEES_NOT_CONFIGURED:
+            raise
+        return []
 
 
 # Status transitions (spec 0021 §7)
 
 
-def submit_for_signing(case_id, user):
-    """Freeze a complete draft for signing."""
+def submit_for_signing(case_id, user, signing_option=SigningOption.DIGITAL):
+    """Freeze a complete draft for signing, recording how every party will sign (SIG-04)."""
 
     def check(case):
         problems = validation_errors(case)
         if problems:
             _raise_not_ready(errors.FILING_INCOMPLETE, problems)
 
-    return _transition(case_id, user, CaseStatus.DRAFT_IN_PROGRESS, CaseStatus.PENDING_SIGN, check)
+    return _transition(
+        case_id,
+        user,
+        CaseStatus.DRAFT_IN_PROGRESS,
+        CaseStatus.PENDING_SIGN,
+        check,
+        signing_option=signing_option,
+    )
+
+
+def _check_signed(case):
+    """Refuse a case some complainant or POA holder has not signed, one error per signer."""
+    unsigned = (
+        CaseParticipant.objects.active()
+        .filter(case=case, role__in=SIGNING_ROLES, has_signed=False)
+        .order_by(*PARTICIPANT_ORDERING)
+    )
+    problems = [
+        _error_item(
+            f"participants.{participant.id}",
+            f"{participant.get_role_display()} #{participant.ordinal} has not signed.",
+        )
+        for participant in unsigned
+    ]
+    if problems:
+        _raise_not_ready(errors.SIGNATURES_PENDING, problems)
 
 
 def submit_for_payment(case_id, user):
-    """Move a case every signer has signed on to payment."""
+    """Move a case every signer has signed on to payment, and raise its bill.
 
-    def check(case):
-        unsigned = (
-            CaseParticipant.objects.active()
-            .filter(case=case, role__in=SIGNING_ROLES, has_signed=False)
-            .order_by(*PARTICIPANT_ORDERING)
-        )
-        problems = [
-            _error_item(
-                f"participants.{participant.id}",
-                f"{participant.get_role_display()} #{participant.ordinal} has not signed.",
+    The last signature does this by itself; asked again for a case already
+    pending payment, the bill is raised if it is not yet (it is never raised
+    twice). With nothing due, the case goes straight on to scrutiny
+    (``LIFE-12``). Anyone on the filing side may ask: any of them may pay.
+    """
+    with transaction.atomic():
+        case = lock_case(require_case_editor(case_id, user, editable=False))
+        if case.status == CaseStatus.PENDING_SIGN:
+            _check_signed(case)
+            fees.move(case, CaseStatus.PENDING_PAYMENT, user)
+        elif case.status != CaseStatus.PENDING_PAYMENT:
+            raise BusinessError(
+                errors.INVALID_STATUS_TRANSITION,
+                f"Only a case in {CaseStatus.PENDING_SIGN} can move to "
+                f"{CaseStatus.PENDING_PAYMENT}; this one is {case.status}.",
             )
-            for participant in unsigned
-        ]
-        if problems:
-            _raise_not_ready(errors.SIGNATURES_PENDING, problems)
-
-    return _transition(case_id, user, CaseStatus.PENDING_SIGN, CaseStatus.PENDING_PAYMENT, check)
+        fees.raise_filing_demand(case, user)
+    return case
 
 
 def submit_for_scrutiny(case_id, user):
     """Send a paid case to scrutiny; this is when it counts as filed.
 
-    There is no payment service yet, so being in ``PENDING_PAYMENT`` is the
-    only precondition until one records the payment. A case resubmitted after
+    Payment moves the case by itself (``services.fees``); this asks again,
+    for a client that saw the payment succeed first. Refused with
+    ``PAYMENT_PENDING`` while the bill is unpaid. A case resubmitted after
     correction keeps its first filing date: limitation and delay run from it.
     """
-    return _transition(
-        case_id,
-        user,
-        CaseStatus.PENDING_PAYMENT,
-        CaseStatus.UNDER_SCRUTINY,
-        filed_at=lambda case: case.filed_at or timezone.now(),
-    )
+    with transaction.atomic():
+        case = lock_case(require_case_editor(case_id, user, editable=False))
+        if case.status != CaseStatus.PENDING_PAYMENT:
+            raise BusinessError(
+                errors.INVALID_STATUS_TRANSITION,
+                f"Only a case in {CaseStatus.PENDING_PAYMENT} can move to "
+                f"{CaseStatus.UNDER_SCRUTINY}; this one is {case.status}.",
+            )
+        fees.file_if_settled(case, user)
+    return case
+
+
+def enter_payment(case, user=None):
+    """Move the locked, fully signed ``case`` to PENDING_PAYMENT and raise its bill.
+
+    The one way a completed signing round enters payment, digital (the last
+    ``record_signature``) or physical (the last ``physical_sign.confirm``), so
+    both bill the same way. The signature that got it here stands whatever
+    happens to the bill: when the bill cannot be raised now (the fee rules are
+    unreadable, scrutiny is not set up for a case with nothing due), the case
+    waits in PENDING_PAYMENT and ``submit-for-payment`` raises it later.
+    """
+    fees.move(case, CaseStatus.PENDING_PAYMENT, user)
+    try:
+        with transaction.atomic():
+            fees.raise_filing_demand(case, user)
+    except (BusinessError, ValidationError) as exc:
+        logger.warning("event=FILING_DEMAND_NOT_RAISED case=%s reason=%s", case.pk, exc)
+        case.refresh_from_db()
 
 
 def _transition(case_id, user, from_status, to_status, check=None, **fields):
@@ -763,7 +796,7 @@ def _transition(case_id, user, from_status, to_status, check=None, **fields):
     A callable value in ``fields`` is called with the locked case.
     """
     with transaction.atomic():
-        case = lock_case(get_case(case_id, user))
+        case = lock_case(require_case_editor(case_id, user, editable=False))
         if case.status != from_status:
             raise BusinessError(
                 errors.INVALID_STATUS_TRANSITION,
@@ -793,22 +826,37 @@ def record_signature(case_id, case_participant_id, user, signature_document_id):
     When it was signed is that transaction's ``completed_at``, set on the
     returned participant as ``signed_at``; it is not stored again here.
 
+    Digital signing only: a physically signed case is signed by uploading
+    the copy and each signer confirming (``physical_sign``).
+
     Every signer signs the same complaint PDF, each on top of the previous
     signer's copy: the transaction must have signed the open signing package's
     current file, which then becomes the newly signed one. The last signature
     completes the package. Anyone on the filing side may record it.
     """
     with transaction.atomic():
-        case = lock_case(get_filing_side_case(case_id, user))
+        case = lock_case(require_case_editor(case_id, user, editable=False))
+        participant = (
+            CaseParticipant.objects.active().filter(pk=case_participant_id, case=case).first()
+        )
+        # The last signature moves the case on to payment, and payment (or a
+        # bill of nothing) on to scrutiny, so a repeated signature finds it
+        # there: say it is signed, not that the case moved. Only a repeat:
+        # a new signature is still taken only in PENDING_SIGN, below.
+        if (
+            participant is not None
+            and participant.has_signed
+            and case.status in (CaseStatus.PENDING_PAYMENT, CaseStatus.UNDER_SCRUTINY)
+        ):
+            raise BusinessError(errors.ALREADY_SIGNED)
         if case.status != CaseStatus.PENDING_SIGN:
             raise BusinessError(
                 errors.INVALID_STATUS_TRANSITION,
                 f"Signatures are recorded only while the case is {CaseStatus.PENDING_SIGN}; "
                 f"this one is {case.status}.",
             )
-        participant = (
-            CaseParticipant.objects.active().filter(pk=case_participant_id, case=case).first()
-        )
+        if case.signing_option == SigningOption.PHYSICAL:
+            raise BusinessError(errors.WRONG_SIGNING_OPTION)
         if participant is None:
             raise NotFound("Case participant not found.")
         if participant.role not in SIGNING_ROLES:
@@ -853,6 +901,9 @@ def record_signature(case_id, case_participant_id, user, signature_document_id):
         package.updated_by = user
         package.save(update_fields=["current_file", "status", "updated_by", "updated_at"])
         touch(case, user)
+        # The last signature moves the case on to payment (efiling §4).
+        if package.status == SigningPackageStatus.COMPLETE:
+            enter_payment(case, user)
     participant.signed_at = esign.completed_at
     return participant
 
@@ -871,7 +922,7 @@ def return_to_draft(case_id, user, reason):
     ``reason``.
     """
     with transaction.atomic():
-        case = lock_case(get_filing_side_case(case_id, user))
+        case = lock_case(require_case_editor(case_id, user, editable=False))
         if case.status != CaseStatus.PENDING_SIGN:
             raise BusinessError(
                 errors.INVALID_STATUS_TRANSITION,
@@ -886,8 +937,56 @@ def return_to_draft(case_id, user, reason):
             raise BusinessError(errors.SIGNING_IN_PROGRESS)
         _clear_signatures(case, user)
         case.status = CaseStatus.DRAFT_IN_PROGRESS
+        case.signing_option = None
         case.updated_by = user
         case._change_reason = reason[:100]
+        case.save()
+        clear_preview_cache(case.pk)
+    return case
+
+
+# Statuses a filing can be deleted from: up to payment (efiling LIFE-14).
+DELETABLE_STATUSES = (
+    CaseStatus.DRAFT_IN_PROGRESS,
+    CaseStatus.PENDING_SIGN,
+    CaseStatus.PENDING_PAYMENT,
+)
+
+
+def delete_draft(case_id, user):
+    """Delete a filing its creator no longer wants, up to payment (efiling ``LIFE-14``).
+
+    Only the user who created it (not the rest of the filing side), and only
+    while it is a draft, pending signature or pending payment, and has never
+    been to scrutiny: a case back in signing after a correction has been
+    paid for and filed. Refused while a signature is being made, as
+    ``return_to_draft`` is. The case's open filing bill is cancelled first,
+    so it can no longer be paid (``fees.cancel_open_bill``); a bill with
+    money paid on it is not cancelled, and the case is then not deleted.
+
+    The case is marked ``DELETED`` rather than removed: its bills, history and
+    payments refer to it. From then on it is not found by anyone. A plain
+    ``save()``, so the step is kept in the case's history.
+    """
+    with transaction.atomic():
+        case = lock_case(require_case_editor(case_id, user, editable=False))
+        if case.created_by_id != user.pk:
+            raise BusinessError(errors.NOT_THE_CREATOR)
+        if case.status not in DELETABLE_STATUSES or case.filed_at is not None:
+            raise BusinessError(
+                errors.INVALID_STATUS_TRANSITION,
+                f"A filing can be deleted only until it is paid for; this one is {case.status}.",
+            )
+        if ESignTransaction.objects.filter(
+            entity_type=EntityType.CASE_FILING.value,
+            entity_id=str(case.pk),
+            status__in=ACTIVE_STATUSES,
+        ).exists():
+            raise BusinessError(errors.SIGNING_IN_PROGRESS)
+        fees.cancel_open_bill(case, user)
+        case.status = CaseStatus.DELETED
+        case.updated_by = user
+        case._change_reason = "Deleted by its creator (LIFE-14)."
         case.save()
         clear_preview_cache(case.pk)
     return case
@@ -943,6 +1042,9 @@ def return_to_signing(case):
         _raise_not_ready(errors.FILING_INCOMPLETE, problems)
     _clear_signatures(case)
     case.status = CaseStatus.PENDING_SIGN
+    # Re-signing after a send-back chooses the signing option again (SIG-07);
+    # digital until the filer chooses otherwise.
+    case.signing_option = SigningOption.DIGITAL
     case.save()
     clear_preview_cache(case.pk)
 

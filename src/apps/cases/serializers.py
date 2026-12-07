@@ -39,8 +39,11 @@ from .models import (
     ComplaintSigningPackage,
     ContactType,
     ParticipantRole,
+    PhysicalSignReason,
     PoaMandate,
     Representation,
+    SigningOption,
+    UpfrontProcessType,
     Witness,
     WitnessSide,
 )
@@ -176,6 +179,7 @@ class CaseSerializer(serializers.ModelSerializer):
             "case_number",
             "cnr_number",
             "status",
+            "signing_option",
             "court_id",
             "filed_at",
             "registered_at",
@@ -1226,6 +1230,31 @@ class SignaturePlaceholderSerializer(serializers.Serializer):
     reason = serializers.CharField()
 
 
+class PhysicalUploadSerializer(serializers.ModelSerializer):
+    """A physically signed copy: why digital signing was not used, when, who confirmed."""
+
+    reason = serializers.CharField(source="physical_reason", read_only=True)
+    reason_note = serializers.CharField(source="physical_reason_note", read_only=True)
+    uploaded_by_id = serializers.UUIDField(source="physical_uploaded_by_id", read_only=True)
+    uploaded_at = serializers.DateTimeField(source="physical_uploaded_at", read_only=True)
+    confirmed_participant_ids = serializers.ListField(
+        source="physical_confirmed", child=serializers.UUIDField(), read_only=True
+    )
+
+    class Meta:
+        """Meta options."""
+
+        model = ComplaintSigningPackage
+        fields = [
+            "reason",
+            "reason_note",
+            "uploaded_by_id",
+            "uploaded_at",
+            "confirmed_participant_ids",
+        ]
+        read_only_fields = fields
+
+
 class ComplaintSigningPackageSerializer(serializers.ModelSerializer):
     """The complaint PDF every signer of this round signs, and where each signs.
 
@@ -1238,6 +1267,8 @@ class ComplaintSigningPackageSerializer(serializers.ModelSerializer):
     complaint_file_id = serializers.UUIDField(read_only=True)
     signing_file_id = serializers.UUIDField(read_only=True)
     current_file_id = serializers.UUIDField(read_only=True)
+    signing_option = serializers.CharField(source="case.signing_option", read_only=True)
+    physical_upload = serializers.SerializerMethodField()
     signatories = serializers.SerializerMethodField()
     signature_placeholders = serializers.SerializerMethodField()
 
@@ -1254,6 +1285,8 @@ class ComplaintSigningPackageSerializer(serializers.ModelSerializer):
             "current_file_id",
             "page_count",
             "affidavit_page",
+            "signing_option",
+            "physical_upload",
             "signatories",
             "signature_placeholders",
             "created_at",
@@ -1287,6 +1320,13 @@ class ComplaintSigningPackageSerializer(serializers.ModelSerializer):
         ]
         return SignatorySerializer(rows, many=True).data
 
+    @extend_schema_field(PhysicalUploadSerializer(allow_null=True))
+    def get_physical_upload(self, package):
+        """The physically signed copy and who has confirmed it; ``null`` until uploaded."""
+        if not package.physical_uploaded_at:
+            return None
+        return PhysicalUploadSerializer(package).data
+
     @extend_schema_field(SignaturePlaceholderSerializer(many=True))
     def get_signature_placeholders(self, package):
         """One box per signer, on the page the signature block printed it."""
@@ -1307,3 +1347,192 @@ class ReturnToDraftSerializer(serializers.Serializer):
     """Body of POST /cases/{id}/return-to-draft: why the filing is reopened."""
 
     reason = serializers.CharField(max_length=500)
+
+
+# Filing fees (efiling §19, payment-logic.md)
+
+
+class FeeLineSerializer(serializers.Serializer):
+    """One line of the filing bill, as rate x factors (efiling ``PAY-13``).
+
+    Amounts are strings, never JSON numbers (spec 0017 #16).
+    """
+
+    charge_type = serializers.CharField()
+    description = serializers.CharField()
+    quantity = serializers.DecimalField(max_digits=10, decimal_places=2, coerce_to_string=True)
+    unit_amount = serializers.DecimalField(max_digits=18, decimal_places=2, coerce_to_string=True)
+    amount = serializers.DecimalField(max_digits=18, decimal_places=2, coerce_to_string=True)
+    quantity_breakdown = serializers.SerializerMethodField()
+    account_head = serializers.CharField()
+
+    @extend_schema_field({"type": "object", "additionalProperties": {"type": "integer"}})
+    def get_quantity_breakdown(self, line) -> dict:
+        """Return the factors behind the quantity, such as addresses and rounds."""
+        return line["metadata"].get("quantity_breakdown", {})
+
+
+class UpfrontProcessOptionSerializer(serializers.Serializer):
+    """A process type the state offers for upfront payment, and its rounds (``PAY-10``)."""
+
+    process_type = serializers.CharField()
+    label = serializers.CharField()
+    min_rounds = serializers.IntegerField()
+    max_rounds = serializers.IntegerField()
+    default_rounds = serializers.IntegerField()
+
+
+class UpfrontProcessSerializer(serializers.Serializer):
+    """The rounds of one process paid upfront for one accused (efiling §19.2).
+
+    ``is_default`` is true until the filer chooses: the state's default rounds,
+    at every address of the accused.
+    """
+
+    case_participant_id = serializers.UUIDField(source="participant.pk")
+    accused_ordinal = serializers.IntegerField(source="participant.ordinal")
+    process_type = serializers.CharField(source="option.process_type")
+    rounds = serializers.IntegerField()
+    address_ids = serializers.SerializerMethodField()
+    is_default = serializers.BooleanField()
+
+    @extend_schema_field(serializers.ListField(child=serializers.UUIDField()))
+    def get_address_ids(self, entry) -> list:
+        """Return the ids of the addresses the process goes to."""
+        return [str(address.pk) for address in entry["addresses"]]
+
+
+class UpfrontAddressSerializer(serializers.Serializer):
+    """An address of an accused a process can go to."""
+
+    address_id = serializers.UUIDField(source="pk")
+    line1 = serializers.CharField()
+    city = serializers.CharField()
+    district = serializers.CharField()
+    state = serializers.CharField()
+    pincode = serializers.CharField()
+    police_station = serializers.CharField()
+
+
+class UpfrontAccusedSerializer(serializers.Serializer):
+    """An accused, the addresses a process to them can go to, and their choices."""
+
+    case_participant_id = serializers.UUIDField(source="participant.pk")
+    ordinal = serializers.IntegerField(source="participant.ordinal")
+    name = serializers.CharField(allow_null=True)
+    addresses = UpfrontAddressSerializer(many=True)
+    processes = UpfrontProcessSerializer(many=True)
+
+
+class UpfrontProcessesSerializer(serializers.Serializer):
+    """Response of GET and PUT /cases/{id}/upfront-processes."""
+
+    case_id = serializers.UUIDField()
+    offered = serializers.BooleanField()
+    process_types = UpfrontProcessOptionSerializer(many=True)
+    accused = UpfrontAccusedSerializer(many=True)
+
+
+class UpfrontProcessInputSerializer(serializers.Serializer):
+    """One choice in PUT /cases/{id}/upfront-processes."""
+
+    case_participant_id = serializers.UUIDField()
+    process_type = serializers.ChoiceField(choices=UpfrontProcessType.choices)
+    rounds = serializers.IntegerField(min_value=0, max_value=32767)
+    address_ids = serializers.ListField(child=serializers.UUIDField(), required=False, default=list)
+
+
+class UpfrontProcessesInputSerializer(serializers.Serializer):
+    """Body of PUT /cases/{id}/upfront-processes: the choices to set.
+
+    An accused and process type left out keeps what it has.
+    """
+
+    processes = UpfrontProcessInputSerializer(many=True, allow_empty=False)
+
+
+class FilingDemandSerializer(serializers.Serializer):
+    """The filing bill raised with ``apps.payments``, paid at ``/payments/demands/{demand_id}``."""
+
+    demand_id = serializers.UUIDField()
+    demand_number = serializers.CharField()
+    status = serializers.CharField()
+    total_amount = serializers.DecimalField(max_digits=18, decimal_places=2, coerce_to_string=True)
+    paid_amount = serializers.DecimalField(max_digits=18, decimal_places=2, coerce_to_string=True)
+    due_amount = serializers.DecimalField(max_digits=18, decimal_places=2, coerce_to_string=True)
+
+
+class ProblemSerializer(serializers.Serializer):
+    """Something that keeps a line off the bill, on the part of the filing it concerns."""
+
+    field = serializers.CharField()
+    message = serializers.CharField()
+
+
+class CaseFeesSerializer(serializers.Serializer):
+    """Response of GET /cases/{id}/fees: the bill as it stands, and the demand raised for it.
+
+    ``lines`` is the whole bill and ``amount_due`` what is left once earlier
+    payments are netted off (``LIFE-12``), both worked out from the rules now.
+    ``demand`` is the open bill as raised, once the case is pending payment
+    (null otherwise); its ``due_amount`` is what is payable, and can differ
+    from ``amount_due`` when a fee rule changed after the bill was raised.
+    """
+
+    case_id = serializers.UUIDField()
+    case_status = serializers.CharField()
+    currency = serializers.CharField()
+    lines = FeeLineSerializer(many=True)
+    total_amount = serializers.DecimalField(max_digits=18, decimal_places=2, coerce_to_string=True)
+    already_paid = serializers.DecimalField(max_digits=18, decimal_places=2, coerce_to_string=True)
+    amount_due = serializers.DecimalField(max_digits=18, decimal_places=2, coerce_to_string=True)
+    problems = ProblemSerializer(many=True)
+    demand = FilingDemandSerializer(allow_null=True)
+
+
+class SubmitForSigningSerializer(serializers.Serializer):
+    """Body of POST /cases/{id}/submit-for-signing: how every party will sign (SIG-04)."""
+
+    signing_option = serializers.ChoiceField(
+        choices=SigningOption.choices, required=False, default=SigningOption.DIGITAL
+    )
+
+
+class PhysicalUploadRequestSerializer(serializers.Serializer):
+    """Multipart body of POST /cases/{id}/complaint-pdf/physical-upload."""
+
+    file = UploadField()
+    reason = serializers.ChoiceField(choices=PhysicalSignReason.choices)
+    reason_note = serializers.CharField(
+        max_length=500, required=False, allow_blank=True, default=""
+    )
+
+    def validate_file(self, upload):
+        """Accept a real PDF within the size limit: the signed copy of the complaint PDF."""
+        error = documents.document_error(
+            upload, {"application/pdf": documents.ACCEPTED_FORMATS["application/pdf"]}
+        )
+        if error:
+            raise serializers.ValidationError(error)
+        return upload
+
+    def validate(self, attrs):
+        """``Something else`` needs a note saying what (SIG-10)."""
+        if attrs["reason"] == PhysicalSignReason.OTHER and not attrs.get("reason_note", "").strip():
+            raise api_errors.REQUIRED.validation_error({"reason_note": ["Say why."]})
+        return attrs
+
+
+class PhysicalSignCodeSerializer(serializers.Serializer):
+    """Body of POST /cases/{id}/physical-sign/send-otp: which signatory gets a new code."""
+
+    token = serializers.CharField(
+        max_length=200,
+        help_text="The `token` from the signatory's SMS link; it names the signatory.",
+    )
+
+
+class PhysicalSignConfirmSerializer(PhysicalSignCodeSerializer):
+    """Body of POST /cases/{id}/physical-sign/confirm: a signatory's code."""
+
+    otp = serializers.CharField(max_length=12)

@@ -3,13 +3,22 @@
 import uuid
 
 import pytest
+from django.conf import settings
 from django.contrib.auth.models import Permission
 from django.urls import reverse
 
-from apps.cases.models import CaseDocument, CaseType, ParticipantRole
+from apps.cases.models import Case, CaseDocument, CaseStatus, CaseType, ParticipantRole
 from apps.cases.services import services
 from apps.files import storage
 from apps.files.models import File
+from apps.organizations.tests import court_actions as actions
+from apps.organizations.tests.court_factories import (
+    assign,
+    make_courtroom,
+    make_establishment,
+    make_role,
+)
+from apps.organizations.tests.court_factories import make_user as make_employee
 
 from .conftest import error_codes
 from .test_api import upload
@@ -76,15 +85,82 @@ class TestDetail:
         assert detail(client, draft, uuid.uuid4()).status_code == 404
 
 
-class TestAccess:
-    """Documents are visible to whoever may preview the case (spec 0021 §9.6)."""
+def file_at(case_id, establishment, case_status=CaseStatus.UNDER_SCRUTINY, courtroom=None):
+    """Put the case at ``establishment`` in ``case_status``, as filing and scrutiny would."""
+    Case.objects.filter(pk=case_id).update(
+        establishment_id=establishment.pk,
+        status=case_status,
+        court_id=courtroom.pk if courtroom else None,
+    )
 
-    def test_staff_with_the_view_permission_may_read(self, client_for, other_user, draft, document):
-        other_user.user_permissions.add(Permission.objects.get(codename="view_case"))
-        reader = client_for(other_user)
+
+@pytest.fixture
+def establishment():
+    return make_establishment("EST_DOCS", name="Establishment")
+
+
+@pytest.fixture
+def staff():
+    """Return a factory of employee accounts past the terms gate; only those hold court access."""
+    return lambda: make_employee(terms_version_accepted=settings.CURRENT_TERMS_VERSION)
+
+
+@pytest.fixture
+def scrutiny_staff(staff, establishment):
+    """An employee allowed establishment actions there: a Scrutiny officer (RLE-06)."""
+    user = staff()
+    assign(user, establishment, make_role("DOCS_SCRUTINY", list(actions.SCRUTINY_STAGE)))
+    return user
+
+
+class TestAccess:
+    """Documents are read by whoever may read the case (``access.require_case_viewer``)."""
+
+    def test_court_staff_at_the_establishment_may_read(
+        self, client_for, scrutiny_staff, establishment, draft, document
+    ):
+        file_at(draft, establishment)
+        reader = client_for(scrutiny_staff)
 
         assert detail(reader, draft, document["case_document_id"]).status_code == 200
         assert stream(reader, draft, document["case_document_id"]).status_code == 200
+
+    def test_court_staff_of_another_establishment_are_told_it_does_not_exist(
+        self, client_for, scrutiny_staff, draft, document
+    ):
+        file_at(draft, make_establishment("EST_ELSEWHERE"))
+        reader = client_for(scrutiny_staff)
+
+        assert detail(reader, draft, document["case_document_id"]).status_code == 404
+        assert stream(reader, draft, document["case_document_id"]).status_code == 404
+
+    def test_court_staff_do_not_read_a_draft(self, client_for, scrutiny_staff, draft, document):
+        # A case not yet filed at an establishment has no court reader.
+        reader = client_for(scrutiny_staff)
+
+        assert detail(reader, draft, document["case_document_id"]).status_code == 404
+
+    def test_once_registered_only_the_courtroom_staff_read(
+        self, client_for, staff, scrutiny_staff, establishment, draft, document
+    ):
+        courtroom = make_courtroom("EST_DOCS_CR1", establishment)
+        file_at(draft, establishment, CaseStatus.REGISTERED, courtroom)
+        clerk = staff()
+        assign(clerk, courtroom, make_role("DOCS_CLERK", [actions.EDIT]))
+
+        assert detail(client_for(clerk), draft, document["case_document_id"]).status_code == 200
+        assert (
+            detail(client_for(scrutiny_staff), draft, document["case_document_id"]).status_code
+            == 404
+        )
+
+    def test_the_view_permission_alone_reads_nothing(self, client_for, other_user, draft, document):
+        # Court staff read through their court role (RLE-06), never a Django permission.
+        other_user.user_permissions.add(Permission.objects.get(codename="view_case"))
+        reader = client_for(other_user)
+
+        assert detail(reader, draft, document["case_document_id"]).status_code == 404
+        assert stream(reader, draft, document["case_document_id"]).status_code == 404
 
     def test_an_advocate_of_a_complainant_may_read(
         self, client, client_for, make_user, other_user, draft, document
@@ -98,7 +174,7 @@ class TestAccess:
         assert detail(reader, draft, document["case_document_id"]).status_code == 200
         assert stream(reader, draft, document["case_document_id"]).status_code == 200
 
-    def test_the_accused_is_told_it_does_not_exist(
+    def test_the_accused_is_told_it_does_not_exist_before_registration(
         self, client, client_for, other_user, draft, document
     ):
         accused = add(client, draft, "accused", person={**PERSON, "name": "Suresh Patel"})

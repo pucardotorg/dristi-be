@@ -1,0 +1,601 @@
+"""Signing a filing on paper: upload the signed copy, every signer confirms by OTP.
+
+efiling.md §18: ``SIG-01/02`` (the mode), ``SIG-04`` (every party signs the
+same way), ``SIG-05`` (each signer confirms by phone OTP on their own device),
+``SIG-10`` (why digital signing was not used).
+"""
+
+from io import StringIO
+from unittest.mock import patch
+
+import pytest
+from django.conf import settings
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
+from django.urls import reverse
+from django.utils import timezone
+from rest_framework.test import APIClient
+
+from apps.cases.models import (
+    Case,
+    CaseContact,
+    CaseParticipant,
+    CaseStatus,
+    ComplaintSigningPackage,
+    SigningOption,
+    SigningPackageStatus,
+)
+from apps.cases.services.physical_sign import signatory_token
+from apps.cases.services.signing import can_sign_case_filing
+from apps.esign.constants import ESignStatus
+from apps.esign.models import ESignTransaction
+from apps.files.models import File
+from apps.pdf.tests.factories import simple_pdf
+
+from .conftest import error_codes
+from .test_complaint_pdf import add_second_complainant, prepare, read
+from .test_filing import SECOND_MOBILE, make_complete_case
+from .test_participants import MOBILE
+
+pytestmark = pytest.mark.django_db
+
+TEMPLATE_SEED = settings.BASE_DIR.parent / "data" / "seed" / "core" / "pdf"
+
+
+@pytest.fixture(autouse=True)
+def template():
+    call_command("seed", str(TEMPLATE_SEED), "--strict", stdout=StringIO())
+
+
+@pytest.fixture(autouse=True)
+def fresh_otp_state():
+    """OTP codes and resend cooldowns live in the cache; start every test without any."""
+    from django.core.cache import cache
+
+    cache.clear()
+    yield
+    cache.clear()
+
+
+@pytest.fixture
+def pdf():
+    def factory(name="scan.pdf", content_type="application/pdf"):
+        return SimpleUploadedFile(name, simple_pdf(text=name), content_type=content_type)
+
+    return factory
+
+
+@pytest.fixture
+def sent():
+    """Capture the codes sent: ``{mobile: (code, context)}``."""
+    codes = {}
+
+    def capture(mobile_number, code, purpose, context=None):
+        codes[mobile_number] = (code, context)
+
+    with patch("apps.users.services.otp._send_sms", side_effect=capture):
+        yield codes
+
+
+def submit(client, case_id, option=None):
+    body = {} if option is None else {"signing_option": option}
+    return client.post(reverse("case-submit-for-signing", args=[case_id]), body, format="json")
+
+
+def upload_copy(client, case_id, reason="OTP_NOT_RECEIVED", note="", content=None):
+    """Upload the signed copy; the codes go out once the upload commits."""
+    from django.db import connection
+
+    signed = SimpleUploadedFile(
+        "signed.pdf", content or simple_pdf(text="signed"), content_type="application/pdf"
+    )
+    start = len(connection.run_on_commit)
+    response = client.post(
+        reverse("case-physical-upload", args=[case_id]),
+        {"file": signed, "reason": reason, "reason_note": note},
+        format="multipart",
+    )
+    # The test runs in one transaction that never commits: run what the
+    # upload scheduled for its commit.
+    callbacks = connection.run_on_commit[start:]
+    del connection.run_on_commit[start:]
+    for _, callback, _ in callbacks:
+        callback()
+    return response
+
+
+def confirm(case_id, participant_id, otp, token=None):
+    """Confirm from the signer's own device, with the token in their link: no login."""
+    return APIClient().post(
+        reverse("case-physical-sign-confirm", args=[case_id]),
+        {"token": token or signatory_token(case_id, participant_id), "otp": otp},
+        format="json",
+    )
+
+
+@pytest.fixture
+def physical(client, draft, pdf, sent):
+    """Two complainants, the case submitted for physical signing and its PDF prepared."""
+    first = make_complete_case(client, draft, pdf)
+    second = add_second_complainant(client, draft, pdf)
+    assert submit(client, draft, "PHYSICAL").status_code == 200
+    assert prepare(client, draft).status_code == 201
+    return {"first": first, "second": second}
+
+
+class TestSigningOption:
+    def test_submit_records_the_option(self, client, draft, pdf):
+        make_complete_case(client, draft, pdf)
+
+        response = submit(client, draft, "PHYSICAL")
+
+        assert response.status_code == 200
+        assert response.json()["signing_option"] == "PHYSICAL"
+        assert Case.objects.get(pk=draft).signing_option == SigningOption.PHYSICAL
+
+    def test_digital_when_not_sent(self, client, draft, pdf):
+        make_complete_case(client, draft, pdf)
+
+        assert submit(client, draft).json()["signing_option"] == "DIGITAL"
+
+    def test_an_unknown_option_is_refused(self, client, draft, pdf):
+        make_complete_case(client, draft, pdf)
+
+        response = submit(client, draft, "CARRIER_PIGEON")
+
+        assert response.status_code == 400
+        assert "signing_option" in error_codes(response)
+        assert Case.objects.get(pk=draft).status == CaseStatus.DRAFT_IN_PROGRESS
+
+    def test_exposed_on_the_case_and_the_signing_package(self, client, draft, physical):
+        detail = client.get(reverse("case-detail", args=[draft])).json()
+        listed = client.get(reverse("case-list")).json()["results"][0]
+        package = client.get(reverse("case-complaint-signing", args=[draft])).json()
+
+        assert detail["signing_option"] == listed["signing_option"] == "PHYSICAL"
+        assert package["signing_option"] == "PHYSICAL"
+        assert package["physical_upload"] is None
+
+    def test_return_to_draft_clears_it(self, client, draft, physical):
+        response = client.post(
+            reverse("case-return-to-draft", args=[draft]), {"reason": "Fix"}, format="json"
+        )
+
+        assert response.json()["signing_option"] is None
+
+    def test_a_correction_returns_to_digital(self, client, draft, physical):
+        from apps.cases.services.filing import return_to_signing
+
+        case = Case.objects.get(pk=draft)
+        case.status = CaseStatus.PENDING_CORRECTION
+        case.save()
+
+        return_to_signing(case)
+
+        case.refresh_from_db()
+        assert (case.status, case.signing_option) == (
+            CaseStatus.PENDING_SIGN,
+            SigningOption.DIGITAL,
+        )
+
+
+class TestSwitchToPhysical:
+    def switch(self, client, case_id):
+        return client.post(reverse("case-signing-option-physical", args=[case_id]))
+
+    def test_a_digital_case_nobody_signed_switches(self, client, draft, pdf):
+        make_complete_case(client, draft, pdf)
+        submit(client, draft)
+
+        response = self.switch(client, draft)
+
+        assert response.status_code == 200
+        assert response.json()["signing_option"] == "PHYSICAL"
+        # Switching again changes nothing.
+        assert self.switch(client, draft).json()["signing_option"] == "PHYSICAL"
+
+    def test_refused_once_someone_has_signed(self, client, draft, pdf):
+        complainant = make_complete_case(client, draft, pdf)
+        submit(client, draft)
+        CaseParticipant.objects.filter(pk=complainant["case_participant_id"]).update(
+            has_signed=True
+        )
+
+        response = self.switch(client, draft)
+
+        assert response.status_code == 409
+        assert error_codes(response) == {None: ["E07044"]}
+
+    def test_refused_while_a_digital_signature_is_in_progress(self, client, user, draft, pdf):
+        make_complete_case(client, draft, pdf)
+        submit(client, draft)
+        package = prepare(client, draft).json()
+        ESignTransaction.objects.create(
+            module="cases",
+            entity_type="CASE_FILING",
+            entity_id=str(draft),
+            signer=user,
+            provider="mock",
+            source_file_id=package["current_file_id"],
+            status=ESignStatus.PENDING.value,
+            expires_at=Case.objects.get(pk=draft).updated_at,
+        )
+
+        response = self.switch(client, draft)
+
+        assert response.status_code == 409
+        assert error_codes(response) == {None: ["E07039"]}
+        assert Case.objects.get(pk=draft).signing_option == SigningOption.DIGITAL
+
+    def test_refused_outside_signing(self, client, draft, pdf):
+        make_complete_case(client, draft, pdf)
+
+        response = self.switch(client, draft)
+
+        assert response.status_code == 409
+        assert error_codes(response) == {None: ["E07004"]}
+
+
+class TestUpload:
+    def test_stores_the_copy_and_sends_every_signer_a_code(self, client, draft, physical, sent):
+        response = upload_copy(client, draft, content=simple_pdf(text="wet signed"))
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["physical_upload"]["reason"] == "OTP_NOT_RECEIVED"
+        assert body["physical_upload"]["confirmed_participant_ids"] == []
+        # The uploaded copy is now the file being signed, and the one shown.
+        assert read(body["current_file_id"]) == simple_pdf(text="wet signed")
+        assert client.get(reverse("case-complaint-pdf", args=[draft])).content == simple_pdf(
+            text="wet signed"
+        )
+        # One code per signer, to the number entered for them, with the link.
+        assert set(sent) == {MOBILE, SECOND_MOBILE}
+        code, context = sent[MOBILE]
+        token = signatory_token(draft, physical["first"]["case_participant_id"])
+        assert context["link"] == (
+            f"{settings.FRONTEND_URL}/cases/{draft}/physical-sign?token={token}"
+        )
+        assert Case.objects.get(pk=draft).status == CaseStatus.PENDING_SIGN
+
+    def test_only_a_pdf_is_accepted(self, client, draft, physical):
+        image = SimpleUploadedFile("signed.png", b"\x89PNG\r\n\x1a\n" + bytes(16), "image/png")
+
+        response = client.post(
+            reverse("case-physical-upload", args=[draft]),
+            {"file": image, "reason": "OTP_NOT_RECEIVED"},
+            format="multipart",
+        )
+
+        assert response.status_code == 400
+        assert "file" in error_codes(response)
+
+    def test_something_else_needs_a_note(self, client, draft, physical):
+        response = upload_copy(client, draft, reason="OTHER")
+
+        assert response.status_code == 400
+        assert error_codes(response) == {"reason_note": ["E00002"]}
+        assert upload_copy(client, draft, reason="OTHER", note="Printer at hand").status_code == 200
+
+    def test_a_digital_case_takes_no_upload(self, client, draft, pdf):
+        make_complete_case(client, draft, pdf)
+        submit(client, draft)
+        prepare(client, draft)
+
+        response = upload_copy(client, draft)
+
+        assert response.status_code == 409
+        assert error_codes(response) == {None: ["E07044"]}
+        # The stored scan is not kept.
+        assert not File.objects.filter(tags__name="physically-signed").exists()
+
+    def test_the_pdf_must_be_prepared_first(self, client, draft, pdf, sent):
+        make_complete_case(client, draft, pdf)
+        submit(client, draft, "PHYSICAL")
+
+        assert upload_copy(client, draft).status_code == 409
+
+    def test_uploading_again_resets_every_confirmation(self, client, draft, physical, sent):
+        upload_copy(client, draft)
+        first_id = physical["first"]["case_participant_id"]
+        assert confirm(draft, first_id, sent[MOBILE][0]).status_code == 200
+        old = ComplaintSigningPackage.objects.get(case_id=draft).current_file_id
+
+        with patch("apps.users.services.otp.cache.add", return_value=True):
+            response = upload_copy(client, draft, content=simple_pdf(text="second scan"))
+
+        assert response.json()["physical_upload"]["confirmed_participant_ids"] == []
+        assert not File.objects.filter(pk=old).exists()
+
+    def test_a_failed_send_keeps_the_upload_and_reaches_the_others(
+        self, client, draft, physical, sent
+    ):
+        from apps.users.services import otp
+
+        real = otp._send_sms
+
+        def flaky(mobile_number, *args, **kwargs):
+            if mobile_number == MOBILE:
+                raise RuntimeError("SMS gateway down")
+            return real(mobile_number, *args, **kwargs)
+
+        with patch("apps.users.services.otp._send_sms", side_effect=flaky):
+            response = upload_copy(client, draft, content=simple_pdf(text="kept"))
+
+        assert response.status_code == 200
+        package = ComplaintSigningPackage.objects.get(case_id=draft)
+        assert read(str(package.current_file_id)) == simple_pdf(text="kept")
+        # The other signer still got a code; the failed one can ask again.
+        assert set(sent) == {SECOND_MOBILE}
+
+    def test_a_code_sent_for_an_earlier_copy_cannot_confirm_the_new_one(
+        self, client, draft, physical, sent
+    ):
+        upload_copy(client, draft)
+        old_code = sent[MOBILE][0]
+        sent.clear()
+
+        # The new copy goes up inside the resend cooldown: no new code reaches
+        # the signer, yet the old one is revoked all the same.
+        upload_copy(client, draft, content=simple_pdf(text="second scan"))
+
+        assert sent == {}
+        response = confirm(draft, physical["first"]["case_participant_id"], old_code)
+        assert response.status_code == 400
+        assert error_codes(response) == {"otp": ["E07046"]}
+
+    def test_a_signer_with_no_mobile_number_is_skipped(self, client, draft, physical, sent):
+        CaseContact.objects.filter(
+            case_participant_id=physical["first"]["case_participant_id"]
+        ).update(is_active=False)
+
+        assert upload_copy(client, draft).status_code == 200
+
+        assert set(sent) == {SECOND_MOBILE}
+
+
+class TestConfirm:
+    def test_every_signer_confirms_then_the_case_moves_to_payment(
+        self, client, draft, physical, sent
+    ):
+        upload_copy(client, draft)
+        first_id = physical["first"]["case_participant_id"]
+        second_id = physical["second"]["case_participant_id"]
+
+        one = confirm(draft, first_id, sent[MOBILE][0])
+        assert one.status_code == 200
+        assert one.json()["status"] == "PENDING_SIGN"
+
+        two = confirm(draft, second_id, sent[SECOND_MOBILE][0])
+        assert two.status_code == 200
+        assert two.json()["status"] == "PENDING_PAYMENT"
+
+        package = ComplaintSigningPackage.objects.get(case_id=draft)
+        assert package.status == SigningPackageStatus.COMPLETE
+        assert set(package.physical_confirmed) == {first_id, second_id}
+        signed = CaseParticipant.objects.filter(pk__in=[first_id, second_id])
+        assert all(p.has_signed for p in signed)
+        assert all(p.signature_document_id == package.current_file_id for p in signed)
+
+    def test_a_wrong_code_is_refused(self, client, draft, physical, sent):
+        upload_copy(client, draft)
+
+        response = confirm(draft, physical["first"]["case_participant_id"], "000000")
+
+        assert response.status_code == 400
+        assert error_codes(response) == {"otp": ["E07046"]}
+
+    def test_a_signer_confirms_once(self, client, draft, physical, sent):
+        upload_copy(client, draft)
+        first_id = physical["first"]["case_participant_id"]
+        confirm(draft, first_id, sent[MOBILE][0])
+
+        response = confirm(draft, first_id, sent[MOBILE][0])
+
+        assert response.status_code == 409
+        assert error_codes(response) == {None: ["E07047"]}
+
+    def test_someone_who_is_not_a_signer_is_refused(self, client, draft, physical, sent):
+        upload_copy(client, draft)
+
+        response = confirm(draft, "00000000-0000-0000-0000-000000000000", "123456")
+
+        assert error_codes(response) == {"token": ["E07046"]}
+
+    def test_nothing_to_confirm_before_the_upload(self, client, draft, physical):
+        response = confirm(draft, physical["first"]["case_participant_id"], "123456")
+
+        assert response.status_code == 409
+        assert error_codes(response) == {None: ["E07045"]}
+
+    def test_signers_sharing_a_number_get_one_code_that_confirms_both(
+        self, client, draft, physical, sent
+    ):
+        CaseContact.objects.filter(
+            case_participant_id=physical["second"]["case_participant_id"], value=SECOND_MOBILE
+        ).update(value=MOBILE)
+
+        upload_copy(client, draft)
+
+        assert set(sent) == {MOBILE}
+        response = confirm(draft, physical["second"]["case_participant_id"], sent[MOBILE][0])
+        assert response.json()["status"] == "PENDING_PAYMENT"
+        package = ComplaintSigningPackage.objects.get(case_id=draft)
+        assert set(package.physical_confirmed) == {
+            physical["first"]["case_participant_id"],
+            physical["second"]["case_participant_id"],
+        }
+
+    def test_the_last_confirmation_is_kept_in_the_case_history(self, client, draft, physical, sent):
+        upload_copy(client, draft)
+        confirm(draft, physical["first"]["case_participant_id"], sent[MOBILE][0])
+        confirm(draft, physical["second"]["case_participant_id"], sent[SECOND_MOBILE][0])
+
+        latest = Case.objects.get(pk=draft).history.first()
+        assert latest.status == CaseStatus.PENDING_PAYMENT
+
+    def test_the_last_confirmation_raises_the_filing_bill(self, client, draft, physical, sent):
+        """Physical signing enters payment as digital signing does: the bill is raised."""
+        from apps.cases.models import FilingDemand
+
+        upload_copy(client, draft)
+        confirm(draft, physical["first"]["case_participant_id"], sent[MOBILE][0])
+        assert not FilingDemand.objects.filter(case_id=draft).exists()
+
+        confirm(draft, physical["second"]["case_participant_id"], sent[SECOND_MOBILE][0])
+
+        assert FilingDemand.objects.filter(case_id=draft).count() == 1
+        bill = client.get(reverse("case-fees", args=[draft])).json()
+        assert bill["demand"]["status"] == "RAISED"
+
+    def test_a_tampered_token_is_refused(self, client, draft, physical, sent):
+        upload_copy(client, draft)
+        token = signatory_token(draft, physical["first"]["case_participant_id"]) + "x"
+
+        response = confirm(draft, None, sent[MOBILE][0], token=token)
+
+        assert response.status_code == 400
+        assert error_codes(response) == {"token": ["E07046"]}
+
+    def test_a_token_for_another_case_is_refused(self, client, draft, physical, sent):
+        upload_copy(client, draft)
+        other_case = "11111111-1111-1111-1111-111111111111"
+        token = signatory_token(other_case, physical["first"]["case_participant_id"])
+
+        response = confirm(draft, None, sent[MOBILE][0], token=token)
+
+        assert error_codes(response) == {"token": ["E07046"]}
+
+    def test_a_copy_replaced_while_confirming_is_refused(self, client, draft, physical, sent):
+        from apps.cases.services import physical_sign
+
+        upload_copy(client, draft)
+        first_id = physical["first"]["case_participant_id"]
+        real = physical_sign.verify_and_consume_otp
+
+        def then_replaced(*args, **kwargs):
+            ok = real(*args, **kwargs)
+            ComplaintSigningPackage.objects.filter(case_id=draft).update(
+                physical_uploaded_at=timezone.now()
+            )
+            return ok
+
+        with patch.object(physical_sign, "verify_and_consume_otp", side_effect=then_replaced):
+            response = confirm(draft, first_id, sent[MOBILE][0])
+
+        assert error_codes(response) == {"otp": ["E07046"]}
+        assert ComplaintSigningPackage.objects.get(case_id=draft).physical_confirmed == []
+
+    def test_nothing_to_confirm_once_the_case_has_moved_on(self, client, draft, physical, sent):
+        upload_copy(client, draft)
+        Case.objects.filter(pk=draft).update(status=CaseStatus.DRAFT_IN_PROGRESS)
+
+        response = confirm(draft, physical["first"]["case_participant_id"], sent[MOBILE][0])
+
+        assert response.status_code == 409
+        assert error_codes(response) == {None: ["E07004"]}
+
+    def test_a_code_for_one_case_does_not_confirm_another(
+        self, client, user, draft, pdf, physical, sent
+    ):
+        """The same number signs on two cases: each case's code confirms only that case."""
+        from apps.cases.services import services
+        from apps.cases.services.case_types import CaseType
+
+        other = services.start_draft(user, CaseType.CHEQUE_BOUNCE)["draft_session_id"]
+        other_first = make_complete_case(client, other, pdf)
+        submit(client, other, "PHYSICAL")
+        prepare(client, other)
+        with patch("apps.users.services.otp.cache.add", return_value=True):
+            upload_copy(client, draft)
+        code_for_draft = sent[MOBILE][0]
+        sent.clear()
+        with patch("apps.users.services.otp.cache.add", return_value=True):
+            upload_copy(client, other)
+        code_for_other = sent[MOBILE][0]
+
+        # The other case's valid link with this case's code: refused.
+        response = confirm(other, other_first["case_participant_id"], code_for_draft)
+        assert error_codes(response) == {"otp": ["E07046"]}
+        assert ComplaintSigningPackage.objects.get(case_id=other).physical_confirmed == []
+        # Each code still confirms its own case.
+        assert confirm(other, other_first["case_participant_id"], code_for_other).status_code == 200
+        first_id = physical["first"]["case_participant_id"]
+        assert confirm(draft, first_id, code_for_draft).status_code == 200
+
+    def test_an_unknown_case_is_refused(self):
+        response = confirm("11111111-1111-1111-1111-111111111111", "x" * 36, "123456")
+
+        assert response.status_code == 400
+
+
+class TestSendCode:
+    def send(self, case_id, participant_id):
+        return APIClient().post(
+            reverse("case-physical-sign-send-otp", args=[case_id]),
+            {"token": signatory_token(case_id, participant_id)},
+            format="json",
+        )
+
+    def test_resends_a_code_to_the_signer(self, client, draft, physical, sent):
+        with patch("apps.users.services.otp.cache.add", return_value=True):
+            upload_copy(client, draft)
+        sent.clear()
+
+        with patch("apps.users.services.otp.cache.add", return_value=True):
+            response = self.send(draft, physical["first"]["case_participant_id"])
+
+        assert response.status_code == 202
+        assert set(sent) == {MOBILE}
+
+    def test_inside_the_cooldown_it_waits(self, client, draft, physical, sent):
+        upload_copy(client, draft)
+
+        response = self.send(draft, physical["first"]["case_participant_id"])
+
+        assert response.status_code == 429
+
+    def test_a_signer_with_no_mobile_number_gets_no_code(self, client, draft, physical, sent):
+        upload_copy(client, draft)
+        sent.clear()
+        first_id = physical["first"]["case_participant_id"]
+        CaseContact.objects.filter(case_participant_id=first_id).update(is_active=False)
+
+        with patch("apps.users.services.otp.cache.add", return_value=True):
+            response = self.send(draft, first_id)
+
+        assert response.status_code == 202
+        assert sent == {}
+
+    def test_a_signer_who_confirmed_gets_no_code(self, client, draft, physical, sent):
+        upload_copy(client, draft)
+        first_id = physical["first"]["case_participant_id"]
+        confirm(draft, first_id, sent[MOBILE][0])
+
+        assert self.send(draft, first_id).status_code == 409
+
+
+class TestDigitalStepsRefusePhysicalCases:
+    """Every party signs the same way (SIG-04)."""
+
+    def test_no_e_signature_on_a_physical_case(self, user, draft, physical):
+        package = ComplaintSigningPackage.objects.get(case_id=draft)
+        from apps.parties.models import Person
+
+        Person.objects.filter(pk=physical["first"]["person_id"]).update(user=user)
+
+        assert not can_sign_case_filing(
+            user=user, entity_type="CASE_FILING", entity_id=draft, file_id=package.current_file_id
+        )
+
+    def test_no_recorded_signature_on_a_physical_case(self, client, user, draft, physical):
+        response = client.post(
+            reverse(
+                "case-participant-sign", args=[draft, physical["first"]["case_participant_id"]]
+            ),
+            {"signature_document_id": "22222222-2222-2222-2222-222222222222"},
+            format="json",
+        )
+
+        assert response.status_code == 409
+        assert error_codes(response) == {None: ["E07044"]}

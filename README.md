@@ -341,6 +341,7 @@ Copy `.env.example` to `.env` for local development. See `.env.prod.example` for
 | `ESIGN_MAX_ATTEMPTS` | Maximum signing attempts per document | `3` |
 | `ESIGN_PLACEHOLDER_RETENTION` | Days a prepared (placeholder) PDF is kept after a transaction ends | `7` |
 | `ESIGN_UI_REDIRECT_URL` | Server-side redirect target the ESP callback sends the browser to. Required and `https://` in production. | `https://app.example.com/esign/return` |
+| `FRONTEND_URL` | Frontend base URL used in links sent by SMS, e.g. where each signatory confirms a physically signed filing (`{FRONTEND_URL}/cases/{case_id}/physical-sign?token=…`) | `https://app.example.com` |
 | `ESIGN_CALLBACK_THROTTLE_RATE` | Per-IP throttle for the public callback; blank disables it | `60/min` |
 | `ESIGN_CALLBACK_MAX_BODY_BYTES` | Largest callback body accepted | `262144` |
 | `ESIGN_SYSTEM_ACTOR_ID` | Actor recorded for callback-leg uploads when a transaction has no signer | `system` |

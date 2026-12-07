@@ -202,7 +202,7 @@ never by a string literal, so a typo fails at import.
 
 * No code checks a role, a role's code or a role's name (`RLE-08`). A static test enforces it (#12).
 * `User.role` stays the citizen user type (spec 0005).
-* A citizen account (`User.role` set: litigant, POA holder, advocate or clerk) holds no courtroom and no court role. `User.role` is the only marker: nothing marks an employee, and an account that has not finished registration has no role yet, so it is not caught. An account that registers as a citizen after being given court access is reported by `W002` (#9.3).
+* Only an employee's account (`User.is_employee`, spec 0040) holds a courtroom or a court role, and only its assignments grant anything. A citizen account (`User.role` set: litigant, POA holder, advocate or clerk) is refused as such; any other account is told to become an employee's. An assignment held by an account that is not an employee's is reported by `W002` (#9.3).
 * Django groups, `is_staff` and `is_superuser` allow no court action. `is_staff` keeps its Django meaning: admin access.
 * The database stores action codes as plain strings (no `choices`), validated against the registry, so adding an action needs no migration.
 
@@ -665,7 +665,7 @@ courtroom choice after login (`REG-36`) and for deciding first actions
 | ---------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------- |
 | `organizations.W001` | Warning | an active establishment has no active courtroom (`RLE-00`)                                                                |
 | `organizations.E001` | Error   | an active courtroom's parent is not an active establishment                                                                 |
-| `organizations.W002` | Warning | an active assignment breaks #5.3 or #5.4 (data edited outside the services, or a citizen account holding court access)      |
+| `organizations.W002` | Warning | an active assignment breaks #5.3 or #5.4 (data edited outside the services, or an account that is not an employee's holding court access)      |
 | `organizations.W003` | Warning | an active role has no actions                                                                                               |
 | `organizations.W004` | Warning | a `CourtRoleAction` names a code no module declares (an action was removed without a data migration); selectors ignore it |
 | `organizations.E003` | Error   | two modules declare the same code, or a code is not `<app>.<action>` lowercase                                            |
@@ -702,9 +702,10 @@ and `permissions.py`, and the lists are scoped to one establishment through
 | `ports.establishment_id(case)` — the configured establishment                                       | replaced by the `ROUTING` rule, evaluated when the first round opens; a case is refused `503 E09019` and rolled back when the rule names no active establishment. The filer names no court (`efiling.md`; `scrutiny-registration.md` §4), so `case.court_id` cannot route; placing a case at one of several establishments is P-2 and #10.3 |
 | `ports.set_court(case, courtroom_id)`                                                                  | unchanged here; it changes with #10.3                                                                                                 |
 
-Until #10.3, a case's establishment for scrutiny is the round's
+A case's establishment for scrutiny is the round's
 `ScrutinyRound.establishment_id`, the configured establishment when the first
-round opens.
+round opens; `ports.place_case` copies it to `Case.establishment_id`, which
+the cases API reads by (#10.3).
 
 **Steps that are not actions (#3.3)**
 
@@ -740,7 +741,9 @@ is answered, registration steps keep their group, and this part waits.
 Separate work (court-scoped access) uses this module to:
 
 * validate a filed case's establishment with `court_level = ESTABLISHMENT`, and its courtroom with `courtrooms(establishment_id)`;
-* replace the global `cases.view_case` read in `get_viewable_case` with `is_court_reader`.
+* replace the global `cases.view_case` read in `get_viewable_case` (now `require_case_viewer`) with `is_court_reader`.
+
+**Reads: done.** `Case.establishment_id` (a UUID, like `ScrutinyRound.establishment_id`) is set by scrutiny when the case's first round opens (`ports.place_case`). `apps.cases.access.require_case_viewer` lets in the filing side, then every party once registered, then `is_court_reader(user, case.establishment_id, courtroom)`, the courtroom being `case.court_id` once the case is `REGISTERED`. Scrutiny chooses the courtroom at Forward (`SCR-16`), but registration happens at the establishment (scrutiny PRD `SCR-07`; §4: courtroom staff take over from Cognisance onward), so establishment readers keep reading in `PENDING_REGISTRATION`. `cases.view_case` no longer grants reading; court staff get no write. Once the case is registered, establishment staff off the chosen courtroom's list stop reading through the cases API, read literally from `RLE-06` until P-5 is answered. Validating the establishment and courtroom on the case is still open.
 
 #### 10.4 0011 workflows
 
@@ -770,7 +773,7 @@ migration command.
 * **Roles:** a scope on an unscoped action is refused, and so is an empty scope list; an unscoped action twice in one role is refused; a role scoped to establishment A cannot be assigned at B; adding a courtroom action to a role assigned at an establishment is refused; editing a role's actions changes every holder's access on the next call and is recorded in history.
 * **Assignments:**
   - A courtroom assignment without the courtroom on the list is refused.
-  - A citizen account (each `User.role`) is refused a courtroom and a role by the services, both models' `clean()`, admin and seeding; one that registers after being given access is reported by `W002`.
+  - An account that is not an employee's (a citizen, or one not converted) is refused a courtroom and a role by the services, both models' `clean()`, admin and seeding, grants nothing through the selectors, and is reported by `W002` (spec 0040 #6).
   - A role with courtroom actions assigned at an establishment is refused.
   - A second active `(user, organization, role)` is refused; a deactivated one assigned again is reactivated.
   - Removing a courtroom deactivates the role assignments there.
@@ -830,7 +833,7 @@ This spec:
 
 | #   | Question                                                                                                                                                                                  |
 | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| O-1 | Should an employee account be marked as such (a flag or user type)? Citizens with `User.role` set are refused court access (#3.2), but an account that has not finished registration cannot be told apart from an employee (0005 `is_staff` means admin access). |
+| O-1 | Should an employee account be marked as such (a flag or user type)? **Settled by spec 0040**: `User.is_employee`, required for court access (#3.2). |
 | O-2 | Should Account approver actions be assignable at a level above the establishment (a state-wide approver), given P-3?                                                                      |
 | O-3 | Should a role edit that removes an action from many users at once need a second administrator's confirmation, or is history plus the admin warning (#9.1) enough?                         |
 | O-4 | Should `/court-roles/me/` drop `roles` entirely, so the frontend cannot branch on them, or keep them for display?                                                                     |
