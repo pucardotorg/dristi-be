@@ -219,6 +219,7 @@ them. Advocate slots then appear with no change here.
 **A complainant who gave a PoA does not sign; their PoA holder does (D9).**
 - A complainant who is the `represented_participant` of an active `PoaMandate` on the case has no slot.
 - The PoA holder signs in their place (`SIG-03` "or their PoA-holder", `OTH-3`).
+- **The PoA changes only who signs.** The complainant keeps everything else on the filing side: they see the case and its tasks, edit the filing, and pay (the *Complete payment* task's users are the whole complainant side, #12.1).
 - A PoA holder is one participant, so they have one slot even when they act for two complainants. Its label names everyone they sign for: "PoA holder for Complainant 1, 2".
 - Mandates are read when the package is built and stored with its slots. Parties can't change during `PENDING_SIGN` (#5.2), so the slots hold for the whole round.
 - This changes today's code, which asks every `SIGNING_ROLES` participant to sign: the complainant *and* their PoA holder. The fully-signed check, the e-sign authorizer and the complaint PDF's signature blocks all follow, because they read `slots_of(package)`.
@@ -549,7 +550,7 @@ Only the two Sign tasks have a category. "All courtroom employees" is
 | D6 | `case` in the open-task uniqueness | 0011's `(task, reference_type, reference_id)` | An advocate slot is referenced by `advocate_id`, which repeats across cases. |
 | D7 | Link `Person.user` only on OTP sign-up / sign-in; resolve task users by mobile at open | Also bind when a party is added and the number has an account | No silent binding of an account to a person nobody verified. The mobile match already shows the task. |
 | D8 | Skip linking when the user already owns a person | Merge persons | `Person.user` is one-to-one. Merging is its own work; the mobile match covers the gap. |
-| D9 | A complainant who gave a PoA has no slot; only their PoA holder signs | Both sign (today's `SIGNING_ROLES`) | Owner decision. `SIG-03` asks for the complainant "or their PoA-holder"; `OTH-3` / `SIG-08` already have the PoA holder act for the complainant at signing. |
+| D9 | A complainant who gave a PoA has no slot; only their PoA holder signs. The complainant still views, files and pays. | Both sign (today's `SIGNING_ROLES`) | Owner decision. `SIG-03` asks for the complainant "or their PoA-holder"; `OTH-3` / `SIG-08` already have the PoA holder act for the complainant at signing. The PoA changes only signing, so the complainant stays on the filing side for everything else. |
 | D10 | Sign tasks are `SAME_SIDE`, with `can_act` per row | `USERS_ONLY` | The master table (#12.1) sets "Same side of case": the filer and advocates follow who still has to sign. `can_act` keeps the button for the signatory alone. |
 | D11 | One advocate signature per litigant: every advocate gets a task, the rest expire once their litigants are covered | Every advocate signs; or one shared task per litigant | Owner decision for now. The master table (#12.1) gives the task to the "specific user" and closes it when "another advocate signed for the litigant they represent". A task per advocate keeps that, and keeps one task per slot (D1). |
 | — | No endpoint completes a task | `POST /tasks/{id}/complete/` | Tasks follow actions and never move a case (§20.1). The module that does the work completes the task. |
