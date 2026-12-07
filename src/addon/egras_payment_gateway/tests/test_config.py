@@ -22,6 +22,7 @@ class ConfigDefaultsTests(SimpleTestCase):
 
         self.assertEqual(config.user_id, "guest")
         self.assertEqual(config.max_schemes, 1)  # until NIC confirms SCHEMENAME2…
+        self.assertEqual(config.service_account_map, {})
         self.assertEqual(config.application_prefix, "DR")
         self.assertEqual(config.remarks_template, "Dristi {demand_numbers}")
         self.assertEqual(config.payer_fallback_city, "NA")
@@ -53,6 +54,11 @@ class ConfigLoadingTests(EGRASSettingsMixin, SimpleTestCase):
             config.bank_options[0], BankOption("SBI", "State Bank of India", "NET_BANKING")
         )
         self.assertIs(resolve_config(), config)
+
+    def test_service_account_map_is_loaded(self):
+        accounts = {"ADVOCATE_WELFARE_FUND": "PUNB0098810-0988102100001192"}
+        self.configure(EGRAS_SERVICE_ACCOUNT_MAP=accounts)
+        self.assertEqual(resolve_config().service_account_map, accounts)
 
     def test_cache_resets_when_an_egras_setting_changes(self):
         self.configure()
@@ -136,6 +142,51 @@ class ConfigValidationTests(SimpleTestCase):
     def test_application_prefix_must_be_short_and_alphanumeric(self):
         problems = dict(self._valid(application_prefix="LONG").validate())
         self.assertIn("EGRAS_APPLICATION_PREFIX", problems)
+
+    def test_max_schemes_is_limited_to_the_government_slots(self):
+        self.assertIn("EGRAS_MAX_SCHEMES", dict(self._valid(max_schemes=5).validate()))
+        self.assertIn("EGRAS_MAX_SCHEMES", dict(self._valid(max_schemes=0).validate()))
+        self.assertNotIn("EGRAS_MAX_SCHEMES", dict(self._valid(max_schemes=4).validate()))
+
+    def test_service_account_is_clean_when_well_formed(self):
+        config = self._valid(
+            service_account_map={"ADVOCATE_WELFARE_FUND": "PUNB0098810-0988102100001192"}
+        )
+        self.assertEqual(config.validate(), [])
+
+    def test_service_account_must_be_ifsc_dash_account_number(self):
+        for bad in (
+            "",
+            "0988102100001192",
+            "PUNB0098810",
+            "PUNB1098810-0988102100001192",  # 5th IFSC character must be 0
+            "punb0098810-0988102100001192",
+            "PUNB0098810-09881021000A1192",
+            "PUNB0098810-12345678",  # under 9 digits
+        ):
+            with self.subTest(account=bad):
+                problems = dict(
+                    self._valid(service_account_map={"ADVOCATE_WELFARE_FUND": bad}).validate()
+                )
+                self.assertIn("EGRAS_SERVICE_ACCOUNT_MAP", problems)
+
+    def test_a_charge_may_not_go_to_both_a_head_and_an_account(self):
+        problems = dict(
+            self._valid(
+                service_account_map={"COURT_FEE": "PUNB0098810-0988102100001192"}
+            ).validate()
+        )
+        self.assertIn("EGRAS_SERVICE_ACCOUNT_MAP", problems)
+
+    def test_at_most_five_service_accounts(self):
+        accounts = {f"FUND_{n}": f"SBIN0000001-10000000{n}" for n in range(6)}
+        problems = dict(self._valid(service_account_map=accounts).validate())
+        self.assertIn("EGRAS_SERVICE_ACCOUNT_MAP", problems)
+
+    def test_keys_sharing_an_account_count_once(self):
+        account = "PUNB0098810-0988102100001192"
+        accounts = {f"FUND_{n}": account for n in range(6)}
+        self.assertEqual(self._valid(service_account_map=accounts).validate(), [])
 
     def test_pending_horizon_must_be_at_least_eight_days(self):
         problems = dict(self._valid(pending_horizon=timedelta(days=5)).validate())

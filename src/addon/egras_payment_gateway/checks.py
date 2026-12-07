@@ -22,6 +22,7 @@ _CODE_IDS = {
     "EGRAS_OFFICE_NAME": "egras_payment_gateway.E003",
     "EGRAS_SCHEME_MAP": "egras_payment_gateway.E004",
     "EGRAS_MAX_SCHEMES": "egras_payment_gateway.E004",
+    "EGRAS_SERVICE_ACCOUNT_MAP": "egras_payment_gateway.E004",
     "EGRAS_BANK_OPTIONS": "egras_payment_gateway.E005",
     "EGRAS_DEFAULT_BANK": "egras_payment_gateway.E005",
     "EGRAS_APPLICATION_PREFIX": "egras_payment_gateway.E006",
@@ -95,13 +96,15 @@ def _check_charge_type_coverage(config):
     ``account_head``, which cannot be enumerated here, so this is a warning.
     """
 
-    mapped = set(config.scheme_map or {})
+    mapped = set(config.scheme_map or {}) | set(config.service_account_map or {})
     missing = [charge.value for charge in ChargeType if charge.value not in mapped]
     if not missing:
         return []
     return [
         Warning(
-            "EGRAS_SCHEME_MAP has no entry for charge types: " + ", ".join(sorted(missing)) + ". "
+            "EGRAS_SCHEME_MAP / EGRAS_SERVICE_ACCOUNT_MAP have no entry for charge types: "
+            + ", ".join(sorted(missing))
+            + ". "
             "Charges on an unmapped head of account will fail at payment time unless their "
             "account_head is mapped instead.",
             id="egras_payment_gateway.W001",

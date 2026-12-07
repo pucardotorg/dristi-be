@@ -81,8 +81,9 @@ specific enough to justify an isolated module:
   receipts, the callback endpoint, polling, cancellation, reconciliation flags
   and API error codes.
 - Fee calculation, rounding of fees, or netting against fees already paid.
-- Manual (over-the-counter bank) challans, POS terminals, CSC wallet payments,
-  and service-charge splits to non-government accounts.
+- Manual (over-the-counter bank) challans, POS terminals and CSC wallet
+  payments. (Service charges to non-government bank accounts are in scope,
+  #4.3.1.)
 - Refunds, reversals and settlement/reconciliation against treasury statements.
 - Any models, migrations, URLs, views, admin or `errors.py` in the addon.
 - A second provider registry, Dramatiq actor or retry policy in the addon.
@@ -331,8 +332,8 @@ TotalAmount = sum of scheme amounts == request.amount
   a head fails with `EGRAS_FRACTIONAL_AMOUNT`. Rounding a court fee is a fee
   master decision owned by the raising module, not a transport decision
   (#16, Q-1).
-- Only government-charge schemes are used; service-charge slots (payments to
-  non-government accounts) are out of scope. e-GRAS offers four
+- Government-charge slots carry heads of account; service-charge slots carry
+  bank accounts (#4.3.1) and do not count against `EGRAS_MAX_SCHEMES`. e-GRAS offers four
   government-charge slots, but `EGRAS_MAX_SCHEMES` defaults to `1` until NIC
   confirms the field names of the second and later schemes (#4.2, Q-3); a
   payment spanning more heads fails with `EGRAS_TOO_MANY_SCHEMES` rather than
@@ -341,6 +342,42 @@ TotalAmount = sum of scheme amounts == request.amount
 - A batch across several demands produces one scheme set for the whole e-GRAS
   transaction. The per-demand breakup stays in `apps.payments`
   (`PaymentDemandItem`), which is what each case's receipt is built from.
+
+### 4.3.1 Service charges (bank accounts)
+
+Some fees are not government receipts: the Punjab & Haryana Advocate Welfare
+Fund is paid into the District Bar Association's bank account. NIC v3.7
+("Important Notes" under the form field table) posts these as **service
+charges**:
+
+```text
+SCHEMENAME5 … SCHEMENAME9  = IFSC-AccountNumber      e.g. PUNB0099999-0999999999999
+FEEAMOUNT6  … FEEAMOUNT10  = whole-rupee amount       (one slot further on than its name)
+```
+
+- `EGRAS_SERVICE_ACCOUNT_MAP` maps an `account_head` or `charge_type` to
+  `IFSC-AccountNumber`, looked up like `EGRAS_SCHEME_MAP` (`account_head`
+  first; at each key the scheme map before the service map). A key in both
+  maps is a startup error.
+- As with schemes, the account comes **only** from settings. The fee rule's
+  `account` details on a demand item are never posted, so whoever raises a
+  demand cannot choose the account the money is credited to.
+- Lines are grouped and summed per account, must be whole rupees, and are
+  ordered by account. Service charges fill slots 5, 6, … in that order,
+  whatever number of government heads is used. At most five accounts
+  (`EGRAS_TOO_MANY_SERVICE_ACCOUNTS`).
+- `SCHEMECOUNT` counts every slot used, government and service (NIC: max 9);
+  `TotalAmount` is the sum of every `FEEAMOUNT`, and must equal
+  `request.amount`.
+- `SCHEMENAME` (the first government head) is a mandatory field, so a
+  challan of service charges alone is refused (`EGRAS_SERVICE_CHARGE_ONLY`):
+  the payer pays the service charge together with a government fee.
+- Verification is unchanged: the GRN amount must equal the whole payment, so
+  an e-GRAS record reporting only the government part is flagged
+  `PAYMENT_AMOUNT_MISMATCH` and never credited (0017 #9.5). Confirm with NIC
+  that `Amount` is the challan total (Q-8).
+- Initiation metadata records `service_charges: [{account, amount}]`; the
+  request log masks the account to the IFSC and its last four digits.
 
 ### 4.4 Application number (`provider_payment_id`)
 
@@ -687,6 +724,7 @@ EGRAS_DEPT_CODE = env("EGRAS_DEPT_CODE", default="")
 | `EGRAS_USER_ID` | no | `guest` | |
 | `EGRAS_SCHEME_MAP` | yes | `{}` | JSON: `account_head` or `charge_type` → 17-char scheme code |
 | `EGRAS_MAX_SCHEMES` | no | `1` | government-charge scheme slots; `1` until NIC confirms multi-scheme field names (Q-3), at most `4` |
+| `EGRAS_SERVICE_ACCOUNT_MAP` | no | `{}` | JSON: `account_head` or `charge_type` → `IFSC-AccountNumber`, service charges (#4.3.1); at most 5 accounts |
 | `EGRAS_BANK_OPTIONS` | yes | `[]` | JSON list of `{code, label, group}` issued by NIC |
 | `EGRAS_DEFAULT_BANK` | no | `""` | must be one of the option codes |
 | `EGRAS_APPLICATION_PREFIX` | no | `DR` | ≤ 2 characters, alphanumeric |
@@ -720,6 +758,9 @@ when `"egras"` is in `PAYMENT_PROVIDERS`:
 - `EGRAS_DTO`, `EGRAS_STO`, `EGRAS_DDO`, `EGRAS_DEPT_CODE` have the required
   lengths, and the office name is at most 8 characters;
 - every `EGRAS_SCHEME_MAP` value is a valid 17-character scheme code;
+- every `EGRAS_SERVICE_ACCOUNT_MAP` value is `IFSC-AccountNumber`, no key is
+  in both maps, there are at most five accounts, and `EGRAS_MAX_SCHEMES` is
+  1 … 4;
 - `EGRAS_BANK_OPTIONS` parses, codes are unique, and `EGRAS_DEFAULT_BANK` (if
   set) is among them;
 - `EGRAS_APPLICATION_PREFIX` is ≤ 2 alphanumeric characters;
@@ -751,6 +792,8 @@ providers therefore never changes the API's codes.
 | `EGRAS_SCHEME_UNMAPPED` | `ProviderPermanentError` | `FAILED`; `422 E06014` |
 | `EGRAS_FRACTIONAL_AMOUNT` | `ProviderPermanentError` | `FAILED`; `422 E06014` |
 | `EGRAS_TOO_MANY_SCHEMES` | `ProviderPermanentError` | `FAILED`; `422 E06014` |
+| `EGRAS_TOO_MANY_SERVICE_ACCOUNTS` | `ProviderPermanentError` | `FAILED`; `422 E06014` |
+| `EGRAS_SERVICE_CHARGE_ONLY` | `ProviderPermanentError` | `FAILED`; `422 E06014` |
 | `EGRAS_AMOUNT_INCONSISTENT` | `ProviderPermanentError` | `FAILED`; `422 E06014` |
 | `EGRAS_INVALID_PAYER` | `ProviderPermanentError` | `FAILED`; `422 E06014` |
 | `EGRAS_INVALID_BANK` | `ProviderPermanentError(field="bank")` | `FAILED`; `400 E06020` on `provider_options.bank` |
@@ -876,7 +919,6 @@ cd src && python manage.py check
 ## 14. Out of scope
 
 - Manual (bank-branch) challans, challan PDF download, POS and CSC wallet modes.
-- Service-charge scheme slots and payments to non-government accounts.
 - Refunds, refund notes, reversals, settlement and treasury reconciliation.
 - Per-court office (DTO/STO/DDO) routing within one deployment.
 - Rounding or re-pricing fees to whole rupees.
@@ -934,6 +976,12 @@ cd src && python manage.py check
    to 0017 and a challan PDF download.
 7. **Bank list.** Should `EGRAS_BANK_OPTIONS` move to the configuration store
    ([0018](0018-configuration-store.md)) so NIC changes need no redeploy?
+8. **Service charges (#4.3.1).** Is service-charge deposit enabled for our
+   department, and must the account be registered with NIC first? Is
+   `SCHEMECOUNT` the count of every slot (as implemented) or government only?
+   Is `GrnDetails.Amount` the challan total including service charges? If it
+   is the government part only, every such payment is flagged
+   `PAYMENT_AMOUNT_MISMATCH` instead of credited until the mapping changes.
 
 ## 17. Design decisions
 

@@ -175,3 +175,94 @@ class BuildRequestTests(SimpleTestCase):
         with self.assertRaises(ProviderPermanentError) as caught:
             build_request(request, self.config)
         self.assertEqual(caught.exception.code, constants.EGRAS_AMOUNT_INCONSISTENT)
+
+
+AWF_ACCOUNT = "PUNB0098810-0988102100001192"
+
+
+class ServiceChargeRequestTests(SimpleTestCase):
+    """Service charges post in SCHEMENAME5…9 / FEEAMOUNT6…10 (NIC v3.7, spec 0022 #4.3.1)."""
+
+    def setUp(self):
+        self.config = make_config(service_account_map={"ADVOCATE_WELFARE_FUND": AWF_ACCOUNT})
+        self.request = make_request(
+            [
+                make_line("60", charge_type="COURT_FEE"),
+                make_line("50", charge_type="ADVOCATE_WELFARE_FUND"),
+            ]
+        )
+
+    def test_service_charge_posts_in_the_first_service_slot(self):
+        form = build_request(self.request, self.config).form_fields
+
+        self.assertEqual(form["SCHEMENAME"], "0030-01-501-01-00")
+        self.assertEqual(form["FEEAMOUNT1"], "60")
+        self.assertEqual(form["SCHEMENAME5"], AWF_ACCOUNT)
+        self.assertEqual(form["FEEAMOUNT6"], "50")
+        for unused in ("SCHEMENAME2", "SCHEMENAME3", "SCHEMENAME4", "FEEAMOUNT5"):
+            self.assertNotIn(unused, form)
+
+    def test_total_and_count_include_the_service_charge(self):
+        form = build_request(self.request, self.config).form_fields
+
+        self.assertEqual(form[constants.FIELD_TOTAL_AMOUNT], "110")
+        self.assertEqual(form[constants.FIELD_SCHEME_COUNT], "2")
+        amounts = [int(v) for k, v in form.items() if k.startswith("FEEAMOUNT")]
+        self.assertEqual(sum(amounts), int(form[constants.FIELD_TOTAL_AMOUNT]))
+
+    def test_service_slots_follow_the_government_slots_with_several_heads(self):
+        config = make_config(
+            scheme_map={"COURT_FEE": "0030-01-501-01-00", "TALWANA_FEE": "0099-09-909-09-09"},
+            max_schemes=4,
+            service_account_map={"ADVOCATE_WELFARE_FUND": AWF_ACCOUNT},
+        )
+        request = make_request(
+            [
+                make_line("10", charge_type="COURT_FEE"),
+                make_line("50", charge_type="TALWANA_FEE"),
+                make_line("50", charge_type="ADVOCATE_WELFARE_FUND"),
+            ]
+        )
+        form = build_request(request, config).form_fields
+
+        self.assertEqual(form["SCHEMENAME2"], "0099-09-909-09-09")
+        self.assertEqual(form["FEEAMOUNT2"], "50")
+        self.assertEqual(form["SCHEMENAME5"], AWF_ACCOUNT)
+        self.assertEqual(form["FEEAMOUNT6"], "50")
+        self.assertEqual(form[constants.FIELD_SCHEME_COUNT], "3")
+        self.assertEqual(form[constants.FIELD_TOTAL_AMOUNT], "110")
+
+    def test_metadata_records_the_service_charges(self):
+        metadata = build_request(self.request, self.config).metadata
+
+        self.assertEqual(metadata["total"], 110)
+        self.assertEqual(metadata["service_charges"], [{"account": AWF_ACCOUNT, "amount": 50}])
+
+    def test_without_service_charges_metadata_is_unchanged(self):
+        metadata = build_request(make_request([make_line("25")]), self.config).metadata
+        self.assertNotIn("service_charges", metadata)
+
+    def test_amount_must_cover_the_service_charge(self):
+        request = make_request(
+            [
+                make_line("60", charge_type="COURT_FEE"),
+                make_line("50", charge_type="ADVOCATE_WELFARE_FUND"),
+            ],
+            amount=Decimal("60"),
+        )
+        with self.assertRaises(ProviderPermanentError) as caught:
+            build_request(request, self.config)
+        self.assertEqual(caught.exception.code, constants.EGRAS_AMOUNT_INCONSISTENT)
+
+    def test_log_line_masks_the_account_number(self):
+        with self.assertLogs(constants.LOGGER_NAME, level="INFO") as logs:
+            build_request(self.request, self.config)
+        line = "\n".join(logs.output)
+        self.assertIn("PUNB0098810-****1192", line)
+        self.assertNotIn("0988102100001192", line)
+
+    def test_replay_is_identical(self):
+        self.assertEqual(
+            build_request(self.request, self.config).form_fields,
+            build_request(self.request, self.config).form_fields,
+        )

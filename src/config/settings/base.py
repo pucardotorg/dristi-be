@@ -761,6 +761,10 @@ EGRAS_USER_ID = env("EGRAS_USER_ID", default="guest")
 EGRAS_SCHEME_MAP = env.json("EGRAS_SCHEME_MAP", default={})
 # 1 until NIC confirms the SCHEMENAME2… field names (spec 0022 #16, Q-3).
 EGRAS_MAX_SCHEMES = env.int("EGRAS_MAX_SCHEMES", default=1)
+# JSON object: account_head or charge_type -> "IFSC-AccountNumber", for money
+# credited straight to a bank account as an e-GRAS service charge
+# (SCHEMENAME5..9 / FEEAMOUNT6..10, at most 5 accounts; spec 0022 #4.3.1).
+EGRAS_SERVICE_ACCOUNT_MAP = env.json("EGRAS_SERVICE_ACCOUNT_MAP", default={})
 # JSON list of {code, label, group} issued by NIC.
 EGRAS_BANK_OPTIONS = env.json("EGRAS_BANK_OPTIONS", default=[])
 EGRAS_DEFAULT_BANK = env("EGRAS_DEFAULT_BANK", default="")
