@@ -86,7 +86,7 @@ class User(AbstractBaseUser, PermissionsMixin, BaseModel):
     # authenticate so the registration can be resumed (section 2.3).
     is_active = models.BooleanField(default=True)
     is_staff = models.BooleanField(default=False)
-    # A court employee's account (spec 0040): created in admin by
+    # A court employee's account (spec 0042): created in admin by
     # `create_employee`, never from a request or an editable field. Not
     # `is_staff`, which opens Django admin.
     is_employee = models.BooleanField(default=False, editable=False)
@@ -279,7 +279,7 @@ class ClerkProfile(BaseModel):
 
 
 class Employee(User):
-    """A court employee's account: the same table, listed apart in admin (spec 0040 #3)."""
+    """A court employee's account: the same table, listed apart in admin (spec 0042 #3)."""
 
     class Meta:
         """Meta options."""

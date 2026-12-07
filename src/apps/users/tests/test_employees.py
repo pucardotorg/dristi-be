@@ -1,4 +1,4 @@
-"""Employee accounts: the model rule, ``create_employee`` and the Employee admin (spec 0040)."""
+"""Employee accounts: the model rule, ``create_employee`` and the Employee admin (spec 0042)."""
 
 import pytest
 from django.contrib.admin.sites import site

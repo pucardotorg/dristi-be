@@ -73,7 +73,7 @@ def make_user(*duties, name="User", at=None):
 def grant(user, organization, *duties):
     """Give ``user`` a role of its own holding ``duties`` at ``organization``.
 
-    Marks the account an employee's first: only those hold court access (spec 0040 #6).
+    Marks the account an employee's first: only those hold court access (spec 0042 #6).
     """
     assert organization is not None, "Say where the actions are held (at=...)."
     make_employee(user)

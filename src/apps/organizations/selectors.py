@@ -1,7 +1,7 @@
 """Every court-access read other modules make (spec 0029 #6).
 
 Each selector counts only active assignments of active employee accounts
-(spec 0040 #6) at active organizations, through active roles, and only
+(spec 0042 #6) at active organizations, through active roles, and only
 registered action codes. None special-cases superusers: Django groups,
 ``is_staff`` and ``is_superuser`` allow no court action (#3.2).
 
@@ -36,7 +36,7 @@ class Grant:
 
 
 def _is_actor(user):
-    """Whether ``user`` is an authenticated, active employee's account (spec 0040 #6)."""
+    """Whether ``user`` is an authenticated, active employee's account (spec 0042 #6)."""
     return bool(
         user is not None
         and user.is_authenticated

@@ -181,7 +181,7 @@ class DatabaseCheckTests(TwoCourtsMixin, TestCase):
         self.make_courts()
         user = make_user()
         assign(user, self.room_a1, make_role("TYPIST", [actions.EDIT]))
-        # Given court access before spec 0040, and not yet converted.
+        # Given court access before spec 0042, and not yet converted.
         User.objects.filter(pk=user.pk).update(is_employee=False)
         messages = checks.check_court_data(None, databases=["default"])
         self.assertEqual([message.id for message in messages], ["organizations.W002"] * 2)

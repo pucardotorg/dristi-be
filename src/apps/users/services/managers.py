@@ -35,7 +35,7 @@ class UserManager(BaseUserManager):
         return self._create_user(mobile_number, password, **extra_fields)
 
     def create_employee(self, mobile_number, password, *, name, email=None, **extra_fields):
-        """Create a court employee's account (spec 0040 #2).
+        """Create a court employee's account (spec 0042 #2).
 
         Already past the citizen wizard, with no citizen role and no admin
         access. The caller validates ``password`` against the password policy.
