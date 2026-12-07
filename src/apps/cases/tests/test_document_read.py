@@ -44,6 +44,23 @@ def stream(client, case_id, case_document_id, **params):
     return client.get(reverse("case-document-stream", args=[case_id, case_document_id]), params)
 
 
+def reads(client, case_id, case_document_id):
+    """Return the status of each document read: the list, the detail and the stream.
+
+    All three follow one rule (``access.require_case_viewer``), so a caller
+    gets all of them or none.
+    """
+    return (
+        client.get(reverse("case-document-list", args=[case_id])).status_code,
+        detail(client, case_id, case_document_id).status_code,
+        stream(client, case_id, case_document_id).status_code,
+    )
+
+
+ALLOWED = (200, 200, 200)
+NOT_FOUND = (404, 404, 404)
+
+
 def body(response):
     return b"".join(response.streaming_content)
 
@@ -114,7 +131,21 @@ def scrutiny_staff(staff, establishment):
 
 
 class TestAccess:
-    """Documents are read by whoever may read the case (``access.require_case_viewer``)."""
+    """Documents are listed and read by whoever may read the case (``require_case_viewer``)."""
+
+    def test_the_filer_may_read(self, client, draft, document):
+        assert reads(client, draft, document["case_document_id"]) == ALLOWED
+
+    def test_the_listed_documents_are_the_case_s(
+        self, client_for, scrutiny_staff, establishment, draft, document
+    ):
+        file_at(draft, establishment)
+
+        listed = client_for(scrutiny_staff).get(reverse("case-document-list", args=[draft]))
+
+        assert [item["case_document_id"] for item in listed.json()["results"]] == [
+            document["case_document_id"]
+        ]
 
     def test_court_staff_at_the_establishment_may_read(
         self, client_for, scrutiny_staff, establishment, draft, document
@@ -122,8 +153,7 @@ class TestAccess:
         file_at(draft, establishment)
         reader = client_for(scrutiny_staff)
 
-        assert detail(reader, draft, document["case_document_id"]).status_code == 200
-        assert stream(reader, draft, document["case_document_id"]).status_code == 200
+        assert reads(reader, draft, document["case_document_id"]) == ALLOWED
 
     def test_court_staff_of_another_establishment_are_told_it_does_not_exist(
         self, client_for, scrutiny_staff, draft, document
@@ -131,14 +161,13 @@ class TestAccess:
         file_at(draft, make_establishment("EST_ELSEWHERE"))
         reader = client_for(scrutiny_staff)
 
-        assert detail(reader, draft, document["case_document_id"]).status_code == 404
-        assert stream(reader, draft, document["case_document_id"]).status_code == 404
+        assert reads(reader, draft, document["case_document_id"]) == NOT_FOUND
 
     def test_court_staff_do_not_read_a_draft(self, client_for, scrutiny_staff, draft, document):
         # A case not yet filed at an establishment has no court reader.
         reader = client_for(scrutiny_staff)
 
-        assert detail(reader, draft, document["case_document_id"]).status_code == 404
+        assert reads(reader, draft, document["case_document_id"]) == NOT_FOUND
 
     def test_once_registered_only_the_courtroom_staff_read(
         self, client_for, staff, scrutiny_staff, establishment, draft, document
@@ -148,19 +177,15 @@ class TestAccess:
         clerk = staff()
         assign(clerk, courtroom, make_role("DOCS_CLERK", [actions.EDIT]))
 
-        assert detail(client_for(clerk), draft, document["case_document_id"]).status_code == 200
-        assert (
-            detail(client_for(scrutiny_staff), draft, document["case_document_id"]).status_code
-            == 404
-        )
+        assert reads(client_for(clerk), draft, document["case_document_id"]) == ALLOWED
+        assert reads(client_for(scrutiny_staff), draft, document["case_document_id"]) == NOT_FOUND
 
     def test_the_view_permission_alone_reads_nothing(self, client_for, other_user, draft, document):
         # Court staff read through their court role (RLE-06), never a Django permission.
         other_user.user_permissions.add(Permission.objects.get(codename="view_case"))
         reader = client_for(other_user)
 
-        assert detail(reader, draft, document["case_document_id"]).status_code == 404
-        assert stream(reader, draft, document["case_document_id"]).status_code == 404
+        assert reads(reader, draft, document["case_document_id"]) == NOT_FOUND
 
     def test_an_advocate_of_a_complainant_may_read(
         self, client, client_for, make_user, other_user, draft, document
@@ -171,8 +196,7 @@ class TestAccess:
         assert add_advocate(client, draft, advocate.pk, [complainant_id]).status_code == 201
         reader = client_for(other_user)
 
-        assert detail(reader, draft, document["case_document_id"]).status_code == 200
-        assert stream(reader, draft, document["case_document_id"]).status_code == 200
+        assert reads(reader, draft, document["case_document_id"]) == ALLOWED
 
     def test_the_accused_is_told_it_does_not_exist_before_registration(
         self, client, client_for, other_user, draft, document
@@ -182,14 +206,12 @@ class TestAccess:
         link_role(draft, ParticipantRole.ACCUSED, other_user)
         reader = client_for(other_user)
 
-        assert detail(reader, draft, document["case_document_id"]).status_code == 404
-        assert stream(reader, draft, document["case_document_id"]).status_code == 404
+        assert reads(reader, draft, document["case_document_id"]) == NOT_FOUND
 
     def test_anyone_else_is_told_it_does_not_exist(self, client_for, other_user, draft, document):
         reader = client_for(other_user)
 
-        assert detail(reader, draft, document["case_document_id"]).status_code == 404
-        assert stream(reader, draft, document["case_document_id"]).status_code == 404
+        assert reads(reader, draft, document["case_document_id"]) == NOT_FOUND
 
 
 class TestStream:

@@ -278,6 +278,10 @@ GET /cases/{case_id}/case-documents?document_type={type}
 
 Used for in-step previews and completeness checks.
 
+The list, the detail and the stream below share one access rule: whoever may
+read the case (`require_case_viewer`, the "Read the filing" row of §9.6). A
+caller who can open one document can list them all, and the reverse.
+
 ```
 GET /cases/{case_id}/case-documents/{case_document_id}
 ```
