@@ -250,7 +250,7 @@ class CaseDocumentUploadSerializer(serializers.Serializer):
 
 
 class CaseDocumentUpdateSerializer(PartialUpdateSerializer):
-    """Body of PATCH /case-documents/{id} (spec 0021 §3.3).
+    """Body of PATCH /cases/{case_id}/case-documents/{id} (spec 0021 §3.3).
 
     The file and the document type cannot change. ``null`` removes a link or a
     detail.
@@ -265,7 +265,7 @@ class CaseDocumentUpdateSerializer(PartialUpdateSerializer):
 
 
 class CaseDocumentReplaceSerializer(serializers.Serializer):
-    """Multipart body of POST /case-documents/{id}/replace; the new file keeps the old one's type."""
+    """Multipart body of POST /cases/{case_id}/case-documents/{id}/replace; the new file keeps the old one's type."""
 
     file = UploadField()
 
@@ -323,7 +323,7 @@ class EvidenceCreateSerializer(BlankAsNotGivenMixin, serializers.Serializer):
 
 
 class EvidenceUpdateSerializer(PartialUpdateSerializer):
-    """Body of PATCH /case-evidence/{id}: either field, or both.
+    """Body of PATCH /cases/{case_id}/case-evidence/{id}: either field, or both.
 
     ``case_document_id`` links an uploaded document to the evidence, or unlinks
     it when ``null``; leaving it out keeps the current link. The evidence type
@@ -878,7 +878,7 @@ class RepresentationSerializer(serializers.ModelSerializer):
 
 
 class ParticipantUpdateSerializer(ContactListsSerializer, PartialUpdateSerializer):
-    """Body of PATCH /case-participants/{id} (spec 0021 §4.1).
+    """Body of PATCH /cases/{case_id}/case-participants/{id} (spec 0021 §4.1).
 
     Changes the case's copy of the party's details; the institution row is
     never changed, and the person only by ``disability_status``. The role and

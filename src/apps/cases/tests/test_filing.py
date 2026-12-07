@@ -35,7 +35,7 @@ from apps.files.tests.factories import make_file
 from apps.parties.models import Institution, Person
 from apps.parties.tests.factories import ADDRESS_DEFAULTS
 
-from .conftest import CHEQUE_INFO, DEMAND_NOTICE_INFO, RETURN_MEMO_INFO, error_codes
+from .conftest import CHEQUE_INFO, DEMAND_NOTICE_INFO, RETURN_MEMO_INFO, error_codes, item_url
 from .fees_factories import pay_demand, record_paid_bill
 from .test_api import add_cheque, add_evidence, put_section, upload
 from .test_participants import (
@@ -649,7 +649,7 @@ class TestPartialDraft:
         make_complete_case(client, draft, pdf)
         accused = CaseParticipant.objects.get(case_id=draft, role=ParticipantRole.ACCUSED)
         no_police_station = {k: v for k, v in ADDRESS_DEFAULTS.items() if k != "police_station"}
-        url = reverse("case-participant-detail", args=[accused.pk])
+        url = item_url("case-participant-detail", accused.pk)
         assert (
             client.patch(url, {"addresses": [no_police_station]}, format="json").status_code == 200
         )
@@ -758,7 +758,7 @@ class TestValidate:
 
     def test_a_party_in_person_needs_their_affidavit(self, client, draft, pdf):
         complainant = make_complete_case(client, draft, pdf)
-        url = reverse("case-participant-detail", args=[complainant["case_participant_id"]])
+        url = item_url("case-participant-detail", complainant["case_participant_id"])
         client.patch(url, {"party_in_person_affidavit": None}, format="json")
 
         body = validate(client, draft)
@@ -900,7 +900,7 @@ class TestValidate:
         ]
 
         scan = upload(client, draft, pdf, SCAN_TYPES[evidence_type]).json()
-        url = reverse("case-evidence-detail", args=[second["case_evidence_id"]])
+        url = item_url("case-evidence-detail", second["case_evidence_id"])
         linked = client.patch(url, {"case_document_id": scan["case_document_id"]}, format="json")
         assert linked.status_code == 200, linked.json()
         assert validate(client, draft)["is_valid"] is True
@@ -1066,7 +1066,7 @@ class TestValidate:
         }
         undelivered.pop("delivery_date")
         response = client.patch(
-            reverse("case-evidence-detail", args=[notice.pk]),
+            item_url("case-evidence-detail", notice.pk),
             {"evidence_info": undelivered},
             format="json",
         )
@@ -1145,7 +1145,7 @@ class TestValidate:
         info = {k: v for k, v in notice.evidence_info.items() if k != "accused_replied"}
         # Saved without it: a draft may be partial.
         response = client.patch(
-            reverse("case-evidence-detail", args=[notice.pk]),
+            item_url("case-evidence-detail", notice.pk),
             {"evidence_info": info},
             format="json",
         )
@@ -1193,7 +1193,7 @@ class TestValidate:
         memo = CaseEvidence.objects.get(case_id=draft, evidence_type="RETURN_MEMO")
         # The cheque is dated 2024-01-15; the memo is another item, so this saves.
         response = client.patch(
-            reverse("case-evidence-detail", args=[memo.pk]),
+            item_url("case-evidence-detail", memo.pk),
             {
                 "evidence_info": {
                     **RETURN_MEMO_INFO,
@@ -1298,7 +1298,7 @@ class TestValidate:
         # The memo is returned 2024-01-22; the notice is dispatched before that.
         notice = CaseEvidence.objects.get(case_id=draft, evidence_type="LEGAL_DEMAND_NOTICE")
         response = client.patch(
-            reverse("case-evidence-detail", args=[notice.pk]),
+            item_url("case-evidence-detail", notice.pk),
             {
                 "evidence_info": {
                     **DEMAND_NOTICE_INFO,
@@ -1445,7 +1445,7 @@ def messages_on(body, participant):
 
 
 def patch_participant(client, participant, body):
-    url = reverse("case-participant-detail", args=[participant["case_participant_id"]])
+    url = item_url("case-participant-detail", participant["case_participant_id"])
     response = client.patch(url, body, format="json")
     assert response.status_code == 200, response.json()
     return response.json()
@@ -1889,9 +1889,7 @@ class TestPoaHoldersAndNumbers:
         assert validate(client, draft)["is_valid"] is True
 
         for mandate_id in holder["poa_mandate_ids"]:
-            assert (
-                client.delete(reverse("poa-mandate-detail", args=[mandate_id])).status_code == 204
-            )
+            assert client.delete(item_url("poa-mandate-detail", mandate_id)).status_code == 204
 
         assert any(
             error["message"].endswith("has no POA holder.")
@@ -1923,7 +1921,7 @@ class TestPoaHoldersAndNumbers:
             f"participants.{holder['case_participant_id']}": ["E07005", "E07005"]
         }
 
-        url = reverse("case-participant-detail", args=[holder["case_participant_id"]])
+        url = item_url("case-participant-detail", holder["case_participant_id"])
         response = client.patch(
             url, {"mobile_numbers": [POA_MOBILE], "age_at_filing": 52}, format="json"
         )
@@ -1932,7 +1930,7 @@ class TestPoaHoldersAndNumbers:
 
     def test_a_complainant_may_not_give_the_accuseds_number(self, client, draft, pdf):
         complainant = make_complete_case(client, draft, pdf)
-        url = reverse("case-participant-detail", args=[complainant["case_participant_id"]])
+        url = item_url("case-participant-detail", complainant["case_participant_id"])
         assert (
             client.patch(url, {"mobile_numbers": [ACCUSED_MOBILE]}, format="json").status_code
             == 200
@@ -1962,7 +1960,7 @@ class TestPoaHoldersAndNumbers:
 
     def test_any_of_a_complainants_numbers_is_compared(self, client, draft, pdf):
         complainant = make_complete_case(client, draft, pdf)
-        url = reverse("case-participant-detail", args=[complainant["case_participant_id"]])
+        url = item_url("case-participant-detail", complainant["case_participant_id"])
         response = client.patch(url, {"mobile_numbers": [MOBILE, ACCUSED_MOBILE]}, format="json")
         assert response.status_code == 200, response.json()
 
@@ -2048,7 +2046,7 @@ class TestPoaHoldersAndNumbers:
         assert holder.json()["person_id"] == second.json()["person_id"]
         # The filer's account holds no age; each role states it.
         for participant in (second.json(), holder.json()):
-            url = reverse("case-participant-detail", args=[participant["case_participant_id"]])
+            url = item_url("case-participant-detail", participant["case_participant_id"])
             assert client.patch(url, {"age_at_filing": 45}, format="json").status_code == 200
         assert validate(client, draft)["is_valid"] is True
 
@@ -2056,7 +2054,7 @@ class TestPoaHoldersAndNumbers:
         complainant = make_complete_case(client, draft, pdf)
         advocate = make_advocate(make_user)
         second = self.add_second_complainant(client, draft, pdf, SECOND_MOBILE)
-        url = reverse("case-participant-detail", args=[second["case_participant_id"]])
+        url = item_url("case-participant-detail", second["case_participant_id"])
         assert client.patch(url, {"is_party_in_person": False}, format="json").status_code == 200
         assert (
             add_advocate(client, draft, advocate.pk, [second["case_participant_id"]]).status_code
@@ -2064,7 +2062,7 @@ class TestPoaHoldersAndNumbers:
         )
         upload(client, draft, pdf, "VAKALATNAMA", case_participant_id=second["case_participant_id"])
         assert validate(client, draft)["is_valid"] is True
-        url = reverse("case-participant-detail", args=[complainant["case_participant_id"]])
+        url = item_url("case-participant-detail", complainant["case_participant_id"])
         number = advocate.user.mobile_number
         assert client.patch(url, {"mobile_numbers": [number]}, format="json").status_code == 200
 
@@ -2100,7 +2098,7 @@ class TestPoaHoldersAndNumbers:
         make_complete_case(client, draft, pdf)
         advocate = make_advocate(make_user)
         second = self.add_second_complainant(client, draft, pdf, SECOND_MOBILE)
-        url = reverse("case-participant-detail", args=[second["case_participant_id"]])
+        url = item_url("case-participant-detail", second["case_participant_id"])
         assert client.patch(url, {"is_party_in_person": False}, format="json").status_code == 200
         assert (
             add_advocate(client, draft, advocate.pk, [second["case_participant_id"]]).status_code
@@ -2126,7 +2124,7 @@ class TestPoaHoldersAndNumbers:
     def test_an_accused_may_not_give_an_advocates_number(self, client, make_user, draft, pdf):
         advocate = self.represented_case(client, make_user, draft, pdf)
         accused = CaseParticipant.objects.get(case_id=draft, role=ParticipantRole.ACCUSED)
-        url = reverse("case-participant-detail", args=[accused.pk])
+        url = item_url("case-participant-detail", accused.pk)
         number = advocate.user.mobile_number
         assert client.patch(url, {"mobile_numbers": [number]}, format="json").status_code == 200
 

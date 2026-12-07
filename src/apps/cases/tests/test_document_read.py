@@ -37,7 +37,7 @@ def uploaded(client, case_id, pdf, document_type="BOUNCED_CHEQUE"):
 
 
 def detail(client, case_id, case_document_id):
-    return client.get(reverse("case-document", args=[case_id, case_document_id]))
+    return client.get(reverse("case-document-detail", args=[case_id, case_document_id]))
 
 
 def stream(client, case_id, case_document_id, **params):
@@ -84,7 +84,7 @@ class TestDetail:
 
     def test_a_removed_document_is_not_found(self, client, draft, document):
         removed = client.delete(
-            reverse("case-document-detail", args=[document["case_document_id"]])
+            reverse("case-document-detail", args=[draft, document["case_document_id"]])
         )
         assert removed.status_code == 204
 
@@ -212,6 +212,19 @@ class TestAccess:
         reader = client_for(other_user)
 
         assert reads(reader, draft, document["case_document_id"]) == NOT_FOUND
+
+    def test_reading_a_document_gives_no_right_to_change_it(
+        self, client_for, scrutiny_staff, establishment, draft, document
+    ):
+        # GET, PATCH and DELETE share one URL; only GET follows the reading rule.
+        file_at(draft, establishment)
+        reader = client_for(scrutiny_staff)
+        url = reverse("case-document-detail", args=[draft, document["case_document_id"]])
+
+        assert reader.get(url).status_code == 200
+        assert reader.patch(url, {"display_name": "Cheque"}, format="json").status_code == 404
+        assert reader.delete(url).status_code == 404
+        assert CaseDocument.objects.get(pk=document["case_document_id"]).is_active
 
 
 class TestStream:

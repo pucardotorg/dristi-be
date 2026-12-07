@@ -33,6 +33,7 @@ from .conftest import (
     RETURN_MEMO_INFO,
     error_codes,
     error_roots,
+    item_url,
 )
 
 pytestmark = pytest.mark.django_db
@@ -424,7 +425,7 @@ class TestDocuments:
     def test_delete_is_soft(self, client, draft, pdf):
         document_id = upload(client, draft, pdf).json()["case_document_id"]
 
-        response = client.delete(reverse("case-document-detail", args=[document_id]))
+        response = client.delete(item_url("case-document-detail", document_id))
 
         assert response.status_code == 204
         assert client.get(reverse("case-document-list", args=[draft])).json()["count"] == 0
@@ -439,7 +440,7 @@ class TestDocuments:
 
         assert outsider.get(reverse("case-document-list", args=[draft])).status_code == 404
         assert upload(outsider, draft, pdf).status_code == 404
-        detail = reverse("case-document-detail", args=[document_id])
+        detail = item_url("case-document-detail", document_id)
         assert outsider.delete(detail).status_code == 404
 
 
@@ -809,7 +810,7 @@ class TestEvidence:
         assert [first.json()["ordinal"], second.json()["ordinal"]] == [1, 2]
 
         evidence_id = first.json()["case_evidence_id"]
-        detail = reverse("case-evidence-detail", args=[evidence_id])
+        detail = item_url("case-evidence-detail", evidence_id)
         changed = {**CHEQUE_INFO, "amount": 75000}
         patched = client.patch(detail, {"evidence_info": changed}, format="json")
         assert patched.status_code == 200
@@ -839,7 +840,7 @@ class TestEvidence:
         assert response.json()["case_document_id"] is None
 
         patched = client.patch(
-            reverse("case-evidence-detail", args=[response.json()["case_evidence_id"]]),
+            item_url("case-evidence-detail", response.json()["case_evidence_id"]),
             {"evidence_info": {"bank_name": "", "bank_branch": "Kochi"}},
             format="json",
         )
@@ -909,7 +910,7 @@ class TestEvidence:
             format="json",
         )
         assert response.status_code == 201, response.json()
-        url = reverse("case-evidence-detail", args=[response.json()["case_evidence_id"]])
+        url = item_url("case-evidence-detail", response.json()["case_evidence_id"])
         message = "Legal demand notice #1: 'nature_of_debt_other' is a required property"
         assert message in validation_messages(client, draft, "evidence.LEGAL_DEMAND_NOTICE")
 
@@ -1043,7 +1044,7 @@ class TestEvidence:
         evidence_id = missing.json()["case_evidence_id"]
         completed = {**undelivered, "return_date": "2024-02-10", "non_delivery_reason": "UNCLAIMED"}
         response = client.patch(
-            reverse("case-evidence-detail", args=[evidence_id]),
+            item_url("case-evidence-detail", evidence_id),
             {"evidence_info": completed},
             format="json",
         )
@@ -1161,7 +1162,7 @@ class TestEvidence:
         ]
 
         response = client.patch(
-            reverse("case-evidence-detail", args=[evidence_id]),
+            item_url("case-evidence-detail", evidence_id),
             {"evidence_info": {**RETURN_MEMO_INFO, "return_date": "2024-01-01"}},
             format="json",
         )
@@ -1188,7 +1189,7 @@ class TestEvidence:
         evidence_id = add_cheque(client, draft).json()["case_evidence_id"]
 
         response = client.patch(
-            reverse("case-evidence-detail", args=[evidence_id]),
+            item_url("case-evidence-detail", evidence_id),
             {"evidence_info": {"cheque_number": "1"}},
             format="json",
         )
@@ -1215,7 +1216,7 @@ class TestEvidence:
     def test_other_users_cannot_reach_evidence(self, client, client_for, other_user, draft):
         evidence_id = add_cheque(client, draft).json()["case_evidence_id"]
         outsider = client_for(other_user)
-        detail = reverse("case-evidence-detail", args=[evidence_id])
+        detail = item_url("case-evidence-detail", evidence_id)
 
         assert outsider.get(reverse("case-evidence-list", args=[draft])).status_code == 404
         assert (

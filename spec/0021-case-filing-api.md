@@ -303,7 +303,7 @@ the same access rule. Sent `inline` so the browser can show a PDF or image;
 ### 3.3 Change or Delete Document
 
 ```
-PATCH /case-documents/{case_document_id}
+PATCH /cases/{case_id}/case-documents/{case_document_id}
 ```
 
 Changes a document's links and details without uploading the file again, for
@@ -327,14 +327,13 @@ or to correct an "Other document"'s name. Any of these may be sent:
 **Response (200 OK):** the document, as in §3.1.
 
 ```
-DELETE /case-documents/{case_document_id}
+DELETE /cases/{case_id}/case-documents/{case_document_id}
 ```
 
 **Response (204 No Content)**
 
-The document is addressed by its own id, which is unique across cases; the
-owning case is found through it. A document on a case the caller did not
-create returns 404.
+The document is addressed under its case. A document of another case, or on
+a case the caller did not create, returns 404.
 
 **Implementation:**
 Soft delete: sets `is_active = false`. The underlying `document` row is not deleted (spec 0017 §8.4). Evidence linked to the document is unlinked (`case_document_id` set to null) in the same transaction, so no evidence points at a document that is no longer part of the case.
@@ -342,7 +341,7 @@ Soft delete: sets `is_active = false`. The underlying `document` row is not dele
 ### 3.3a Replace Document
 
 ```
-POST /case-documents/{case_document_id}/replace
+POST /cases/{case_id}/case-documents/{case_document_id}/replace
 Content-Type: multipart/form-data
 
 file: <binary>
@@ -396,7 +395,7 @@ Complainants, accused, witnesses and POA holders are all rows in `case_participa
 
 ![Parties sequence](../docs/sequence-diagrams/0021-case-filing-api/parties.svg)
 
-Adding a party uses a **per-role endpoint** under the case, for frontend clarity (see §9.2). Like documents and evidence, the case id in the path may be a draft session id: adding the first party creates the case (§9.1). Once something exists it is changed by its own id, which is unique across cases, so item endpoints are flat:
+Adding a party uses a **per-role endpoint** under the case, for frontend clarity (see §9.2). Like documents and evidence, the case id in the path may be a draft session id: adding the first party creates the case (§9.1). Once something exists it is changed under its case, by its own id; an id of another case returns 404:
 
 ```
 POST   /cases/{case_id_or_draft_session_id}/complainants
@@ -409,10 +408,10 @@ GET    /cases/{case_id}/participants?role={role}
 GET    /cases/{case_id}/representations
 GET    /cases/{case_id}/poa-mandates
 
-PATCH  /case-participants/{case_participant_id}
-DELETE /case-participants/{case_participant_id}
-DELETE /representations/{representation_id}
-DELETE /poa-mandates/{poa_mandate_id}
+PATCH  /cases/{case_id}/case-participants/{case_participant_id}
+DELETE /cases/{case_id}/case-participants/{case_participant_id}
+DELETE /cases/{case_id}/representations/{representation_id}
+DELETE /cases/{case_id}/poa-mandates/{poa_mandate_id}
 ```
 
 **Rules for every party write:**
@@ -492,7 +491,7 @@ POST /cases/{case_id_or_draft_session_id}/complainants
 
 Exactly one of `person` or `self` describes the individual, and either may be left out when `institution` is given. `designation` is accepted only when both an individual and an institution are given; it is required to file for a complainant's authorised representative (PRD LIT-25a; spec 0020 §4.2; asked for by §6.3, not on save), and optional for a person responsible for an accused institution (PRD ACC-15). `date_of_birth` and `age` are both optional. `person.name` may be left out while drafting; every party but a witness needs a name to file.
 
-`permanent_address` (an address, optional) is accepted only for an individual complainant (`E07023` otherwise): send it when the permanent address differs from their first address (PRD LIT-8, LIT-15). It is the case's, a `PERMANENT_ADDRESS` contact of the participant (spec 0020 §4.6), stored only while it differs from their first address; left out, or equal to the first address, their first address is their permanent address too. The person row, and the participant's other cases, are not changed. PATCH `/case-participants/{id}` may send `permanent_address` for an individual complainant or POA holder; the participant's other contacts and snapshot are unchanged. `null` makes it the participant's first address again (after any change to `addresses` in the same request), as when it is left out on create; for a party with no permanent address, `null` is accepted and changes nothing. It is refused (`E07023`) for any other participant. Like the other contacts it is the case's copy, so it may be changed for a person another user has claimed.
+`permanent_address` (an address, optional) is accepted only for an individual complainant (`E07023` otherwise): send it when the permanent address differs from their first address (PRD LIT-8, LIT-15). It is the case's, a `PERMANENT_ADDRESS` contact of the participant (spec 0020 §4.6), stored only while it differs from their first address; left out, or equal to the first address, their first address is their permanent address too. The person row, and the participant's other cases, are not changed. PATCH `/cases/{case_id}/case-participants/{id}` may send `permanent_address` for an individual complainant or POA holder; the participant's other contacts and snapshot are unchanged. `null` makes it the participant's first address again (after any change to `addresses` in the same request), as when it is left out on create; for a party with no permanent address, `null` is accepted and changes nothing. It is refused (`E07023`) for any other participant. Like the other contacts it is the case's copy, so it may be changed for a person another user has claimed.
 
 **Response (201 Created):**
 ```json
@@ -547,7 +546,7 @@ Exactly one of `person` or `self` describes the individual, and either may be le
 
 7. **Touch the case** (`updated_at`), and clear the preview cache.
 
-**PATCH `/case-participants/{case_participant_id}`:**
+**PATCH `/cases/{case_id}/case-participants/{case_participant_id}`:**
 Updates only the participant's own data. The `person` and `institution` rows are **never** changed by it (spec 0020 §2.5). Any of these may be sent:
 
 ```json
@@ -584,7 +583,7 @@ Updates only the participant's own data. The `person` and `institution` rows are
 - `entity_name_at_filing` is accepted only when the participant has an institution (`E07023` otherwise); `null` or `""` clears it while drafting.
 - `party_in_person_affidavit` (rich text) is accepted only for a complainant (`E07023` otherwise), here and when the complainant is added; `null` clears it, and empty editor output is stored as sent. It is stored whether or not the complainant is party-in-person, and required by the completeness check (§6.3) only when they are. For an institution with no person acting for it, `name_at_filing` and `entity_name_at_filing` are the same value: changing one changes the other.
 
-**DELETE `/case-participants/{case_participant_id}`:**
+**DELETE `/cases/{case_id}/case-participants/{case_participant_id}`:**
 Soft delete: sets `is_active = false`, `end_date = now()`. Then, in the same transaction:
 - the remaining active participants of that role are **renumbered** 1…n, so ordinals stay gap-free (spec 0020 §4.4);
 - the participant's active representations end (`is_active = false`, `to_date = now()`), and so do the mandates in which they are the represented party; removing a POA holder revokes all their mandates;
@@ -660,7 +659,7 @@ POST /cases/{case_id_or_draft_session_id}/witnesses
 
 ```
 POST   /cases/{case_id_or_draft_session_id}/advocates
-DELETE /representations/{representation_id}
+DELETE /cases/{case_id}/representations/{representation_id}
 ```
 
 **POST Request Body:**
@@ -714,7 +713,7 @@ Sets `is_active = false`, `to_date = now()`. Rows are never hard-deleted.
 
 ```
 POST   /cases/{case_id_or_draft_session_id}/poa-holders
-DELETE /poa-mandates/{poa_mandate_id}
+DELETE /cases/{case_id}/poa-mandates/{poa_mandate_id}
 ```
 
 **POST Request Body:**
@@ -769,8 +768,8 @@ Revokes the mandate: `is_active = false`, `revoked_at = now()`. Revoking a holde
 ```
 POST   /cases/{case_id_or_draft_session_id}/evidence
 GET    /cases/{case_id}/evidence?evidence_type={type}
-PATCH  /case-evidence/{case_evidence_id}
-DELETE /case-evidence/{case_evidence_id}
+PATCH  /cases/{case_id}/case-evidence/{case_evidence_id}
+DELETE /cases/{case_id}/case-evidence/{case_evidence_id}
 ```
 
 GET lists the case's active evidence by type, then `ordinal`. `evidence_type`
@@ -780,10 +779,8 @@ as saved and `case_document_id`. Removing evidence does not renumber the rest,
 so an ordinal stays the same for as long as the evidence exists: a cheque, its
 return memo and its demand notice can be paired by it.
 
-Adding and listing evidence happen under the case. Updating and removing one
-piece of evidence use its own id, which is unique across cases; the owning case
-is found through it, and evidence on a case the caller did not create returns
-404.
+Adding, listing, updating and removing evidence all happen under the case.
+Evidence of another case, or on a case the caller did not create, returns 404.
 
 On POST, `evidence_type` is sent in the request body only, never as a query
 parameter. The `evidence_type` query parameter exists on GET, as a filter.
@@ -2090,7 +2087,7 @@ def validate_evidence_info(evidence_type, evidence_info):
 Use optimistic locking on `cases.updated_at`:
 
 ```
-PATCH /case-participants/{participant_id}
+PATCH /cases/{case_id}/case-participants/{participant_id}
 If-Unmodified-Since: Wed, 15 Mar 2024 12:00:00 GMT
 ```
 
@@ -2259,24 +2256,24 @@ row.
 | POST | `/cases/{id}/validate` | Completeness check |
 | POST | `/cases/{id_or_draft}/case-documents` | Upload document (creates case if first action) |
 | GET | `/cases/{id}/case-documents?document_type=` | List documents |
-| GET | `/cases/{id}/case-documents/{case_document_id}` | One document's details |
-| GET | `/cases/{id}/case-documents/{case_document_id}/stream` | Stream the uploaded file |
-| DELETE | `/case-documents/{case_document_id}` | Remove document |
+| GET | `/cases/{case_id}/case-documents/{case_document_id}` | One document's details |
+| GET | `/cases/{case_id}/case-documents/{case_document_id}/stream` | Stream the uploaded file |
+| DELETE | `/cases/{case_id}/case-documents/{case_document_id}` | Remove document |
 | POST | `/cases/{id_or_draft}/complainants` | Add complainant (creates case if first action) |
 | POST | `/cases/{id_or_draft}/accused` | Add accused (creates case if first action) |
 | POST | `/cases/{id_or_draft}/witnesses` | Add witness (creates case if first action) |
 | POST | `/cases/{id_or_draft}/poa-holders` | Add POA holder and their mandates (creates case if first action) |
 | GET | `/cases/{id}/participants?role=` | List participants, optionally of one role |
-| PATCH | `/case-participants/{participant_id}` | Update a participant's case data (never the person) |
-| DELETE | `/case-participants/{participant_id}` | Remove a participant (soft); renumbers that role |
+| PATCH | `/cases/{case_id}/case-participants/{participant_id}` | Update a participant's case data (never the person) |
+| DELETE | `/cases/{case_id}/case-participants/{participant_id}` | Remove a participant (soft); renumbers that role |
 | POST | `/cases/{id_or_draft}/advocates` | Add an advocate for one or more clients (creates case if first action) |
 | GET | `/cases/{id}/representations` | List advocates and their clients |
-| DELETE | `/representations/{representation_id}` | End a representation |
+| DELETE | `/cases/{case_id}/representations/{representation_id}` | End a representation |
 | GET | `/cases/{id}/poa-mandates` | List POA mandates |
-| DELETE | `/poa-mandates/{mandate_id}` | Revoke a mandate |
+| DELETE | `/cases/{case_id}/poa-mandates/{mandate_id}` | Revoke a mandate |
 | POST | `/cases/{id_or_draft}/evidence` | Add evidence (creates case if first action) |
-| PATCH | `/case-evidence/{case_evidence_id}` | Update evidence |
-| DELETE | `/case-evidence/{case_evidence_id}` | Remove evidence |
+| PATCH | `/cases/{case_id}/case-evidence/{case_evidence_id}` | Update evidence |
+| DELETE | `/cases/{case_id}/case-evidence/{case_evidence_id}` | Remove evidence |
 | GET | `/cases/{id}/evidence?evidence_type=` | List evidence, of one type or several (comma-separated) |
 | PUT | `/cases/{id_or_draft}/details/{section}` | Update case details (creates case if first action) |
 | GET | `/cases/{id}/details/{section}` | Get one details section |
