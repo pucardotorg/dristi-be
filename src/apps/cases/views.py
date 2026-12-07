@@ -24,6 +24,7 @@ from apps.api import errors as api_errors
 from apps.api.schema import error_responses
 from apps.payments import errors as payment_errors
 from apps.pdf import errors as pdf_errors
+from apps.users import errors as user_errors
 
 from . import errors
 from .access import require_case_viewer
@@ -70,6 +71,7 @@ from .serializers import (
     ParticipantUpdateSerializer,
     PhysicalSignCodeSerializer,
     PhysicalSignConfirmSerializer,
+    PhysicalSignResendSerializer,
     PhysicalUploadRequestSerializer,
     PoaHolderCreatedSerializer,
     PoaHolderCreateSerializer,
@@ -1373,6 +1375,51 @@ class PhysicalSignSendCodeView(APIView):
         )
         try:
             physical_sign.send_code(case_id, participant_id)
+        except ResendTooSoonError as exc:
+            raise OTPResendThrottled(wait=exc.retry_after) from exc
+        return Response(
+            {"detail": "A code has been sent to the signatory's mobile number."},
+            status=status.HTTP_202_ACCEPTED,
+        )
+
+
+@extend_schema(tags=TAGS)
+class PhysicalSignResendView(APIView):
+    """POST /cases/{case_id}/physical-sign/resend — the filing side resends a signatory's SMS.
+
+    For a signatory whose SMS never arrived, who has no link to ask from
+    (``send-otp``). Their own link and a fresh code go to the number entered
+    for them; the response holds neither.
+    """
+
+    parser_classes = JSON_ONLY
+
+    @extend_schema(
+        tags=TAGS,
+        request=PhysicalSignResendSerializer,
+        responses={
+            202: None,
+            **error_responses(
+                errors.SIGN_CONFIRMATION_INVALID.example(field="case_participant_id"),
+                errors.SIGNED_COPY_NOT_UPLOADED,
+                errors.ALREADY_CONFIRMED,
+                errors.WRONG_SIGNING_OPTION,
+                errors.INVALID_STATUS_TRANSITION,
+                user_errors.OTP_RESEND_TOO_SOON,
+            ),
+        },
+    )
+    def post(self, request, case_id):
+        """Send the signatory their link and a new code; nothing else changes."""
+        from apps.users.services.otp import ResendTooSoonError
+        from apps.users.views import OTPResendThrottled
+
+        serializer = PhysicalSignResendSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            physical_sign.resend_code(
+                case_id, request.user, str(serializer.validated_data["case_participant_id"])
+            )
         except ResendTooSoonError as exc:
             raise OTPResendThrottled(wait=exc.retry_after) from exc
         return Response(

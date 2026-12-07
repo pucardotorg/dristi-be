@@ -210,6 +210,31 @@ def send_code(case_id, case_participant_id):
     return package
 
 
+def resend_code(case_id, user, case_participant_id):
+    """Send one signatory their confirmation SMS again, at the filing side's request.
+
+    For a signatory who has no link to ask from (``send_code``): the first SMS
+    never arrived, or was lost. The same SMS as at upload, their own link and
+    a fresh code for the current copy, to the number entered for them, so they
+    still confirm on their own device (``SIG-05``); nothing else changes, not
+    the copy nor anyone's confirmation. ``ResendTooSoonError`` inside the
+    number's cooldown, as ``send_code``.
+    """
+    require_case_editor(case_id, user, editable=False)
+    case, package, row = _signatory(case_id, case_participant_id, field="case_participant_id")
+    if case_participant_id in package.physical_confirmed:
+        raise BusinessError(errors.ALREADY_CONFIRMED)
+    _send_code(case, row, scope=_code_scope(case, package.current_file_id))
+    # Never the code, nor the link: they are the signatory's alone.
+    logger.info(
+        "event=PHYSICAL_SIGN_CODE_RESENT case=%s participant=%s by=%s",
+        case.pk,
+        case_participant_id,
+        user.pk,
+    )
+    return package
+
+
 def confirm(case_id, case_participant_id, otp):
     """Confirm a signatory's signature on the uploaded copy with their code.
 
@@ -269,14 +294,18 @@ def confirm(case_id, case_participant_id, otp):
     return case, package
 
 
-def _signatory(case_id, case_participant_id):
-    """Return ``(case, package, signatory row)`` for a signatory of a physical case."""
+def _signatory(case_id, case_participant_id, field="token"):
+    """Return ``(case, package, signatory row)`` for a signatory of a physical case.
+
+    ``field`` names where the request said who the signatory is: the link's
+    ``token``, or the filing side's ``case_participant_id``.
+    """
     from ..models import Case
 
     case = Case.objects.filter(pk=case_id).first()
     if case is None:
         raise errors.SIGN_CONFIRMATION_INVALID.validation_error(
-            {"token": [errors.SIGN_CONFIRMATION_INVALID.message]}
+            {field: [errors.SIGN_CONFIRMATION_INVALID.message]}
         )
     _physical_case(case)
     package = _open_package(case)
@@ -285,7 +314,7 @@ def _signatory(case_id, case_participant_id):
     row = next((r for r in package.signatories if r["key"] == case_participant_id), None)
     if row is None:
         raise errors.SIGN_CONFIRMATION_INVALID.validation_error(
-            {"token": [errors.SIGN_CONFIRMATION_INVALID.message]}
+            {field: [errors.SIGN_CONFIRMATION_INVALID.message]}
         )
     return case, package, row
 

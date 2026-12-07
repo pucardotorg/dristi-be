@@ -1826,6 +1826,26 @@ package (`signing_option`). Every party signs the same way (efiling `SIG-04`):
      proves the number, `SIG-05`): `POST /cases/{id}/physical-sign/confirm/`
      `{"token", "otp"}`. A new code:
      `POST /cases/{id}/physical-sign/send-otp/` `{"token"}`.
+  3a. **A signatory with no link** (their SMS never arrived: wrong number, gateway
+     failure, or skipped inside the number's 30-second resend window at upload)
+     cannot ask with `send-otp`. The filing side resends it:
+     `POST /cases/{id}/physical-sign/resend/` `{"case_participant_id"}` → `202`.
+     * **Who to resend to.** The frontend takes the id from the signing
+       package's `signatories[]`, the same rows as the eSign screen. Each row's
+       `confirmed` says whether that signatory has confirmed (null on a digital
+       case); a row with `confirmed: false` can be resent to.
+     * **What is sent.** That signatory's own link and a fresh code for the
+       current copy, to the number entered for them (the same SMS as at upload).
+     * **What is not changed.** The copy, other signatories and confirmations
+       already made stay as they are; no new upload is needed.
+     * **Nothing in the response.** It never holds the token or the code, so
+       the signatory still confirms on their own device (`SIG-05`).
+     * **Refusals.**
+       * `409 E07047`: that signatory has already confirmed.
+       * `429 E01005`: inside the number's resend window (with `Retry-After`).
+       * `400 E07046` on `case_participant_id`: not a signatory.
+       * `409 E07044` / `E07045` / `E07004`: as for `send-otp`.
+       * `404`: off the filing side.
   4. When the last signatory confirms, every signatory counts as signed and the
      case moves to `PENDING_PAYMENT` in the same transaction, through the same
      entry to payment as the last digital signature (`filing.enter_payment`).
@@ -2211,6 +2231,8 @@ their own actions (spec 0024, `scrutiny.*`, `registration.*`).
 | Check and move on | `POST cases/{id}/validate/`, `submit-for-signing/`, `submit-for-payment/`, `submit-for-scrutiny/`, `return-to-draft/` | ✓ | ✓ | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E07004`; `400 E07005`, `E07006`; `409 E07039` | `LIFE-13`, `SIG-07`, §4 |
 | Prepare the copy to sign | `POST cases/{id}/complaint-pdf/` | ✓ | ✓ | ✗ | ✗ | ✗ | ✗ | `404 E00105`; `409 E07004` | `SIG-03` |
 | Open the copy being signed | `GET cases/{id}/complaint-pdf/signing/` | ✓; also a signatory with no account yet, matched by the number entered for them (`signing.signer_q`, efiling §18) | ✓ | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105` | `SIG-03` |
+| Sign on paper | `POST cases/{id}/signing-option/physical/`, `complaint-pdf/physical-upload/`, `physical-sign/resend/` | ✓ | ✓ | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E07004`, `E07044`, `E07045`, `E07047`; `400 E07046`; `429 E01005` | `SIG-01/02`, `SIG-05`, `SIG-10` |
+| Confirm a paper signature | `POST cases/{id}/physical-sign/send-otp/`, `physical-sign/confirm/` | open, no login: the signatory's link `token` and phone code (`SIG-05`) | — | — | — | — | — | `400 E07046`; `409 E07044`, `E07045`, `E07047`; `429 E01005` | `SIG-05` |
 | Record a signature | `POST cases/{id}/participants/{id}/sign/` | ✓ for a complainant or PoA holder, whose own e-sign made the signature (the e-sign authorizer lets only them sign) | ✓ records it; never signs for the client (§8) | ✗ | ✗ | ✗ (never signs, `ROLE-08`) | ✗ | `404 E00105`; `409 E07004`; `400 E07008`, `E07027`; `409 E07007` | `SIG-03`, `ROLE-08` |
 | Read the corrections and timeline | `GET cases/{id}/corrections/`, `scrutiny-history/` (spec 0024 #7.5, #7.6) | ✓ | ✓ | ✗ | ✗ | ✗ (as advocate) | R | `404 E00105` | `SCR-*`, 0024 §8.4 |
 | Answer the corrections | `POST cases/{id}/corrections/{flag_id}/explain/`, `corrections/submit/` | ✓ in `PENDING_CORRECTION` | ✓ in `PENDING_CORRECTION` | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E09001`; `409 E09012` | `SCR-*` |
@@ -2282,6 +2304,11 @@ row.
 | GET | `/cases/{id}/affidavit` | Get the case's affidavit |
 | POST | `/cases/{id}/submit-for-signing` | Advance to signing |
 | POST | `/cases/{id}/participants/{id}/sign` | Record signature |
+| POST | `/cases/{id}/signing-option/physical` | Switch a case pending signature to signing on paper |
+| POST | `/cases/{id}/complaint-pdf/physical-upload` | Upload the physically signed copy; SMS every signatory |
+| POST | `/cases/{id}/physical-sign/resend` | Filing side: resend one signatory their SMS (link and a fresh code) |
+| POST | `/cases/{id}/physical-sign/send-otp` | Signatory, from their link: a new code |
+| POST | `/cases/{id}/physical-sign/confirm` | Signatory, from their link: confirm with the code |
 | POST | `/cases/{id}/submit-for-payment` | Move to payment and raise the bill (also done by the last signature) |
 | POST | `/cases/{id}/submit-for-scrutiny` | File a paid case (also done by payment) |
 | GET | `/cases/{id}/fees` | The filing bill, line by line, and the demand to pay (§8.1) |

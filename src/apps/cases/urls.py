@@ -51,6 +51,11 @@ urlpatterns = [
         name="case-physical-sign-send-otp",
     ),
     path(
+        "cases/<uuid:case_id>/physical-sign/resend/",
+        views.PhysicalSignResendView.as_view(),
+        name="case-physical-sign-resend",
+    ),
+    path(
         "cases/<uuid:case_id>/physical-sign/confirm/",
         views.PhysicalSignConfirmView.as_view(),
         name="case-physical-sign-confirm",
