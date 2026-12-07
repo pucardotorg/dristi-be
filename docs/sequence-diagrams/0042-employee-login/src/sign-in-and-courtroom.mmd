@@ -1,0 +1,54 @@
+sequenceDiagram
+    autonumber
+    actor E as Employee
+    participant FE as Frontend
+    participant BE as Backend
+
+    Note over E,BE: Spec 0042 §4, §6. The same login as citizens (spec 0005), with a session cookie + X-CSRFToken on writes.
+
+    E->>FE: Mobile number, Continue
+    alt Password
+        FE->>BE: POST /sessions/<br/>{mobile_number, password}
+    else OTP
+        FE->>BE: POST /auth/otp/request/<br/>{mobile_number, purpose: login}
+        BE-->>FE: 202 sent / 429 too soon
+        FE->>BE: POST /sessions/<br/>{mobile_number, otp}
+    end
+
+    alt Wrong credentials or account deactivated
+        BE-->>FE: 401 E01003, no session
+    else Employee
+        BE-->>FE: 200 + session cookie<br/>{user_id, is_employee: true, registration_status: COMPLETE,<br/>approval_status: null, next: null}
+        Note over FE,BE: next is never "terms" for an employee (§4):<br/>no registration wizard, no terms screen
+    end
+
+    FE->>BE: GET /court-roles/me/
+    BE-->>FE: 200 {establishments: [{id, name, actions,<br/>courtrooms: [{id, name, roles: [{code, name}], actions}]}]}
+    alt No establishments
+        FE-->>E: No court access yet: ask the administrator for a role
+    else One courtroom
+        FE-->>E: Employee home for that courtroom
+    else Several courtrooms
+        FE-->>E: Courtroom choice
+        E->>FE: Pick a courtroom
+    end
+    Note over FE,BE: The chosen courtroom is held by the client (§6), never sent as state.<br/>Show actions from `actions`, roles are labels only (RLE-08).
+
+    E->>FE: Open a court screen
+    FE->>BE: e.g. GET /scrutiny/, GET /registration/,<br/>GET /diary-entries/?court={courtroom_id}
+    alt Holds the action there
+        BE-->>FE: 200
+    else Does not
+        BE-->>FE: 403 E09008 (scrutiny, registration) / E14019 (orders)
+    end
+    Note over FE,BE: Hearings still check Django groups (hearings ports placeholder),<br/>not court roles: 403 E10018 until the employee is in a hearing group
+
+    opt Page reload
+        FE->>BE: GET /users/me/
+        BE-->>FE: 200 {id, name, is_employee: true, has_current_terms: false, ...}
+        Note over FE,BE: Route on is_employee. has_current_terms is a plain fact,<br/>not a gate for employees. GET /users/me/ has no next.
+    end
+
+    E->>FE: Sign out
+    FE->>BE: DELETE /sessions/
+    BE-->>FE: 204
