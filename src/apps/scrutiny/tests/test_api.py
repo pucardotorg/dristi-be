@@ -323,7 +323,7 @@ def test_filer_corrects_through_the_filing_endpoints(case, officer, filer, docum
     )[0]
     client_for(officer).post(url(case, "send-back"))
     client = client_for(filer)
-    evidence_url = f"/api/v1/case-evidence/{cheque.pk}/"
+    evidence_url = f"/api/v1/cases/{case.pk}/case-evidence/{cheque.pk}/"
 
     response = client.patch(
         evidence_url,
@@ -339,7 +339,9 @@ def test_filer_corrects_through_the_filing_endpoints(case, officer, filer, docum
     )
     assert response.status_code == 200
     upload = SimpleUploadedFile("affidavit.pdf", b"%PDF-1.4 fake", "application/pdf")
-    response = client.post(f"/api/v1/case-documents/{document.pk}/replace/", {"file": upload})
+    response = client.post(
+        f"/api/v1/cases/{case.pk}/case-documents/{document.pk}/replace/", {"file": upload}
+    )
     assert response.status_code == 201
     new_document_id = response.json()["case_document_id"]
 

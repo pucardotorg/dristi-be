@@ -769,7 +769,7 @@ the scope and refuse the rest with the cases module's own
 unflagged one may not. The case type translates each write into these refs
 (0021 §7): a value with no field id of its own, a party, and adding or removing
 an item need their whole section open. A document is replaced through
-`POST /case-documents/{id}/replace` (0021 §3.3a).
+`POST /cases/{case_id}/case-documents/{id}/replace` (0021 §3.3a).
 
 #### 5.2 Responses
 

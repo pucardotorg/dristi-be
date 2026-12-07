@@ -20,7 +20,7 @@ from apps.cases.models import (
 from apps.files.models import File
 from apps.parties.tests.factories import make_institution, make_person
 
-from .conftest import CHEQUE_INFO, error_codes
+from .conftest import CHEQUE_INFO, error_codes, item_url
 
 pytestmark = pytest.mark.django_db
 
@@ -91,7 +91,7 @@ class TestSubmittedCasesAreReadOnly:
         assert upload(client, submitted["case"], pdf()).status_code == 409
 
     def test_cannot_remove_a_document(self, client, submitted):
-        url = reverse("case-document-detail", args=[submitted["document"]])
+        url = item_url("case-document-detail", submitted["document"])
 
         assert client.delete(url).status_code == 409
         assert CaseDocument.objects.get(pk=submitted["document"]).is_active
@@ -100,7 +100,7 @@ class TestSubmittedCasesAreReadOnly:
         assert add_cheque(client, submitted["case"]).status_code == 409
 
     def test_cannot_change_evidence(self, client, submitted):
-        url = reverse("case-evidence-detail", args=[submitted["evidence"]])
+        url = item_url("case-evidence-detail", submitted["evidence"])
         changed = {**CHEQUE_INFO, "amount": 1}
 
         response = client.patch(url, {"evidence_info": changed}, format="json")
@@ -110,7 +110,7 @@ class TestSubmittedCasesAreReadOnly:
         assert CaseEvidence.objects.get(pk=submitted["evidence"]).evidence_info == CHEQUE_INFO
 
     def test_cannot_remove_evidence(self, client, submitted):
-        url = reverse("case-evidence-detail", args=[submitted["evidence"]])
+        url = item_url("case-evidence-detail", submitted["evidence"])
 
         assert client.delete(url).status_code == 409
         assert CaseEvidence.objects.get(pk=submitted["evidence"]).is_active
@@ -271,7 +271,7 @@ class TestRemovingADocumentUnlinksEvidence:
             "case_evidence_id"
         ]
 
-        client.delete(reverse("case-document-detail", args=[document_id]))
+        client.delete(item_url("case-document-detail", document_id))
 
         assert CaseEvidence.objects.get(pk=evidence_id).case_document_id is None
 
@@ -284,9 +284,7 @@ class TestLinkingADocumentLater:
         return add_cheque(client, draft).json()["case_evidence_id"]
 
     def patch(self, client, evidence_id, body):
-        return client.patch(
-            reverse("case-evidence-detail", args=[evidence_id]), body, format="json"
-        )
+        return client.patch(item_url("case-evidence-detail", evidence_id), body, format="json")
 
     def test_link_a_document(self, client, draft, pdf, evidence_id):
         document_id = upload(client, draft, pdf()).json()["case_document_id"]
@@ -339,7 +337,7 @@ class TestEveryWriteTouchesTheCase:
         evidence_id = CaseEvidence.objects.get(case_id=case_id).pk
         before = self.updated_at(case_id)
         client.patch(
-            reverse("case-evidence-detail", args=[evidence_id]),
+            item_url("case-evidence-detail", evidence_id),
             {"evidence_info": {**CHEQUE_INFO, "amount": 2}},
             format="json",
         )
@@ -348,14 +346,14 @@ class TestEveryWriteTouchesTheCase:
     def test_removing_evidence(self, client, case_id):
         evidence_id = CaseEvidence.objects.get(case_id=case_id).pk
         before = self.updated_at(case_id)
-        client.delete(reverse("case-evidence-detail", args=[evidence_id]))
+        client.delete(item_url("case-evidence-detail", evidence_id))
         assert self.updated_at(case_id) > before
 
     def test_uploading_and_removing_a_document(self, client, case_id, pdf):
         before = self.updated_at(case_id)
         document_id = upload(client, case_id, pdf()).json()["case_document_id"]
         after_upload = self.updated_at(case_id)
-        client.delete(reverse("case-document-detail", args=[document_id]))
+        client.delete(item_url("case-document-detail", document_id))
 
         assert before < after_upload < self.updated_at(case_id)
 
@@ -375,7 +373,7 @@ class TestHistory:
     def test_evidence_changes_are_kept(self, client, draft):
         evidence_id = add_cheque(client, draft).json()["case_evidence_id"]
         client.patch(
-            reverse("case-evidence-detail", args=[evidence_id]),
+            item_url("case-evidence-detail", evidence_id),
             {"evidence_info": {**CHEQUE_INFO, "amount": 75000}},
             format="json",
         )
@@ -401,7 +399,7 @@ class TestHistory:
 
     def test_document_removal_is_kept(self, client, draft, pdf):
         document_id = upload(client, draft, pdf()).json()["case_document_id"]
-        client.delete(reverse("case-document-detail", args=[document_id]))
+        client.delete(item_url("case-document-detail", document_id))
 
         states = [
             version.is_active
