@@ -87,6 +87,22 @@ def test_a_second_replacement_is_recorded(case, officer, filer, document, in_mem
     assert [response.document_id for response in flag.responses.all()] == [first.pk, second.pk]
 
 
+def test_a_replacement_after_an_explanation_is_recorded(
+    case, officer, filer, document, in_memory_files
+):
+    flag = flag_document(case, officer, document)
+    rounds.send_back(case.pk, officer)
+    first = replace(document.pk, filer)
+    responses.explain(case.pk, flag.pk, filer, "This is the clearest scan.")
+    second = replace(first.pk, filer)
+    assert [response.kind for response in flag.responses.all()] == [
+        ResponseKind.REUPLOADED,
+        ResponseKind.EXPLAINED,
+        ResponseKind.REUPLOADED,
+    ]
+    assert flag.responses.last().document_id == second.pk
+
+
 def test_putting_the_flagged_document_back_unanswers_the_flag(
     case, officer, filer, document, in_memory_files
 ):
@@ -316,6 +332,18 @@ def test_a_document_raised_again_targets_the_latest_upload(
     newer = replace(new.pk, filer)
     assert status_of(again) == FlagStatus.RESPONDED
     assert again.responses.get().document_id == newer.pk
+
+
+def test_a_document_explained_after_its_upload_is_raised_again_on_the_upload(
+    case, officer, filer, document, in_memory_files
+):
+    flag = flag_document(case, officer, document)
+    rounds.send_back(case.pk, officer)
+    new = replace(document.pk, filer)
+    responses.explain(case.pk, flag.pk, filer, "This is the clearest scan.")
+    resubmit(case, filer)
+    (again,) = flags.raise_again(case.pk, flag.pk, officer)
+    assert again.target_ref == str(new.pk)
 
 
 def test_a_linked_issue_is_relinked_only_when_raised_again_too(case, officer, filer, document):

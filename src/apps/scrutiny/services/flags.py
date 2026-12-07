@@ -265,7 +265,10 @@ def current_target(flag):
     """Return the flag's target as it stands: a flagged document's latest re-upload, else its own."""
     if flag.target_type != FlagTarget.DOCUMENT:
         return flag.target_ref
-    latest = flag.responses.order_by("-responded_at", "-created_at").first()
-    if latest is not None and latest.kind == ResponseKind.REUPLOADED and latest.document_id:
-        return str(latest.document_id)
-    return flag.target_ref
+    # The last re-upload, not the last response: an explanation after it changes no file.
+    latest = (
+        flag.responses.filter(kind=ResponseKind.REUPLOADED, document_id__isnull=False)
+        .order_by("-responded_at", "-created_at")
+        .first()
+    )
+    return str(latest.document_id) if latest else flag.target_ref
