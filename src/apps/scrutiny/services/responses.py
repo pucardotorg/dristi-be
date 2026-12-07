@@ -48,11 +48,17 @@ def _correction_round(case_id, quiet=False):
     return case, round_
 
 
-def _respond(flag, actor, kind, **fields):
+def _respond(flag, actor, kind, *, whole=False, **fields):
+    """Record ``kind`` on ``flag`` and set its status from it.
+
+    ``whole`` is for a write of a whole party: it carries no value of the
+    flagged field, so it can never be the flagged value put back.
+    """
     response = ScrutinyFlagResponse.objects.create(
         flag=flag, kind=kind, responded_by=actor, responded_at=timezone.now(), **fields
     )
-    flag.status = FlagStatus.RAISED if _undoes(flag, response) else FlagStatus.RESPONDED
+    undone = not whole and _undoes(flag, response)
+    flag.status = FlagStatus.RAISED if undone else FlagStatus.RESPONDED
     flag.save()
     return response
 
@@ -72,12 +78,15 @@ def _blank(value):
     return None if value == "" else value
 
 
-def record_field_change(case_id, field_ref, section, old, new, actor):
+def record_field_change(case_id, field_ref, section, old, new, actor, *, records=()):
     """Record a correction of ``field_ref`` against its raised flag, or the flag on ``section``.
 
     Receiver of ``case_field_changed``. ``field_ref`` is None for a change with
     no field of its own (a party, an item added or removed), which only a
-    section flag answers. A change outside correction is ignored.
+    section flag answers, or, for a party edit, the field flags on the party's
+    ``records``: a party is written whole, so the write cannot say which of its
+    values changed. An advocate has no records; a change to one answers every
+    field flag in ``ADV``. A change outside correction is ignored.
     """
     with transaction.atomic():
         case, round_ = _correction_round(case_id, quiet=True)
@@ -89,6 +98,19 @@ def record_field_change(case_id, field_ref, section, old, new, actor):
             flag = open_flags.filter(target_type=FlagTarget.FIELD, target_ref=field_ref).first()
         if flag is None and section:
             flag = open_flags.filter(target_type=FlagTarget.SECTION, target_ref=section).first()
+        if flag is None and field_ref is None and section in ports.PARTY_SECTIONS:
+            field_flags = open_flags.filter(target_type=FlagTarget.FIELD, section_id=section)
+            if section in ports.RECORD_SECTIONS:
+                field_flags = [
+                    field_flag
+                    for field_flag in field_flags
+                    if ports.split_ref(field_flag.target_ref)[1] in records
+                ]
+            answered = [
+                _respond(field_flag, actor, ResponseKind.CORRECTED, whole=True)
+                for field_flag in field_flags
+            ]
+            return answered[0] if answered else None
         if flag is None:
             return None
         return _respond(flag, actor, ResponseKind.CORRECTED, value_after=new)

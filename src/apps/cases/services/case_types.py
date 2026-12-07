@@ -153,6 +153,8 @@ class PaymentStatus(models.TextChoices):
 # participant role, as ``CaseTypeConfig.correction_sections`` names them.
 DOCUMENTS_PART = "DOCUMENTS"
 ADVOCATES_PART = "ADVOCATES"
+# The case's affidavit (``Case.affidavit``), its one value keyed ``affidavit``.
+AFFIDAVIT_PART = "AFFIDAVIT"
 
 
 @dataclass(frozen=True)
@@ -201,7 +203,8 @@ class CaseTypeConfig:
     cause_of_action_date_key: tuple[str, str] | None = None
     # What the court's correction scope (spec 0024 #5.1) names. Each part of the
     # filing a write changes (an evidence type, a details section, a participant
-    # role, ``DOCUMENTS_PART`` or ``ADVOCATES_PART``) -> the court's section code.
+    # role, ``DOCUMENTS_PART``, ``ADVOCATES_PART`` or ``AFFIDAVIT_PART``) -> the
+    # court's section code.
     correction_sections: dict[str, str] = field(default_factory=dict)
     # (part, key) -> the court's field id, for each value it can flag on its own.
     # An evidence value's ref carries the record index, ``CHQ-3[0]``.
@@ -699,6 +702,7 @@ CASE_TYPES = {
             "jurisdiction_limitation": "JUR",
             "adr_other_prayer": "PRY",
             "WITNESS": "WIT",
+            AFFIDAVIT_PART: "AFF",
             DOCUMENTS_PART: "DCM",
         },
         correction_fields={
@@ -709,6 +713,11 @@ CASE_TYPES = {
             (EvidenceType.LEGAL_DEMAND_NOTICE, "dispatch_date"): "LDN-2",
             (EvidenceType.LEGAL_DEMAND_NOTICE, "delivery_date"): "LDN-6",
             ("jurisdiction_limitation", "cause_of_action_date"): "JUR-9",
+            ("adr_other_prayer", "adr_preference"): "PRY-5",
+            ("adr_other_prayer", "other_details"): "PRY-1",
+            ("adr_other_prayer", "interim_relief"): "PRY-2",
+            ("adr_other_prayer", "final_relief"): "PRY-3",
+            (AFFIDAVIT_PART, "affidavit"): "PRY-4",
         },
     ),
 }

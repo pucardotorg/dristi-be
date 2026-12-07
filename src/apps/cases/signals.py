@@ -9,8 +9,10 @@ from django.dispatch import Signal
 # A value of a case in correction changed. ``field_ref`` is the court's field
 # ref (``CHQ-3[0]``), or None for a change with no field of its own (an item
 # added, removed or changed as a whole); ``section`` is the court's section
-# code it belongs to. Sent with ``case_id``, ``field_ref``, ``section``,
-# ``old``, ``new`` and ``actor``.
+# code it belongs to; ``records`` the record indexes of the party an edit
+# changed (``(1,)`` for accused 2), empty for anything else. Sent with
+# ``case_id``, ``field_ref``, ``section``, ``old``, ``new``, ``actor`` and
+# ``records``.
 case_field_changed = Signal()
 
 # A document of a case in correction was replaced by a new upload. Sent with

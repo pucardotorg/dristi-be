@@ -47,8 +47,8 @@ The court screens make the work concrete.
 | Element | What it shows |
 | --- | --- |
 | Header | filing number, submitted date, parties, *Edit case title* |
-| Fields tab | the filed values by section — Party Details, Case Details, Evidence — each with the document it was read from ("Read from Doc 4, Cheque (front) — MICR band") and, where available, a reading note ("Document shows a different value", "Couldn't read this in the document", "Not in any document", "No postal receipt uploaded") |
-| Bundle tab | the numbered case bundle: generated synopsis, generated complaint, affidavit, cheque, return memo, demand notice, ID card, with a *Poor scan* badge where the upload was flagged |
+| Fields tabs | the filed values in four tabs — **Parties** (complainants with their POA holders, advocates, accused, witnesses: `LIT`, `ADV`, `ACC`, `WIT`), **Case details** (`JUR`, `PRY`), **Evidence** (`CHQ`, `LDN`), **Affidavit** (`AFF`) — each value with the document it was read from ("Read from Doc 4, Cheque (front) — MICR band") and, where available, a reading note ("Document shows a different value", "Couldn't read this in the document", "Not in any document", "No postal receipt uploaded") |
+| Bundle tab | the numbered case bundle: generated synopsis, generated complaint, affidavit, cheque, return memo, demand notice, ID card, with a *Poor scan* badge where the upload was flagged. The complaint and affidavit are pages of the signed complaint; no synopsis is generated yet |
 | Documents tab | the document index |
 | *What to check* | names match across cheque, ID and notice · cheque details match the instrument · notice within 30 days of return memo · filing within limitation or condonation prayed · jurisdiction consistent with addresses · signatures on complaint and affidavit · all documents legible and the right ones |
 | Flag composer | a field or section flag with a *Note for the advocate*; a *Document issue* with *What's wrong* (*Blurry / unreadable*, *Page missing*, *Wrong document*) and a note; *Save both* links a field flag to its document's issue; *Flag the entire document instead* |
@@ -168,7 +168,7 @@ Rules:
 | --- | --- |
 | `selectors.get_case_summaries(case_ids)` | list rows: parties, filing number, case type, advocates, submitted date |
 | `selectors.get_filing_view(case_id)` | the detail's sections, fields, values and source documents (#7.2) |
-| `selectors.get_bundle(case_id)` | numbered bundle: generated synopsis and complaint, active documents, poor-scan marks |
+| `selectors.get_bundle(case_id)` | numbered bundle: generated synopsis, complaint and affidavit, active documents, poor-scan marks. Until the synopsis is generated, the complaint and its affidavit are the latest non-superseded signing package's current file (spec 0021 §8) |
 | `selectors.get_registration_summary(case_id)` | the registration detail summary and timeline (#7.4) |
 | `plugin.field_ids()`, `plugin.section_ids()` | validating flag targets (#3.2) |
 | `plugin.date_chain()` | the dependency graph for auto-marking (#3.3) |
@@ -513,7 +513,7 @@ Constraints: `UniqueConstraint(case, stage, number)`;
 | --- | --- | --- |
 | `round` | `FK(ScrutinyRound, on_delete=CASCADE, related_name="flags")` | |
 | `target_type` | `CharField(16, choices=FlagTarget)` | `FIELD`, `SECTION`, `DOCUMENT`, `OATH` |
-| `target_ref` | `CharField(128)` | `FIELD`: PRD field id with record index, e.g. `CHQ-9[0]` (cheque 1's return date), `ACC-1[1]` (accused 2's name); `SECTION`: section code, e.g. `LDN`, `JUR`; `DOCUMENT`: `case_document_id`; `OATH`: the oath id, one per complainant (`SCR-14`) |
+| `target_ref` | `CharField(128)` | `FIELD`: PRD field id with record index, e.g. `CHQ-9[0]` (cheque 1's return date), `ACC-2[1]` (accused 2's name), `LIT-18a[0]` (complainant 1's CIN or PAN); `SECTION`: section code, e.g. `LDN`, `JUR`; `DOCUMENT`: `case_document_id`; `OATH`: the oath id, one per complainant (`SCR-14`) |
 | `target_label` | `CharField(255)` | snapshot of the target's label, e.g. "Cheque amount" |
 | `section_id` | `CharField(16, blank=True)` | the section the target sits in, for grouping; empty for `OATH` |
 | `reason_code` | `CharField(32, choices=DocumentIssue, blank=True)` | documents only: `BLURRY_UNREADABLE`, `PAGE_MISSING`, `WRONG_DOCUMENT`, `OTHER` |
@@ -530,7 +530,8 @@ Constraints: `UniqueConstraint(case, stage, number)`;
 
 Target validation, at draft time:
 
-* `FIELD` — the id is one the case type defines (`plugin.field_ids()`) and the record index exists on the case (there is a cheque 2, an accused 3). Section ids follow the filing form: `LIT`, `ADV`, `ACC`, `CHQ`, `LDN`, `JUR`, `PRY`, `WIT`, `DCM`.
+* `FIELD` — the id is one the case type defines (`plugin.field_ids()`) and the record index exists on the case (there is a cheque 2, an accused 3). Section ids follow the filing form: `LIT`, `ADV`, `ACC`, `CHQ`, `LDN`, `JUR`, `PRY`, `WIT`, `AFF`, `DCM`. `AFF` is the complaint's affidavit, which the form shows on a screen of its own; its one field keeps its PRD id, `PRY-4`.
+* A party's record index is its place among the active parties of its role (complainant 2 is `[1]`); parties are renumbered when one is removed. A POA holder's fields (`LIT-11`–`LIT-16`) sit on the record of the complainant they act for; an advocate's (`ADV-2`–`ADV-4`) are numbered in the order of the parties they act for. A party-in-person complainant's affidavit is `LIT-27` on their record. The residential address is `LIT-9`, the first one entered, always present; `LIT-8` says whether the permanent address is the same; `LIT-7` is present only when it is not.
 * `SECTION` — the id is one of those sections.
 * `DOCUMENT` — an active `CaseDocument` of the case. Generated documents (synopsis, complaint) cannot be flagged; the fields that render into them are flagged instead (`DOC-01`).
 * `OATH` — an oath of the case, only where the state requires one (`oathRequired`, `OTH-2`); each oath is flagged on its own (`SCR-14`). The oath is not a section of the form, so `OTH` is not a section id.
@@ -752,6 +753,7 @@ registration round.
   "mode": "MARKED",
   "fields": ["CHQ-8[0]", "CHQ-9[0]", "LDN-2[0]", "LDN-6[0]", "JUR-9", "JUR-10", "JUR-11"],
   "sections": ["LDN"],
+  "records": ["ACC[1]"],
   "documents": ["8c1e…"],
   "required": ["JUR-12"]
 }
@@ -767,16 +769,24 @@ case is in `pending_correction`, the filing endpoints accept writes only inside
 the scope and refuse the rest with the cases module's own
 `FIELD_NOT_OPEN_FOR_CORRECTION` error. A flagged document may be replaced; an
 unflagged one may not. The case type translates each write into these refs
-(0021 §7): a value with no field id of its own, a party, and adding or removing
-an item need their whole section open. A document is replaced through
+(0021 §7): a value with no field id of its own and adding or removing an item
+need their whole section open. A party is written whole, so a field flag on a
+complainant, accused or witness opens that party's record: `records` holds
+`LIT[0]`, `ACC[1]`, `WIT[0]`, and the filer may edit that party but not
+another, nor add or remove one, which renumbers the rest and would move the
+flag onto someone else. A POA holder is open when the record of a complainant
+they act for is. An advocate is only added or removed, never edited, so a field
+flag in `ADV` puts `ADV` in `sections`. The prayer's values (`PRY-1`, `PRY-2`, `PRY-3`, `PRY-5`)
+and the affidavit (`PRY-4`, written through `PUT /cases/{id}/affidavit`) each
+open on their own. A document is replaced through
 `POST /cases/{case_id}/case-documents/{id}/replace` (0021 §3.3a).
 
 #### 5.2 Responses
 
-* Each write by the filer to an open field sends `case_field_changed(case_id, field_ref, section, old, new, actor)`. The receiver records a `CORRECTED` response on the matching raised field flag, or else on the flag on `section`, and moves the flag to `RESPONDED`. `field_ref` is null for a change with no field of its own, which only a section flag answers.
+* Each write by the filer to an open field sends `case_field_changed(case_id, field_ref, section, old, new, actor, records)`. The receiver records a `CORRECTED` response on the matching raised field flag, or else on the flag on `section`, and moves the flag to `RESPONDED`. `field_ref` is null for a change with no field of its own, which only a section flag answers — or, for a party edit with no section flag, every unresolved field flag on the edited party's `records` (its record indexes; a POA holder's are those of the complainants they act for), and in `ADV` every unresolved field flag in the section: the party write cannot say which of its values changed, so the officer checks them at re-scrutiny. Flags on other parties of the same role are left as they are. Such a response has no `value_after`.
 * Replacing a flagged document sends `case_document_replaced(case_id, old_document_id, new_document_id, actor)` → `REUPLOADED`. The receiver matches the flag on its original document or on the latest replacement, so a second replacement is recorded too.
 * A flagged oath is answered in correction, before it can be recorded (re-recording happens at re-signing, in `pending_signature`, after the submission this gate controls): `POST /cases/{case_id}/corrections/{flag_id}/rerecord/` → `WILL_RERECORD` — the oath will be recorded again at signing (`SCR-18`, `OTH-5`). Only an `OATH` flag takes it (`400 E09023` otherwise). The other answer for an oath is to keep it as filed: *explain*, below.
-* The latest response decides the flag's status: `RESPONDED` when it answers the flag, `RAISED` when it undoes the answer — a `CORRECTED` value equal to `value_at_flag`, or a `REUPLOADED` that puts the flagged document back. For an oath, the filer switches between recording again and keeping as filed by giving the other answer; the latest one stands.
+* The latest response decides the flag's status: `RESPONDED` when it answers the flag, `RAISED` when it undoes the answer — a `CORRECTED` value equal to `value_at_flag` (never a party write, which has no `value_after`: it always answers), or a `REUPLOADED` that puts the flagged document back. For an oath, the filer switches between recording again and keeping as filed by giving the other answer; the latest one stands.
 * Both signals are sent inside the write's transaction, so a response is recorded or rolled back with the write. Cases marks the scope `changed` on every accepted write, which is what lets a `mode = ALL` correction be resubmitted (#5.3).
 * The filer may answer a flag without changing anything: `POST /cases/{case_id}/corrections/{flag_id}/explain/` with a `note` → `EXPLAINED`. For an oath this is *keep it as filed*: the oath is not recorded again (`SCR-14`, `OTH-5`).
 * When an oath is recorded again at re-signing, cases sends `case_oath_recorded(case_id, oath_id, actor)`. The receiver adds `RERECORDED` to the flag of the latest send back whose latest response is `WILL_RERECORD`, so re-scrutiny and the history show when it was recorded. The flag stays `RESPONDED`. A recording with no such flag, such as a first recording at filing, is ignored.
@@ -915,8 +925,9 @@ then filing number. Case columns come from one batched
     ] }
   ],
   "bundle": [
-    { "no": 1, "kind": "GENERATED", "name": "Synopsis", "document_id": "…" },
-    { "no": 3, "kind": "SCAN", "name": "Affidavit (scanned & signed)", "document_id": "…", "poor_scan": true, "flag_id": "…" }
+    { "no": 1, "kind": "GENERATED", "name": "Complaint", "document_id": null, "page": 1, "poor_scan": false, "flag_id": null },
+    { "no": 2, "kind": "GENERATED", "name": "Affidavit", "document_id": null, "page": 6, "poor_scan": false, "flag_id": null },
+    { "no": 3, "kind": "SCAN", "name": "Bounced cheque", "document_id": "…", "page": null, "poor_scan": true, "flag_id": "…" }
   ],
   "oaths": [
     { "id": "…", "complainant": "Prateek Agrawal", "recorded_by": { "name": "Prateek Agrawal", "capacity": "COMPLAINANT" },
@@ -938,10 +949,11 @@ then filing number. Case columns come from one batched
 }
 ```
 
-* `sections` follow the filing form; values are what the filer entered, as printed in the complaint (`DOC-01`).
+* `sections` follow the filing form — `LIT`, `ADV`, `ACC`, `CHQ`, `LDN`, `JUR`, `PRY`, `WIT`, `AFF` — and a section the case has nothing in is left out (no `ADV` when every complainant is a party-in-person). Values are what the filer entered, as printed in the complaint (`DOC-01`): a contact is the primary one, an address an object (`line1`, `city`, `district`, `state`, `pincode`, `police_station`), an accused's or witness's addresses a list, rich text as stored. Each record is a group: *Complainant 1*, *Advocate 1*, *Accused 2*, *Witness 1*, *Cheque 1*, *Notice 1*; a section without records is one group named after it. A party's name, age and address carry their identity proof as `source_document_id`; an advocate's fields, the vakalatnama.
+* The four Fields tabs group the sections: *Parties* `LIT`, `ADV`, `ACC`, `WIT`; *Case details* `JUR`, `PRY`; *Evidence* `CHQ`, `LDN`; *Affidavit* `AFF`.
 * `reading` is present only when a reading module has supplied one: `MATCH`, `MISMATCH`, `UNREADABLE`, `NOT_IN_DOCUMENT`. It is advisory and never gates an action.
 * Notes for missing proof (*No postal receipt uploaded*, *No delivery proof uploaded*) come from the plugin, from the filing's own data.
-* `bundle` is numbered in bundle order, generated documents first; `poor_scan` is the upload step's mark.
+* `bundle` is numbered in bundle order, generated documents first; `poor_scan` is the upload step's mark. A generated document has no `document_id` and cannot be flagged (`DOC-01`): it is a `page` of the signed complaint that `GET /cases/{case_id}/complaint-pdf/` serves — the complaint from page 1, the affidavit on the page its signatures are on. There are none before the case is first sent for signing, and no synopsis until one is generated.
 * `checklist` is display only; nothing is stored against it.
 * `flags.draft` are this round's drafts; a raised-again one has `carried_from`. `flags.raised_last_round` are the flags the previous round sent back, each with its responses and `raised_again_flag_id` — its draft here, or `null` (#4.5).
 * `oaths` is present only where the state requires an oath: one per complainant, with who recorded it and when; `carried_over` is true when it was not recorded again in a later round (`SCR-14`). Selecting one plays the video in the centre panel.

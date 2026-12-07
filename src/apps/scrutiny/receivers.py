@@ -29,7 +29,9 @@ def open_round_on_stage_entry(sender, instance, raw=False, **kwargs):
 @receiver(case_field_changed, dispatch_uid="scrutiny_record_field_change")
 def record_field_change(sender, case_id, field_ref, section, old, new, actor, **kwargs):
     """Answer the raised flag on the changed field, or on its section (#5.2)."""
-    responses.record_field_change(case_id, field_ref, section, old, new, actor)
+    responses.record_field_change(
+        case_id, field_ref, section, old, new, actor, records=kwargs.get("records", ())
+    )
 
 
 @receiver(case_document_replaced, dispatch_uid="scrutiny_record_document_replaced")

@@ -137,6 +137,7 @@ class TestMarkedScope:
                     "old": 50000.0,
                     "new": 60000.0,
                     "actor": user,
+                    "records": (),
                 },
             )
         ]
