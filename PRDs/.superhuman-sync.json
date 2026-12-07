@@ -1630,42 +1630,47 @@
     "payment-logic.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-690VkCoSSB",
       "title": "Payment Logic",
-      "contentHash": "46f9d116589a",
-      "pageUpdatedAt": 1796374710.422,
+      "contentHash": "7f0af12a316b",
+      "pageUpdatedAt": 1796638204.796,
       "calloutElementId": "cl-N8Oug4EJ6b",
       "sections": [
         {
           "key": "# Payment Logic",
           "elementId": "cl-2TEVGygvLY",
-          "hash": "676ea5ea0ce0"
+          "hash": "3c683ec4993e"
         },
         {
           "key": "## 1. Rules for every state",
           "elementId": "cl-c5ztwNNV8W",
-          "hash": "c9b2d913a274"
+          "hash": "47058f9aa39b"
         },
         {
           "key": "## 2. Upfront process payment at filing",
           "elementId": "cl-wre2b2lBJd",
-          "hash": "c7fe826cb0cb"
+          "hash": "5f793f176582"
         },
         {
           "key": "## 3. Case filing and join a case",
           "elementId": "cl-9Ch-CAPVs8",
-          "hash": "be8ee609a217"
+          "hash": "20ed15a65406"
         },
         {
           "key": "## 4. New application and new process",
           "elementId": "cl-tQAGRPzf-4",
-          "hash": "f5886b79321b"
+          "hash": "1d3cd8322890"
         },
         {
           "key": "## 5. Open questions",
           "elementId": "cl-VuRD3r410A",
-          "hash": "82718efcc588"
+          "hash": "c9262b67320b"
+        },
+        {
+          "key": "## 6. Integration details",
+          "elementId": "cl-8YOTA4L5dC",
+          "hash": "1c6ce190318e"
         }
       ],
-      "note": " 2026-11-17 v2.5: page edit by the owner (P&H application fee 20) pulled into the file first; PMT-15, Q-16, Q-3, fee cell, Status and callout patched. 2026-11-17 v2.7: §3.1–§3.3 and §4 rebuilt; <mark>Not known</mark> in the file is written on the page as yellow-highlighted \"Not known\" cell by cell (a <color> tag inside a markdown table insert is dropped; set it through table_rows_manage). `sections` not recomputed. 2026-12-04 v2.8: page-side typo in §2 (\"Each stat§3\") overwritten with the owner's approval: block replaced (new cl-pMIxgL16i1; replace_element_text on the old block hit the wrong offsets). Status, callout, new §3 paragraph (cl-16ptMi5Df1) and Kerala join-a-case cells (grid-kaDGmD6dFw) patched; Anshumanth's comment on P&H **Case filing** (cl-4Do14k0Na6) untouched. `sections` now one per `## ` heading, elementId = the heading block; each chunk spans many page blocks (grids etc.)."
+      "note": " 2026-11-17 v2.5: page edit by the owner (P&H application fee 20) pulled into the file first; PMT-15, Q-16, Q-3, fee cell, Status and callout patched. 2026-11-17 v2.7: §3.1–§3.3 and §4 rebuilt; <mark>Not known</mark> in the file is written on the page as yellow-highlighted \"Not known\" cell by cell (a <color> tag inside a markdown table insert is dropped; set it through table_rows_manage). `sections` not recomputed. 2026-12-04 v2.8: page-side typo in §2 (\"Each stat§3\") overwritten with the owner's approval: block replaced (new cl-pMIxgL16i1; replace_element_text on the old block hit the wrong offsets). Status, callout, new §3 paragraph (cl-16ptMi5Df1) and Kerala join-a-case cells (grid-kaDGmD6dFw) patched; Anshumanth's comment on P&H **Case filing** (cl-4Do14k0Na6) untouched. `sections` now one per `## ` heading, elementId = the heading block; each chunk spans many page blocks (grids etc.). 2026-12-07 v2.12: §3 fee grids patched in place (column 4 rewritten as Paid to with yellow Not known cells, columns 5–8 deleted); Q-12 and Q-14 rows deleted, Q-1 and Q-15 updated; Status and callout patched; §6 inserted at the end (heading cl-8YOTA4L5dC, grids grid-_ZTxeuGLG9 and grid-yR4kjD0525)."
     },
     "cis-integration.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-eBrQVdOTYN",
