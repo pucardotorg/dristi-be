@@ -195,7 +195,7 @@ Every upload requires a case ID and a `document_type`. Only **case-level documen
 ### 3.1 Upload Document
 
 ```
-POST /cases/{case_id_or_draft_session_id}/documents
+POST /cases/{case_id_or_draft_session_id}/case-documents
 ```
 
 **Request (multipart/form-data):**
@@ -254,7 +254,7 @@ If document upload is the first action, the case must exist before we can link t
 ### 3.2 List Documents
 
 ```
-GET /cases/{case_id}/documents?document_type={type}
+GET /cases/{case_id}/case-documents?document_type={type}
 ```
 
 **Query Parameters:**
@@ -279,7 +279,7 @@ GET /cases/{case_id}/documents?document_type={type}
 Used for in-step previews and completeness checks.
 
 ```
-GET /cases/{case_id}/documents/{case_document_id}
+GET /cases/{case_id}/case-documents/{case_document_id}
 ```
 
 One document, in the same shape as a list item. Whoever may preview the case
@@ -287,7 +287,7 @@ One document, in the same shape as a list item. Whoever may preview the case
 documents. A removed document, or one filed on another case, is `404`.
 
 ```
-GET /cases/{case_id}/documents/{case_document_id}/stream?download={bool}
+GET /cases/{case_id}/case-documents/{case_document_id}/stream?download={bool}
 ```
 
 The uploaded file itself, with its stored content type and file name, under
@@ -1920,7 +1920,7 @@ Evidence and document lists use the project's default page-number pagination
 
 ```
 GET /cases/{id}/evidence?evidence_type=CHEQUE&page=1
-GET /cases/{id}/documents?page=2
+GET /cases/{id}/case-documents?page=2
 ```
 
 But the full preview (`GET /cases/{id}`) returns everything — it's cached and intended for one-time assembly.
@@ -1949,7 +1949,7 @@ CREATE INDEX ON representation (advocate_id, is_active);
 ### 12.1 Happy Path
 
 1. User creates draft: `POST /cases` with `case_type=CHEQUE_BOUNCE`
-2. Uploads cheque scan: `POST /cases/{id}/documents` with `document_type=BOUNCED_CHEQUE`
+2. Uploads cheque scan: `POST /cases/{id}/case-documents` with `document_type=BOUNCED_CHEQUE`
 3. Adds complainant: `POST /cases/{id}/complainants`
 4. Adds accused: `POST /cases/{id}/accused`
 5. Adds evidence: `POST /cases/{id}/evidence` with `evidence_type=CHEQUE`
@@ -1989,10 +1989,10 @@ CREATE INDEX ON representation (advocate_id, is_active);
 | POST | `/cases` | Initialize draft session (returns draft_session_id) |
 | GET | `/cases/{id}` | Preview full filing |
 | POST | `/cases/{id}/validate` | Completeness check |
-| POST | `/cases/{id_or_draft}/documents` | Upload document (creates case if first action) |
-| GET | `/cases/{id}/documents?document_type=` | List documents |
-| GET | `/cases/{id}/documents/{case_document_id}` | One document's details |
-| GET | `/cases/{id}/documents/{case_document_id}/stream` | Stream the uploaded file |
+| POST | `/cases/{id_or_draft}/case-documents` | Upload document (creates case if first action) |
+| GET | `/cases/{id}/case-documents?document_type=` | List documents |
+| GET | `/cases/{id}/case-documents/{case_document_id}` | One document's details |
+| GET | `/cases/{id}/case-documents/{case_document_id}/stream` | Stream the uploaded file |
 | DELETE | `/case-documents/{case_document_id}` | Remove document |
 | POST | `/cases/{id_or_draft}/complainants` | Add complainant (creates case if first action) |
 | POST | `/cases/{id_or_draft}/accused` | Add accused (creates case if first action) |

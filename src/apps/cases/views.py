@@ -204,7 +204,7 @@ class CaseByNumberView(generics.RetrieveAPIView):
     get=extend_schema(tags=TAGS, parameters=[OpenApiParameter("document_type", str)])
 )
 class CaseDocumentListView(generics.ListAPIView):
-    """GET /cases/{case_id}/documents — active documents. POST — upload one."""
+    """GET /cases/{case_id}/case-documents — active documents. POST — upload one."""
 
     serializer_class = CaseDocumentSerializer
     parser_classes = [MultiPartParser, FormParser]
@@ -248,7 +248,7 @@ class CaseDocumentListView(generics.ListAPIView):
 
 @extend_schema(tags=TAGS)
 class CaseDocumentView(APIView):
-    """GET /cases/{case_id}/documents/{case_document_id} — one document's details."""
+    """GET /cases/{case_id}/case-documents/{case_document_id} — one document's details."""
 
     @extend_schema(responses=CaseDocumentSerializer)
     def get(self, request, case_id, case_document_id):
@@ -259,7 +259,7 @@ class CaseDocumentView(APIView):
 
 @extend_schema(tags=TAGS)
 class CaseDocumentStreamView(APIView):
-    """GET /cases/{case_id}/documents/{case_document_id}/stream — the uploaded file."""
+    """GET /cases/{case_id}/case-documents/{case_document_id}/stream — the uploaded file."""
 
     @extend_schema(
         parameters=[

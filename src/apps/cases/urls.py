@@ -51,17 +51,17 @@ urlpatterns = [
         name="case-submit-for-scrutiny",
     ),
     path(
-        "cases/<uuid:case_id>/documents/",
+        "cases/<uuid:case_id>/case-documents/",
         views.CaseDocumentListView.as_view(),
         name="case-document-list",
     ),
     path(
-        "cases/<uuid:case_id>/documents/<uuid:case_document_id>/",
+        "cases/<uuid:case_id>/case-documents/<uuid:case_document_id>/",
         views.CaseDocumentView.as_view(),
         name="case-document",
     ),
     path(
-        "cases/<uuid:case_id>/documents/<uuid:case_document_id>/stream/",
+        "cases/<uuid:case_id>/case-documents/<uuid:case_document_id>/stream/",
         views.CaseDocumentStreamView.as_view(),
         name="case-document-stream",
     ),
