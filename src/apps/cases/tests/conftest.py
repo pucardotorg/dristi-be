@@ -1,14 +1,23 @@
 """Shared fixtures for the cases app tests."""
 
 import itertools
+import uuid
 
 import pytest
 from django.conf import settings
 from django.core.cache import caches
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.urls import reverse
 from rest_framework.test import APIClient
 
-from apps.cases.models import CaseType
+from apps.cases.models import (
+    CaseDocument,
+    CaseEvidence,
+    CaseParticipant,
+    CaseType,
+    PoaMandate,
+    Representation,
+)
 from apps.cases.services import services
 from apps.users.models import RegistrationStatus, Role, User
 
@@ -24,6 +33,28 @@ def error_codes(response):
     for error in response.json()["errors"]:
         codes.setdefault(error.get("field"), []).append(error["code"])
     return codes
+
+
+# The model behind each route nested under its case (spec 0021 §13).
+_ITEM_MODELS = {
+    "case-participant-detail": CaseParticipant,
+    "case-document-detail": CaseDocument,
+    "case-document-replace": CaseDocument,
+    "case-evidence-detail": CaseEvidence,
+    "poa-mandate-detail": PoaMandate,
+    "representation-detail": Representation,
+}
+
+
+def item_url(name, item_id):
+    """Return the URL of a case item, under the case it belongs to.
+
+    An id that matches no row gets a random case id, so the request is still a 404.
+    """
+    case_id = (
+        _ITEM_MODELS[name].objects.filter(pk=item_id).values_list("case_id", flat=True).first()
+    )
+    return reverse(name, args=[case_id or uuid.uuid4(), item_id])
 
 
 def error_roots(response):
