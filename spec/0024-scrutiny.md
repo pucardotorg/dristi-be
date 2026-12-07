@@ -711,6 +711,7 @@ registration round.
   "mode": "MARKED",
   "fields": ["CHQ-8[0]", "CHQ-9[0]", "LDN-2[0]", "LDN-6[0]", "JUR-9", "JUR-10", "JUR-11"],
   "sections": ["LDN"],
+  "records": ["ACC[1]"],
   "documents": ["8c1e…"],
   "required": ["JUR-12"]
 }
@@ -723,17 +724,21 @@ case is in `pending_correction`, the filing endpoints accept writes only inside
 the scope and refuse the rest with the cases module's own
 `FIELD_NOT_OPEN_FOR_CORRECTION` error. A flagged document may be replaced; an
 unflagged one may not. The case type translates each write into these refs
-(0021 §7): a value with no field id of its own, a party, and adding or removing
-an item need their whole section open. Because a party is written whole, a
-field flag in a party section (`LIT`, `ADV`, `ACC`, `WIT`) also puts that
-section in `sections`. The prayer's values (`PRY-1`, `PRY-2`, `PRY-3`, `PRY-5`)
+(0021 §7): a value with no field id of its own and adding or removing an item
+need their whole section open. A party is written whole, so a field flag on a
+complainant, accused or witness opens that party's record: `records` holds
+`LIT[0]`, `ACC[1]`, `WIT[0]`, and the filer may edit that party but not
+another, nor add or remove one, which renumbers the rest and would move the
+flag onto someone else. A POA holder is open when the record of a complainant
+they act for is. An advocate is only added or removed, never edited, so a field
+flag in `ADV` puts `ADV` in `sections`. The prayer's values (`PRY-1`, `PRY-2`, `PRY-3`, `PRY-5`)
 and the affidavit (`PRY-4`, written through `PUT /cases/{id}/affidavit`) each
 open on their own. A document is replaced through
 `POST /case-documents/{id}/replace` (0021 §3.3a).
 
 #### 5.2 Responses
 
-* Each write by the filer to an open field sends `case_field_changed(case_id, field_ref, section, old, new, actor)`. The receiver records a `CORRECTED` response on the matching raised field flag, or else on the flag on `section`, and moves the flag to `RESPONDED`. `field_ref` is null for a change with no field of its own, which only a section flag answers — or, in a party section with no section flag, every unresolved field flag in that section: the party write cannot say which of its values changed, so the officer checks them at re-scrutiny. Such a response has no `value_after`.
+* Each write by the filer to an open field sends `case_field_changed(case_id, field_ref, section, old, new, actor, records)`. The receiver records a `CORRECTED` response on the matching raised field flag, or else on the flag on `section`, and moves the flag to `RESPONDED`. `field_ref` is null for a change with no field of its own, which only a section flag answers — or, for a party edit with no section flag, every unresolved field flag on the edited party's `records` (its record indexes; a POA holder's are those of the complainants they act for), and in `ADV` every unresolved field flag in the section: the party write cannot say which of its values changed, so the officer checks them at re-scrutiny. Flags on other parties of the same role are left as they are. Such a response has no `value_after`.
 * Replacing a flagged document sends `case_document_replaced(case_id, old_document_id, new_document_id, actor)` → `REUPLOADED`.
 * Both are sent inside the write's transaction, so a response is recorded or rolled back with the write. Cases marks the scope `changed` on every accepted write, which is what lets a `mode = ALL` correction be resubmitted (#5.3).
 * The filer may answer a flag without changing anything: `POST /cases/{case_id}/corrections/{flag_id}/explain/` with a `note` → `EXPLAINED`.

@@ -48,14 +48,15 @@ def _respond(flag, actor, kind, **fields):
     return response
 
 
-def record_field_change(case_id, field_ref, section, old, new, actor):
+def record_field_change(case_id, field_ref, section, old, new, actor, *, records=()):
     """Record a correction of ``field_ref`` against its raised flag, or the flag on ``section``.
 
     Receiver of ``case_field_changed``. ``field_ref`` is None for a change with
     no field of its own (a party, an item added or removed), which only a
-    section flag answers, or, for a party, the field flags in its section: a
-    party is written whole, so the write cannot say which of its values
-    changed. A change outside correction is ignored.
+    section flag answers, or, for a party edit, the field flags on the party's
+    ``records``: a party is written whole, so the write cannot say which of its
+    values changed. An advocate has no records; a change to one answers every
+    field flag in ``ADV``. A change outside correction is ignored.
     """
     with transaction.atomic():
         case, round_ = _correction_round(case_id, quiet=True)
@@ -68,11 +69,15 @@ def record_field_change(case_id, field_ref, section, old, new, actor):
         if flag is None and section:
             flag = open_flags.filter(target_type=FlagTarget.SECTION, target_ref=section).first()
         if flag is None and field_ref is None and section in ports.PARTY_SECTIONS:
+            field_flags = open_flags.filter(target_type=FlagTarget.FIELD, section_id=section)
+            if section in ports.RECORD_SECTIONS:
+                field_flags = [
+                    field_flag
+                    for field_flag in field_flags
+                    if ports.split_ref(field_flag.target_ref)[1] in records
+                ]
             answered = [
-                _respond(field_flag, actor, ResponseKind.CORRECTED)
-                for field_flag in open_flags.filter(
-                    target_type=FlagTarget.FIELD, section_id=section
-                )
+                _respond(field_flag, actor, ResponseKind.CORRECTED) for field_flag in field_flags
             ]
             return answered[0] if answered else None
         if flag is None:

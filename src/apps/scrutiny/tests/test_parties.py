@@ -243,7 +243,11 @@ def test_a_party_field_flag_opens_its_party_for_correction(case, officer, filer)
     rounds.send_back(case.pk, officer)
 
     scope = ports.correction_scope(case)
-    assert (scope["fields"], scope["sections"]) == (["LIT-4[0]"], ["LIT"])
+    assert (scope["fields"], scope["sections"], scope["records"]) == (
+        ["LIT-4[0]"],
+        [],
+        ["LIT[0]"],
+    )
 
     participants.update_participant(
         party(case, ParticipantRole.COMPLAINANT), filer, {"name_at_filing": "Complainant K"}
@@ -273,6 +277,74 @@ def test_a_party_write_answers_only_its_own_sections_flags(case, officer, filer)
         FlagStatus.RESPONDED,
         FlagStatus.RAISED,
     )
+
+
+def add_second_accused(case):
+    add_individual(
+        case, ParticipantRole.ACCUSED, "Second accused", 2, resides_within_jurisdiction=True
+    )
+
+
+def accused(case, ordinal):
+    return CaseParticipant.objects.active().get(
+        case=case, role=ParticipantRole.ACCUSED, ordinal=ordinal
+    )
+
+
+def refused(write, *args):
+    with pytest.raises(BusinessError) as excinfo:
+        write(*args)
+    assert code(excinfo) == case_errors.FIELD_NOT_OPEN_FOR_CORRECTION.code
+
+
+def test_a_party_field_flag_opens_only_that_party(case, officer, filer):
+    add_second_accused(case)
+    draft_field(case, officer, "ACC-2[0]", note="Name differs from the notice.")
+    rounds.send_back(case.pk, officer)
+
+    # The other accused stays closed, and no accused may be added or removed:
+    # a removal renumbers the rest, so the flag would point at someone else.
+    refused(participants.update_participant, accused(case, 2), filer, {"name_at_filing": "Other"})
+    refused(participants.remove_participant, accused(case, 1), filer)
+    refused(
+        participants.add_participant,
+        case.pk,
+        filer,
+        ParticipantRole.ACCUSED,
+        {"name_at_filing": "Third accused"},
+    )
+
+
+def test_a_party_edit_answers_only_that_partys_flags(case, officer, filer):
+    add_second_accused(case)
+    first = draft_field(case, officer, "ACC-2[0]", note="Check the name.")[0]
+    second = draft_field(case, officer, "ACC-3[1]", note="Check the age.")[0]
+    rounds.send_back(case.pk, officer)
+
+    participants.update_participant(accused(case, 2), filer, {"age_at_filing": 41})
+
+    first.refresh_from_db()
+    second.refresh_from_db()
+    assert (first.status, second.status) == (FlagStatus.RAISED, FlagStatus.RESPONDED)
+    assert not first.responses.exists()
+
+
+def test_a_poa_holder_flag_opens_the_holder(case, officer, filer):
+    complainant = party(case, ParticipantRole.COMPLAINANT)
+    complainant.poa_given = True
+    complainant.save()
+    holder = add_individual(case, ParticipantRole.POA_HOLDER, "Holder", 1)
+    PoaMandate.objects.create(
+        case=case, poa_participant=holder, represented_participant=complainant
+    )
+    flag = draft_field(case, officer, "LIT-12[0]", note="Holder's name is misspelt.")[0]
+    rounds.send_back(case.pk, officer)
+
+    # The holder's values sit on the complainant's record, which the flag opens.
+    holder = CaseParticipant.objects.get(pk=holder.pk)
+    participants.update_participant(holder, filer, {"name_at_filing": "Holder K"})
+    flag.refresh_from_db()
+    assert flag.status == FlagStatus.RESPONDED
 
 
 def test_an_evidence_write_does_not_answer_other_field_flags(case, officer, filer):

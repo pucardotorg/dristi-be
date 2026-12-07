@@ -227,8 +227,12 @@ SECTIONS = {
 }
 DOCUMENTS_SECTION = "DCM"
 # The sections of parties. A party is written whole, never one value at a time
-# (spec 0021 §7), so a field flag in one opens its whole section (#5.1).
+# (spec 0021 §7), so a field flag in one opens its whole party (#5.1).
 PARTY_SECTIONS = ("LIT", "ADV", "ACC", "WIT")
+# The party sections whose records are written one at a time, so a field flag
+# opens only its record (``ACC[1]``). An advocate is only added or removed,
+# never edited, so a field flag on one opens the whole ``ADV`` section.
+RECORD_SECTIONS = ("LIT", "ACC", "WIT")
 
 
 @dataclass(frozen=True)
