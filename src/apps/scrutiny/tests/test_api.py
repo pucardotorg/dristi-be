@@ -9,8 +9,18 @@ from apps.cases.services.case_types import DocumentType, EvidenceType
 from apps.scrutiny import ports
 from apps.scrutiny.enums import DocumentIssue, FlagStatus, FlagTarget, ResponseKind
 from apps.scrutiny.services import flags
+from apps.users.models import RegistrationStatus, Role, User
 
-from .factories import add_courtroom, draft_field, make_case, make_user, open_round
+from .factories import (
+    CASE_REGISTERER,
+    SCRUTINY_OFFICER,
+    add_courtroom,
+    draft_field,
+    grant,
+    make_case,
+    make_user,
+    open_round,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -63,6 +73,24 @@ def test_lists_need_a_court_role(case, filer):
     for path in ("/api/v1/scrutiny/", "/api/v1/registration/"):
         response = client_for(filer).get(path)
         assert (response.status_code, error_codes(response)) == (403, {None: ["E09008"]})
+
+
+def test_employee_reaches_the_lists_without_accepting_terms(case, establishment):
+    """The terms are asked of citizens only (spec 0042 #4, ``REG-06``)."""
+    employee = User.objects.create_employee("+919800000101", "court-passphrase", name="Clerk")
+    grant(employee, establishment, SCRUTINY_OFFICER, CASE_REGISTERER)
+    assert employee.terms_version_accepted is None
+
+    for path in ("/api/v1/scrutiny/", "/api/v1/registration/"):
+        assert client_for(employee).get(path).status_code == 200
+
+
+def test_citizen_without_current_terms_is_still_refused(case):
+    citizen = User.objects.create_user(
+        "+919800000102", role=Role.LITIGANT, registration_status=RegistrationStatus.COMPLETE
+    )
+    response = client_for(citizen).get("/api/v1/scrutiny/")
+    assert (response.status_code, error_codes(response)) == (403, {None: ["E01007"]})
 
 
 def test_list_refuses_an_unknown_tab(case, officer):
