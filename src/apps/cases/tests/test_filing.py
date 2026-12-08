@@ -2589,6 +2589,52 @@ class TestSignTasks:
 
 
 @pytest.mark.usefixtures("case_routing")
+class TestPaymentTask:
+    """The Complete payment task's lifecycle on the task store (spec 0041 #5.4)."""
+
+    def _pay_tasks(self, draft, status=None):
+        from apps.workflows.models import CaseTask
+
+        qs = CaseTask.objects.filter(case_id=draft, task__task_key="pay_case_filing")
+        return qs.filter(status=status) if status else qs
+
+    def _to_payment(self, client, user, draft, pdf):
+        complainant = make_complete_case(client, draft, pdf)
+        Person.objects.filter(pk=complainant["person_id"]).update(user=user)
+        submit(client, draft, "signing")
+        open_signing_package(user, draft)
+        sign(client, draft, complainant["case_participant_id"], signed_document(user, draft))
+
+    def test_a_raised_bill_opens_a_payment_task(self, client, user, draft, pdf):
+        self._to_payment(client, user, draft, pdf)
+
+        demand = FilingDemand.objects.get(case_id=draft)
+        task = self._pay_tasks(draft, "OPEN").get()
+        assert task.reference_type == "FILING_DEMAND"
+        assert str(task.reference_id) == str(demand.pk)
+        assert task.context["demand_id"] == str(demand.demand_id)
+        assert task.side == "COMPLAINANT"
+        # The whole complainant side can pay (spec 0017 #13): the filer is one.
+        assert user.pk in set(task.task_users.values_list("user_id", flat=True))
+
+    def test_paying_completes_the_task(self, client, user, draft, pdf):
+        self._to_payment(client, user, draft, pdf)
+
+        pay_demand(FilingDemand.objects.get(case_id=draft).demand_id, user)
+
+        assert self._pay_tasks(draft).get().status == "COMPLETED"
+
+    def test_deleting_the_draft_expires_the_task(self, client, user, draft, pdf):
+        self._to_payment(client, user, draft, pdf)
+        assert self._pay_tasks(draft, "OPEN").exists()
+
+        assert client.delete(reverse("case-detail", args=[draft])).status_code == 204
+
+        assert not self._pay_tasks(draft, "OPEN").exists()
+        assert self._pay_tasks(draft, "EXPIRED").get().closed_reason == "NO_LONGER_RELEVANT"
+
+
+@pytest.mark.usefixtures("case_routing")
 class TestSubmitForPaymentAndScrutiny:
     def test_payment_waits_for_every_signer(self, client, draft, pdf):
         complainant = make_complete_case(client, draft, pdf)

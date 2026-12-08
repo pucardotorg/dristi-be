@@ -61,7 +61,7 @@ from ..models import (
     UpfrontProcessChoice,
     has_visible_text,
 )
-from . import correction, fee_rules
+from . import correction, fee_rules, pay_tasks
 from .case_types import DocumentType, EvidenceType, limitation_deadline
 from .contacts import contacts_of, load_contacts
 from .services import clear_preview_cache, get_detail_sections
@@ -501,7 +501,7 @@ def raise_filing_demand(case, user):
             "raised_by": str(user.pk) if user is not None else "",
         },
     )
-    return FilingDemand.objects.create(
+    filing_demand = FilingDemand.objects.create(
         case=case,
         demand_id=demand.pk,
         signing_round=_signing_round(case),
@@ -516,6 +516,8 @@ def raise_filing_demand(case, user):
         created_by=user,
         updated_by=user,
     )
+    pay_tasks.open_pay_task(case, filing_demand)
+    return filing_demand
 
 
 def _settle(filing_demand):
@@ -534,6 +536,12 @@ def _settle(filing_demand):
     else:
         return filing_demand.status
     filing_demand.save(update_fields=["status", "updated_at"])
+    # The payment task follows the bill: a lost notice that paid it completes
+    # it; a cancellation in apps.payments expires it (spec 0041 #5.4).
+    if filing_demand.status == FilingDemandStatus.PAID:
+        pay_tasks.complete_pay_task(filing_demand.case, filing_demand)
+    else:
+        pay_tasks.expire_pay_task(filing_demand.case, filing_demand)
     return filing_demand.status
 
 
@@ -566,6 +574,7 @@ def cancel_open_bill(case, user=None, reason="Draft deleted (LIFE-14)."):
     )
     filing_demand.status = FilingDemandStatus.CANCELLED
     filing_demand.save(update_fields=["status", "updated_at"])
+    pay_tasks.expire_pay_task(case, filing_demand)
     return filing_demand
 
 
@@ -622,6 +631,7 @@ def on_payment_completed(demand_id, demand_paid):
             return False
         filing_demand.status = FilingDemandStatus.PAID
         filing_demand.save(update_fields=["status", "updated_at"])
+        pay_tasks.complete_pay_task(case, filing_demand)
         if case.status != CaseStatus.PENDING_PAYMENT:
             logger.warning(
                 "event=FILING_PAID_OUT_OF_STATUS case=%s status=%s demand=%s",

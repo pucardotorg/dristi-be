@@ -81,8 +81,8 @@ def refresh_sign_task_users(case, participant_id):
     return TaskService.set_users(task, participant_users(case, participant_id))
 
 
-def _case_name(case):
-    """The case's "A v. B" title, for the task name (spec 0041 #5.1)."""
+def case_name(case):
+    """The case's "A v. B" title, for a task name (spec 0041 #5.1, #5.4)."""
     from .. import selectors
 
     summary = selectors.task_case_summaries([case.pk]).get(case.pk)
@@ -95,7 +95,7 @@ def open_sign_tasks(case):
     Idempotent per slot while open, so it is safe to call again for a round
     that already has its tasks. Runs in the caller's transaction.
     """
-    case_name = _case_name(case)
+    title = case_name(case)
     today = timezone.localdate()
     tasks = []
     for slot in required_signatories(case):
@@ -108,7 +108,7 @@ def open_sign_tasks(case):
                 due_date=today,
                 context={
                     "case_id": str(case.pk),
-                    "case_name": case_name,
+                    "case_name": title,
                     "slot_label": slot.label,
                 },
                 side=CaseSide.COMPLAINANT,

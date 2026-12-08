@@ -24,7 +24,7 @@ from .models import (
     CaseParticipant,
     ContactType,
 )
-from .services import fees, sign_tasks
+from .services import fees, pay_tasks, sign_tasks
 
 logger = logging.getLogger(__name__)
 
@@ -77,3 +77,4 @@ def link_signatory(sender, user, mobile_number, **kwargs):
                 person.verification_level = VerificationLevel.VERIFIED
                 person.save(update_fields=["user", "verification_level", "updated_at"])
             sign_tasks.refresh_sign_task_users(participant.case, participant.pk)
+            pay_tasks.refresh_pay_task_users(participant.case)
