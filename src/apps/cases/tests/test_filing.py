@@ -2588,6 +2588,58 @@ class TestSignTasks:
         assert references == {holder["case_participant_id"]}
 
 
+class TestSigningSms:
+    """The pending-signature SMS on ``task_opened`` (spec 0041 #8, #11)."""
+
+    def test_opening_a_sign_task_texts_the_signatory(
+        self, client, user, draft, pdf, django_capture_on_commit_callbacks
+    ):
+        from apps.messaging.models import MessageLog
+
+        complainant = make_complete_case(client, draft, pdf)
+        add_poa_holder(
+            client, draft, [complainant["case_participant_id"]], mobile_numbers=[POA_MOBILE]
+        )
+        upload(
+            client,
+            draft,
+            pdf,
+            "POA_DOCUMENT",
+            case_participant_id=complainant["case_participant_id"],
+        )
+
+        with django_capture_on_commit_callbacks(execute=True):
+            assert submit(client, draft, "signing").status_code == 200
+
+        (log,) = MessageLog.objects.filter(message_key="CASE_FILING_SIGNATURE_PENDING_SMS")
+        assert log.context["link"].endswith("/sign")
+
+    def test_no_sms_when_the_slot_has_no_mobile(self, db, user):
+        import uuid
+
+        from apps.cases.models import Case, CaseStatus, CaseType
+        from apps.cases.services import sign_tasks
+        from apps.messaging.models import MessageLog
+        from apps.workflows.services.tasks import TaskService
+
+        case = Case.objects.create(
+            case_type=CaseType.CHEQUE_BOUNCE, status=CaseStatus.PENDING_SIGN, created_by=user
+        )
+        task = TaskService.open(
+            case=case,
+            task_key="sign_complaint",
+            users=[],
+            reference=("CASE_PARTICIPANT", uuid.uuid4()),
+            context={"case_id": str(case.pk), "case_name": "X", "slot_label": "Complainant 1"},
+        )
+
+        sign_tasks.send_signing_sms(task)
+
+        assert not MessageLog.objects.filter(
+            message_key="CASE_FILING_SIGNATURE_PENDING_SMS"
+        ).exists()
+
+
 @pytest.mark.usefixtures("case_routing")
 class TestPaymentTask:
     """The Complete payment task's lifecycle on the task store (spec 0041 #5.4)."""

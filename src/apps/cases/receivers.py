@@ -17,6 +17,7 @@ from django.dispatch import receiver
 
 from apps.payments.signals import payment_completed
 from apps.users.signals import mobile_verified
+from apps.workflows.signals import task_opened
 
 from .models import (
     FILING_SIDE_ROLES,
@@ -33,6 +34,13 @@ logger = logging.getLogger(__name__)
 def file_on_payment(sender, payment, demand, items, demand_paid, **kwargs):
     """File the case once its filing bill is paid in full (efiling ``LIFE``, §4)."""
     fees.on_payment_completed(demand.pk, demand_paid)
+
+
+@receiver(task_opened, dispatch_uid="cases_signing_sms")
+def signing_sms_on_task_opened(sender, task, **kwargs):
+    """Send the pending-signature SMS when a Sign task opens (spec 0041 #8)."""
+    if task.task.task_key == sign_tasks.TASK_KEY:
+        sign_tasks.send_signing_sms(task)
 
 
 @receiver(mobile_verified, dispatch_uid="cases_link_signatory")
