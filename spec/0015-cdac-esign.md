@@ -880,6 +880,7 @@ One endpoint opts out of the default gates: the ESP callback (0040 #2,
 - **Application and process rows** describe the rules 0033 and 0028 state. Until those modules register their authorizers, both rows are refused for everyone (`403 E03005`, A-9).
 - **Retry** asks the authorizer again for the transaction's signer and its original `source_file_id`. A signer whose relationship has ended (A-4), whose action was withdrawn, or whose entity has moved on cannot start a new attempt. A retry is refused for an entity the signer can no longer see with `404 E00105`.
 - **Completion** (callback and `_complete`) does not ask the authorizer again (Design decisions). The signature has no effect until the owner records it (ES-6).
+- **Signer details are the server's** (ES-10): the "Digitally signed by …" name on the page comes from the signer's account, never from the request. Otherwise a signer allowed to sign an entity could make the signed PDF show someone else's name. The authorizer and the owner's record step check the file and the signer, not the visible text.
 - **Own certificate:** for a `CLIENT_SIGNATURE` provider, the certificate in the CMS must be the signer's registered DSC (0038 #8.1.4). This is identity, not a role: `403 E03032`.
 
 ### Visibility notes
@@ -914,17 +915,26 @@ lands with this section (0040 #8).
   - `orders.permissions.can_sign_via_esign` raises `NotFound` for an unknown order, or one the orders read rule (0039) hides from the caller, staff of another court included (A-5). It returns `False` for a visible order without `orders.sign`, in the wrong state, or on the wrong file. Today it returns `False` for all of these.
 - **ES-4, no settings override:** remove `ESIGN_ENTITY_AUTHORIZERS` from `config/settings/base.py` and `conf.entity_authorizers()`. `resolve_authorizer` reads only the in-process registry. Today a deployment setting wins over the owning app and could change who signs. That is code-level per-deployment access, which 0040 #6.1 rules out, and a second place for the rule (A-8). It is empty in every settings module and is not documented in `.env.example` or `README.md`, so nothing else changes.
 - **ES-5, system check `esign.E009`** (0040 #7, A-9): an `Error` for each `EntityType` whose owning app (the table above, held as app labels in `apps.esign.constants`, no imports) is installed but has registered no authorizer. An owner's entry is added to that map in the same change that builds its signing (0033, 0028), not before. Otherwise installing `apps.applications`, which today is a stub that is not in `INSTALLED_APPS`, before its signing exists would fail `manage.py check` and block every deploy. Types with no owning module (`JUDGEMENT`, `VAKALATNAMA`, `OTHER`) are not reported; they are refused at runtime. 0040 #7 calls this check `esign.E002`, but `esign.E002` already reports a provider that cannot be resolved (`checks.py`), and a released check id is not reused (question 10).
-- **ES-6, owners check again at record:** no change in `apps.esign`. Today orders' `record_signature` already does all four checks of the visibility notes. Cases' `record_signature` does them through `require_case_editor`, `_check_signature` (the transaction's signer must be the participant's signer) and the package's `current_file_id`. 0033 and 0028 state the same checks for their confirm steps and must keep them when built.
+- **ES-6, owners check again at record:** no change in `apps.esign`. Today orders' `record_signature` already does all four checks of the visibility notes. 0033 and 0028 state the same checks for their confirm steps and must keep them when built.
+  - Cases' `record_signature` does the checks through `_check_signature` (the transaction's signer must be the participant's signer) and the package's `current_file_id`.
+  - Its gate needs one change. It calls `require_case_editor`, which matches only `person__user`, so a signer matched by mobile number (`signer_q`) can start signing (ES-3) but gets `404` when recording. The gate becomes `signing.get_signer_case(case_id, user)`, as [0041](0041-pending-tasks-and-signing-tasks.md) #7 describes: the filing side, or a `signer_q` match on an active signing participant of the case. `_check_signature` still ties the transaction to the participant.
+  - The same gate applies to `GET cases/{id}/complaint-pdf/` for that signer (0041 #7). That endpoint's row belongs to 0021's access table.
 - **ES-7, `allowed_actions`** (A-8, `RLE-07`): `ESignTransactionSerializer` gains `allowed_actions`, built from the same functions the views call:
   - `retry` when the row is `FAILURE` or `EXPIRED`, has not been retried, has attempts left, and its authorizer still allows the signer;
   - `complete` when its provider is `CLIENT_SIGNATURE` and the row is `PENDING` within its window.
 
   Initiation needs none: its `completion` field already tells the browser the next step (0038 #6.1).
 - **ES-8, errors:** no new code. `E03005` keeps its message and now also covers an entity type with no authorizer. `404 E00105` for a hidden transaction or entity is generated from the views (`get_object_or_404`, `NotFound`), so `error_responses` declares only `E03005` on initiate and retry, as today.
+- **ES-10, server-controlled signer details:** `sign_placeholder.signer_name` becomes the visible "Digitally signed by …" line and the signature's name (`apps.pdf.services.signing`). Today the client sets it.
+  - On `POST esign/_esign/`, initiation sets it from the signer's account (`user.name`) and ignores any value in the request. If the account has no name, the line is left out.
+  - Owning modules that call the service in-process keep passing their own value. Orders already passes the actor's name.
+  - A retry reuses the attempt's prepared PDF, or re-prepares it from the stored placement, so the name cannot change on retry.
+  - `reason`, `location` and the placement stay with the caller. They describe the signature; they do not identify the signer.
 - **ES-9, tests:**
   - `apps/esign/tests/test_access.py`, the matrix test of the rows this module owns: methods, own transaction, retry, complete, callback and "anything else". Each `✓` passes and each `✗` gets its row's status and code (0040 #10).
   - Rule tests with a stub authorizer for each outcome: `True`; `False` (403); `NotFound` (404); no authorizer (403); an authorizer without `file_id` (rejected at registration). Also: a blank `entity_type` is a 400, and a pending advocate is refused at gate 3.
   - The entity-type rows are tested by their owners, through a direct `POST esign/_esign/` call, in the owner's own matrix test: `apps/cases/tests`, `apps/orders/tests`, and later applications and processes. They cover: a party's ended relationship is 404 (A-4), `orders.sign` held in another courtroom is 404 (A-5), and a clerk is refused.
+  - A direct initiation with another `signer_name` produces a PDF showing the signer's own name (ES-10). A mobile-matched signer can record their signature (ES-6, cases tests).
   - Today's esign tests initiate with a blank `entity_type` (the default in `tests/base.py`) or `JUDGEMENT`, neither of which has an authorizer, so after ES-2 they are refused. `tests/base.py` passes an entity type and registers a permissive authorizer for it. The `INVOICE` cases stay, as invalid-choice tests.
 
 Files:
@@ -934,6 +944,8 @@ Files:
 - `src/apps/esign/checks.py`, `constants.py` (ES-5)
 - `src/apps/esign/serializers.py` (ES-7)
 - `src/apps/cases/services/signing.py`, `src/apps/orders/permissions.py` (ES-3)
+- `src/apps/cases/services/filing.py`, `src/apps/cases/services/signing.py` (`get_signer_case`) (ES-6)
+- `src/apps/esign/services/initiation.py`, `serializers.py` (ES-10)
 - `src/apps/esign/tests/test_access.py`, `tests/base.py`, and the owners' access tests (ES-9)
 
 ---
@@ -1103,5 +1115,5 @@ cd src && python manage.py check
    cleanup, retry, concurrency and duplicate-callback tests.
 6. **Hardening and rollout** — security tests, production guards, docs/env
    updates, end-to-end run against the C-DAC test ESP.
-7. **Access** — ES-1 to ES-9 (Access), with the owners' authorizer changes in
+7. **Access** — ES-1 to ES-10 (Access), with the owners' authorizer changes in
    `apps.cases` and `apps.orders` in the same change.
