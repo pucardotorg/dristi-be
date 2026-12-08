@@ -218,13 +218,18 @@ def resend_code(case_id, user, case_participant_id):
     a fresh code for the current copy, to the number entered for them, so they
     still confirm on their own device (``SIG-05``); nothing else changes, not
     the copy nor anyone's confirmation. ``ResendTooSoonError`` inside the
-    number's cooldown, as ``send_code``.
+    number's cooldown, as ``send_code``. A signatory with no mobile number on
+    the case is refused (``SIGNATORY_HAS_NO_MOBILE``): nothing could be sent,
+    and the filer is told so rather than that it was.
     """
     require_case_editor(case_id, user, editable=False)
     case, package, row = _signatory(case_id, case_participant_id, field="case_participant_id")
     if case_participant_id in package.physical_confirmed:
         raise BusinessError(errors.ALREADY_CONFIRMED)
-    _send_code(case, row, scope=_code_scope(case, package.current_file_id))
+    mobile = _mobile_of(case_participant_id)
+    if not mobile:
+        raise BusinessError(errors.SIGNATORY_HAS_NO_MOBILE)
+    _send_code(case, row, mobile, scope=_code_scope(case, package.current_file_id))
     # Never the code, nor the link: they are the signatory's alone.
     logger.info(
         "event=PHYSICAL_SIGN_CODE_RESENT case=%s participant=%s by=%s",

@@ -649,6 +649,22 @@ class TestResend:
 
         assert [row["confirmed"] for row in rows] == [None]
 
+    def test_a_signatory_with_no_mobile_number_is_refused(
+        self, client, draft, physical, sent, caplog
+    ):
+        """Nothing is sent, so the filer is not told it was, nor is a resend logged."""
+        upload_copy(client, draft)
+        sent.clear()
+        second_id = physical["second"]["case_participant_id"]
+        CaseContact.objects.filter(case_participant_id=second_id).update(is_active=False)
+
+        with patch("apps.users.services.otp.cache.add", return_value=True):
+            response = self.resend(client, draft, second_id)
+
+        assert (response.status_code, error_codes(response)) == (409, {None: ["E07050"]})
+        assert sent == {}
+        assert "PHYSICAL_SIGN_CODE_RESENT" not in caplog.text
+
     def test_a_signatory_who_confirmed_gets_no_sms(self, client, draft, physical, sent):
         upload_copy(client, draft)
         first_id = physical["first"]["case_participant_id"]

@@ -1403,6 +1403,7 @@ class PhysicalSignResendView(APIView):
                 errors.SIGN_CONFIRMATION_INVALID.example(field="case_participant_id"),
                 errors.SIGNED_COPY_NOT_UPLOADED,
                 errors.ALREADY_CONFIRMED,
+                errors.SIGNATORY_HAS_NO_MOBILE,
                 errors.WRONG_SIGNING_OPTION,
                 errors.INVALID_STATUS_TRANSITION,
                 user_errors.OTP_RESEND_TOO_SOON,
