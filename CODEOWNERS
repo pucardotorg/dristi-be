@@ -1,0 +1,30 @@
+# Global Owners
+@thejeshgn
+
+
+# Basic
+/.agents @thejeshgn
+/.github @thejeshgn
+/data @thejeshgn
+/docker @thejeshgn
+/PRDs @anshumanth
+
+/spec @thejeshgn @devratdave @poojaatpucar @nishika26 @abdul-abbas-alam
+/docs @thejeshgn @devratdave @poojaatpucar @nishika26 @abdul-abbas-alam
+
+# Config, setting etc
+/src/config @thejeshgn
+/src/requirements @thejeshgn
+
+# Addon owners
+/src/addon/dsc_esign @Hemadri-Chinna
+/src/addon/cdac_esign @abdul-abbas-alam
+/src/addon/egras_payment_gateway @abdul-abbas-alam
+/src/addon/offline_payment @abdul-abbas-alam
+
+# App Owners
+/src/apps/address @nishika26
+/src/apps/api @thejeshgn
+/src/apps/cases @thejeshgn
+/src/apps/cms @thejeshgn
+/src/apps/core @thejeshgn
