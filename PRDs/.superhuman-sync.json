@@ -1680,14 +1680,14 @@
     "cis-integration.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-eBrQVdOTYN",
       "title": "CIS Integration",
-      "contentHash": "eb2a778a9815",
-      "pageUpdatedAt": 1796734483.06,
-      "calloutElementId": "cl-GITKA-k8aU",
+      "contentHash": "b88d4ba4f58b",
+      "pageUpdatedAt": 1796742738.732,
+      "calloutElementId": "cl-Qcco2ObXrW",
       "sections": [
         {
           "key": "# CIS Integration",
-          "elementId": "cl-ywYk5j9h_R",
-          "hash": "35aa4a7850df"
+          "elementId": "cl-aZh86Byhp8",
+          "hash": "51f7f6386215"
         },
         {
           "key": "## 1. Context",
@@ -1701,13 +1701,13 @@
         },
         {
           "key": "## 3. Touchpoints",
-          "elementId": "cl-ClRORah8zC",
-          "hash": "27ca35093b17"
+          "elementId": "cl-psYORa4Rgk",
+          "hash": "42803a3448b1"
         },
         {
           "key": "## 4. Open questions",
-          "elementId": "cl-dWKAOgVAyZ",
-          "hash": "a61ee0bc227d"
+          "elementId": "cl-9gduaQzm4g",
+          "hash": "93689727f85d"
         },
         {
           "key": "## Linked records",
@@ -1756,11 +1756,11 @@
         },
         {
           "key": "## Change log",
-          "elementId": "cl-jAnRaZMDnc",
-          "hash": "a5d80712d425"
+          "elementId": "cl-7L-pA9J8Vt",
+          "hash": "fa194515b6b0"
         }
       ],
-      "note": "2026-12-08: patched to v0.15 (field tables with IDs; change log moved to the end): header and §1–§4 replaced, change log appended after Linked records, callout recreated. The views are empty: the master tables have no \"cis-integration\" option in their PRDs column yet."
+      "note": "2026-12-08: patched to v0.16 (open fields by kind, how to resolve in one column): header, §3 and §4 replaced, change log replaced, callout recreated; §1, §2 and Linked records untouched. The views are empty: the master tables have no \"cis-integration\" option in their PRDs column yet."
     },
     "case-file.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-WBYZ9C_w-f",
