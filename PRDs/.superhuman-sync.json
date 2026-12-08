@@ -1680,34 +1680,34 @@
     "cis-integration.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-eBrQVdOTYN",
       "title": "CIS Integration",
-      "contentHash": "31474f381d5a",
-      "pageUpdatedAt": 1796382470.675,
-      "calloutElementId": "cl-TulhviP9Yb",
+      "contentHash": "eb2a778a9815",
+      "pageUpdatedAt": 1796734483.06,
+      "calloutElementId": "cl-GITKA-k8aU",
       "sections": [
         {
           "key": "# CIS Integration",
-          "elementId": "cl-ofHEbQpazs",
-          "hash": "c0be79983bfc"
+          "elementId": "cl-ywYk5j9h_R",
+          "hash": "35aa4a7850df"
         },
         {
           "key": "## 1. Context",
-          "elementId": "cl-TMUMB8-JiS",
+          "elementId": "cl-fgKnsfR2a0",
           "hash": "e1dc9cfad4d9"
         },
         {
           "key": "## 2. Touchpoints at a glance",
-          "elementId": "cl-uKel8kx2kr",
-          "hash": "5b2cfa877d32"
+          "elementId": "cl-Gi82FD_k-e",
+          "hash": "62a9356934f5"
         },
         {
           "key": "## 3. Touchpoints",
-          "elementId": "cl-zvvHc0FTei",
-          "hash": "1d7a36c3cb86"
+          "elementId": "cl-ClRORah8zC",
+          "hash": "27ca35093b17"
         },
         {
           "key": "## 4. Open questions",
-          "elementId": "cl-vFLDMrpmo1",
-          "hash": "2498eff1986e"
+          "elementId": "cl-dWKAOgVAyZ",
+          "hash": "a61ee0bc227d"
         },
         {
           "key": "## Linked records",
@@ -1748,9 +1748,19 @@
           "key": "view: Events — CIS Integration",
           "elementId": "table-XLbb45mt1N",
           "hash": null
+        },
+        {
+          "key": "---",
+          "elementId": "edl-_kH25i9gGx",
+          "hash": "cb3f91d54eee"
+        },
+        {
+          "key": "## Change log",
+          "elementId": "cl-jAnRaZMDnc",
+          "hash": "a5d80712d425"
         }
       ],
-      "note": "2026-12-04: patched to v0.14 (touchpoint structure): old §1.1 and §2–§5 blocks replaced by new §2–§4; header and §1 edited in place. The views are empty: the master tables have no \"cis-integration\" option in their PRDs column yet."
+      "note": "2026-12-08: patched to v0.15 (field tables with IDs; change log moved to the end): header and §1–§4 replaced, change log appended after Linked records, callout recreated. The views are empty: the master tables have no \"cis-integration\" option in their PRDs column yet."
     },
     "case-file.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-WBYZ9C_w-f",
