@@ -8,6 +8,7 @@ from django.contrib.auth import (
     logout,
     update_session_auth_hash,
 )
+from django.db import transaction
 from django.db.models import Q
 from django.utils.decorators import method_decorator
 from django.views.decorators.debug import sensitive_post_parameters
@@ -69,6 +70,7 @@ from .services.registration import (
     resubmit_registration,
 )
 from .services.terms import accept_current_terms
+from .signals import mobile_verified
 from .tasks import schedule_registration_verification
 from .verification import approval_status_of
 
@@ -307,6 +309,14 @@ class UserCreateView(APIView):
 
         login(request._request, user, backend=OTP_BACKEND)
 
+        # The number is OTP-proven: let listeners link this account to it on
+        # commit (spec 0041 #7). apps.users never imports the listener.
+        transaction.on_commit(
+            lambda: mobile_verified.send(
+                sender=self.__class__, user=user, mobile_number=mobile_number
+            )
+        )
+
         # No Location header. Spec 4.1 shows one, but nothing in this project
         # serves a user detail route, so the header pointed at a 404 — worse
         # than its absence, since a client that follows it learns nothing and
@@ -366,6 +376,14 @@ class SessionView(APIView):
         # them here to read the reason and resubmit. IsNotAwaitingApproval keeps
         # that session to the resubmission endpoints.
         login(request._request, user)
+
+        # Only an OTP login proves the number afresh (spec 0041 #7).
+        if credentials.get("otp"):
+            transaction.on_commit(
+                lambda: mobile_verified.send(
+                    sender=self.__class__, user=user, mobile_number=credentials["mobile_number"]
+                )
+            )
 
         # An incomplete account, a rejected one, or one that has not accepted
         # the current terms can still log in; the client needs to know so it

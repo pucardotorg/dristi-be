@@ -10,7 +10,8 @@ whose mobile is the participant's number on the case (spec 0041 #5.3).
 from django.utils import timezone
 
 from apps.users.models import User
-from apps.workflows.enums import CaseSide, ReferenceType
+from apps.workflows.enums import CaseSide, ReferenceType, TaskStatus
+from apps.workflows.models import CaseTask
 from apps.workflows.services.tasks import TaskService
 
 from ..models import CaseContact, ContactType
@@ -35,26 +36,49 @@ def _primary_mobile(participant_id):
     )
 
 
-def slot_users(case, slot):
-    """The accounts that may act on ``slot`` (spec 0041 #5.3).
+def participant_users(case, participant_id):
+    """The accounts that may act as a participant (spec 0041 #5.3).
 
-    A participant's own account when their person is linked; else every active
-    account whose mobile equals the participant's primary number on the case;
-    else none yet. Advocate slots land with advocate signing (step 4).
+    Their own account when their person is linked; else every active account
+    whose mobile equals the participant's primary number on the case; else none
+    yet.
     """
-    if slot.kind != PARTICIPANT:
-        return []
     participant = (
-        case.participants.select_related("person").filter(pk=slot.key).first()
+        case.participants.select_related("person").filter(pk=participant_id).first()
     )
     if participant is None:
         return []
     if participant.person_id and participant.person.user_id:
         return [participant.person.user]
-    mobile = _primary_mobile(slot.key)
+    mobile = _primary_mobile(participant_id)
     if not mobile:
         return []
     return list(User.objects.filter(mobile_number=mobile, is_active=True))
+
+
+def slot_users(case, slot):
+    """The accounts that may act on ``slot``. Advocate slots land with step 4."""
+    if slot.kind != PARTICIPANT:
+        return []
+    return participant_users(case, slot.key)
+
+
+def refresh_sign_task_users(case, participant_id):
+    """Re-resolve the users of a participant's open Sign task (spec 0041 #7).
+
+    Called when an account is linked to a signatory, so the task shows for them.
+    Returns the task, or ``None`` when there is no open one.
+    """
+    task = CaseTask.objects.filter(
+        case=case,
+        task__task_key=TASK_KEY,
+        reference_type=ReferenceType.CASE_PARTICIPANT,
+        reference_id=participant_id,
+        status=TaskStatus.OPEN,
+    ).first()
+    if task is None:
+        return None
+    return TaskService.set_users(task, participant_users(case, participant_id))
 
 
 def _case_name(case):
