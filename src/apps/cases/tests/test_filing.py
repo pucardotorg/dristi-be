@@ -181,7 +181,11 @@ def open_signing_package(user, case_id):
     Returns the package; the endpoint that renders the real one is tested in
     ``test_complaint_pdf``.
     """
+    from apps.cases.models import Case
+    from apps.cases.services import signing
+
     file = make_file(user=user)
+    case = Case.objects.get(pk=case_id)
     rounds = ComplaintSigningPackage.objects.filter(case_id=case_id).count()
     return ComplaintSigningPackage.objects.create(
         case_id=case_id,
@@ -189,6 +193,8 @@ def open_signing_package(user, case_id):
         complaint_file=file,
         signing_file=file,
         current_file=file,
+        # The round's slots, as the real PDF build stores them (spec 0041 #3).
+        signatories=signing.slot_rows(signing.required_signatories(case)),
     )
 
 

@@ -85,7 +85,7 @@ from .services import (
     lock_case,
     touch,
 )
-from .signing import is_signer
+from .signing import is_signer, required_signatories, slots_of
 
 logger = logging.getLogger(__name__)
 
@@ -709,18 +709,24 @@ def submit_for_signing(case_id, user, signing_option=SigningOption.DIGITAL):
 
 
 def _check_signed(case):
-    """Refuse a case some complainant or POA holder has not signed, one error per signer."""
-    unsigned = (
+    """Refuse a case whose round still has an unsigned slot, one error per slot (D9).
+
+    The round's slots, not the role filter, decide who must sign: a complainant
+    who gave a PoA has no slot (spec 0041 #3).
+    """
+    package = ComplaintSigningPackage.objects.filter(
+        case=case, status=SigningPackageStatus.OPEN
+    ).first()
+    slots = slots_of(package) if package else required_signatories(case)
+    signed = set(
         CaseParticipant.objects.active()
-        .filter(case=case, role__in=SIGNING_ROLES, has_signed=False)
-        .order_by(*PARTICIPANT_ORDERING)
+        .filter(case=case, pk__in=[slot.key for slot in slots], has_signed=True)
+        .values_list("pk", flat=True)
     )
     problems = [
-        _error_item(
-            f"participants.{participant.id}",
-            f"{participant.get_role_display()} #{participant.ordinal} has not signed.",
-        )
-        for participant in unsigned
+        _error_item(f"participants.{slot.key}", f"{slot.label} has not signed.")
+        for slot in slots
+        if slot.key not in signed
     ]
     if problems:
         _raise_not_ready(errors.SIGNATURES_PENDING, problems)
@@ -885,6 +891,13 @@ def record_signature(case_id, case_participant_id, user, signature_document_id):
             raise errors.SIGNED_OLDER_VERSION.validation_error(
                 {"signature_document_id": [errors.SIGNED_OLDER_VERSION.message]}
             )
+        # The round's stored slots decide who signs (D9): a complainant who gave
+        # a PoA has no slot, so may not sign even though their role allows it.
+        slot_ids = {slot.key for slot in slots_of(package)}
+        if participant.pk not in slot_ids:
+            raise errors.NOT_A_SIGNER.validation_error(
+                {"case_participant_id": [errors.NOT_A_SIGNER.message]}
+            )
         participant.has_signed = True
         participant.signature_document_id = signature_document_id
         participant.updated_by = user
@@ -894,7 +907,7 @@ def record_signature(case_id, case_participant_id, user, signature_document_id):
         package.current_file_id = signature_document_id
         if not (
             CaseParticipant.objects.active()
-            .filter(case=case, role__in=SIGNING_ROLES, has_signed=False)
+            .filter(case=case, pk__in=slot_ids, has_signed=False)
             .exists()
         ):
             package.status = SigningPackageStatus.COMPLETE
