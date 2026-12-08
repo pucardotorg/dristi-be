@@ -77,8 +77,33 @@ def fee_amount_field(index: int) -> str:
     return f"{FEE_AMOUNT_FIELD}{index}"
 
 
+# Slot layout (NIC v3.7, "Important Notes" under the form field table):
+# SCHEMENAME1-4 carry government charges (heads of account); SCHEMENAME5-9
+# carry service charges, each an ``IFSC-AccountNumber`` credited directly, with
+# its amount one slot further on: SCHEMENAME5 -> FEEAMOUNT6 … SCHEMENAME9 ->
+# FEEAMOUNT10. SCHEMECOUNT is at most 9.
+MAX_GOVERNMENT_SCHEMES = 4
+MAX_SERVICE_ACCOUNTS = 5
+
+
+def service_scheme_name_field(index: int) -> str:
+    """Form field name for the ``index``-th service account (1-based): ``SCHEMENAME5`` …"""
+
+    return f"{SCHEME_NAME_FIELD}{MAX_GOVERNMENT_SCHEMES + index}"
+
+
+def service_fee_amount_field(index: int) -> str:
+    """Form field name for the ``index``-th service amount (1-based): ``FEEAMOUNT6`` …"""
+
+    return f"{FEE_AMOUNT_FIELD}{MAX_GOVERNMENT_SCHEMES + 1 + index}"
+
+
 # A head of account is a 17-character government scheme code, ``NNNN-NN-NNN-NN-NN``.
 SCHEME_CODE_RE = re.compile(r"^\d{4}-\d{2}-\d{3}-\d{2}-\d{2}$")
+
+# A service-charge account is ``IFSC-AccountNumber``: an 11-character IFSC
+# (4 letters, ``0``, 6 alphanumerics) and a 9-18 digit Indian account number.
+SERVICE_ACCOUNT_RE = re.compile(r"^[A-Z]{4}0[A-Z0-9]{6}-\d{9,18}$")
 
 # ``Applicationnumber`` is at most 20 characters (spec 0022 #4.2, #4.4).
 MAX_APPLICATION_NUMBER = 20
@@ -142,6 +167,8 @@ EGRAS_UNSUPPORTED_CURRENCY = "EGRAS_UNSUPPORTED_CURRENCY"
 EGRAS_SCHEME_UNMAPPED = "EGRAS_SCHEME_UNMAPPED"
 EGRAS_FRACTIONAL_AMOUNT = "EGRAS_FRACTIONAL_AMOUNT"
 EGRAS_TOO_MANY_SCHEMES = "EGRAS_TOO_MANY_SCHEMES"
+EGRAS_TOO_MANY_SERVICE_ACCOUNTS = "EGRAS_TOO_MANY_SERVICE_ACCOUNTS"
+EGRAS_SERVICE_CHARGE_ONLY = "EGRAS_SERVICE_CHARGE_ONLY"
 EGRAS_AMOUNT_INCONSISTENT = "EGRAS_AMOUNT_INCONSISTENT"
 EGRAS_INVALID_PAYER = "EGRAS_INVALID_PAYER"
 EGRAS_INVALID_BANK = "EGRAS_INVALID_BANK"
