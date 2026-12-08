@@ -90,6 +90,12 @@ MIDDLEWARE = [
 
 ROOT_URLCONF = "config.urls"
 
+# Deployment-time stable-release flag for the court hearings and orders APIs.
+# When disabled, their models and migrations remain installed, but their URLs
+# are not registered and therefore stay out of OpenAPI. Restart web processes
+# after changing this value.
+FF_ALPHA_RELEASE = env.bool("FF_ALPHA_RELEASE", default=False)
+
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",

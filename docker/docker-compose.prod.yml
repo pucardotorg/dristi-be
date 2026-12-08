@@ -76,6 +76,7 @@ services:
       ALLOWED_HOSTS: ${ALLOWED_HOSTS}
       CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
+      FF_ALPHA_RELEASE: ${FF_ALPHA_RELEASE:-False}
     volumes:
       - staticfiles:/app/staticfiles
     depends_on:
@@ -117,6 +118,7 @@ services:
       ALLOWED_HOSTS: ${ALLOWED_HOSTS}
       CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
+      FF_ALPHA_RELEASE: ${FF_ALPHA_RELEASE:-True}
     depends_on:
       db:
         condition: service_healthy
