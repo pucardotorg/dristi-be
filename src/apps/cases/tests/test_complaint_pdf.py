@@ -372,8 +372,9 @@ class TestSigningPackageContents:
 
         body = prepare(client, draft).json()
 
+        # D9: the complainant who gave the PoA does not sign; only their PoA
+        # holder does, labelled with whom they sign for.
         assert [(row["name"], row["label"]) for row in body["signatories"]] == [
-            ("Rajesh Kumar", "Complainant 1"),
             ("Suresh Patel", "PoA holder for Complainant 1"),
         ]
         page = PdfReader(io.BytesIO(read(body["signing_file_id"]))).pages[
@@ -1046,13 +1047,16 @@ class TestIsMe:
 
         assert (row["has_signed"], row["is_me"]) == (True, True)
 
-    def test_the_filer_is_not_matched_by_number_for_another_party(self, client, user, draft, pdf):
-        """Spec 0015 ES-12: the filer signs only as a participant linked to them."""
+    def test_the_filer_is_not_matched_by_number_for_the_poa_holder(self, client, user, draft, pdf):
+        """D9 with ES-12: the holder is the only signatory, and the filer is not them.
+
+        The complainant who gave the PoA has no slot (D9); their holder signs.
+        The holder has no account; once the case is out for signing their number
+        on it becomes the filer's login, but the filer is never matched by
+        number (spec 0015 ES-12), so the filer is not the holder's signer.
+        """
         complainant = make_complete_case(client, draft, pdf)
         Person.objects.filter(pk=complainant["person_id"]).update(user=user)
-        # The holder has no account; once the case is out for signing their
-        # number on it becomes the filer's login. The filer still signs only
-        # as the complainant whose person is theirs, not as the holder.
         holder = add_poa_holder(
             client, draft, [complainant["case_participant_id"]], mobile_numbers=[POA_MOBILE]
         ).json()
@@ -1072,4 +1076,5 @@ class TestIsMe:
 
         body = client.get(reverse("case-complaint-signing", args=[draft])).json()
 
-        assert [row["is_me"] for row in body["signatories"]] == [True, False]
+        assert [row["label"] for row in body["signatories"]] == ["PoA holder for Complainant 1"]
+        assert [row["is_me"] for row in body["signatories"]] == [False]
