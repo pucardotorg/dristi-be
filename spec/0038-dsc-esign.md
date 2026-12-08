@@ -12,6 +12,7 @@ Proposed
 - [0016 — PDF Service](0016-pdf-services.md) — `apps.pdf`, owns signature-container preparation and PKCS#7 embedding
 - [0017 — Orders / Payments](0017-orders-management.md) #9.3 — the provider registry and "resolve from the record, never from settings" rule this spec reuses
 - [0034 — Public Configuration Store](0034-public-configuration-store.md) — where enabled signing methods are published to the UI
+- [0040 — Access Control](0040-access-control.md) — the access rules; the access of this spec's endpoints is stated in [0015](0015-cdac-esign.md) Access, which covers every `apps.esign` endpoint
 - `PRDs/signing-methods.md` — owner decisions: `SGM-02` (DSC), `SGM-05` (per-state `signingMethods`)
 - POC: `dristi-solutions/pyhanko-bulksign` — proven local pyHanko DSC agent (Capricorn replacement), real-token verified
 
@@ -345,9 +346,12 @@ document** (#8.1), embeds it, stores the signed PDF, and marks `SUCCESS`. This i
 the authenticated analogue of the anonymous C-DAC callback, and is the **only**
 completion path for CLIENT_SIGNATURE providers.
 
-- **Auth:** `IsAuthenticated` + `IsAuthenticatedAndRegistered`. The row is fetched
-  with `get_object_or_404(filter(signer=request.user))`, so a transaction that is
-  not the caller's returns **404** (consistent with the status/retry views).
+- **Auth:** the default gates ([0040](0040-access-control.md) #2; [0015](0015-cdac-esign.md)
+  Access, ES-1). The row is fetched with `get_object_or_404(filter(signer=request.user))`,
+  so a transaction that is not the caller's returns **404 `E00105`** (consistent
+  with the status/retry views). The authorizer is not asked again here: the
+  owning module checks the live rule when it records the signature
+  ([0015](0015-cdac-esign.md) Access, ES-6).
 - **Capability guard:** `get(transaction.provider).completion` must include
   `CLIENT_SIGNATURE`, else `409 ESIGN_TRANSACTION_NOT_PROCESSABLE`. The check is
   on the capability, not on the name `"dsc"`.
@@ -385,7 +389,9 @@ a DSC failure as DSC, regardless of the current default.
 
 ### 6.5 `GET /api/v1/esign/methods` — enabled methods (new)
 
-Lets the UI offer "Aadhaar OTP / My DSC" without hard-coding. Returns the methods
+Lets the UI offer "Aadhaar OTP / My DSC" without hard-coding. Any user past the
+default gates may read it ([0015](0015-cdac-esign.md) Access). A method narrows
+*how* to sign, never *who* ([0040](0040-access-control.md) #6.4). Returns the methods
 enabled for the context (state), derived from `signingMethods` (`SGM-05`):
 
 ```json
