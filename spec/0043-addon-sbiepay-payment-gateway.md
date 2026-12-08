@@ -1,4 +1,4 @@
-# 0038 — SBIePay Payment Gateway Addon (`addon.sbiepay_payment_gateway`)
+# 0043 — SBIePay Payment Gateway Addon (`addon.sbiepay_payment_gateway`)
 
 ## Status
 
@@ -530,8 +530,9 @@ timeout: SBIEPAY_TIMEOUT          TLS 1.2+, certificate verification on (SBIEPAY
 - **Amount is left blank.** The guide's table calls Merchant Posted Amount
   mandatory, but its own samples show a request "Without Amount", and
   `fetch_status` receives only `provider_payment_id` (0017 #9.1). The amount is
-  compared in `apps.payments` (0017 #9.5) instead. If SBI's UAT rejects a blank
-  amount, Q-2 covers the fallback.
+  compared in `apps.payments` (0017 #9.5) instead. The guide samples blank ATRN
+  and blank amount separately, never together (`|MID|Order|`), which is what
+  this sends. If SBI's UAT rejects it, Q-2 covers the fallback.
 - The request is plain text. The response is a plain pipe-separated string
   (Guide "Sample 'Transaction Response' — for Double Verification/Query API").
   If the response turns out to be encrypted in an environment, the client
@@ -564,7 +565,7 @@ MerchantID|TotalFee^GST|Ref1|…|Ref10
 
 | SBIePay `TransactionStatus` (case-insensitive, trimmed) | Extra conditions | `ProviderOutcome` | `failure_code` / `reconciliation_code` |
 | --- | --- | --- | --- |
-| `SUCCESS` (`Payment Success`, `Payment In Clearing`, `Transaction Settled`, `Transaction Paid Out`) | ATRN non-empty, Amount parses, order number and merchant id match | `SUCCESS` | — |
+| `SUCCESS` (`Payment Success`, `Payment In Clearing`, `Payment Sighted`, `Transaction Settled`, `Transaction Paid Out`) | ATRN non-empty, Amount parses, order number and merchant id match | `SUCCESS` | — |
 | `SUCCESS` | ATRN missing or Amount unparsable | `PENDING` | `SBIEPAY_SUCCESS_INCOMPLETE` |
 | `FAIL` | — | `FAILED` | `SBIEPAY_PAYMENT_FAILED` |
 | `EXPIRED` | still `BOOKED` on the 7th day with no money debited | `FAILED` | `SBIEPAY_EXPIRED` |
@@ -572,7 +573,7 @@ MerchantID|TotalFee^GST|Ref1|…|Ref10
 | `NO RECORDS FOUND` | — | `NOT_FOUND` | — |
 | `PENDING` (maker/checker authorisation), `BOOKED` (no bank response yet), `INPROGRESS` | — | `PENDING` | — |
 | `CANCELLED`, `REFUND` | money was collected and is being or has been returned | `FAILED` | `SBIEPAY_REVERSED` in both fields, so the payment is also flagged |
-| `CLOSED` or anything else | — | `PENDING` | `SBIEPAY_UNKNOWN_STATUS`, logged at warning |
+| Anything else, including `CLOSED` (Annexure B: SBIePay-internal, amount or trace number mismatch in the bank file; not in DV's documented vocabulary) | — | `PENDING` | `SBIEPAY_UNKNOWN_STATUS`, logged at warning |
 
 - **`ABORT` maps to `NOT_FOUND`, not `FAILED`.** An abandoned session moved no
   money, so it is the same as the payer never reaching the bank. But the same
@@ -623,7 +624,8 @@ The format below follows the guide's Python integration kit ("Python Code is
 provided below for reference"). The guide prints only part of that function.
 It shows the checksum being appended (`message + "|" + result.hexdigest()`)
 and the SHA-256 checksum type, but not what `result` hashes or what `pad()`
-does. The checksum input and the padding below are therefore **assumptions**.
+does. Whether the checksum is used at all (the NODEJS kit does not show one),
+its input, and the padding below are therefore **assumptions**.
 They, and every other parameter, must be checked against the kit's test vectors
 during onboarding (Q-1). All of it is kept in this one module so that
 confirming it changes nothing else.
@@ -817,7 +819,7 @@ different code path.
 ### 11.2 Settings
 
 ```python
-# config/settings/base.py — SBIePay payment provider addon (addon.sbiepay_payment_gateway, spec 0038)
+# config/settings/base.py — SBIePay payment provider addon (addon.sbiepay_payment_gateway, spec 0043)
 # Remove this block, the INSTALLED_APPS entry, and PAYMENT_PROVIDERS["sbiepay"]
 # (plus "sbiepay" in PAYMENT_SELECTABLE_PROVIDERS) to remove the integration.
 SBIEPAY_MERCHANT_ID = env("SBIEPAY_MERCHANT_ID", default="")
@@ -1147,12 +1149,14 @@ cd src && python manage.py check
    prepended, the UTF-8 bytes of the key string (a 24-character MEK gives
    AES-192), and a checksum appended before encryption. The guide elsewhere
    says "AES 128-bit" for Python and ships an `AES256Bit` jar, and its printed
-   function omits what is hashed and how `pad()` pads. Confirm with SBI, using
-   the kit's test vectors: cipher mode, key encoding (`text` or `base64`),
-   padding, the checksum's input, and whether responses carry the checksum.
+   function omits what is hashed and how `pad()` pads. The NODEJS kit passes
+   the bare packet to the opaque `AES256Bit` jar, so it does not show whether
+   a checksum is used at all. Confirm with SBI, using the kit's test vectors:
+   cipher mode, key encoding (`text` or `base64`), padding, whether requests
+   carry a checksum and over what input, and whether responses carry one.
    `crypto.py` is the only module affected.
-2. **DV amount.** Will SBI's DV accept a blank amount, as the guide's sample
-   does? If not, the fallback is to pass the expected amount through the
+2. **DV amount.** Will SBI's DV accept a blank amount together with a blank
+   ATRN (`|MID|Order|`)? The guide samples each blank only on its own. If not, the fallback is to pass the expected amount through the
    contract: a small 0017 amendment that adds the expected amount to
    `fetch_status`, which e-GRAS would ignore. The alternative, encoding the
    amount in the order number, is rejected.
