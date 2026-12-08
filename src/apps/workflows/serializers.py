@@ -50,9 +50,7 @@ class TaskSerializer(serializers.Serializer):
     def get_overdue(self, obj):
         """Overdue is computed at read, never stored (#2.2)."""
         return bool(
-            obj.status == TaskStatus.OPEN
-            and obj.due_date
-            and obj.due_date < timezone.localdate()
+            obj.status == TaskStatus.OPEN and obj.due_date and obj.due_date < timezone.localdate()
         )
 
     @extend_schema_field(OpenApiTypes.OBJECT)

@@ -50,9 +50,7 @@ def participant_users(case, participant_id):
     whose mobile equals the participant's primary number on the case; else none
     yet.
     """
-    participant = (
-        case.participants.select_related("person").filter(pk=participant_id).first()
-    )
+    participant = case.participants.select_related("person").filter(pk=participant_id).first()
     if participant is None:
         return []
     if participant.person_id and participant.person.user_id:

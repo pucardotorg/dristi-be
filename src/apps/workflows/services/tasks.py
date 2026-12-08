@@ -36,7 +36,7 @@ def _render(template, context):
     try:
         return template.format(**context)
     except (KeyError, IndexError) as exc:
-        raise ValidationError({"context": f"Missing template variable: {exc}."})
+        raise ValidationError({"context": f"Missing template variable: {exc}."}) from exc
 
 
 def _validate_context(definition, context):
@@ -47,7 +47,7 @@ def _validate_context(definition, context):
     try:
         jsonschema.validate(instance=context, schema=schema)
     except jsonschema.ValidationError as exc:
-        raise ValidationError({"context": exc.message})
+        raise ValidationError({"context": exc.message}) from exc
 
 
 def _emit(signal, task):
@@ -85,9 +85,9 @@ class TaskService:
         existing = (
             _match(case, task_key=task_key, reference=reference, statuses=(TaskStatus.OPEN,))
             if reference is not None
-            else _match(
-                case, task_key=task_key, statuses=(TaskStatus.OPEN,)
-            ).filter(reference_id__isnull=True)
+            else _match(case, task_key=task_key, statuses=(TaskStatus.OPEN,)).filter(
+                reference_id__isnull=True
+            )
         ).first()
         if existing is not None:
             return TaskService.set_users(existing, users)

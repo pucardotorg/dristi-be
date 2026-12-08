@@ -68,7 +68,9 @@ def open_pay_task(case, filing_demand):
 
 def complete_pay_task(case, filing_demand):
     """Complete the task of a bill just paid in full; no actor (the notice has none)."""
-    return TaskService.complete_for(case=case, task_key=TASK_KEY, reference=_reference(filing_demand))
+    return TaskService.complete_for(
+        case=case, task_key=TASK_KEY, reference=_reference(filing_demand)
+    )
 
 
 def expire_pay_task(case, filing_demand):

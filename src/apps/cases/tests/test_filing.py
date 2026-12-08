@@ -2579,7 +2579,11 @@ class TestSignTasks:
             client, draft, [complainant["case_participant_id"]], mobile_numbers=[POA_MOBILE]
         ).json()
         upload(
-            client, draft, pdf, "POA_DOCUMENT", case_participant_id=complainant["case_participant_id"]
+            client,
+            draft,
+            pdf,
+            "POA_DOCUMENT",
+            case_participant_id=complainant["case_participant_id"],
         )
 
         assert submit(client, draft, "signing").status_code == 200

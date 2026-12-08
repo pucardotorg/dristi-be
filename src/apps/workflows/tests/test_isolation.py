@@ -33,11 +33,7 @@ def _imports_of(source, prefix):
 
 
 def _modules(root):
-    return [
-        path
-        for path in root.rglob("*.py")
-        if "tests" not in path.relative_to(root).parts
-    ]
+    return [path for path in root.rglob("*.py") if "tests" not in path.relative_to(root).parts]
 
 
 class DependencyDirectionTests(SimpleTestCase):
