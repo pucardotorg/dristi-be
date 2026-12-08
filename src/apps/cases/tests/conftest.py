@@ -86,6 +86,20 @@ def fee_rules(db):
 
 
 @pytest.fixture(autouse=True)
+def task_definitions(db):
+    """Load the pending-task definitions the filing flow opens (spec 0041)."""
+    from io import StringIO
+
+    from django.core.management import call_command
+
+    call_command(
+        "seed",
+        str(settings.BASE_DIR.parent / "data" / "seed" / "core" / "workflows"),
+        stdout=StringIO(),
+    )
+
+
+@pytest.fixture(autouse=True)
 def clear_cache():
     """Start every test with no draft sessions."""
     caches[services.DRAFT_CACHE_ALIAS].clear()

@@ -368,3 +368,22 @@ register(
         order=50,
     )
 )
+
+register(
+    SeedSpec(
+        model_label="workflows.TaskDefinition",
+        key=("task_key",),
+        fields=(
+            "task_key",
+            "name",
+            "description",
+            "action_label",
+            "side",
+            "category",
+            "visibility",
+            "link",
+            "config_schema",
+        ),
+        order=30,
+    )
+)

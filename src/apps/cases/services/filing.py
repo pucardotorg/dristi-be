@@ -41,6 +41,7 @@ from apps.esign.models import ESignTransaction
 from apps.files import services as files
 from apps.parties.models import PAN_CIN_REQUIRED_MESSAGE
 from apps.pdf.services.documents import delete_documents
+from apps.workflows.enums import ClosedReason
 
 from .. import errors
 from ..access import require_case_editor, require_case_viewer
@@ -67,7 +68,7 @@ from ..models import (
     scan_type_message,
 )
 from ..serializers import CasePreviewSerializer
-from . import fees
+from . import fees, sign_tasks
 from .case_types import (
     EVIDENCE_SCAN_TYPES,
     DocumentType,
@@ -704,6 +705,7 @@ def submit_for_signing(case_id, user, signing_option=SigningOption.DIGITAL):
         CaseStatus.DRAFT_IN_PROGRESS,
         CaseStatus.PENDING_SIGN,
         check,
+        after=sign_tasks.open_sign_tasks,
         signing_option=signing_option,
     )
 
@@ -794,12 +796,13 @@ def enter_payment(case, user=None):
         case.refresh_from_db()
 
 
-def _transition(case_id, user, from_status, to_status, check=None, **fields):
+def _transition(case_id, user, from_status, to_status, check=None, after=None, **fields):
     """Move ``user``'s case from ``from_status`` to ``to_status`` once ``check`` passes.
 
     The case row is locked, so two concurrent submissions cannot both pass the
     status check. A plain ``save()``, so each step is kept in the case's history.
-    A callable value in ``fields`` is called with the locked case.
+    A callable value in ``fields`` is called with the locked case; ``after`` runs
+    with the moved case in the same transaction (e.g. to open its tasks).
     """
     with transaction.atomic():
         case = lock_case(require_case_editor(case_id, user, editable=False))
@@ -815,6 +818,8 @@ def _transition(case_id, user, from_status, to_status, check=None, **fields):
         for field, value in fields.items():
             setattr(case, field, value(case) if callable(value) else value)
         case.save(update_fields=["status", *fields, "updated_by", "updated_at"])
+        if after is not None:
+            after(case)
         clear_preview_cache(case.pk)
     return case
 
@@ -913,6 +918,7 @@ def record_signature(case_id, case_participant_id, user, signature_document_id):
             package.status = SigningPackageStatus.COMPLETE
         package.updated_by = user
         package.save(update_fields=["current_file", "status", "updated_by", "updated_at"])
+        sign_tasks.complete_sign_task(case, participant.pk, actor=user)
         touch(case, user)
         # The last signature moves the case on to payment (efiling §4).
         if package.status == SigningPackageStatus.COMPLETE:
@@ -997,6 +1003,7 @@ def delete_draft(case_id, user):
         ).exists():
             raise BusinessError(errors.SIGNING_IN_PROGRESS)
         fees.cancel_open_bill(case, user)
+        sign_tasks.expire_sign_tasks(case, ClosedReason.NO_LONGER_RELEVANT)
         case.status = CaseStatus.DELETED
         case.updated_by = user
         case._change_reason = "Deleted by its creator (LIFE-14)."
@@ -1027,6 +1034,8 @@ def _clear_signatures(case, user=None):
         package.status = SigningPackageStatus.SUPERSEDED
         package.updated_by = user
         package.save(update_fields=["status", "updated_by", "updated_at"])
+    # The round's Sign tasks are no longer needed: the signatures are voided.
+    sign_tasks.expire_sign_tasks(case, ClosedReason.SUPERSEDED)
     if file_ids:
         transaction.on_commit(lambda: delete_documents(file_ids))
 
@@ -1067,6 +1076,7 @@ def return_to_signing(case, oaths_to_record=()):
     # digital until the filer chooses otherwise.
     case.signing_option = SigningOption.DIGITAL
     case.save()
+    sign_tasks.open_sign_tasks(case)
     clear_preview_cache(case.pk)
 
 
