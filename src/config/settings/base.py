@@ -61,6 +61,7 @@ INSTALLED_APPS = [
     "apps.address",
     "apps.parties",
     "apps.cases",
+    "apps.workflows",
     "apps.scrutiny",
     "apps.payments",
     "apps.hearings",

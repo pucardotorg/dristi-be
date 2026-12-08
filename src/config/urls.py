@@ -20,6 +20,7 @@ urlpatterns = [
     path("api/v1/", include("apps.dristi_requests.urls")),
     path("api/v1/", include("apps.pdf.urls")),
     path("api/v1/", include("apps.cases.urls")),
+    path("api/v1/", include("apps.workflows.urls")),
     path("api/v1/", include("apps.scrutiny.urls")),
     path("api/v1/", include("apps.hearings.urls")),
     path("api/v1/", include("apps.orders.urls")),
