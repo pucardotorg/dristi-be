@@ -1,6 +1,6 @@
 # CIS Integration
 
-**Status:** v0.15 — 2026-12-08; the fields DRISTI sends to CIS, and what comes back, written out for every touchpoint, each split into settled and still open, with an ID for every field. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v0.16 — 2026-12-08; every open field says what is open and how to resolve it in one column, with its kind, and §4.4 lists the open fields by kind. What changed in each version is in the [change log](#change-log) at the end.
 **Audience:** developers and agents building the integration with CIS
 
 What DRISTI sends to and receives from CIS, the court's case-management software, in
@@ -63,10 +63,12 @@ names no state applies in Gujarat and Punjab & Haryana. Where something is not k
 
 Each touchpoint's fields are in two tables. **Settled** lists the fields DRISTI has and
 sends as they are, with the field each value is taken from; e-filing fields are those of
-[`efiling.md`](efiling.md). **Still open** lists the rest: fields that need CIS's own code
-(`Q-24`), fields DRISTI does not collect or collects only as optional (`Q-25`), and fields
-where DRISTI has the data but which value to send is not decided (`Q-26`). Every field has an
-ID, and each open field says how it is to be resolved.
+[`efiling.md`](efiling.md). **Still open** lists the rest, each with what is open and how to
+resolve it, and one of three kinds: *CIS check*, where only information from CIS is missing
+(its codes, or what a field means or accepts); *Possible DRISTI change*, where DRISTI may
+have to collect or record data it does not today; and *Owner decision*, where DRISTI has the
+data but which value to send is not decided. A field takes the kind of the furthest step it
+may need. Every field has an ID. §4.4 lists the open fields by kind.
 
 ### 3.1 Case submitted
 
@@ -85,7 +87,6 @@ ID, and each open field says how it is to be resolved.
 | `CIF-01` | Case type | For a Section 138 case: NACT (Negotiable Instruments Act) |
 | `CIF-02` | Act and section | For a Section 138 case: Negotiable Instruments Act, section 138 |
 | `CIF-03` | Filing date and time | When the case is submitted |
-| `CIF-04` | Court fee (CIS's *amount* field), and fee paid | The case filing fee ([`efiling.md`](efiling.md) §19.1) |
 | `CIF-05` | Complainant: name | `LIT-4`; for an institution, `LIT-18` |
 | `CIF-06` | Complainant: age | `LIT-5`, for an individual; an institution has no age |
 | `CIF-07` | Complainant: mobile | `LIT-3`, for an individual |
@@ -101,21 +102,23 @@ ID, and each open field says how it is to be resolved.
 
 **Still open** `[GAP]`:
 
-| ID | Field | What is open | How to resolve |
+| ID | Field | Kind | What is open, and how to resolve |
 |---|---|---|---|
-| `CIF-17` | Complainant: gender | From `LIT-5a`, which is optional, so it may be empty; needs CIS's gender code (`Q-24`, `Q-25`) | Check whether CIS requires gender; if it does, make `LIT-5a` mandatory. Then get CIS's gender codes and match DRISTI's values to them |
-| `CIF-18` | Complainant and accused: type of institution | From `LIT-17` and `ACC-4`; needs CIS's organisation code (`Q-24`) | Get CIS's code list and match DRISTI's values to it |
-| `CIF-19` | Advocate: CIS advocate code | CIS's own code for the advocate, separate from the bar registration number (`Q-24`) | Check whether looking up CIS's code by the bar registration number (`ADV-3`) always finds the advocate. If it can fail, decide what DRISTI does then. If the lookup can fail, nothing else resolves it and CIS requires the code, one option is to change advocate registration on DRISTI ([`account-creation.md`](account-creation.md) §5.1) so that the code is added there |
-| `CIF-20` | Accused: age | Not collected (`Q-25`) | Check whether CIS requires it; if it does, collect it in e-filing |
-| `CIF-21` | Accused: gender | Not collected (`Q-25`) | Check whether CIS requires it; if it does, collect it in e-filing |
-| `CIF-22` | Name and address of each party in the local language | Not collected (`Q-25`) | Check whether CIS's filing form requires it. If it does, DRISTI does not send the case to CIS when it is submitted; it sends it at Register, once the text has been typed in (`CIF-64`) |
-| `CIF-23` | Complainant: email; for an institution, mobile and email | `LIT-6`; for an institution, `LIT-19` and `LIT-20`. All are optional, so they may be empty (`Q-25`) | Check whether CIS requires them; if it does, make them mandatory in e-filing |
-| `CIF-24` | Accused: mobile and email | `ACC-6` and `ACC-7`. At least one is given, unless the filer declares they know neither; then both are empty (`Q-25`) | Check whether CIS requires them; if it does, decide what DRISTI sends when the filer knows neither |
-| `CIF-25` | Case type, and act and section, for a PSS Act case | CIS's case type for a PSS Act case ([`payment-settlement-systems-act.md`](payment-settlement-systems-act.md) `PSS-01`), and its code for section 25 of the Payment and Settlement Systems Act, 2007 (`Q-24`) | Get CIS's case type and act code for a PSS Act case |
-| `CIF-26` | FIR number | A §138 case is a private complaint and has no FIR number, but the CIS scripts write the cheque amount (`CHQ-2`) into this field | Send it empty, as at registration (`CIF-48`); check that CIS accepts an empty FIR number once the case is marked as a private complaint (`CIF-16`) |
-| `CIF-27` | Date of offence | Which date: the date of return (`CHQ-9`) or the date of cause of action (`JUR-9`) (`Q-26`) | Decide which date to send |
-| `CIF-28` | Cause of action: text | Which text (`Q-26`) | Decide which text to send |
-| `CIF-29` | Relief | Which text (`Q-26`) | Decide which text to send |
+| `CIF-04` | Amount, court fee and fee paid | CIS check | DRISTI has the case filing fee ([`efiling.md`](efiling.md) §19.1). The CIS scripts send it in CIS's amount field, and the fee paid in a separate court fee field. At registration, the same amount field takes the amount in dispute (`CIF-53`), so the scripts may have it wrong at filing. (1) Check what the filing form's amount field is for. (2) If it is the court fee, send the case filing fee; if it is the amount in dispute, send that, as at registration (`CIF-53`), and send the case filing fee as the fee paid |
+| `CIF-103` | Jurisdiction value | CIS check | The CIS scripts send it empty. At registration, the same field takes the amount in dispute (`CIF-53`). (1) Check whether CIS's filing form requires it. (2) If it does, send the amount in dispute, as at registration (`CIF-53`) |
+| `CIF-17` | Complainant: gender | Possible DRISTI change | DRISTI has `LIT-5a`, which is optional, so it may be empty. (1) Check whether CIS requires gender. (2) If it does, make `LIT-5a` mandatory. (3) Get CIS's gender codes and match DRISTI's values to them |
+| `CIF-18` | Complainant and accused: type of institution | CIS check | DRISTI has `LIT-17` and `ACC-4`. Get CIS's list of organisation codes and match DRISTI's values to it |
+| `CIF-19` | Advocate: CIS advocate code | Possible DRISTI change | CIS has its own code for each advocate, separate from the bar registration number. (1) Check whether looking up CIS's code by the bar registration number (`ADV-3`) always finds the advocate. (2) If it can fail, decide what DRISTI does then. (3) If nothing else resolves it and CIS requires the code, one option is to change advocate registration on DRISTI ([`account-creation.md`](account-creation.md) §5.1) so that the code is added there |
+| `CIF-20` | Accused: age | Possible DRISTI change | DRISTI does not collect it. (1) Check whether CIS requires it. (2) If it does, collect it in e-filing |
+| `CIF-21` | Accused: gender | Possible DRISTI change | DRISTI does not collect it. (1) Check whether CIS requires it. (2) If it does, collect it in e-filing |
+| `CIF-22` | In the local language: each party's name and address, the cause of action text and the relief | Possible DRISTI change | DRISTI does not collect them at filing. The cause of action and relief are the texts chosen in `CIF-28` and `CIF-29`. (1) Check whether CIS's filing form requires them. (2) If it does, check whether DRISTI can send the case to CIS at Register instead of when it is submitted, once the text has been typed in (`CIF-64`). (3) If it cannot, collect them in the local language in e-filing. If step 2 is taken, the parts of this document that say DRISTI sends the case to CIS when it is submitted (`CIS-01`, `CIS-12`, `CIS-22` and §2), and case-numbers `CNO-14a` and `CNO-14b`, change to match |
+| `CIF-23` | Complainant: email; for an institution, mobile and email | Possible DRISTI change | DRISTI has `LIT-6`; for an institution, `LIT-19` and `LIT-20`; all may be empty. (1) Check whether CIS requires them. (2) If it does, make them mandatory in e-filing |
+| `CIF-24` | Accused: mobile and email | Possible DRISTI change | DRISTI has `ACC-6` and `ACC-7`; both may be empty. (1) Check whether CIS requires them. (2) If it does, decide what DRISTI sends when they are empty |
+| `CIF-25` | Case type, and act and section, for a PSS Act case | CIS check | CIS's case type for a PSS Act case ([`payment-settlement-systems-act.md`](payment-settlement-systems-act.md) `PSS-01`), and its code for section 25 of the Payment and Settlement Systems Act, 2007, are not known. Get them from CIS |
+| `CIF-26` | FIR number | CIS check | A §138 case is a private complaint and has no FIR number, but the CIS scripts write the cheque amount (`CHQ-2`) into this field. Send it empty, as at registration (`CIF-48`), and check that CIS accepts an empty FIR number once the case is marked as a private complaint (`CIF-16`) |
+| `CIF-27` | Date of offence | Owner decision | DRISTI has both candidate dates: the date of return (`CHQ-9`) and the date of cause of action (`JUR-9`). Decide which to send |
+| `CIF-28` | Cause of action: text | Owner decision | Find out what CIS uses this field for, separately from the date of cause of action (`CIF-15`), then decide what DRISTI sends |
+| `CIF-29` | Relief | Owner decision | Decide which text to send. The options are: (1) the Final Relief (`PRY-3`); (2) where the filer gave an Interim Relief (`PRY-2`), the Interim Relief and the Final Relief together |
 
 **Gets from CIS**
 
@@ -144,14 +147,13 @@ ID, and each open field says how it is to be resolved.
 
 **Still open** `[GAP]`:
 
-| ID | Field | What is open | How to resolve |
+| ID | Field | Kind | What is open, and how to resolve |
 |---|---|---|---|
-| `CIF-35` | CNR or filing number | Identifies the case in CIS. DRISTI gets it from CIS when the case is submitted (`CIS-01`); if the case is sent to CIS only at Register (`CIF-22`), there is none at scrutiny | If the case is sent to CIS only at Register, decide whether the scrutiny result is sent then too, once CIS has the case |
-| `CIF-36` | Each round of scrutiny | A case can be sent back more than once. CIS's form takes one set of dates at a time and saves to an objection history, but the CIS scripts send only one round, so whether a second submission adds a round or replaces the first is not known | Find out whether CIS records each round separately, then decide whether DRISTI sends every round or only the last |
-| `CIF-37` | Objections | CIS takes the objections as one text. DRISTI has one comment for each field, section or document marked as an error ([`scrutiny-registration.md`](scrutiny-registration.md) §5) | Decide how the comments are put into one text; one option is to join them, each with the item it is about |
-| `CIF-38` | Objections in the local language | Not collected (`Q-25`) | Check whether CIS requires it; if it does, add it to scrutiny ([`scrutiny-registration.md`](scrutiny-registration.md) §5) |
-| `CIF-39` | Date received again | CIS has a field for the date the court received the case back, separate from the date resubmitted; on DRISTI these may be the same (`Q-26`) | Find out what CIS means by it, then decide which date DRISTI sends |
-| `CIF-40` | Objection flag | A flag the CIS scripts always set to yes; what it means is not known | Find out what it means, then decide which value DRISTI sends |
+| `CIF-35` | CNR or filing number | Owner decision | DRISTI gets it from CIS when the case is submitted (`CIS-01`). If the case is sent to CIS only at Register (`CIF-22`), there is none at scrutiny: decide whether the scrutiny result is sent at Register too, once CIS has the case |
+| `CIF-36` | Each round of scrutiny | CIS check | A case can be sent back more than once. CIS's form takes one round of dates at a time and keeps an objection history, but the CIS scripts send only one round. (1) Find out whether CIS records each round separately. (2) Decide whether DRISTI sends every round or only the last |
+| `CIF-38` | Objections in the local language | Possible DRISTI change | DRISTI does not collect them. (1) Check whether CIS requires them. (2) If it does, add them to scrutiny ([`scrutiny-registration.md`](scrutiny-registration.md) §5) |
+| `CIF-39` | Date received again | CIS check | CIS has a field for the date the court received the case back, separate from the date resubmitted (`CIF-33`); on DRISTI these may be the same. (1) Find out what CIS means by it. (2) Decide which date DRISTI sends |
+| `CIF-40` | Objection flag | CIS check | The CIS scripts always set it to yes. (1) Find out what it means. (2) Decide which value DRISTI sends |
 
 **Gets from CIS**
 
@@ -187,22 +189,22 @@ ID, and each open field says how it is to be resolved.
 
 **Still open** `[GAP]`:
 
-| ID | Field | What is open | How to resolve |
+| ID | Field | Kind | What is open, and how to resolve |
 |---|---|---|---|
-| `CIF-54` | Listing date and purpose | DRISTI has no listing date or purpose when a case is registered. The CIS scripts send the next date CIS already holds for the case (the first date given at allocation, `CIS-22`), or else the registration date, with purpose code 6, Appearance (`Q-26`) | Check whether CIS requires them. If it does, decide what DRISTI sends. One option is the date the case becomes due for cognizance after registration, with the purpose Cognizance. CIS's list of purposes for Punjab & Haryana has no Cognizance, so it would be matched to one of CIS's purposes (`Q-14`) |
-| `CIF-55` | Each complainant and accused: state and district | From the address ([`efiling.md`](efiling.md) §5); needs CIS's codes (`Q-24`) | Get CIS's code list and match DRISTI's values to it |
-| `CIF-56` | Case location: state, district and taluka | The court's; needs CIS's codes (`Q-24`) | Get CIS's codes for each court's state, district and taluka |
-| `CIF-57` | Complainant: gender | From `LIT-5a`, which is optional, so it may be empty; needs CIS's gender code (`Q-24`, `Q-25`) | Check whether CIS requires gender; if it does, make `LIT-5a` mandatory. Then get CIS's gender codes and match DRISTI's values to them |
-| `CIF-58` | Each advocate: CIS advocate code | CIS's own code for the advocate, separate from the bar registration number (`Q-24`) | Check whether looking up CIS's code by the bar registration number (`ADV-3`) always finds the advocate. If it can fail, decide what DRISTI does then. If the lookup can fail, nothing else resolves it and CIS requires the code, one option is to change advocate registration on DRISTI ([`account-creation.md`](account-creation.md) §5.1) so that the code is added there |
-| `CIF-59` | Accused: age and gender | Not collected (`Q-25`) | Check whether CIS requires it; if it does, collect it in e-filing |
-| `CIF-60` | Each complainant and accused: taluka | Not collected (`Q-25`) | Try these in order, each only if the one before does not work: (1) check whether CIS accepts it blank; (2) send the same value DRISTI sends from the address ([`efiling.md`](efiling.md) §5); (3) look the taluka up from the pincode; (4) collect it in e-filing |
-| `CIF-61` | Each complainant and accused: salutation | Not collected (`Q-25`). The CIS scripts send salutation code 1 when they have none | Avoid collecting it if at all possible. Try these in order: (1) check whether CIS accepts it blank; (2) check whether one fixed value can be sent for everyone, as the CIS scripts do; (3) only if nothing else works, collect it in e-filing |
-| `CIF-62` | Each complainant and accused: father's or husband's name, and which of the two | Not collected (`Q-25`). The CIS scripts send the name blank | Avoid collecting it if at all possible. Check whether CIS accepts it blank, as the CIS scripts send it; only if nothing else works, collect it in e-filing |
-| `CIF-63` | Each complainant and accused: nationality | Not collected (`Q-25`). The CIS scripts send it blank | Avoid collecting it if at all possible. Try these in order: (1) check whether CIS accepts it blank, as the CIS scripts send it; (2) check whether one fixed value can be sent for everyone; (3) only if nothing else works, collect it in e-filing |
-| `CIF-64` | Each complainant and accused: name and address in the local language | Not collected (`Q-25`) | At Register, the person registering the case types in each party's name and address in the local language ([`court-roles.md`](court-roles.md), Case registerer) |
-| `CIF-65` | Complainant's email and an institution's mobile and email; accused's mobile and email | Complainant: `LIT-6`; for an institution, `LIT-19` and `LIT-20`; all are optional, so they may be empty. Accused: `ACC-6` and `ACC-7`; at least one is given, unless the filer declares they know neither, and then both are empty (`Q-25`) | Check whether CIS requires them. If it does, make the complainant's mandatory in e-filing, and decide what DRISTI sends for an accused when the filer knows neither |
-| `CIF-66` | Date of offence, cause of action text and relief | Which date: the date of return (`CHQ-9`) or the date of cause of action (`JUR-9`); which text for the cause of action and for the relief (`Q-26`) | Decide which date and which texts to send |
-| `CIF-67` | Act and section for a PSS Act case | CIS's case type for a PSS Act case ([`payment-settlement-systems-act.md`](payment-settlement-systems-act.md) `PSS-01`), and its code for section 25 of the Payment and Settlement Systems Act, 2007 (`Q-24`) | Get CIS's case type and act code for a PSS Act case |
+| `CIF-54` | Listing date and purpose | Owner decision | DRISTI has no listing date or purpose when a case is registered. (1) Check whether CIS requires them. (2) If it does, decide what DRISTI sends. One option is the date the case becomes due for cognizance after registration, with the purpose Cognizance. CIS's list of purposes for Punjab & Haryana has no Cognizance, so it would be matched to one of CIS's purposes (`Q-14`) |
+| `CIF-55` | Each complainant and accused: state and district | CIS check | DRISTI has them in the address ([`efiling.md`](efiling.md) §5). Get CIS's codes and match DRISTI's values to them |
+| `CIF-56` | Case location: state, district and taluka | CIS check | The court's. Get CIS's codes for each court's state, district and taluka. Once they are known, DRISTI stores them with each court |
+| `CIF-57` | Complainant: gender | Possible DRISTI change | The same data as `CIF-17`, resolved the same way. Check CIS's registration form on its own: it may require the field even where the filing form does not, and then DRISTI can no longer leave it empty |
+| `CIF-58` | Each advocate: CIS advocate code | Possible DRISTI change | The same data as `CIF-19`, resolved the same way. Check CIS's registration form on its own: it may require the field even where the filing form does not, and then DRISTI can no longer leave it empty |
+| `CIF-59` | Accused: age and gender | Possible DRISTI change | The same data as `CIF-20` and `CIF-21`, resolved the same way. Check CIS's registration form on its own: it may require the fields even where the filing form does not, and then DRISTI can no longer leave them empty |
+| `CIF-60` | Each complainant and accused: taluka | Possible DRISTI change | DRISTI does not collect it. Try these in order: (1) check whether CIS accepts it blank; (2) look the taluka up from the pincode; (3) collect it in e-filing |
+| `CIF-61` | Each complainant and accused: salutation | Possible DRISTI change | DRISTI does not collect it. Avoid collecting it if at all possible. Try these in order: (1) check whether CIS accepts it blank; (2) check whether DRISTI can send a value on its own, without anyone having to enter it; (3) only if nothing else works, collect it in e-filing |
+| `CIF-62` | Each complainant and accused: father's or husband's name, and which of the two | Possible DRISTI change | DRISTI does not collect it. Avoid collecting it if at all possible. (1) Check whether CIS accepts it blank. (2) Only if it does not, collect it in e-filing |
+| `CIF-63` | Each complainant and accused: nationality | Possible DRISTI change | DRISTI does not collect it. Avoid collecting it if at all possible. Try these in order: (1) check whether CIS accepts it blank; (2) check whether one fixed value can be sent for everyone; (3) only if nothing else works, collect it in e-filing |
+| `CIF-64` | In the local language: each complainant's and accused's name and address, and the cause of action text | Possible DRISTI change | DRISTI does not collect them at filing. At Register, the person registering the case types in each party's name and address, and the cause of action text, in the local language ([`court-roles.md`](court-roles.md), Case registerer) |
+| `CIF-65` | Complainant's email and an institution's mobile and email; accused's mobile and email | Possible DRISTI change | The same data as `CIF-23` and `CIF-24`, resolved the same way. Check CIS's registration form on its own: it may require the fields even where the filing form does not, and then DRISTI can no longer leave them empty |
+| `CIF-66` | Date of offence, cause of action text and relief | Owner decision | The same data as `CIF-27`, `CIF-28` and `CIF-29`, resolved the same way |
+| `CIF-67` | Act and section for a PSS Act case | CIS check | The same data as `CIF-25`, resolved the same way |
 
 **Gets from CIS**
 
@@ -217,7 +219,14 @@ ID, and each open field says how it is to be resolved.
 
 | ID | Requirement |
 |---|---|
-| `CIS-06` | When the case's primary stage changes ([`case-lifecycle.md`](case-lifecycle.md) §3), DRISTI sends the new stage to CIS. `[GAP]` CIS's list of case stages, and which CIS stage each primary stage maps to (`Q-12`); the report names cognizance, bail, evidence, arguments and disposal. |
+| `CIS-06` | When the case's primary stage changes ([`case-lifecycle.md`](case-lifecycle.md) §3), DRISTI sends the new stage to CIS. `[GAP]` The fields are still open (`CIF-99`, `CIF-100`). |
+
+**Still open** `[GAP]`:
+
+| ID | Field | Kind | What is open, and how to resolve |
+|---|---|---|---|
+| `CIF-99` | Case stage | CIS check | DRISTI has the primary stage ([`case-lifecycle.md`](case-lifecycle.md) §3). Get CIS's list of case stages and match each primary stage to one of them (`Q-12`); the report names cognizance, bail, evidence, arguments and disposal |
+| `CIF-100` | Other fields CIS takes when the case's stage changes | CIS check | The CIS scripts do not cover a change of stage, so it is not known which other fields CIS takes. Find out from CIS's form |
 
 ### 3.5 Hearing held
 
@@ -240,13 +249,13 @@ ID, and each open field says how it is to be resolved.
 
 **Still open** `[GAP]`:
 
-| ID | Field | What is open | How to resolve |
+| ID | Field | Kind | What is open, and how to resolve |
 |---|---|---|---|
-| `CIF-74` | Next hearing's purpose | The next hearing's purpose ([`order-generation.md`](order-generation.md) §9.2); needs CIS's purpose code (`Q-14`) | Match DRISTI's hearing purposes to CIS's list of purposes. Use only the small set of CIS's purposes that apply to a Section 138 or PSS Act case, not CIS's whole list |
-| `CIF-75` | Each accused: the process issued to them, with its date | CIS takes one process per accused at each hearing, from its own list, separate from the process types in §3.7; only Summons (code 3) is known (`Q-24`) | Get CIS's list, using only the values that apply to a Section 138 or PSS Act case, and match DRISTI's process types to it. Where an accused has had more than one process, send the latest |
-| `CIF-76` | Each accused: status of their examination under section 313 CrPC / section 351 BNSS | CIS's values for this status are not known; the CIS scripts send 1 by default. DRISTI does not record the status (`Q-24`, `Q-25`) | Check whether CIS requires it. If it does, get CIS's values, then check whether DRISTI can work the status out from the hearing or its order; only if it cannot, decide where DRISTI records it |
-| `CIF-77` | Whether the hearing was held by video conference | Not recorded (`Q-25`) | Try these in order: (1) check whether CIS requires it; (2) if it does, check whether DRISTI can always send no; (3) only if it cannot, decide where DRISTI records it |
-| `CIF-78` | The hearing's outcome and, where it is adjourned, the reason | Where DRISTI records them (`Q-11`), and whether CIS takes them (`Q-15`) | Try these in order: (1) get CIS's list of adjournment reasons; (2) check whether DRISTI can tell that a hearing was adjourned from whether its order added any order items; (3) if it cannot, check whether CIS requires it. If CIS does not, leave it for a later version. If CIS does, the order records whether the hearing was adjourned and, if so, the reason, chosen from CIS's list; both are required |
+| `CIF-74` | Next hearing's purpose | CIS check | DRISTI has the next hearing's purpose ([`order-generation.md`](order-generation.md) §9.2). Match DRISTI's hearing purposes to CIS's list of purposes (`Q-14`). Use only the small set of CIS's purposes that apply to a Section 138 or PSS Act case, not CIS's whole list |
+| `CIF-75` | Each accused: the process issued to them, with its date | CIS check | CIS takes one process per accused at each hearing, from its own list, separate from the process types in §3.7; only Summons (code 3) is known. (1) Get CIS's list, using only the values that apply to a Section 138 or PSS Act case. (2) Match DRISTI's process types to it. Where an accused has had more than one process, send the latest |
+| `CIF-76` | Each accused: status of their examination under section 313 CrPC / section 351 BNSS | Possible DRISTI change | DRISTI does not record it, and CIS's values for it are not known. (1) Check whether CIS requires it. (2) If it does, get CIS's values. (3) Check whether DRISTI can work the status out from the hearing or its order. (4) Only if it cannot, decide where DRISTI records it |
+| `CIF-77` | Whether the hearing was held by video conference | Possible DRISTI change | DRISTI does not record it. Try these in order: (1) check whether CIS requires it; (2) if it does, check whether DRISTI can always send no; (3) only if it cannot, decide where DRISTI records it |
+| `CIF-78` | The hearing's outcome and, where it is adjourned, the reason | Possible DRISTI change | DRISTI does not record either (`Q-11`), and whether CIS takes them is not known (`Q-15`). Try these in order: (1) get CIS's list of adjournment reasons; (2) check whether DRISTI can tell that a hearing was adjourned from whether its order added any order items; (3) if it cannot, check whether CIS requires it. If CIS does not, leave it for a later version. If CIS does, the order records whether the hearing was adjourned and, if so, the reason, chosen from CIS's list; both are required |
 
 ### 3.6 Order takes effect
 
@@ -280,7 +289,13 @@ The order item Cognizance (#14).
 
 | ID | Requirement |
 |---|---|
-| `CIS-16` | `[GAP]` Gujarat: what DRISTI sends to CIS when cognizance is taken, so that CIS generates the case number (`Q-22`). |
+| `CIS-16` | Gujarat: when cognizance is taken, DRISTI sends CIS what it needs to generate the case number. `[GAP]` The fields are still open (`CIF-101`). |
+
+**Still open** `[GAP]`:
+
+| ID | Field | Kind | What is open, and how to resolve |
+|---|---|---|---|
+| `CIF-101` | The fields CIS needs to generate the case number, Gujarat | CIS check | Not known: the CIS scripts are Punjab & Haryana's (`Q-22`). Find out from Gujarat's CIS which fields it needs |
 
 **Gets from CIS**
 
@@ -297,7 +312,14 @@ The order item that decides an application
 
 | ID | Requirement |
 |---|---|
-| `CIS-09` | In states that record an outcome for CIS, when an application is decided, DRISTI sends that outcome to CIS. The outcome, and its list of values per state, are in [`application-lifecycle.md`](application-lifecycle.md) `ALC-36`; an application dismissed at review is recorded as Disposed (`ALC-19`). `[GAP]` Whether Gujarat records one, and Punjab & Haryana's list of values (application-lifecycle `Q-15`). |
+| `CIS-09` | In states that record an outcome for CIS, when an application is decided, DRISTI sends that outcome to CIS. The outcome, and its list of values per state, are in [`application-lifecycle.md`](application-lifecycle.md) `ALC-36`; an application dismissed at review is recorded as Disposed (`ALC-19`). `[GAP]` The fields are still open (`CIF-97`, `CIF-98`). |
+
+**Still open** `[GAP]`:
+
+| ID | Field | Kind | What is open, and how to resolve |
+|---|---|---|---|
+| `CIF-97` | Outcome of the application | CIS check | DRISTI records it as order data in states that record one (application-lifecycle `ALC-36`). Whether Gujarat records one, and Punjab & Haryana's list of values, are not known (application-lifecycle `Q-15`). Get them from CIS and match DRISTI's values to them |
+| `CIF-98` | Other fields CIS takes when an application is decided | CIS check | The CIS scripts do not cover deciding an application, so it is not known which other fields CIS takes. Find out from CIS's form |
 
 #### 3.6.4 Disposal
 
@@ -321,10 +343,10 @@ Post-Judgement and Post-Disposal stages in [`case-lifecycle.md`](case-lifecycle.
 
 **Still open** `[GAP]`:
 
-| ID | Field | What is open | How to resolve |
+| ID | Field | Kind | What is open, and how to resolve |
 |---|---|---|---|
-| `CIF-86` | Disposal type | The case outcome ([`case-lifecycle.md`](case-lifecycle.md) §5); which CIS disposal type each outcome maps to (`Q-16`) | Match each case outcome to a CIS disposal type |
-| `CIF-87` | Contested or uncontested | Not recorded (`Q-25`) | Check whether CIS requires it; if it does, decide where DRISTI records it |
+| `CIF-86` | Disposal type | CIS check | DRISTI has the case outcome ([`case-lifecycle.md`](case-lifecycle.md) §5). Match each case outcome to a CIS disposal type (`Q-16`). Use only the small set of CIS's disposal types that apply to a Section 138 or PSS Act case, not CIS's whole list |
+| `CIF-87` | Contested or uncontested | Possible DRISTI change | DRISTI does not record it. (1) Check whether CIS requires it. (2) If it does, decide where DRISTI records it |
 
 ### 3.7 Process sent
 
@@ -345,16 +367,17 @@ Fields sent with process through NSTEP (`CIS-03`).
 | `CIF-89` | Act and section | For a Section 138 case: Negotiable Instruments Act, section 138 |
 | `CIF-90` | Next date | The date of the hearing the process is issued for |
 | `CIF-91` | Signed process | The signed process document |
-| `CIF-92` | Amount | The amount in dispute, as at registration (`CIF-53`): the sum of all cheque amounts (`CHQ-2`) or, for a PSS Act case, of all transfer amounts ([`payment-settlement-systems-act.md`](payment-settlement-systems-act.md) `DBT-1`) |
 
 **Still open** `[GAP]`:
 
-| ID | Field | What is open | How to resolve |
+| ID | Field | Kind | What is open, and how to resolve |
 |---|---|---|---|
-| `CIF-93` | Process type | The process type ([`process.md`](process.md)); needs CIS's process type code (`Q-24`) | Get CIS's code list and match DRISTI's values to it |
-| `CIF-94` | Address | The address chosen for the process; needs CIS's location codes and police station code (`Q-24`) | Get CIS's code list and match DRISTI's values to it |
-| `CIF-95` | Date of offence | Which date: the date of return (`CHQ-9`) or the date of cause of action (`JUR-9`) (`Q-26`) | Decide which date to send |
-| `CIF-96` | Act and section for a PSS Act case | CIS's case type for a PSS Act case ([`payment-settlement-systems-act.md`](payment-settlement-systems-act.md) `PSS-01`), and its code for section 25 of the Payment and Settlement Systems Act, 2007 (`Q-24`) | Get CIS's case type and act code for a PSS Act case |
+| `CIF-92` | Amount | CIS check | CIS's process form carries the case's amount, with the case's date of offence and cause of action. The CIS scripts fill it with the amount CIS already holds for the case, read back from CIS before the process is made. (1) Check whether CIS fills it itself from the case. (2) If DRISTI has to send it, send the amount in dispute, as at registration (`CIF-53`) |
+| `CIF-102` | Cause of action: text | CIS check | CIS's process form carries the case's cause of action text, as it does the amount (`CIF-92`). The CIS scripts fill it with the text CIS already holds for the case. (1) Check whether CIS fills it itself from the case. (2) If DRISTI has to send it, it is the same data as `CIF-28`, resolved the same way |
+| `CIF-93` | Process type | CIS check | DRISTI has the process type ([`process.md`](process.md)). Get CIS's codes and match DRISTI's values to them |
+| `CIF-94` | Address | CIS check | DRISTI has the address chosen for the process. Get CIS's location codes and police station codes, and match DRISTI's values to them |
+| `CIF-95` | Date of offence | Owner decision | The same data as `CIF-27`, resolved the same way |
+| `CIF-96` | Act and section for a PSS Act case | CIS check | The same data as `CIF-25`, resolved the same way |
 
 **Gets from CIS**
 
@@ -380,7 +403,6 @@ Lists of values that DRISTI has to take from CIS, or match to CIS, before it can
 | — | The outcome of a decided application for CIS: whether Gujarat records one, and Punjab & Haryana's list of values. Asked in [`application-lifecycle.md`](application-lifecycle.md) `Q-15` | Application action (`CIS-09`) | — |
 | `Q-17` | CIS's list of process dispatch statuses (issued, served, returned are the ones the report names), and which CIS status each process status in [`process.md`](process.md) maps to | Process dispatch status (`CIS-10`) | Yes |
 | `Q-5` | The statuses that come back from NSTEP through CIS, and which process status in [`process.md`](process.md) each maps to | Process through NSTEP (`CIS-03a`) | Yes |
-| `Q-24` | CIS's own codes for: the case type, and the act and section, of a PSS Act case; state, district and taluka; police station; gender; salutation; type of institution; advocate; process type; the process issued to an accused, as recorded at a hearing; the status of an accused's examination under section 313 CrPC / section 351 BNSS. DRISTI's values have to be matched to them | Case submitted (`CIS-12`), case registered (`CIS-05`), process (`CIS-03`) | Yes |
 
 ### 4.2 Fields to send
 
@@ -390,8 +412,7 @@ Questions about the fields DRISTI sends to CIS.
 |---|---|---|---|
 | `Q-22` | Cognizance (§3.6.2), Gujarat | Which fields does CIS need to generate the case number (`CIS-16`)? | Yes |
 | `Q-13` | Process sent (§3.7) | Which fields are sent with each dispatch status (`CIS-10`)? | Yes |
-| `Q-25` | Case submitted, case registered, hearing held, disposal | Which of the fields DRISTI does not collect, or collects only as optional, does CIS require? If CIS requires one, DRISTI has to collect it, or make it mandatory. Not collected: each party's salutation, father's or husband's name, nationality, taluka, and name and address in the local language; the accused's age and gender; each accused's status of examination under section 313 CrPC / section 351 BNSS; whether a hearing was held by video conference; whether a disposal was contested. Optional: the complainant's gender (`LIT-5a`) and email (`LIT-6`); an institution's mobile and email (`LIT-19`, `LIT-20`); the accused's mobile and email (`ACC-6`, `ACC-7`), both empty when the filer declares they know neither. | Yes |
-| `Q-26` | Case submitted, case registered, hearing held | DRISTI has the data for these fields, but which value to send is not decided: the date of offence (the date of return, `CHQ-9`, or the date of cause of action, `JUR-9`); the text of the cause of action and of the relief; the allocation date, first date and purpose (`CIS-22`); the listing date and purpose at registration. | Yes |
+| `Q-26` | Case submitted (§3.1), Punjab & Haryana | Which allocation date, first date and purpose does DRISTI send when it allocates the case in CIS (`CIS-22`)? | Yes |
 
 ### 4.3 Other open questions
 
@@ -401,6 +422,16 @@ Questions about the fields DRISTI sends to CIS.
 | `Q-3` | Are there touchpoints beyond those in §3? The Punjab & Haryana report counts 19 points where DRISTI sends data to CIS without listing them. | Yes |
 | `Q-11` | No PRD yet records a hearing's outcome or the reason it was adjourned. Where in DRISTI are they recorded (`CIS-07`)? | Yes |
 | `Q-10` | Process dispatch status (`CIS-10`): is it sent to CIS for process on every channel, or only some? | No |
+
+### 4.4 Open fields by kind
+
+The fields in §3 that are still open, by kind (§3). A field that CIS asks for at more than one touchpoint is counted once, under the row that says how it is resolved.
+
+| Kind | Fields | Count |
+|---|---|---|
+| CIS check | `CIF-04`, `CIF-103`, `CIF-18`, `CIF-25` (also `CIF-67`, `CIF-96`), `CIF-26`, `CIF-36`, `CIF-39`, `CIF-40`, `CIF-55`, `CIF-56`, `CIF-74`, `CIF-75`, `CIF-86`, `CIF-97`, `CIF-98`, `CIF-99`, `CIF-100`, `CIF-101`, `CIF-92`, `CIF-102`, `CIF-93`, `CIF-94` | 22 |
+| Possible DRISTI change | `CIF-17` (also `CIF-57`), `CIF-19` (also `CIF-58`), `CIF-20` (also `CIF-59`), `CIF-21` (also `CIF-59`), `CIF-22`, `CIF-23` (also `CIF-65`), `CIF-24` (also `CIF-65`), `CIF-38`, `CIF-60`, `CIF-61`, `CIF-62`, `CIF-63`, `CIF-64`, `CIF-76`, `CIF-77`, `CIF-78`, `CIF-87` | 17 |
+| Owner decision | `CIF-27` (also `CIF-66`, `CIF-95`), `CIF-28` (also `CIF-66`), `CIF-29` (also `CIF-66`), `CIF-35`, `CIF-54` | 5 |
 
 ---
 
@@ -446,6 +477,7 @@ filter: PRDs.Contains("cis-integration")
 
 ## Change log
 
+- v0.16 — 2026-12-08; each Still open table in §3 has one column, *What is open, and how to resolve*, and a new *Kind* column: CIS check, Possible DRISTI change or Owner decision; §3's introduction says what each kind means. Where CIS asks for the same data at more than one touchpoint, the later rows point to the first, which says how it is resolved. New §4.4 lists the open fields by kind, counting each once. `CIF-56`: DRISTI stores CIS's location codes with each court. §3.6.3 has its own Still open table: new `CIF-97` (the outcome) and `CIF-98` (any other fields CIS takes), and `CIS-09`'s `[GAP]` points to them. §3.4 and §3.6.2 have Still open tables too: new `CIF-99` and `CIF-100` (`CIS-06`) and `CIF-101` (`CIS-16`, Gujarat). `CIF-92` (the amount on a process) moves to Still open: check whether CIS fills it itself from the case; new `CIF-102` does the same for the cause of action text on a process. `CIF-04` (court fee in CIS's amount field) moves to Still open: check what the filing form's amount field is for. New `CIF-103`: the jurisdiction value at filing. `CIF-86` uses only the CIS disposal types that apply to a Section 138 or PSS Act case. `CIF-22` and `CIF-64` also cover the local-language cause of action text, and `CIF-22` the local-language relief. `CIF-37` is withdrawn: how the objections are joined is settled in `CIF-34`. `CIF-60`: the step that sent the whole address as the taluka is removed, since CIS takes the taluka as a code. `Q-24` and `Q-25` are withdrawn, replaced by the kinds; `Q-26` now asks only which allocation date, first date and purpose are sent (`CIS-22`). `CIF-22`: if CIS's filing form requires the local-language text, DRISTI first tries sending the case to CIS at Register, and only if that cannot be done collects the text in e-filing. It names the requirements that change if the case goes to CIS only at Register. `CIF-28` and the cause of action text in `CIF-66`: find out what CIS uses the field for. `CIF-29` and the relief in `CIF-66`: the Final Relief, or the Interim Relief and Final Relief together. `CIF-54`: the CIS scripts' default listing date and purpose are no longer given as what DRISTI sends.
 - v0.15 — 2026-12-08; the version history moves from the top of the document to this change log; the Status line at the top gives only the current version. The fields DRISTI sends to CIS, and what comes back, are written out from Punjab & Haryana's CIS forms as filled in by PUCAR's CIS scripts (source line under the scope). Field tables, each split into fields that are settled and fields still open, added under `CIS-12` (case submitted), `CIS-05` (registered), `CIS-07` (hearing), `CIS-08` (every order), `CIS-11` (disposal) and `CIS-03` (process through NSTEP); `CIS-14` now sends the same fields as §3.1. New `CIS-22` (allocation in CIS, Punjab & Haryana), `CIS-23` (scrutiny result) and `CIS-24` (CIS's process number comes back); `CIS-03a` names the statuses that come back. Fields CIS has that DRISTI does not collect, or whose value is not decided, are `[GAP]` rows pointing to new `Q-25` and `Q-26`; CIS's own codes are new `Q-24`. `Q-4`, `Q-18`, `Q-19`, `Q-20`, `Q-21` and `Q-23` answered and removed; `Q-13`, `Q-14`, `Q-15`, `Q-16` and `Q-3` updated with what the scripts show. Case type and act and section are by case type; a PSS Act case's CIS codes are open (`Q-24`). On CIS's filing form the court fee goes in its amount field, and the CIS scripts write the cheque amount into the FIR number field (`CIF-26`). §3.2 now has field tables under `CIS-23` (scrutiny result); the objection description is the officer's comments joined into one text. At registration, amount and jurisdiction value both take the amount in dispute (`CIF-53`), and so does the amount sent with a process (`CIF-92`). A hearing's business is the diary entry of the order linked to it (`CIF-71`), and a disposal's is the diary entry of the order that disposes of the case (`CIF-85`). At a hearing, whether each accused appeared comes from attendance (`CIF-72`); the process issued to them is open (`CIF-75`). A case is adjourned sine die when its next hearing is *Not listed again* and it is not disposed of (`CIF-73`). A case is sent to CIS as a private complaint with no police station, at filing and at registration (`CIF-16`, `CIF-49`); the FIR number is to be sent empty, once CIS is confirmed to accept it (`CIF-26`). Every field in the tables has an ID (`CIF-01` to `CIF-96`), and each Still open table has a *How to resolve* column. The advocate code is CIS's own ID for an advocate, looked up by bar registration number. At Register, each party's name and address in the local language is to be typed in (§3.3). If CIS's filing form requires it, the case is sent to CIS at Register rather than when it is submitted (`CIF-22`). Optional e-filing fields (the complainant's gender and email, an institution's mobile and email, the accused's mobile and email) are Still open, and `Q-25` now covers fields DRISTI collects only as optional. §2 updated.
 - v0.14 — 2026-12-04; `Q-9` (the court's actions from the June report) removed; not a question for this PRD.
 - v0.13 — 2026-12-04; how DRISTI writes to CIS and what happens when CIS can't be reached or rejects data are out of scope (defined elsewhere): §4 *Applies to every touchpoint* removed, `Q-6` and `Q-8` withdrawn. Open questions (now §4) split into master data from CIS (§4.1), fields to send (§4.2) and other questions (§4.3). New `Q-14` to `Q-17` (hearing purposes, hearing outcomes and adjournment reasons, case outcomes, process dispatch statuses) and `Q-18` to `Q-23` (fields at each touchpoint, split out of `Q-1` and `Q-3`); `Q-1`, `Q-3` and `Q-11` narrowed. The `[GAP]` notes in `CIS-05`, `CIS-07`, `CIS-08`, `CIS-10`, `CIS-11`, `CIS-14` and `CIS-16` point to the new questions.
