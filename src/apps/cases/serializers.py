@@ -1215,6 +1215,10 @@ class SignatorySerializer(serializers.Serializer):
     # them start the e-sign with this signatory's placeholder. Several rows
     # may be true, or none.
     is_me = serializers.BooleanField()
+    # Signing on paper: whether this signatory has confirmed the uploaded copy
+    # with their code. Null for a digital case. A row not confirmed is the one
+    # the filer can resend the SMS to (``physical-sign/resend``).
+    confirmed = serializers.BooleanField(allow_null=True)
 
 
 class SignaturePlaceholderSerializer(serializers.Serializer):
@@ -1314,8 +1318,15 @@ class ComplaintSigningPackageSerializer(serializers.ModelSerializer):
         signed = self._signed(package)
         request = self.context.get("request")
         mine = signer_ids(package.case_id, request.user) if request else set()
+        physical = package.case.signing_option == SigningOption.PHYSICAL
+        confirmed = set(package.physical_confirmed)
         rows = [
-            {**row, "has_signed": row["key"] in signed, "is_me": row["key"] in mine}
+            {
+                **row,
+                "has_signed": row["key"] in signed,
+                "is_me": row["key"] in mine,
+                "confirmed": row["key"] in confirmed if physical else None,
+            }
             for row in package.signatories
         ]
         return SignatorySerializer(rows, many=True).data
@@ -1530,6 +1541,16 @@ class PhysicalSignCodeSerializer(serializers.Serializer):
         max_length=200,
         help_text="The `token` from the signatory's SMS link; it names the signatory.",
     )
+
+
+class PhysicalSignResendSerializer(serializers.Serializer):
+    """Body of POST /cases/{id}/physical-sign/resend: which signatory the filing side resends to.
+
+    The ``case_participant_id`` of a row of the signing package's ``signatories``,
+    as the eSign screen uses it.
+    """
+
+    case_participant_id = serializers.UUIDField()
 
 
 class PhysicalSignConfirmSerializer(PhysicalSignCodeSerializer):
