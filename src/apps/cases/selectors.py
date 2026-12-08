@@ -406,9 +406,9 @@ def filing_side_case_ids(user):
         advocate__user=user,
         case_participant__role__in=FILING_SIDE_ROLES,
     )
-    return Case.objects.filter(
-        Q(created_by=user) | Exists(party) | Exists(advocate)
-    ).values_list("pk", flat=True)
+    return Case.objects.filter(Q(created_by=user) | Exists(party) | Exists(advocate)).values_list(
+        "pk", flat=True
+    )
 
 
 def search_case_ids(text, court_id=None):

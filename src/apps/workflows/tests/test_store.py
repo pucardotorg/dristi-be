@@ -72,9 +72,7 @@ def test_context_failing_schema_is_refused(case, user, sign_def):
 
 def test_complete_sets_completed_by(case, user, sign_def):
     _open(case, user)
-    task = TaskService.complete_for(
-        case=case, task_key="sign_complaint", reference=REF, actor=user
-    )
+    task = TaskService.complete_for(case=case, task_key="sign_complaint", reference=REF, actor=user)
     assert task.status == TaskStatus.COMPLETED
     assert task.completed_by_id == user.pk
     assert task.completed_at is not None
@@ -90,9 +88,7 @@ def test_closed_task_never_reopens(case, user, sign_def):
 
 
 def test_complete_for_missing_returns_none(case, sign_def):
-    assert (
-        TaskService.complete_for(case=case, task_key="sign_complaint", reference=REF) is None
-    )
+    assert TaskService.complete_for(case=case, task_key="sign_complaint", reference=REF) is None
 
 
 def test_expire_for_marks_reason(case, user, sign_def):

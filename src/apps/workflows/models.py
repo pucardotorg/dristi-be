@@ -65,9 +65,7 @@ class TaskDefinition(BaseModel, BaseAuditableModel):
         used = set(_VARIABLE.findall(self.name)) | set(_VARIABLE.findall(self.link))
         missing = sorted(used - declared)
         if missing:
-            errors["config_schema"] = (
-                f"Undeclared template variable(s): {', '.join(missing)}."
-            )
+            errors["config_schema"] = f"Undeclared template variable(s): {', '.join(missing)}."
         if errors:
             raise ValidationError(errors)
 
@@ -87,15 +85,11 @@ class CaseTask(BaseModel, BaseAuditableModel):
 
     case = models.ForeignKey("cases.Case", on_delete=models.CASCADE, related_name="tasks")
     task = models.ForeignKey(TaskDefinition, on_delete=models.PROTECT)
-    reference_type = models.CharField(
-        max_length=32, choices=ReferenceType.choices, blank=True
-    )
+    reference_type = models.CharField(max_length=32, choices=ReferenceType.choices, blank=True)
     reference_id = models.UUIDField(null=True, blank=True)
     name = models.CharField(max_length=255)
     link = models.CharField(max_length=255)
-    status = models.CharField(
-        max_length=16, choices=TaskStatus.choices, default=TaskStatus.OPEN
-    )
+    status = models.CharField(max_length=16, choices=TaskStatus.choices, default=TaskStatus.OPEN)
     court_id = models.UUIDField(null=True, blank=True, db_index=True)
     side = models.CharField(max_length=16, choices=CaseSide.choices, blank=True)
     due_date = models.DateField(null=True, blank=True)
@@ -120,19 +114,13 @@ class CaseTask(BaseModel, BaseAuditableModel):
             # across cases (D6).
             models.UniqueConstraint(
                 fields=["case", "task", "reference_type", "reference_id"],
-                condition=models.Q(status=TaskStatus.OPEN)
-                & models.Q(reference_id__isnull=False),
+                condition=models.Q(status=TaskStatus.OPEN) & models.Q(reference_id__isnull=False),
                 name="workflows_case_task_one_open_per_reference",
             ),
             # A reference is set as a pair, or not at all.
             models.CheckConstraint(
-                condition=(
-                    models.Q(reference_id__isnull=True) & models.Q(reference_type="")
-                )
-                | (
-                    models.Q(reference_id__isnull=False)
-                    & ~models.Q(reference_type="")
-                ),
+                condition=(models.Q(reference_id__isnull=True) & models.Q(reference_type=""))
+                | (models.Q(reference_id__isnull=False) & ~models.Q(reference_type="")),
                 name="workflows_case_task_reference_pair",
             ),
         ]
@@ -161,7 +149,9 @@ class CaseTaskUser(BaseModel):
         """Meta options."""
 
         constraints = [
-            models.UniqueConstraint(fields=["task", "user"], name="workflows_case_task_user_unique"),
+            models.UniqueConstraint(
+                fields=["task", "user"], name="workflows_case_task_user_unique"
+            ),
         ]
         indexes = [models.Index(fields=["user", "task"])]
 
