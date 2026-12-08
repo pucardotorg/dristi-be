@@ -94,9 +94,7 @@ def required_signatories(case):
             label = label_of[p.pk]
         else:
             covered = sorted(holder_covers.get(p.pk, []), key=lambda pk: ordinal_of.get(pk, 0))
-            label = "PoA holder for " + ", ".join(
-                label_of[pk] for pk in covered if pk in label_of
-            )
+            label = "PoA holder for " + ", ".join(label_of[pk] for pk in covered if pk in label_of)
         name = p.name_at_filing or p.entity_name_at_filing or "-"
         slots.append(Slot(kind=PARTICIPANT, key=p.pk, name=name, label=label))
     return slots

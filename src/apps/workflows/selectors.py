@@ -35,10 +35,7 @@ def visible_tasks(user):
     complainant_cases = filing_side_case_ids(user)
     visible = Q(task__visibility=TaskVisibility.USERS_ONLY, id__in=mine) | (
         Q(task__visibility=TaskVisibility.SAME_SIDE)
-        & (
-            Q(id__in=mine)
-            | Q(side=CaseSide.COMPLAINANT, case_id__in=complainant_cases)
-        )
+        & (Q(id__in=mine) | Q(side=CaseSide.COMPLAINANT, case_id__in=complainant_cases))
     )
     return CaseTask.objects.filter(visible).annotate(
         can_act=Exists(CaseTaskUser.objects.filter(task=OuterRef("pk"), user=user))

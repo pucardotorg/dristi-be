@@ -8,17 +8,17 @@ the module, and the module completes the task (§20.1).
 from django.db import transaction
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
+from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
-from rest_framework import viewsets
 
 from apps.api.errors import BusinessError
 from apps.api.schema import error_responses
 from apps.cases.selectors import task_case_summaries
 
 from . import errors
-from .models import CaseTask, CaseTaskUser
+from .models import CaseTaskUser
 from .selectors import open_counts, tasks_for, visible_tasks
 from .serializers import TaskCountsSerializer, TaskFilterSerializer, TaskSerializer
 from .services.tasks import TaskService
@@ -39,11 +39,17 @@ _FILTER_PARAMS = [
     counts=extend_schema(parameters=_FILTER_PARAMS, responses=TaskCountsSerializer),
     archive=extend_schema(
         request=None,
-        responses={200: TaskSerializer, **error_responses(errors.NOT_TASK_USER, errors.TASK_NOT_OPEN)},
+        responses={
+            200: TaskSerializer,
+            **error_responses(errors.NOT_TASK_USER, errors.TASK_NOT_OPEN),
+        },
     ),
     restore=extend_schema(
         request=None,
-        responses={200: TaskSerializer, **error_responses(errors.NOT_TASK_USER, errors.TASK_NOT_OPEN)},
+        responses={
+            200: TaskSerializer,
+            **error_responses(errors.NOT_TASK_USER, errors.TASK_NOT_OPEN),
+        },
     ),
 )
 class TaskViewSet(viewsets.GenericViewSet):
