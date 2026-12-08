@@ -7,8 +7,12 @@ signer: the participant's own account when linked, else every active account
 whose mobile is the participant's number on the case (spec 0041 #5.3).
 """
 
+import logging
+
+from django.conf import settings
 from django.utils import timezone
 
+from apps.messaging.tasks import enqueue_sms
 from apps.users.models import User
 from apps.workflows.enums import CaseSide, ReferenceType, TaskStatus
 from apps.workflows.models import CaseTask
@@ -17,7 +21,10 @@ from apps.workflows.services.tasks import TaskService
 from ..models import CaseContact, ContactType
 from .signing import ADVOCATE, PARTICIPANT, required_signatories
 
+logger = logging.getLogger(__name__)
+
 TASK_KEY = "sign_complaint"
+SIGNING_SMS = "CASE_FILING_SIGNATURE_PENDING_SMS"
 
 _REFERENCE_TYPE = {
     PARTICIPANT: ReferenceType.CASE_PARTICIPANT,
@@ -130,3 +137,27 @@ def complete_sign_task(case, participant_id, actor=None):
 def expire_sign_tasks(case, reason):
     """Expire every open Sign task of ``case`` with ``reason`` (spec 0041 #5.2)."""
     return TaskService.expire_for(case=case, task_key=TASK_KEY, reason=reason)
+
+
+def send_signing_sms(task):
+    """Text the signatory that the case file awaits them (spec 0041 #8).
+
+    Only when the slot has a mobile number, with the link to the login/sign
+    route. A messaging failure is logged and never fails the transition
+    (spec 0009); one SMS per opened task, so a new round sends again.
+    """
+    if task.reference_type != ReferenceType.CASE_PARTICIPANT:
+        return
+    mobile = _primary_mobile(task.reference_id)
+    if not mobile:
+        return
+    link = settings.FRONTEND_URL.rstrip("/") + task.link
+    try:
+        enqueue_sms(
+            message_key=SIGNING_SMS,
+            recipient={"phone_number": mobile},
+            context={"link": link},
+            correlation_id=str(task.case_id),
+        )
+    except Exception:
+        logger.exception("event=SIGNING_SMS_FAILED task=%s", task.pk)
