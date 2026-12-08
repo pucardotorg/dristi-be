@@ -440,15 +440,29 @@ which entity is decided by the entity's owning module (Access). Request:
 }
 ```
 
-Serializer validation: required scalars present (`organization_id` optional and
-nullable; `entity_type` a valid `EntityType` and `entity_id` non-blank, both
-required, ES-2); `file_id` resolves through `get_file()`; its `content_type` is
-`application/pdf`; `sign_placeholder` matches the declared schema and
-page/coordinates are within the document. The service then asks the entity
-type's authorizer whether the caller may sign this file for this entity
-(Access, ES-3). No authorizer means nobody may sign (`403 E03005`, A-9).
-`organization_id` is a label stored on the row, never an input to the access
-decision: an authorizer finds the court from the entity itself.
+Serializer validation checks only the request itself: required scalars present
+(`organization_id` optional and nullable; `entity_type` a valid `EntityType` and
+`entity_id` non-blank, both required, ES-2; `file_id` non-blank) and
+`sign_placeholder` matches the declared schema. It does not look up the file.
+
+The service then runs, in this order:
+
+1. The entity type's authorizer decides whether the caller may sign this
+   `file_id` for this entity (Access, ES-3). No authorizer means nobody may sign
+   (`403 E03005`, A-9). The authorizer compares the `file_id` with the file the
+   entity is waiting to have signed. It never reads storage, so its answer is
+   the same whether the id exists or not.
+2. Only after the authorizer allows the caller is the file looked up: a
+   `file_id` that resolves to nothing through `get_file()` is `400 E00011` on
+   `file_id`, and a `content_type` other than `application/pdf` is `400 E03003`
+   on `file_id`. Page and coordinates are checked against the document when
+   the PDF Service prepares it (`E03004`).
+
+A caller who may not sign the entity therefore gets `404 E00105` or
+`403 E03005` for every `file_id`. They cannot learn whether a file exists, its
+type or its page count (Access, ES-11). `organization_id` is a label stored on
+the row, never an input to the access decision: an authorizer finds the court
+from the entity itself.
 
 Response `201`:
 
@@ -504,7 +518,7 @@ volatile row.
 
 Default gates; only the transaction's signer (`404 E00105` for anyone else).
 Creates a new transaction from a `FAILURE`/`EXPIRED` one, reusing
-the existing placeholder PDF, and returns the same body as #6.1. Rejects retry
+the existing placeholder PDF (re-prepared if it is gone, #9), and returns the same body as #6.1. Rejects retry
 of `PENDING`/`SIGNING`/`SUCCESS` rows and enforces `ESIGN_MAX_ATTEMPTS`. The
 entity type's authorizer is asked again, for the signer and the original
 `source_file_id`, before the new row is created: a signer who has since lost
@@ -664,8 +678,22 @@ in both models; nothing in `apps.esign` branches on it.
   crash between upload and commit can leave an orphaned `apps.files` record; it
   is unreferenced and left to the storage module's retention policy.
 - Retry (#6.4) creates a new row: new `provider_transaction_id`, `retry_of` set,
-  `attempt_count = parent.attempt_count + 1`, same placeholder and hash. The
-  placeholder is only re-prepared if it is missing.
+  `attempt_count = parent.attempt_count + 1`, same placeholder and hash. A
+  missing placeholder does not by itself fail a retry:
+  - The placeholder counts as missing when its id is blank (cleared by
+    `cleanup_placeholders`) or its file cannot be read.
+  - Once the new row is claimed, a missing placeholder is re-prepared from the
+    attempt's `source_file_id` and stored `sign_placeholder`. The row then gets
+    the new placeholder, hash and field name, and the retry returns `201`.
+  - The retry fails with `400 E03025` (`ESIGN_PLACEHOLDER_MISSING`) in exactly
+    two cases: the attempt has no `source_file_id`, or the source document is
+    not found in storage. The document cannot be rebuilt then, and the caller
+    must start a new signature.
+  - Any other failure while re-preparing returns its own code. For example,
+    storage being unavailable is `502 E03007` and a preparation failure is
+    `502 E03006`.
+  - On every failure the claimed row is recorded as `FAILURE` with that code,
+    like any other failure after a row exists.
 
 ---
 
@@ -700,9 +728,10 @@ report a failure in the standard error body of spec 0000 section 9, under the
 registered code `apps.esign.errors` maps it to (`E03001`–`E03027`, one per
 failure code, with the HTTP status listed in `views.ERROR_STATUS`). Validation
 errors on the initiation request use the common field codes; `file_id` that
-resolves to nothing is `E00011`, a non-PDF source `E03003`; file storage
-being unavailable while it is checked is the service failure `E03007` (502),
-not a validation error. Storage *refusing* a payload this module built (a
+resolves to nothing is `E00011`, a non-PDF source `E03003`, both on `file_id`
+and both reported only after the authorizer has allowed the caller (#6.1,
+ES-11); file storage being unavailable while it is checked is the service
+failure `E03007` (502), not a validation error. Storage *refusing* a payload this module built (a
 `ValidationError`, e.g. an unknown `file_type`) is `E03027` (500): a defect, not an
 outage. Its message carries the storage module's field-level reason. The callback (#6.3)
 is not a JSON API and answers a rejection in plain text with the failure code.
@@ -829,9 +858,9 @@ E-sign signs documents that belong to other modules. This module owns no
 case, order or application, and does not decide who signs them. Each signable
 `EntityType` has **one owning module**, which registers an **authorizer** with
 `apps.esign.permissions` at app-ready time. `check_can_sign` asks it before the
-document is prepared or anything is stored, on initiation and again on retry.
-The serializer has already looked up the `file_id`'s metadata, to check that it
-is a PDF. The rows
+file is looked up, the document is prepared or anything is stored, on
+initiation and again on retry. File errors (`E00011`, `E03003`) are reported
+only to a caller the authorizer allowed (#6.1, ES-11). The rows
 below for each entity type restate the owner's rule so the tables line up; the
 owner's spec is the source of truth, and its own access table carries the same
 row for its signing endpoint.
@@ -865,7 +894,7 @@ One endpoint opts out of the default gates: the ESP callback (0040 #2,
 | Part | Endpoints | Filing side | Complainant's advocate | Accused side | Accused's advocate | Clerk | Court | Refused with | PRD |
 | --- | --- | :-: | :-: | :-: | :-: | :-: | --- | --- | --- |
 | Read signing methods | `GET esign/methods/` | any user | any user | any user | any user | any user | any user | — | `SGM-05` |
-| Sign a case filing | `POST esign/_esign/` with `entity_type=CASE_FILING`, `entity_id` = the case | ✓ own unsigned slot only, while `PENDING_SIGN` | ✗ (✓ own slot once 0041 D11 lands) | ✗ | ✗ | ✗ (never, `ROLE-08`) | ✗ | `404 E00105`; `403 E03005` | `SIG-03`, `ROLE-08`, efiling §18 |
+| Sign a case filing | `POST esign/_esign/` with `entity_type=CASE_FILING`, `entity_id` = the case | ✓ own unsigned slot only, while `PENDING_SIGN` | ✗ (✓ own slot once 0041 D11 lands) | ✗ | ✗ | ✗ (never, `ROLE-08`, even when the number entered for a party is the clerk's; ES-12) | ✗ | `404 E00105`; `403 E03005` | `SIG-03`, `ROLE-08`, efiling §18 |
 | Sign an order | `POST esign/_esign/` with `entity_type=ORDER`; normally reached through `POST orders/{id}/sign/` (0039) | ✗ | ✗ | ✗ | ✗ | ✗ | `R + orders.sign` (orders) at the order's courtroom, while `SENT_FOR_SIGNING` or its Roznama awaits signature | `404 E00105`; `403 E03005`; `409 E03011` | `SGN-01`–`SGN-06`, `RLE-02b` |
 | Sign an application | `POST esign/_esign/` with `entity_type=APPLICATION`; normally through `POST applications/{id}/sign/` (0033) | ✓ raiser only (PiP) | ✓ raiser only | ✓ raiser only (PiP) | ✓ raiser only | ✗ (never, `ALC-28`) | ✗ | `404 E00105`; `403 E03005`; `409 E03011` | `ALC-28` |
 | Sign a process | `POST esign/_esign/` with `entity_type` `SUMMONS`, `WARRANT` or `NOTICE`; normally through `POST processes/{id}/sign/` (0028) | ✗ | ✗ | ✗ | ✗ | ✗ | `R + process.sign` (processes) for the process's type × channel, while `PENDING_SIGNATURE` | `404 E00105`; `403 E03005`; `409 E03011` | `SGN-03`, `RLE-09` |
@@ -876,7 +905,11 @@ One endpoint opts out of the default gates: the ESP callback (0040 #2,
 | ESP callback. Gate opt-out: `AllowAny`, reached by the ESP, trusted only through the verified response signature (#8.1) | `POST esign/_signed/` | — | — | — | — | — | — | plain text with the failure code: `400` (`ESIGN_CALLBACK_MALFORMED`, `ESIGN_RESPONSE_UNTRUSTED`, `ESIGN_RESPONSE_STALE`), `404` (`ESIGN_TRANSACTION_NOT_FOUND`), `409` (`ESIGN_TRANSACTION_NOT_PROCESSABLE`); `413` | — |
 
 - **Rows with "normally reached through".** The owning module's signing endpoint calls the initiation service in-process, after its own checks. A direct call to `/esign/_esign/` runs the same authorizer, so it can never reach further than the owner's endpoint (0039 #8.1, 0033, 0028 #7.2).
-- **Case filing:** the signer is the participant's own account, or for a person without one the account of the mobile number entered for them on the case (efiling §18). Such a signer counts as the filing side for this row even though their account is not yet linked to the case. A filer who is not a party signs nothing, and no one signs for another person. An e-sign already in progress for the case is refused by the authorizer (`403`), before the `409 E03011` check is reached. One signer at a time, on the signing package's current file. The advocate column becomes `✓ own slot` when 0041 D11 adds advocate slots (`slots_of(package)`).
+- **Case filing:** the signer is the participant's own account, or for a person without one the account of the mobile number entered for them on the case (efiling §18). Such a signer counts as the filing side for this row even though their account is not yet linked to the case. The server enforces two refusals on that match (`signer_q`, ES-12), at initiation, on retry and again when the signature is recorded:
+  - an account whose `User.role` is `CLERK` signs nothing (`ROLE-08`);
+  - the case's filer (`Case.created_by`) is never matched by mobile number. A filer signs only as a participant linked to their own account (`"self": true`, `FIL-04`), so a filer who is not a party signs nothing.
+
+  Filing also refuses, before signing starts, a complainant's or PoA holder's number that is the filer's or a clerk's (0021 #6.3, ES-12). For the rest, the server binds a party to the number entered for them, which the party proves by logging in with it (`SIG-05`). It cannot tell a party from someone else who holds that number, such as a second account the filer controls. Aadhaar e-sign shows the real signer's name on the certificate for scrutiny to check. An e-sign already in progress for the case is refused by the authorizer (`403`), before the `409 E03011` check is reached. One signer at a time, on the signing package's current file. The advocate column becomes `✓ own slot` when 0041 D11 adds advocate slots (`slots_of(package)`).
 - **Application and process rows** describe the rules 0033 and 0028 state. Until those modules register their authorizers, both rows are refused for everyone (`403 E03005`, A-9).
 - **Retry** asks the authorizer again for the transaction's signer and its original `source_file_id`. A signer whose relationship has ended (A-4), whose action was withdrawn, or whose entity has moved on cannot start a new attempt. A retry is refused for an entity the signer can no longer see with `404 E00105`.
 - **Completion** (callback and `_complete`) does not ask the authorizer again (Design decisions). The signature has no effect until the owner records it (ES-6).
@@ -888,14 +921,14 @@ One endpoint opts out of the default gates: the ESP callback (0040 #2,
 - **Lists:** none. There is no list endpoint. A transaction is reached only by id, through a queryset filtered to `signer = user` (status, retry, complete). Support reads every transaction in the read-only Django admin (0040 #9).
 - **Hidden from the entity's other users:** another signer of the same case, another judge of the courtroom and the owning module's other users never see a transaction that is not theirs (`404 E00105`). Owning modules read transactions in-process, by id, when they record a signature.
 - **Hidden fields:** the status body carries `source_file_id` and `signed_file_id`, but only to the signer. Who may download a file is decided by the module that owns the entity. `apps.files` has no access model (0014).
-- **The authorizer contract** (ES-3): it is called with `user`, `entity_type`, `entity_id`, `organization_id` and `file_id`. It returns `True` to allow and `False` for `403 E03005`, or raises `NotFound` (`404 E00105`) when the caller cannot see the entity (A-1). It refuses every `file_id` but the one the entity is about to sign. It finds the case or court from the entity, never from the client-supplied `organization_id`.
+- **The authorizer contract** (ES-3): it is called with `user`, `entity_type`, `entity_id`, `organization_id` and `file_id`. It returns `True` to allow and `False` for `403 E03005`, or raises `NotFound` (`404 E00105`) when the caller cannot see the entity (A-1). It refuses every `file_id` but the one the entity is about to sign, comparing ids only: it never reads the file from storage, so its answer does not depend on whether the file exists (ES-11). It finds the case or court from the entity, never from the client-supplied `organization_id`.
 - **Owners check again at record** (ES-6): the endpoint that records a signature (`orders/{id}/sign/confirm/`, the case filing's record-signature endpoint, `applications/{id}/sign/confirm/`, `processes/{id}/sign/confirm/`) checks that:
   - the transaction is `SUCCESS` and is for this entity type and id;
   - its signer is the person whose signature is recorded;
   - its `source_file_id` is the entity's current file;
   - that person may still sign under the live rule.
 - **No holder:** an entity type whose owning app is installed but registered no authorizer is reported by `esign.E009` (ES-5).
-- **States:** a live attempt on the same document is `409 E03011`; a terminal or wrong-provider transaction is `409 E03016`; a retry of a live, already retried or exhausted attempt is `400 E03023` or `E03024`; a missing placeholder is `400 E03025`. The kill switch (`503 E03026`) is not an access rule.
+- **States:** a live attempt on the same document is `409 E03011`; a terminal or wrong-provider transaction is `409 E03016`; a retry of a live, already retried or exhausted attempt is `400 E03023` or `E03024`. A retry whose placeholder is missing re-prepares it (#9). It is `400 E03025` only when the document cannot be rebuilt: the attempt has no `source_file_id`, or the source is gone from storage. The kill switch (`503 E03026`) is not an access rule.
 - **No staff bypass:** nothing in `apps.esign` reads `is_staff`, `is_superuser` or groups (A-10). System admins read transactions in Django admin only.
 - **Open questions:** 7, 8, 9, 10.
 
@@ -930,11 +963,36 @@ lands with this section (0040 #8).
   - Owning modules that call the service in-process keep passing their own value. Orders already passes the actor's name.
   - A retry reuses the attempt's prepared PDF, or re-prepares it from the stored placement, so the name cannot change on retry.
   - `reason`, `location` and the placement stay with the caller. They describe the signature; they do not identify the signer.
+- **ES-11, file checks after the authorizer** (A-1, #6.1): today `ESignInitiateSerializer.validate_file_id` reads the file's metadata during `is_valid()`, before `initiate_esign` calls `check_can_sign`. A caller who cannot see the entity therefore learns from a known `file_id` whether the file exists (`400 E00011`) and whether it is a PDF (`400 E03003`). Placement against the page (`E03004`) is already checked only when the PDF is prepared, after the authorizer, and stays there.
+  - `validate_file_id` goes. The serializer keeps `file_id` as a required, non-blank string.
+  - `initiate_esign` already calls `check_can_sign` before `reject_if_in_progress` and `prepare_document`, so the file lookup and the PDF check in `prepare_document` now come after the authorizer.
+  - `ESignInitiateView` reports, from initiation, `ESignSourceNotFound` as `400 E00011` on `file_id` and `ESignNotAPDF` as `400 E03003` on `file_id`. These are the codes and fields the serializer returns today, so clients see no change. Storage being unavailable stays `502 E03007`. Retry keeps its own handling (#9).
+  - Authorizers decide from the entity and the `file_id` value alone and never read storage (the authorizer contract, Visibility notes). Today's two (`can_sign_case_filing`, `can_sign_via_esign`) already compare ids only.
+- **ES-12, case filing signers** (`ROLE-08`, efiling §18), in `apps.cases`. Today `signer_q(user)` matches a participant with no account by the mobile number entered for them, whoever holds that number. Nothing in `apps.cases` reads `User.role`. So a clerk who files and enters their own number for a complainant passes `can_sign_case_filing`, gets an e-signature, and has it recorded: `record_signature` → `_check_signature` → `is_signer` uses the same `signer_q`. A non-party filer who enters their own number can do the same.
+  - `signing.signer_q(user)` matches nothing for an account whose `User.role` is `CLERK`. Every caller then gets the rule from one place:
+    - `can_sign_case_filing` refuses a clerk, `403 E03005` for one who can see the case, `404 E00105` for one who cannot (ES-3);
+    - `record_signature` refuses a clerk's transaction with `400 E07027` (`_check_signature` → `is_signer`);
+    - `signer_ids` and `get_signing_package` no longer treat a clerk as a signatory.
+  - The mobile-number half of `signer_q` never matches the case's filer: it adds `~Q(case__created_by=user)`. A filer signs only as a participant whose `person.user` is them (`"self": true`, `FIL-04`).
+  - Both refusals are made at signing time, not only at filing, because they can only be checked against accounts as they stand then. An account's mobile number can change after the case passed validation, and a clerk can register a number after it was entered.
+  - The filing completeness check refuses these numbers early, so a case is not submitted with a party who can never sign. [0021](0021-case-filing-api.md) #6.3 gains the rule, beside `_shared_number_errors` in `services/filing.py`. No own mobile number of an active complainant (an institution's authorised representative included) or PoA holder may be:
+    - the filer's account number, unless that participant's person is the filer's (`person.user = created_by`);
+    - the number of an active account whose role is `CLERK`.
 - **ES-9, tests:**
   - `apps/esign/tests/test_access.py`, the matrix test of the rows this module owns: methods, own transaction, retry, complete, callback and "anything else". Each `✓` passes and each `✗` gets its row's status and code (0040 #10).
   - Rule tests with a stub authorizer for each outcome: `True`; `False` (403); `NotFound` (404); no authorizer (403); an authorizer without `file_id` (rejected at registration). Also: a blank `entity_type` is a 400, and a pending advocate is refused at gate 3.
   - The entity-type rows are tested by their owners, through a direct `POST esign/_esign/` call, in the owner's own matrix test: `apps/cases/tests`, `apps/orders/tests`, and later applications and processes. They cover: a party's ended relationship is 404 (A-4), `orders.sign` held in another courtroom is 404 (A-5), and a clerk is refused.
   - A direct initiation with another `signer_name` produces a PDF showing the signer's own name (ES-10). A mobile-matched signer can record their signature (ES-6, cases tests).
+  - File checks after the authorizer (ES-11). A caller the stub authorizer refuses gets `403 E03005` for a missing `file_id`, a non-PDF and a PDF alike, and `404 E00105` for all three when the authorizer raises `NotFound`. An allowed caller gets `400 E00011` and `400 E03003` on `file_id`.
+  - Retry with a missing placeholder (#9):
+    - placeholder gone, source present: `201`, with a new placeholder on the new row;
+    - placeholder and source both gone: `400 E03025`, and the claimed row is `FAILURE`.
+  - Case filing signers (ES-12), in the cases matrix test:
+    - a clerk files the case and enters their own mobile number for a complainant with no account, then tries to sign: `403 E03005`. The case is built directly in `PENDING_SIGN`, because validation now refuses that number; the same state arises when a number becomes a clerk's after validation;
+    - a clerk whose number a litigant filer entered for a complainant: `404 E00105`;
+    - a filer who is not a party, with their own number entered for a complainant: `403 E03005`;
+    - `record_signature` with a clerk's `SUCCESS` transaction: `400 E07027`;
+    - in 0021's completeness tests, the filer's number and a clerk's number on a complainant or PoA holder are each reported (`E07005`, field `participants.{id}`), and a filer added as the complainant with `"self": true` is not.
   - Today's esign tests initiate with a blank `entity_type` (the default in `tests/base.py`) or `JUDGEMENT`, neither of which has an authorizer, so after ES-2 they are refused. `tests/base.py` passes an entity type and registers a permissive authorizer for it. The `INVOICE` cases stay, as invalid-choice tests.
 
 Files:
@@ -946,6 +1004,8 @@ Files:
 - `src/apps/cases/services/signing.py`, `src/apps/orders/permissions.py` (ES-3)
 - `src/apps/cases/services/filing.py`, `src/apps/cases/services/signing.py` (`get_signer_case`) (ES-6)
 - `src/apps/esign/services/initiation.py`, `serializers.py` (ES-10)
+- `src/apps/esign/serializers.py`, `views.py` (ES-11)
+- `src/apps/cases/services/signing.py` (`signer_q`), `src/apps/cases/services/filing.py` (completeness) (ES-12)
 - `src/apps/esign/tests/test_access.py`, `tests/base.py`, and the owners' access tests (ES-9)
 
 ---
@@ -1028,6 +1088,8 @@ cd src && python manage.py check
 - [ ] Every JSON endpoint runs the default gates; the callback is the only opt-out (Access, ES-1).
 - [ ] An entity type with no authorizer cannot be signed; `entity_type` and `entity_id` are required (ES-2).
 - [ ] Not visible is `404 E00105`, visible but not allowed is `403 E03005` (ES-3).
+- [ ] A caller the authorizer refuses learns nothing about the `file_id` (ES-11).
+- [ ] A clerk never signs a case filing, and a filer signs only as a participant linked to their own account (ES-12).
 - [ ] The access table, `permissions.py` and the matrix test agree (ES-9).
 
 ---
@@ -1115,5 +1177,5 @@ cd src && python manage.py check
    cleanup, retry, concurrency and duplicate-callback tests.
 6. **Hardening and rollout** — security tests, production guards, docs/env
    updates, end-to-end run against the C-DAC test ESP.
-7. **Access** — ES-1 to ES-10 (Access), with the owners' authorizer changes in
+7. **Access** — ES-1 to ES-12 (Access), with the owners' authorizer changes in
    `apps.cases` and `apps.orders` in the same change.
