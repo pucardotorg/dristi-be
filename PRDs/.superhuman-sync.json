@@ -710,8 +710,8 @@
     "order-generation.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-TBFFzPbig0",
       "title": "Order Generation",
-      "contentHash": "25513b2bf51e",
-      "pageUpdatedAt": 1796820674.133,
+      "contentHash": "fa5763fd712a",
+      "pageUpdatedAt": 1796859773.663,
       "calloutElementId": "cl-QZ1zi-xF5i",
       "sections": [
         {
@@ -815,7 +815,7 @@
           "hash": "9e1da0487ee1"
         }
       ],
-      "note": "2026-11-03: patched in place to v8.6 (status, callout, §1/§6/§5.2 text; changed tables replaced whole — 1.1, out of scope, §3, §4, §5, 5.1, 5.2+5.3, 6.1, §7, §8, §9, 10.1, §11, §13, §14+14.1–14.3; §16 Enhancements and §17 Open questions added). Live view: Pending tasks (Court Side) — Order generation, table-PXd-K2TdnW, untouched. `sections` not refreshed. 2026-11-03 later: TXT-03 cell in grid-nro-qgW8LW and status patched. 2026-11-06: patched in place to v8.7 (status, callout, §10.1 intro; HRG-10 and CLS-06 cells updated; CLS-14 row added to grid-uCDhnjzU0v, its ID cell carries a trailing zero-width italic character so the ID stays monospace). `sections` still not refreshed. 2026-11-10: patched in place to v8.8 (Status line, callout, §1.1 Order items cell); comments kept. 2026-11-20: patched in place to v8.9 (Status line, callout; NXT table grid-QthE4Gb6jz: NXT-12 reworded, italic reason row and NXT-12a added, NXT-13–15 shifted down by rewriting rows). `sections` still not refreshed. 2026-11-27: v8.10 patched in place (ORD-09, ITM-04 cells; Status and callout by text replace). 2026-11-27: patched in place for the catalogue's (26)-(27) round (table cells via table_rows_manage, changed blocks replaced, Status and callout by text replace). 2026-11-27: patched in place to v8.16 (Status line, callout, §5.1 heading, §4 sketch line, ROL-01, TXT-03; §5.1 grid-M2dJ5FrQ5E: SHC-01/04/05 rewritten, SHC-03/06/06a/07/08 rows deleted; SHC-05 Templates written unbolded since one bold mark is stored literally). 2026-12-01: patched in place to v8.17 (status, callout, ORD-13 cell in grid-zXqS8IMZCA). 2026-12-09: patched in place to v8.18 (history blocks under the title deleted, new Status, callout recreated; ORD-11 cell in grid-zXqS8IMZCA, CLS-03/CLS-07 cells in grid-uCDhnjzU0v; Change log appended at the end as two blocks). sections hashes not recomputed."
+      "note": "2026-11-03: patched in place to v8.6 (status, callout, §1/§6/§5.2 text; changed tables replaced whole — 1.1, out of scope, §3, §4, §5, 5.1, 5.2+5.3, 6.1, §7, §8, §9, 10.1, §11, §13, §14+14.1–14.3; §16 Enhancements and §17 Open questions added). Live view: Pending tasks (Court Side) — Order generation, table-PXd-K2TdnW, untouched. `sections` not refreshed. 2026-11-03 later: TXT-03 cell in grid-nro-qgW8LW and status patched. 2026-11-06: patched in place to v8.7 (status, callout, §10.1 intro; HRG-10 and CLS-06 cells updated; CLS-14 row added to grid-uCDhnjzU0v, its ID cell carries a trailing zero-width italic character so the ID stays monospace). `sections` still not refreshed. 2026-11-10: patched in place to v8.8 (Status line, callout, §1.1 Order items cell); comments kept. 2026-11-20: patched in place to v8.9 (Status line, callout; NXT table grid-QthE4Gb6jz: NXT-12 reworded, italic reason row and NXT-12a added, NXT-13–15 shifted down by rewriting rows). `sections` still not refreshed. 2026-11-27: v8.10 patched in place (ORD-09, ITM-04 cells; Status and callout by text replace). 2026-11-27: patched in place for the catalogue's (26)-(27) round (table cells via table_rows_manage, changed blocks replaced, Status and callout by text replace). 2026-11-27: patched in place to v8.16 (Status line, callout, §5.1 heading, §4 sketch line, ROL-01, TXT-03; §5.1 grid-M2dJ5FrQ5E: SHC-01/04/05 rewritten, SHC-03/06/06a/07/08 rows deleted; SHC-05 Templates written unbolded since one bold mark is stored literally). 2026-12-01: patched in place to v8.17 (status, callout, ORD-13 cell in grid-zXqS8IMZCA). 2026-12-09: patched in place to v8.18 (history blocks under the title deleted, new Status, callout recreated; ORD-11 cell in grid-zXqS8IMZCA, CLS-03/CLS-07 cells in grid-uCDhnjzU0v; Change log appended at the end as two blocks). sections hashes not recomputed. 2026-12-10: patched in place to v8.19 (Status and callout by text replace; SGN-03 and SGN-05 cells in grid-r464fBUIvV, SGN-07 row added with a trailing zero-width italic character in its ID cell; v8.19 change log line inserted after the Change log heading). sections hashes stale."
     },
     "application-lifecycle.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-yA8zFlV5mk",
@@ -1125,8 +1125,8 @@
     "a-diary.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-pKkyj_LFi4",
       "title": "A-Diary",
-      "contentHash": "eea13fbf6899",
-      "pageUpdatedAt": 1795792258.444,
+      "contentHash": "784f0f08da90",
+      "pageUpdatedAt": 1796859841.166,
       "calloutElementId": "cl-yNgT6gDmxc",
       "sections": [
         {
@@ -1160,7 +1160,7 @@
           "hash": "d7dc83927f39"
         }
       ],
-      "note": "Created 2026-10-20. sections hold the first block of each chunk only. Patched in place to v1.6: ADY-02/03 rows, ADY-03a written into the old ADY-04 row and ADY-04 re-added as a new row (rows reordered by reuse), ADY-12a row, status, callout. `sections` hashes stale. 2026-11-27: patched in place to v1.7 (Status, callout, ADY-06 cell in grid-E8RTii_oNP). sections hashes stale."
+      "note": "Created 2026-10-20. sections hold the first block of each chunk only. Patched in place to v1.6: ADY-02/03 rows, ADY-03a written into the old ADY-04 row and ADY-04 re-added as a new row (rows reordered by reuse), ADY-12a row, status, callout. `sections` hashes stale. 2026-11-27: patched in place to v1.7 (Status, callout, ADY-06 cell in grid-E8RTii_oNP). sections hashes stale. 2026-12-10: patched in place to v1.8 (history block under the title deleted, new Status line; callout text replaced; ADY-13 cell in grid-Zw6jhIZ4Mh; Change log appended at the end as one block). sections hashes stale."
     },
     "dropped-ideas.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-_zbeNwNLPs",
@@ -1288,9 +1288,9 @@
     "signing-methods.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-KW0hA2odq0",
       "title": "Signing Methods",
-      "contentHash": "e39787bd22a8",
-      "pageUpdatedAt": 1795158764.39,
-      "calloutElementId": "cl-_69DGpvyKC",
+      "contentHash": "7f96afe436c5",
+      "pageUpdatedAt": 1796859947.785,
+      "calloutElementId": "cl-mlDMHdsRgp",
       "sections": [
         {
           "key": "# Signing Methods",
@@ -1343,7 +1343,7 @@
           "hash": "069374277d1c"
         }
       ],
-      "note": "Created 2026-10-24. Each chunk expands to several blocks on the page; elementId is the chunk heading block. 2026-11-20: rebuilt for v3.11 (restructure; no comments on the page) — new content inserted, old blocks deleted, callout recreated. 2026-11-20: v3.12 rename patched in place (Status line, SGM-15 bullet re-inserted, §7 heading, cells in the §3, §5 and §9 tables; the §5 ID cells hold a zero-width space between two code spans)."
+      "note": "Created 2026-10-24. Each chunk expands to several blocks on the page; elementId is the chunk heading block. 2026-11-20: rebuilt for v3.11 (restructure; no comments on the page) — new content inserted, old blocks deleted, callout recreated. 2026-11-20: v3.12 rename patched in place (Status line, SGM-15 bullet re-inserted, §7 heading, cells in the §3, §5 and §9 tables; the §5 ID cells hold a zero-width space between two code spans). 2026-12-10: patched in place to v4 (history block under the title deleted, new Status line; callout recreated; SGM-02 Implications cell in grid-hQKUZ2TvAa; new §8 DSC inserted after §7 as heading, paragraph and grid-OJpo284Bbe with SGM-16 to SGM-21; §9/§10 headings renumbered; SQ-3 row deleted and SQ-8 row added in grid-7VIxBDTqvQ, ID cells carry a trailing zero-width italic character; Change log appended at the end as two blocks). sections hashes stale."
     },
     "bulk-filing.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-HQEZP10hYG",
