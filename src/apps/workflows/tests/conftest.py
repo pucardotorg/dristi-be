@@ -8,7 +8,6 @@ from rest_framework.test import APIClient
 
 from apps.cases.models import Case, CaseStatus, CaseType
 from apps.users.models import RegistrationStatus, Role, User
-from apps.workflows.enums import TaskCategory, TaskSide, TaskVisibility
 from apps.workflows.models import TaskDefinition
 
 _numbers = itertools.count(1)
@@ -60,25 +59,8 @@ def other_case(db, user):
 
 @pytest.fixture
 def sign_def(db):
-    """The ``sign_complaint`` definition (#5.1)."""
-    return TaskDefinition.objects.create(
-        task_key="sign_complaint",
-        name="Sign case file for {case_name}",
-        action_label="Sign",
-        side=TaskSide.CITIZEN,
-        category=TaskCategory.SIGN,
-        visibility=TaskVisibility.SAME_SIDE,
-        link="/cases/{case_id}/sign",
-        config_schema={
-            "type": "object",
-            "required": ["case_id", "case_name", "slot_label"],
-            "properties": {
-                "case_id": {"type": "string"},
-                "case_name": {"type": "string"},
-                "slot_label": {"type": "string"},
-            },
-        },
-    )
+    """The seeded ``sign_complaint`` definition (#5.1)."""
+    return TaskDefinition.objects.get(task_key="sign_complaint")
 
 
 @pytest.fixture
