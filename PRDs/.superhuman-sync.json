@@ -271,7 +271,7 @@
       "title": "Order Item Catalogue",
       "contentHash": "92e666e2fd66",
       "pageUpdatedAt": 1795792719.692,
-      "note": "Force-synced (cleared and rebuilt) 2026-11-26 for (23)-(24); the page's only comment (Garvita, warrant fields) was resolved first, on the owner's say-so. Sections are chunked at ## (Variables split at ### 25.); each records its first block. 2026-11-27: (25) patched in place; the order items table was replaced whole; sections marked patched-2026-11-27 will be diffed against the page on the next sync. 2026-11-27: patched in place for the catalogue's (26)-(27) round (table cells via table_rows_manage, changed blocks replaced, Status and callout by text replace). 2026-11-27: (28)-(32) patched in place: Status and callout; rows 28-31 appended to grid-cbuHdzFD-b; variables for #28-#31 inserted as one block after cl-ZEaQtRXmKD. sections hashes stale.",
+      "note": "Force-synced (cleared and rebuilt) 2026-11-26 for (23)-(24); the page's only comment (Garvita, warrant fields) was resolved first, on the owner's say-so. Sections are chunked at ## (Variables split at ### 25.); each records its first block. 2026-11-27: (25) patched in place; the order items table was replaced whole; sections marked patched-2026-11-27 will be diffed against the page on the next sync. 2026-11-27: patched in place for the catalogue's (26)-(27) round (table cells via table_rows_manage, changed blocks replaced, Status and callout by text replace). 2026-11-27: (28)-(32) patched in place: Status and callout; rows 28-31 appended to grid-cbuHdzFD-b; variables for #28-#31 inserted as one block after cl-ZEaQtRXmKD. sections hashes stale. 2026-12-09: not synced; page edited by Garvita Gupta at 1796629751.227 (2026-12-07), after the recorded pageUpdatedAt.",
       "sections": [
         {
           "key": "# Order item catalogue",
@@ -324,7 +324,8 @@
           "hash": "patched-2026-11-27"
         }
       ],
-      "calloutElementId": "cl--FeemPAxJA"
+      "calloutElementId": "cl--FeemPAxJA",
+      "pageDirty": true
     },
     "join-a-case.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-WxtSmHU5wu",
@@ -387,7 +388,8 @@
           "hash": "4046b6a6d5d3"
         }
       ],
-      "note": "2026-10-30: rebuilt to v2, then reverted at the owner's request to the 2026-10-04 text and rebuilt again. 2026-11-27: patched in place for the catalogue's (26)-(27) round (table cells via table_rows_manage, changed blocks replaced, Status and callout by text replace)."
+      "note": "2026-10-30: rebuilt to v2, then reverted at the owner's request to the 2026-10-04 text and rebuilt again. 2026-11-27: patched in place for the catalogue's (26)-(27) round (table cells via table_rows_manage, changed blocks replaced, Status and callout by text replace). 2026-12-09: not synced; page updatedAt 1796394081.09 (Anshumanth Rao, 2026-12-04) is later than the recorded pageUpdatedAt, so the page may hold an unrecorded edit.",
+      "pageDirty": true
     },
     "pending-tasks.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-brLkhW_t8M",
@@ -427,9 +429,9 @@
     "view-case.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-yjafl-Ocso",
       "title": "View Case",
-      "contentHash": "53dd1299c6f5",
-      "pageUpdatedAt": 1795960230.726,
-      "calloutElementId": "cl-i2jpMT8bMh",
+      "contentHash": "43c9afaa8326",
+      "pageUpdatedAt": 1796820482.781,
+      "calloutElementId": "cl-tBGJM6y7Ab",
       "sections": [
         {
           "key": "# View Case",
@@ -517,7 +519,7 @@
           "hash": "d6c79bfaee81"
         }
       ],
-      "note": "Diff-patched 2026-11-17 at v1.72: Status line, §2.1 and ACT-01 table cells, §6 intro replaced (new block cl-WAc-JSRNF_), §6.1–§6.5 blocks deleted. Section hashes for '# ' chunks are now sha256 of the stripped chunk text, first 12 chars; the '1' and '## Sources and precedence' entries keep older hashes. Status line split across two blocks (cl-IwExIkzLsv, cl-mew3LUajQx). Section elementIds are each chunk's first block. 2026-11-17 v1.73: Status line, callout and ACT-01 cell (grid-71QLFbmVe-) patched; section hashes recomputed by key. 2026-11-17 v1.74: §10.1 rows (grid-FwlcgeGjmr), DOC-10/12/13 cells (grid-ZQe0bbC4g7), Q-12 and Q-14 rows (grid-ECWU9NBzz9), Status and callout patched. 2026-11-17 v1.75: prototype link paragraph inserted after cl-WAc-JSRNF_; Status and callout patched. 2026-11-17 v1.76: prototype link block removed; Status and callout patched. 2026-11-20 v1.77: OVW-19 row added at end of grid-w01ZIP3sOb, TME-08 row at end of grid-z2JnhRwsle (ID cells plain text, not monospace), TME-04 cell, §12 intro block cl-itBHOYvKOj, Status and callout patched. Patched 2026-11-25 at v1.83: Status and callout; ACT-02, ACT-03 and DOC-09 cells; §10.1 sources and §10.3 attributes tables replaced as markdown (new grids); §13 table replaced by 'None.' (cl-E42s6B1FJF). sections hashes not recomputed. 2026-11-27 v1.84-v1.85: Status and callout; §2.1 cell and new row (grid-pXC1RyfEdw); DOC-15 cell; PTY-40 cell; PTY-53 row added; §11.2 heading; §11.2 grid replaced by a markdown table (new grid) after cl-4ZgPvYYZ0L. sections hashes not recomputed. 2026-11-29 v1.86: Status and callout; DOC-12 cell (grid-8NR49vgkQe). sections hashes not recomputed."
+      "note": "Diff-patched 2026-11-17 at v1.72: Status line, §2.1 and ACT-01 table cells, §6 intro replaced (new block cl-WAc-JSRNF_), §6.1–§6.5 blocks deleted. Section hashes for '# ' chunks are now sha256 of the stripped chunk text, first 12 chars; the '1' and '## Sources and precedence' entries keep older hashes. Status line split across two blocks (cl-IwExIkzLsv, cl-mew3LUajQx). Section elementIds are each chunk's first block. 2026-11-17 v1.73: Status line, callout and ACT-01 cell (grid-71QLFbmVe-) patched; section hashes recomputed by key. 2026-11-17 v1.74: §10.1 rows (grid-FwlcgeGjmr), DOC-10/12/13 cells (grid-ZQe0bbC4g7), Q-12 and Q-14 rows (grid-ECWU9NBzz9), Status and callout patched. 2026-11-17 v1.75: prototype link paragraph inserted after cl-WAc-JSRNF_; Status and callout patched. 2026-11-17 v1.76: prototype link block removed; Status and callout patched. 2026-11-20 v1.77: OVW-19 row added at end of grid-w01ZIP3sOb, TME-08 row at end of grid-z2JnhRwsle (ID cells plain text, not monospace), TME-04 cell, §12 intro block cl-itBHOYvKOj, Status and callout patched. Patched 2026-11-25 at v1.83: Status and callout; ACT-02, ACT-03 and DOC-09 cells; §10.1 sources and §10.3 attributes tables replaced as markdown (new grids); §13 table replaced by 'None.' (cl-E42s6B1FJF). sections hashes not recomputed. 2026-11-27 v1.84-v1.85: Status and callout; §2.1 cell and new row (grid-pXC1RyfEdw); DOC-15 cell; PTY-40 cell; PTY-53 row added; §11.2 heading; §11.2 grid replaced by a markdown table (new grid) after cl-4ZgPvYYZ0L. sections hashes not recomputed. 2026-11-29 v1.86: Status and callout; DOC-12 cell (grid-8NR49vgkQe). sections hashes not recomputed. 2026-12-09: patched in place to v1.88 (Status blocks replaced by one, callout recreated, DET-04 cell in grid-TA0uVNZBWZ, Change log appended at the end as three blocks). sections hashes not recomputed."
     },
     "cognizance-cheat-sheet.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-zUmlu_ENev",
@@ -708,9 +710,9 @@
     "order-generation.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-TBFFzPbig0",
       "title": "Order Generation",
-      "contentHash": "6736039ace0f",
-      "pageUpdatedAt": 1796095857.932,
-      "calloutElementId": "eca-DluhcPwJvd",
+      "contentHash": "25513b2bf51e",
+      "pageUpdatedAt": 1796820674.133,
+      "calloutElementId": "cl-QZ1zi-xF5i",
       "sections": [
         {
           "key": "# Order generation",
@@ -813,7 +815,7 @@
           "hash": "9e1da0487ee1"
         }
       ],
-      "note": "2026-11-03: patched in place to v8.6 (status, callout, §1/§6/§5.2 text; changed tables replaced whole — 1.1, out of scope, §3, §4, §5, 5.1, 5.2+5.3, 6.1, §7, §8, §9, 10.1, §11, §13, §14+14.1–14.3; §16 Enhancements and §17 Open questions added). Live view: Pending tasks (Court Side) — Order generation, table-PXd-K2TdnW, untouched. `sections` not refreshed. 2026-11-03 later: TXT-03 cell in grid-nro-qgW8LW and status patched. 2026-11-06: patched in place to v8.7 (status, callout, §10.1 intro; HRG-10 and CLS-06 cells updated; CLS-14 row added to grid-uCDhnjzU0v, its ID cell carries a trailing zero-width italic character so the ID stays monospace). `sections` still not refreshed. 2026-11-10: patched in place to v8.8 (Status line, callout, §1.1 Order items cell); comments kept. 2026-11-20: patched in place to v8.9 (Status line, callout; NXT table grid-QthE4Gb6jz: NXT-12 reworded, italic reason row and NXT-12a added, NXT-13–15 shifted down by rewriting rows). `sections` still not refreshed. 2026-11-27: v8.10 patched in place (ORD-09, ITM-04 cells; Status and callout by text replace). 2026-11-27: patched in place for the catalogue's (26)-(27) round (table cells via table_rows_manage, changed blocks replaced, Status and callout by text replace). 2026-11-27: patched in place to v8.16 (Status line, callout, §5.1 heading, §4 sketch line, ROL-01, TXT-03; §5.1 grid-M2dJ5FrQ5E: SHC-01/04/05 rewritten, SHC-03/06/06a/07/08 rows deleted; SHC-05 Templates written unbolded since one bold mark is stored literally). 2026-12-01: patched in place to v8.17 (status, callout, ORD-13 cell in grid-zXqS8IMZCA)."
+      "note": "2026-11-03: patched in place to v8.6 (status, callout, §1/§6/§5.2 text; changed tables replaced whole — 1.1, out of scope, §3, §4, §5, 5.1, 5.2+5.3, 6.1, §7, §8, §9, 10.1, §11, §13, §14+14.1–14.3; §16 Enhancements and §17 Open questions added). Live view: Pending tasks (Court Side) — Order generation, table-PXd-K2TdnW, untouched. `sections` not refreshed. 2026-11-03 later: TXT-03 cell in grid-nro-qgW8LW and status patched. 2026-11-06: patched in place to v8.7 (status, callout, §10.1 intro; HRG-10 and CLS-06 cells updated; CLS-14 row added to grid-uCDhnjzU0v, its ID cell carries a trailing zero-width italic character so the ID stays monospace). `sections` still not refreshed. 2026-11-10: patched in place to v8.8 (Status line, callout, §1.1 Order items cell); comments kept. 2026-11-20: patched in place to v8.9 (Status line, callout; NXT table grid-QthE4Gb6jz: NXT-12 reworded, italic reason row and NXT-12a added, NXT-13–15 shifted down by rewriting rows). `sections` still not refreshed. 2026-11-27: v8.10 patched in place (ORD-09, ITM-04 cells; Status and callout by text replace). 2026-11-27: patched in place for the catalogue's (26)-(27) round (table cells via table_rows_manage, changed blocks replaced, Status and callout by text replace). 2026-11-27: patched in place to v8.16 (Status line, callout, §5.1 heading, §4 sketch line, ROL-01, TXT-03; §5.1 grid-M2dJ5FrQ5E: SHC-01/04/05 rewritten, SHC-03/06/06a/07/08 rows deleted; SHC-05 Templates written unbolded since one bold mark is stored literally). 2026-12-01: patched in place to v8.17 (status, callout, ORD-13 cell in grid-zXqS8IMZCA). 2026-12-09: patched in place to v8.18 (history blocks under the title deleted, new Status, callout recreated; ORD-11 cell in grid-zXqS8IMZCA, CLS-03/CLS-07 cells in grid-uCDhnjzU0v; Change log appended at the end as two blocks). sections hashes not recomputed."
     },
     "application-lifecycle.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-yA8zFlV5mk",
@@ -1018,9 +1020,9 @@
     "scrutiny-registration.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-h9S6cM70_A",
       "title": "Scrutiny and Registration",
-      "contentHash": "a6eaf641f9d0",
-      "pageUpdatedAt": 1796372329.421,
-      "calloutElementId": "cl-x8-19XCI0n",
+      "contentHash": "be1fb0181d66",
+      "pageUpdatedAt": 1796820334.292,
+      "calloutElementId": "cl-asXIleh1K1",
       "sections": [
         {
           "key": "# Scrutiny and Registration",
@@ -1118,7 +1120,7 @@
           "hash": "b247ddd13107"
         }
       ],
-      "note": "2026-11-08: '-handover' file names replaced in place on the page (text and table cells), no rebuild. Links on pages with comments (account-creation, efiling, join-a-case, cognizance-cheat-sheet, scrutiny-registration, some status lines) show the new name but still point at the old -handover.md target. sections hashes not recomputed. Patched 2026-11-20 at v3.7: Status and callout, SCR-16 paragraph, allocation paragraph, SCR-08 Register bullet; §4 open-questions table deleted (Q-1, Q-2 answered). sections hashes not recomputed. Patched 2026-11-30 at v3.8: Status and callout, SCR-16 paragraph, allocation paragraph. sections hashes not recomputed. 2026-12-04: patched in place; code block replaced (ecb-g9v-Yx1feC)."
+      "note": "2026-11-08: '-handover' file names replaced in place on the page (text and table cells), no rebuild. Links on pages with comments (account-creation, efiling, join-a-case, cognizance-cheat-sheet, scrutiny-registration, some status lines) show the new name but still point at the old -handover.md target. sections hashes not recomputed. Patched 2026-11-20 at v3.7: Status and callout, SCR-16 paragraph, allocation paragraph, SCR-08 Register bullet; §4 open-questions table deleted (Q-1, Q-2 answered). sections hashes not recomputed. Patched 2026-11-30 at v3.8: Status and callout, SCR-16 paragraph, allocation paragraph. sections hashes not recomputed. 2026-12-04: patched in place; code block replaced (ecb-g9v-Yx1feC). 2026-12-09: patched in place to v3.14 (Status block replaced, callout recreated; Cognisance/Registration stage renames in text blocks, grid-hmMZMn0eL_ and glossary grid-fWXngZBVMA; Change log block appended after the glossary). sections hashes not recomputed."
     },
     "a-diary.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-pKkyj_LFi4",
@@ -2017,8 +2019,8 @@
     "state-configuration.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-UzQW1tmB2Z",
       "title": "State Configuration",
-      "contentHash": "9dad35283904",
-      "pageUpdatedAt": 1796095981.244,
+      "contentHash": "5db04a11cf9e",
+      "pageUpdatedAt": 1796820151.701,
       "calloutElementId": "cl-p--ohQQpWL",
       "sections": [
         {
@@ -2092,7 +2094,7 @@
           "hash": "a25d08beda3d"
         }
       ],
-      "note": "Created 2026-12-01. The final \"---\" and \"## 4. Open questions\" chunks were inserted as one block (starts at edl-TSNUxEB-Xx). Four live views created; the empty \"### \" lines the view inserts left were deleted."
+      "note": "Created 2026-12-01. The final \"---\" and \"## 4. Open questions\" chunks were inserted as one block (starts at edl-TSNUxEB-Xx). Four live views created; the empty \"### \" lines the view inserts left were deleted. 2026-12-09: patched in place to v1.1 (Status, callout, Moved to Long Pending Register cell and new Consigned to Record Room row in grid-Fybr7sJUSn, Change log block appended after grid-QxtMXz-PK9). sections hashes not recomputed."
     }
   },
   "prdsTableUri": "superhuman://docs/KtL_rwN6Qw/pages/section-WnGJlAWqcu/tables/grid-3QCTt30e1H"
