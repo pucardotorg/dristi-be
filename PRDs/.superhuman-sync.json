@@ -1680,19 +1680,19 @@
     "cis-integration.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-eBrQVdOTYN",
       "title": "CIS Integration",
-      "contentHash": "8d75349a0fa0",
-      "pageUpdatedAt": 1796788301.511,
+      "contentHash": "c98f0100e8fa",
+      "pageUpdatedAt": 1796790658.556,
       "calloutElementId": "cl-Qcco2ObXrW",
       "sections": [
         {
           "key": "# CIS Integration",
           "elementId": "cl-aZh86Byhp8",
-          "hash": "82a7de301a30"
+          "hash": "364a10b9a8a7"
         },
         {
           "key": "## 1. Context",
           "elementId": "cl-fgKnsfR2a0",
-          "hash": "2af4f49fe91f"
+          "hash": "2e200320934b"
         },
         {
           "key": "## 2. Touchpoints at a glance",
@@ -1757,7 +1757,7 @@
         {
           "key": "## Change log",
           "elementId": "cl-7L-pA9J8Vt",
-          "hash": "199d86915ff7"
+          "hash": "fdd796a61a4d"
         }
       ],
       "note": "2026-12-08: patched to v0.16 (open fields by kind, how to resolve in one column): header, §3 and §4 replaced, change log replaced, callout recreated; §1, §2 and Linked records untouched. The views are empty: the master tables have no \"cis-integration\" option in their PRDs column yet."
