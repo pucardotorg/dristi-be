@@ -646,7 +646,7 @@ The receiver is idempotent on `visit_id`.
 
 #### 4.2 Start
 
-`POST /scrutiny/{case_id}/start/` — sets `started_by`, `started_at` on the first
+`POST /scrutiny/cases/{case_id}/start/` — sets `started_by`, `started_at` on the first
 call and claims the stage's task ([`0011`](0011-case-workflows.md) #7.4). The
 list then shows *Under scrutiny · with {name}*. Repeat calls by the same user do
 nothing; another user may start too, which claims with `take_over`.
@@ -654,7 +654,7 @@ nothing; another user may start too, which claims with `take_over`.
 #### 4.3 Send back (scrutiny stage)
 
 ```json
-POST /api/v1/scrutiny/{case_id}/send-back/
+POST /api/v1/scrutiny/cases/{case_id}/send-back/
 If-Match: 9
 {}
 ```
@@ -670,8 +670,8 @@ If-Match: 9
 #### 4.4 Forward and register (scrutiny stage)
 
 ```json
-POST /api/v1/scrutiny/{case_id}/forward/      (Scrutiny officer, not Case registerer)
-POST /api/v1/scrutiny/{case_id}/register/     (Scrutiny officer and Case registerer)
+POST /api/v1/scrutiny/cases/{case_id}/forward/      (Scrutiny officer, not Case registerer)
+POST /api/v1/scrutiny/cases/{case_id}/register/     (Scrutiny officer and Case registerer)
 { "courtroom_id": "…", "registration_type": "ECC" }
 ```
 
@@ -711,7 +711,7 @@ officer can tell it carried over (`SCR-14`).
 again:
 
 ```json
-POST /api/v1/scrutiny/{case_id}/flags/{flag_id}/raise-again/
+POST /api/v1/scrutiny/cases/{case_id}/flags/{flag_id}/raise-again/
 { "note": "The amount still differs from the cheque." }
 ```
 
@@ -736,7 +736,7 @@ contested" until the round is started.
 
 #### 4.6 Edit case title
 
-`PATCH /scrutiny/{case_id}/title/` with `complainant` and `accused` display
+`PATCH /scrutiny/cases/{case_id}/title/` with `complainant` and `accused` display
 names calls `apps.cases.services.set_case_title`. Recorded in the round's
 history. Needs `SCRUTINY_OFFICER` at a scrutiny round, `CASE_REGISTERER` at a
 registration round.
@@ -785,10 +785,10 @@ open on their own. A document is replaced through
 
 * Each write by the filer to an open field sends `case_field_changed(case_id, field_ref, section, old, new, actor, records)`. The receiver records a `CORRECTED` response on the matching raised field flag, or else on the flag on `section`, and moves the flag to `RESPONDED`. `field_ref` is null for a change with no field of its own, which only a section flag answers — or, for a party edit with no section flag, every unresolved field flag on the edited party's `records` (its record indexes; a POA holder's are those of the complainants they act for), and in `ADV` every unresolved field flag in the section: the party write cannot say which of its values changed, so the officer checks them at re-scrutiny. Flags on other parties of the same role are left as they are. Such a response has no `value_after`.
 * Replacing a flagged document sends `case_document_replaced(case_id, old_document_id, new_document_id, actor)` → `REUPLOADED`. The receiver matches the flag on its original document or on the latest replacement, so a second replacement is recorded too.
-* A flagged oath is answered in correction, before it can be recorded (re-recording happens at re-signing, in `pending_signature`, after the submission this gate controls): `POST /cases/{case_id}/corrections/{flag_id}/rerecord/` → `WILL_RERECORD` — the oath will be recorded again at signing (`SCR-18`, `OTH-5`). Only an `OATH` flag takes it (`400 E09023` otherwise). The other answer for an oath is to keep it as filed: *explain*, below.
+* A flagged oath is answered in correction, before it can be recorded (re-recording happens at re-signing, in `pending_signature`, after the submission this gate controls): `POST /cases/{case_id}/corrections/flags/{flag_id}/rerecord/` → `WILL_RERECORD` — the oath will be recorded again at signing (`SCR-18`, `OTH-5`). Only an `OATH` flag takes it (`400 E09023` otherwise). The other answer for an oath is to keep it as filed: *explain*, below.
 * The latest response decides the flag's status: `RESPONDED` when it answers the flag, `RAISED` when it undoes the answer — a `CORRECTED` value equal to `value_at_flag` (never a party write, which has no `value_after`: it always answers), or a `REUPLOADED` that puts the flagged document back. For an oath, the filer switches between recording again and keeping as filed by giving the other answer; the latest one stands.
 * Both signals are sent inside the write's transaction, so a response is recorded or rolled back with the write. Cases marks the scope `changed` on every accepted write, which is what lets a `mode = ALL` correction be resubmitted (#5.3).
-* The filer may answer a flag without changing anything: `POST /cases/{case_id}/corrections/{flag_id}/explain/` with a `note` → `EXPLAINED`. For an oath this is *keep it as filed*: the oath is not recorded again (`SCR-14`, `OTH-5`).
+* The filer may answer a flag without changing anything: `POST /cases/{case_id}/corrections/flags/{flag_id}/explain/` with a `note` → `EXPLAINED`. For an oath this is *keep it as filed*: the oath is not recorded again (`SCR-14`, `OTH-5`).
 * When an oath is recorded again at re-signing, cases sends `case_oath_recorded(case_id, oath_id, actor)`. The receiver adds `RERECORDED` to the flag of the latest send back whose latest response is `WILL_RERECORD`, so re-scrutiny and the history show when it was recorded. The flag stays `RESPONDED`. A recording with no such flag, such as a first recording at filing, is ignored.
 
 #### 5.3 Resubmission
@@ -821,7 +821,7 @@ registered at Scrutiny never reaches it. Every action in this stage needs the
 #### 6.1 Register
 
 ```json
-POST /api/v1/registration/{case_id}/register/
+POST /api/v1/registration/cases/{case_id}/register/
 { "courtroom_id": "…", "registration_type": "ECC" }
 ```
 
@@ -844,7 +844,7 @@ window takes the warning ink, and the warning stops neither action.
 #### 6.2 Send back
 
 ```json
-POST /api/v1/registration/{case_id}/send-back/
+POST /api/v1/registration/cases/{case_id}/send-back/
 { "comment": "Affidavit is for a different cheque. Re-check the whole complaint." }
 ```
 
@@ -857,7 +857,7 @@ the oath (`OTH-5`); `move_case(case, "registration_send_back")` →
 
 #### 7.1 Scrutiny list
 
-`GET /api/v1/scrutiny/?establishment=&tab=registry&claimed=anyone&search=&page=`
+`GET /api/v1/scrutiny/cases/?establishment=&tab=registry&claimed=anyone&search=&page=`
 
 | Tab | Rows |
 | --- | --- |
@@ -906,7 +906,7 @@ then filing number. Case columns come from one batched
 
 #### 7.2 Scrutiny detail
 
-`GET /api/v1/scrutiny/{case_id}/`
+`GET /api/v1/scrutiny/cases/{case_id}/`
 
 ```json
 {
@@ -964,7 +964,7 @@ then filing number. Case columns come from one batched
 
 #### 7.3 Registration list
 
-`GET /api/v1/registration/?establishment=&search=&ordering=-waiting_days&page=` — open
+`GET /api/v1/registration/cases/?establishment=&search=&ordering=-waiting_days&page=` — open
 *Register case* tasks of the establishment:
 
 | Field | Source |
@@ -976,7 +976,7 @@ then filing number. Case columns come from one batched
 
 #### 7.4 Registration detail
 
-`GET /api/v1/registration/{case_id}/` returns:
+`GET /api/v1/registration/cases/{case_id}/` returns:
 
 * `summary` — from `apps.cases.selectors.get_registration_summary`: parties; cheque amount, number, drawee bank and branch; dishonour bank, branch and return reason; demand notice mode, tracking number and reply; jurisdiction under S.142(2); other complaints between the parties; prayer — compensation and interim compensation under S.143A;
 * `scrutiny` — cleared by, rounds (count of scrutiny-stage rounds), days taken from first entry into scrutiny to forward, and `rounds` for *Show rounds* (#7.5);
@@ -988,7 +988,7 @@ then filing number. Case columns come from one batched
 
 #### 7.5 History
 
-`GET /api/v1/scrutiny/{case_id}/history/` builds the round timeline from
+`GET /api/v1/scrutiny/cases/{case_id}/history/` builds the round timeline from
 [`0011`](0011-case-workflows.md) logs, rounds, flags and responses:
 
 | Entry | Source |
@@ -1028,20 +1028,20 @@ Mounted under `/api/v1/`, tags `scrutiny` and `registration`, owned by
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/scrutiny/` | #7.1 |
-| GET | `/scrutiny/{case_id}/` | #7.2 |
-| GET | `/scrutiny/{case_id}/history/` | #7.5 |
-| POST | `/scrutiny/{case_id}/start/` | #4.2 |
-| POST | `/scrutiny/{case_id}/flags/` | draft a flag (#3.2) |
-| PATCH / DELETE | `/scrutiny/{case_id}/flags/{flag_id}/` | edit / withdraw a draft |
-| POST | `/scrutiny/{case_id}/flags/{flag_id}/raise-again/` | #4.5 |
-| POST | `/scrutiny/{case_id}/send-back/` | #4.3 |
-| POST | `/scrutiny/{case_id}/forward/` | #4.4 |
-| POST | `/scrutiny/{case_id}/register/` | #4.4 |
-| PATCH | `/scrutiny/{case_id}/title/` | #4.6 |
+| GET | `/scrutiny/cases/` | #7.1 |
+| GET | `/scrutiny/cases/{case_id}/` | #7.2 |
+| GET | `/scrutiny/cases/{case_id}/history/` | #7.5 |
+| POST | `/scrutiny/cases/{case_id}/start/` | #4.2 |
+| POST | `/scrutiny/cases/{case_id}/flags/` | draft a flag (#3.2) |
+| PATCH / DELETE | `/scrutiny/cases/{case_id}/flags/{flag_id}/` | edit / withdraw a draft |
+| POST | `/scrutiny/cases/{case_id}/flags/{flag_id}/raise-again/` | #4.5 |
+| POST | `/scrutiny/cases/{case_id}/send-back/` | #4.3 |
+| POST | `/scrutiny/cases/{case_id}/forward/` | #4.4 |
+| POST | `/scrutiny/cases/{case_id}/register/` | #4.4 |
+| PATCH | `/scrutiny/cases/{case_id}/title/` | #4.6 |
 
 ```json
-POST /api/v1/scrutiny/{case_id}/flags/
+POST /api/v1/scrutiny/cases/{case_id}/flags/
 {
   "target_type": "FIELD",
   "target_ref": "CHQ-3[0]",
@@ -1062,11 +1062,11 @@ auto-marked dates.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/registration/` | #7.3 |
-| GET | `/registration/{case_id}/` | #7.4 |
-| POST | `/registration/{case_id}/start/` | as #4.2, for the Case registerer |
-| POST | `/registration/{case_id}/register/` | #6.1 |
-| POST | `/registration/{case_id}/send-back/` | #6.2 |
+| GET | `/registration/cases/` | #7.3 |
+| GET | `/registration/cases/{case_id}/` | #7.4 |
+| POST | `/registration/cases/{case_id}/start/` | as #4.2, for the Case registerer |
+| POST | `/registration/cases/{case_id}/register/` | #6.1 |
+| POST | `/registration/cases/{case_id}/send-back/` | #6.2 |
 
 ![Registration sequence](../docs/sequence-diagrams/0024-scrutiny/registration.svg)
 
@@ -1075,8 +1075,8 @@ auto-marked dates.
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | `/cases/{case_id}/corrections/` | #7.6 |
-| POST | `/cases/{case_id}/corrections/{flag_id}/explain/` | #5.2 |
-| POST | `/cases/{case_id}/corrections/{flag_id}/rerecord/` | #5.2, oath flags only |
+| POST | `/cases/{case_id}/corrections/flags/{flag_id}/explain/` | #5.2 |
+| POST | `/cases/{case_id}/corrections/flags/{flag_id}/rerecord/` | #5.2, oath flags only |
 | POST | `/cases/{case_id}/corrections/submit/` | #5.3 |
 | GET | `/cases/{case_id}/scrutiny-history/` | #7.5, filer view |
 

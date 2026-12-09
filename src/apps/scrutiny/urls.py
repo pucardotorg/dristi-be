@@ -6,8 +6,8 @@ from rest_framework.routers import SimpleRouter
 from . import views
 
 router = SimpleRouter()
-router.register("scrutiny", views.ScrutinyViewSet, basename="scrutiny")
-router.register("registration", views.RegistrationViewSet, basename="registration")
+router.register("scrutiny/cases", views.ScrutinyViewSet, basename="scrutiny")
+router.register("registration/cases", views.RegistrationViewSet, basename="registration")
 
 urlpatterns = [
     *router.urls,
@@ -23,12 +23,12 @@ urlpatterns = [
         name="case-corrections-submit",
     ),
     path(
-        "cases/<uuid:case_id>/corrections/<uuid:flag_id>/explain/",
+        "cases/<uuid:case_id>/corrections/flags/<uuid:flag_id>/explain/",
         views.CorrectionExplainView.as_view(),
         name="case-corrections-explain",
     ),
     path(
-        "cases/<uuid:case_id>/corrections/<uuid:flag_id>/rerecord/",
+        "cases/<uuid:case_id>/corrections/flags/<uuid:flag_id>/rerecord/",
         views.CorrectionRerecordView.as_view(),
         name="case-corrections-rerecord",
     ),
