@@ -1,8 +1,6 @@
-# Payment and Settlement Systems Act Cases — Consolidated PRD (draft)
+# Payment and Settlement Systems Act Cases — Consolidated PRD
 
-Dec 7, 2026 · @Zara
-
-**Status:** Draft. One standalone document for building the PSS Act case type. Assembled from:
+**Status:** One standalone document for building the PSS Act case type. Assembled from:
 
 - [`payment-settlement-systems-act.md`](https://github.com/pucardotorg/dristi-be/blob/47bd086a8746c57a9a8b869614f623dd2df0abd2/PRDs/payment-settlement-systems-act.md) **v1.52** (2026-12-04), and
 - [`efiling.md`](https://github.com/pucardotorg/dristi-be/blob/47bd086a8746c57a9a8b869614f623dd2df0abd2/PRDs/efiling.md) **v50.59** (2026-12-04), the Section 138 e-filing PRD it builds on.
