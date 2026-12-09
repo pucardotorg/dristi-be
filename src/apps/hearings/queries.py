@@ -78,11 +78,11 @@ def _case_view(summary, today, target):
     }
 
 
-def hearing_views(hearings, roles=None, roles_by_court=None):
+def hearing_views(hearings, access=None, access_by_court=None):
     """Return the representation of each hearing (#10.2), as dicts the serializer renders.
 
-    ``roles`` are the caller's roles in the hearings' court (one court), or
-    ``roles_by_court`` maps court id to roles; a party has none and gets no
+    ``access`` is the caller's ``CourtAccess`` in the hearings' court (one
+    court), or ``access_by_court`` maps court id to it; a party is not staff and gets no
     ``allowed_actions``. One call each to the case summaries and advocates,
     two queries for the adjournments, for the whole list.
     """
@@ -95,7 +95,7 @@ def hearing_views(hearings, roles=None, roles_by_court=None):
     target = conf.trial_target_days()
     views = []
     for hearing in hearings:
-        held = roles if roles_by_court is None else roles_by_court.get(hearing.court_id)
+        held = access if access_by_court is None else access_by_court.get(hearing.court_id)
         view = {
             "hearing": hearing,
             "case": _case_view(summaries.get(hearing.case_id), today, target),
@@ -108,9 +108,9 @@ def hearing_views(hearings, roles=None, roles_by_court=None):
     return views
 
 
-def hearing_view(hearing, roles):
+def hearing_view(hearing, access):
     """One hearing's representation."""
-    return hearing_views([hearing], roles=roles)[0]
+    return hearing_views([hearing], access=access)[0]
 
 
 # The board (#10.3)
@@ -313,9 +313,9 @@ def _attendance(hearing):
     }
 
 
-def hearing_detail(hearing, roles):
+def hearing_detail(hearing, access):
     """The representation plus attendance, date changes and the hearings before and after (#10.2)."""
-    view = hearing_view(hearing, roles)
+    view = hearing_view(hearing, access)
     previous = (
         Hearing.objects.select_related("purpose").filter(pk=hearing.previous_hearing_id).first()
         if hearing.previous_hearing_id
@@ -341,10 +341,10 @@ def hearing_detail(hearing, roles):
     return view
 
 
-def case_hearings(case_id, roles):
+def case_hearings(case_id, access):
     """The case's hearings, newest first; a party never sees provisional or released ones."""
     queryset = Hearing.objects.select_related("purpose").filter(case_id=case_id)
-    if not roles:
+    if not access:
         queryset = queryset.exclude(status__in=UNANNOUNCED)
     return queryset.order_by("-hearing_date", "-created_at")
 

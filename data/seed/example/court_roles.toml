@@ -1,5 +1,5 @@
-# Example court roles for scrutiny, registration and orders (spec 0029 #4, #10.1;
-# spec 0039 #2.1).
+# Example court roles for scrutiny, registration, orders and hearings (spec 0029
+# #4, #10.1; spec 0039 #2.1; spec 0023 #1.2).
 #
 # Deployment-wide roles (no establishment); their actions are in
 # court_role_actions.toml. Give them to staff in admin (Organizations > Role
@@ -34,3 +34,7 @@ name = "Order signer"
 [[rows]]
 code = "NEXT_HEARING_SETTER"
 name = "Next hearing setter"
+
+[[rows]]
+code = "HEARING_CONTROLLER"
+name = "Hearing controller"

@@ -16,6 +16,7 @@ from rest_framework.views import APIView
 
 from apps.api.errors import BusinessError
 from apps.api.schema import error_responses
+from apps.users.services.permissions import EmployeeOnlyMixin
 
 from . import court_actions as actions
 from . import errors, permissions, ports, selectors
@@ -130,7 +131,7 @@ def _decided(round_):
     return _versioned(data, version)
 
 
-class ScrutinyViewSet(viewsets.GenericViewSet):
+class ScrutinyViewSet(EmployeeOnlyMixin, viewsets.GenericViewSet):
     """The Scrutiny officer's list, detail, flags and decisions (#8.1)."""
 
     lookup_field = "case_id"
@@ -341,7 +342,7 @@ class ScrutinyViewSet(viewsets.GenericViewSet):
 
 
 @extend_schema(tags=["registration"])
-class RegistrationViewSet(viewsets.GenericViewSet):
+class RegistrationViewSet(EmployeeOnlyMixin, viewsets.GenericViewSet):
     """The Case registerer's list, detail and decisions (#8.2)."""
 
     lookup_field = "case_id"

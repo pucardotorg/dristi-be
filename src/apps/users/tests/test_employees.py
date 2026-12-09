@@ -5,6 +5,7 @@ from django.contrib.admin.sites import site
 from django.db import IntegrityError, transaction
 from django.test import RequestFactory
 from django.urls import reverse
+from rest_framework.test import APIClient
 
 from apps.users.models import Employee, RegistrationStatus, Role, User
 from apps.users.services.terms import accept_current_terms
@@ -333,3 +334,33 @@ class TestTermsGate:
             CITIZEN_MOBILE, password=PASSWORD, registration_status=RegistrationStatus.COMPLETE
         )
         assert self.login(client, CITIZEN_MOBILE)["next"] == "terms"
+
+
+class TestCourtEmployeeGate:
+    """Court-only endpoints refuse a citizen as one, before any court lookup (``IsCourtEmployee``)."""
+
+    @pytest.fixture
+    def citizen(self, db):
+        user = User.objects.create_user(
+            CITIZEN_MOBILE, role=Role.LITIGANT, registration_status=RegistrationStatus.COMPLETE
+        )
+        accept_current_terms(user)
+        return user
+
+    def codes(self, user, name, **query):
+        client = APIClient()
+        client.force_authenticate(user)
+        response = client.get(reverse(name), query)
+        return response.status_code, [error["code"] for error in response.json()["errors"]]
+
+    @pytest.mark.parametrize("name", ["scrutiny-list", "registration-list"])
+    def test_scrutiny_and_registration_lists(self, citizen, employee, name):
+        assert self.codes(citizen, name) == (403, ["E01016"])
+        # Past the gate, the employee holds no scrutiny action anywhere.
+        assert self.codes(employee, name) == (403, ["E09008"])
+
+    def test_hearing_board(self, citizen, employee):
+        court = "00000000-0000-0000-0000-000000000009"
+        assert self.codes(citizen, "hearing-list", court=court) == (403, ["E01016"])
+        # Past the gate, the employee is on no courtroom's list.
+        assert self.codes(employee, "hearing-list", court=court) == (403, ["E10018"])

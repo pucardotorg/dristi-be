@@ -1,4 +1,4 @@
-"""Startup checks for hearings configuration: the pinned business date and the establishment (spec 0023 #4)."""
+"""Startup checks for hearings configuration: the pinned business date (spec 0023 #4)."""
 
 import pytest
 
@@ -43,15 +43,3 @@ def test_skipped_before_the_tables_exist(monkeypatch):
     monkeypatch.setattr(conf, "is_production", lambda: True)
     monkeypatch.setattr(Configuration.objects, "active", no_table)
     assert checks.check_business_date_override(None, databases=["default"]) == []
-
-
-@pytest.mark.parametrize("value", ["", "not-a-uuid"])
-def test_establishment_unset_or_malformed_warns(settings, value):
-    settings.SCRUTINY_ESTABLISHMENT_ID = value
-    warnings = checks.check_establishment_setting(None)
-    assert [warning.id for warning in warnings] == ["hearings.W001"]
-
-
-def test_establishment_set_is_fine(settings):
-    settings.SCRUTINY_ESTABLISHMENT_ID = "00000000-0000-0000-0000-000000000001"
-    assert checks.check_establishment_setting(None) == []

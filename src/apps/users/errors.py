@@ -23,3 +23,4 @@ PASSWORD_RESET_NOT_VERIFIED = define(
 NO_REJECTED_REGISTRATION = define(
     "E01015", "There is no rejected registration to correct.", status=404
 )
+EMPLOYEE_REQUIRED = define("E01016", "Only court employees can do this.", status=403)

@@ -41,15 +41,11 @@ def filer():
 
 
 @pytest.fixture
-def establishment(settings):
-    """The establishment the ROUTING rule sends cases to (#2.5), with one courtroom.
-
-    ``SCRUTINY_ESTABLISHMENT_ID`` names it too, as hearings still reads it.
-    """
+def establishment():
+    """The establishment the ROUTING rule sends cases to (#2.5), with one courtroom."""
     court = make_establishment("EST", "Establishment")
     add_courtroom(court, "Main courtroom")
     route_to(court)
-    settings.SCRUTINY_ESTABLISHMENT_ID = str(court.pk)
     return court
 
 

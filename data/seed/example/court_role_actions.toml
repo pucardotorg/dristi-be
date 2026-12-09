@@ -54,9 +54,29 @@ role = "ORDER_DATA_FILLER"
 action = "orders.reopen_data"
 
 [[rows]]
+role = "ORDER_DATA_FILLER"
+action = "hearings.mark_attendance"
+
+[[rows]]
 role = "ORDER_SIGNER"
 action = "orders.sign"
 
 [[rows]]
 role = "NEXT_HEARING_SETTER"
 action = "hearings.set_next"
+
+[[rows]]
+role = "HEARING_CONTROLLER"
+action = "hearings.start"
+
+[[rows]]
+role = "HEARING_CONTROLLER"
+action = "hearings.pass_over"
+
+[[rows]]
+role = "HEARING_CONTROLLER"
+action = "hearings.end"
+
+[[rows]]
+role = "HEARING_CONTROLLER"
+action = "hearings.reorder"

@@ -74,6 +74,51 @@ class HasAcceptedCurrentTerms(BasePermission):
         return bool(user and user.is_authenticated and not owes_terms(user))
 
 
+class IsCourtEmployee(BasePermission):
+    """Allows only court employees' accounts (``User.is_employee``, spec 0042).
+
+    Not a default: endpoints only court staff use add it on top of the
+    defaults (``with_employee_gate``), so a citizen is refused before any court
+    lookup. Which court and which action stays the owning app's check: an
+    employee passes here and may still hold nothing at the court asked about.
+    """
+
+    message = errors.EMPLOYEE_REQUIRED.message
+    code = errors.EMPLOYEE_REQUIRED.code
+
+    def has_permission(self, request, view):
+        """Return whether the caller is a court employee's account."""
+        user = request.user
+        return bool(user and user.is_authenticated and user.is_employee)
+
+
+def with_employee_gate():
+    """Return the default permission instances followed by ``IsCourtEmployee``.
+
+    For a view's ``get_permissions``. Read per call, not at import: the
+    defaults name this module, so building the list here at import would be
+    circular.
+    """
+    from rest_framework.settings import api_settings
+
+    return [cls() for cls in (*api_settings.DEFAULT_PERMISSION_CLASSES, IsCourtEmployee)]
+
+
+class EmployeeOnlyMixin:
+    """Gates a viewset's actions with ``IsCourtEmployee``, except ``open_actions``.
+
+    ``open_actions`` names the actions citizens reach too (a party reading its
+    own hearing); they keep the view's ordinary permission classes.
+    """
+
+    open_actions = frozenset()
+
+    def get_permissions(self):
+        if getattr(self, "action", None) in self.open_actions:
+            return super().get_permissions()
+        return with_employee_gate()
+
+
 def next_step(user):
     """The screen that clears the first gate refusing `user`, or None if none does.
 
