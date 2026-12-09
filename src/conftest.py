@@ -15,7 +15,16 @@ CORE_SEED = settings.BASE_DIR.parent / "data" / "seed" / "core"
 # of core/ (languages, configurations, public configurations, attribute
 # definitions) was never in the migrated test database; the tests that need it
 # seed it themselves, and some expect those tables to start empty.
-MIGRATED_DATA = ("auth", "cms", "dristi_requests", "hearings", "messaging", "orders", "scrutiny")
+MIGRATED_DATA = (
+    "auth",
+    "cms",
+    "dristi_requests",
+    "hearings",
+    "messaging",
+    "orders",
+    "scrutiny",
+    "workflows",
+)
 
 
 @pytest.fixture(scope="session")
