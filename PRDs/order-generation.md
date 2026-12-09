@@ -1,6 +1,6 @@
 # Order generation
 
-**Status:** v8.18 — 2026-12-09; the case stage on the order screen and the cause list links to case-lifecycle.md. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v8.19 — 2026-12-10; orders can also be signed by uploading a signed copy, one order at a time. What changed in each version is in the [change log](#change-log) at the end.
 
 Scope is the generation of a single order — typing it, filling its order data, signing
 it, and triggering its workflows. A judgement is drafted on this same screen, like
@@ -458,10 +458,11 @@ Drafting ──▶ sent for signing ────┤      (signer)           ├�
 |---|---|
 | `SGN-01` | Only a person holding **order signer** may sign. Enforced server-side. |
 | `SGN-02` | An order is signed from Pending orders, once it is **sent for signing**. The confirmation says what signing will do: issue the order, and trigger its order data at once if it is complete, or once it is completed if not. |
-| `SGN-03` | Several orders may be signed in one action, with a DSC (`SGN-06`). |
+| `SGN-03` | Several orders may be signed in one action, with a DSC (`SGN-06`), up to the maximum number of documents for one DSC signing action ([`signing-methods.md`](signing-methods.md) `SGM-21`). |
 | `SGN-04` | Signing does not need the order data to be complete. |
-| `SGN-05` | Court-side users may sign with **Aadhaar-based e-sign** or with a **DSC**. Both are offered; the signer chooses. |
+| `SGN-05` | Court-side users may sign with **Aadhaar-based e-sign**, with a **DSC**, or by **uploading a signed copy**. All three are offered; the signer chooses. How a DSC is set up and linked is in [`signing-methods.md`](signing-methods.md) §8. |
 | `SGN-06` | **With Aadhaar e-sign, orders are signed one at a time.** C-DAC accepts one document per authentication. Signing several orders in one action (`SGN-03`) needs a DSC. The batch-certificate approach of [`batch-esign-proposal.md`](../signing/batch-esign-proposal.md) does not apply to orders. |
+| `SGN-07` | A signed copy is uploaded for one order at a time. |
 
 ---
 
@@ -564,6 +565,7 @@ outside the core team.
 
 ## Change log
 
+- v8.19 — 2026-12-10; `SGN-05`: orders can also be signed by uploading a signed copy, and DSC setup and linking link to signing-methods.md §8; `SGN-07` (new): a signed copy is uploaded for one order at a time; `SGN-03`: signing several orders with a DSC is up to the maximum in signing-methods.md `SGM-21`.
 - v8.18 — 2026-12-09; `ORD-11`, `CLS-03`, `CLS-07`: the case stage links to case-lifecycle.md §3, which owns the stages. Version history moved from the top of the document to this change log.
 - v8.17 — 2026-11-30; `ORD-13`: the order's heading is the court heading for the state, set in state-configuration.md §2.
 - v8.16 — 2026-11-27; `SHC-01` refers to templates.md for what a template is and its scope; `SHC-05`: the order drafter can add, edit and delete their templates.
