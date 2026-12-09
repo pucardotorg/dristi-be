@@ -477,7 +477,7 @@ def test_detail_endpoint_serializes_parties_and_generated_documents(case, office
     make_package(case)
     client = APIClient()
     client.force_authenticate(officer)
-    response = client.get(f"/api/v1/scrutiny/{case.pk}/")
+    response = client.get(f"/api/v1/scrutiny/cases/{case.pk}/")
     assert response.status_code == 200, response.content
     body = response.json()
     assert [section["id"] for section in body["sections"]][:2] == ["LIT", "ACC"]

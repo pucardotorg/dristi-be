@@ -2239,7 +2239,7 @@ their own actions (spec 0024, `scrutiny.*`, `registration.*`).
 | Confirm a paper signature | `POST cases/{id}/physical-sign/send-otp/`, `physical-sign/confirm/` | open, no login: the signatory's link `token` and phone code (`SIG-05`) | — | — | — | — | — | `400 E07046`; `409 E07044`, `E07045`, `E07047`; `429 E01005` | `SIG-05` |
 | Record a signature | `POST cases/{id}/participants/{id}/sign/` | ✓ for a complainant or PoA holder, whose own e-sign made the signature (the e-sign authorizer lets only them sign) | ✓ records it; never signs for the client (§8) | ✗ | ✗ | ✗ (never signs, `ROLE-08`) | ✗ | `404 E00105`; `409 E07004`; `400 E07008`, `E07027`; `409 E07007` | `SIG-03`, `ROLE-08` |
 | Read the corrections and timeline | `GET cases/{id}/corrections/`, `scrutiny-history/` (spec 0024 #7.5, #7.6) | ✓ | ✓ | ✗ | ✗ | ✗ (as advocate) | R | `404 E00105` | `SCR-*`, 0024 §8.4 |
-| Answer the corrections | `POST cases/{id}/corrections/{flag_id}/explain/`, `corrections/submit/` | ✓ in `PENDING_CORRECTION` | ✓ in `PENDING_CORRECTION` | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E09001`; `409 E09012` | `SCR-*` |
+| Answer the corrections | `POST cases/{id}/corrections/flags/{flag_id}/explain/`, `corrections/submit/` | ✓ in `PENDING_CORRECTION` | ✓ in `PENDING_CORRECTION` | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E09001`; `409 E09012` | `SCR-*` |
 
 Filing side, columns and marks: 0040 #3 and #5.2. Witnesses are `✗` on every
 row.

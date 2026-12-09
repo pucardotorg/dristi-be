@@ -45,7 +45,7 @@ class DocumentIssueSerializer(serializers.Serializer):
 
 
 class FlagCreateSerializer(serializers.Serializer):
-    """POST /scrutiny/{case_id}/flags/ (#8.1)."""
+    """POST /scrutiny/cases/{case_id}/flags/ (#8.1)."""
 
     target_type = serializers.ChoiceField(choices=FlagTarget.choices)
     target_ref = serializers.CharField(max_length=128)
@@ -57,7 +57,7 @@ class FlagCreateSerializer(serializers.Serializer):
 
 
 class FlagRaiseAgainSerializer(serializers.Serializer):
-    """POST /scrutiny/{case_id}/flags/{flag_id}/raise-again/ (#4.5); omitted keeps the earlier one."""
+    """POST /scrutiny/cases/{case_id}/flags/{flag_id}/raise-again/ (#4.5); omitted keeps the earlier one."""
 
     note = serializers.CharField(required=False, allow_blank=True)
     reason_code = serializers.ChoiceField(
@@ -66,7 +66,7 @@ class FlagRaiseAgainSerializer(serializers.Serializer):
 
 
 class FlagUpdateSerializer(serializers.Serializer):
-    """PATCH /scrutiny/{case_id}/flags/{flag_id}/: a draft's note or reason."""
+    """PATCH /scrutiny/cases/{case_id}/flags/{flag_id}/: a draft's note or reason."""
 
     note = serializers.CharField(required=False, allow_blank=True)
     reason_code = serializers.ChoiceField(
@@ -110,7 +110,7 @@ class RegistrationSendBackSerializer(serializers.Serializer):
 
 
 class ExplainSerializer(serializers.Serializer):
-    """POST /cases/{case_id}/corrections/{flag_id}/explain/ (#5.2)."""
+    """POST /cases/{case_id}/corrections/flags/{flag_id}/explain/ (#5.2)."""
 
     note = serializers.CharField(required=False, allow_blank=True, default="")
 
@@ -339,7 +339,7 @@ class DetailFlagsSerializer(serializers.Serializer):
 
 
 class ScrutinyDetailSerializer(serializers.Serializer):
-    """GET /scrutiny/{case_id}/."""
+    """GET /scrutiny/cases/{case_id}/."""
 
     case = DetailCaseSerializer()
     round = DetailRoundSerializer()
@@ -406,7 +406,7 @@ class RegistrationCaseSerializer(serializers.Serializer):
 
 
 class RegistrationDetailSerializer(serializers.Serializer):
-    """GET /registration/{case_id}/."""
+    """GET /registration/cases/{case_id}/."""
 
     case = RegistrationCaseSerializer()
     summary = serializers.DictField(help_text="Parties, cheques, dishonour, notice, cause, prayer.")
@@ -461,7 +461,7 @@ class HistoryEntrySerializer(serializers.Serializer):
 
 
 class HistorySerializer(serializers.Serializer):
-    """GET /scrutiny/{case_id}/history/ and the filer's /cases/{case_id}/scrutiny-history/."""
+    """GET /scrutiny/cases/{case_id}/history/ and the filer's /cases/{case_id}/scrutiny-history/."""
 
     summary = serializers.CharField()
     entries = HistoryEntrySerializer(many=True)
