@@ -1,5 +1,6 @@
 """SMS senders and the dummy HTTP backend."""
 
+import json
 import uuid
 
 import requests
@@ -38,12 +39,17 @@ class DummySMSBackend(SMSSender):
 
         provider_message_id = str(uuid.uuid4())
         payload = {
-            "phone_number": phone_number,
-            "message": rendered_message.body,
-            "message_key": rendered_message.message_key,
-            "category": rendered_message.category,
-            "provider_message_id": provider_message_id,
+            "text": json.dumps(
+                {
+                    "phone_number": phone_number,
+                    "message": rendered_message.body,
+                    "message_key": rendered_message.message_key,
+                    "category": rendered_message.category,
+                    "provider_message_id": provider_message_id,
+                }
+            )
         }
+
         try:
             response = requests.post(
                 endpoint,
