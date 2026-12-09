@@ -1,6 +1,6 @@
 # CIS Integration
 
-**Status:** v0.16 — 2026-12-08; every open field says what is open and how to resolve it in one column, with its kind, and §4.4 lists the open fields by kind. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v0.17 — 2026-12-09; new §1.1 describes PUCAR's CIS scripts, which the fields in §3 come from, links them; §1.2 lists the work left once the open questions are answered. What changed in each version is in the [change log](#change-log) at the end.
 **Audience:** developers and agents building the integration with CIS
 
 What DRISTI sends to and receives from CIS, the court's case-management software, in
@@ -11,7 +11,7 @@ How DRISTI writes to CIS, and what happens when CIS can't be reached or rejects 
 are outside this PRD; they are defined elsewhere.
 
 The CIS fields in §3 are those of Punjab & Haryana's CIS, as filled in by PUCAR's CIS
-scripts for Panchkula ([`pucardotorg/cis-integration`](https://github.com/pucardotorg/cis-integration)).
+scripts for Panchkula (§1.1).
 Gujarat is taken to use the same fields until a difference is known.
 
 ---
@@ -30,6 +30,54 @@ DRISTI alone, without also entering the same data in CIS.
 *NJDG must keep receiving complete data for every case, and CIS is the only route to it.*
 
 Kerala does not integrate with CIS.
+
+### 1.1 PUCAR's CIS scripts
+
+PUCAR wrote a set of scripts that enter §138 cases into Punjab & Haryana's CIS at
+Panchkula, to find out what CIS takes at each step: the folder `uploader/V3` in
+[`pucardotorg/cis-integration`](https://github.com/pucardotorg/cis-integration). They
+are a test of CIS, not part of DRISTI. The CIS fields in §3, and what §3 says "the CIS
+scripts" send, come from them.
+
+They work as a court clerk's browser would. A script signs in to CIS through its normal
+sign-in page, opens the CIS screen for the step, and sends the screen's fields to CIS
+under CIS's own field names, as the screen itself does when the clerk saves it. CIS then
+does what it does for a clerk: it generates the filing number and the CNR, and the
+script reads what CIS sends back.
+
+The steps run in this order, each as its own script: filing, allocation, selecting the
+court, scrutiny objections, registration, case proceedings (a hearing or a disposal),
+uploading orders, and making, uploading and publishing a process. Other scripts only read
+from CIS: the proceedings of a case, the status of a process, and an advocate's CIS code.
+
+The data each step sends is written by hand in JSON files in the repository's `Data`
+folder; the scripts do not read from DRISTI. Between steps, a script builds the next
+step's file from what CIS sent back at the step before.
+
+Two limits matter when reading §3:
+
+- Some values in the scripts are fixed or test values. What the scripts send is a record
+  of what CIS accepted, not of what DRISTI should send.
+- When run against a CIS on the operator's own machine that answers "Server busy", the
+  filing script writes the case straight into CIS's database with fixed values. A filing
+  made that way does not show that CIS accepted the data.
+
+The scripts cover Punjab & Haryana's CIS only. They do not cover a change of the case's
+stage or the decision of an application.
+
+### 1.2 Work left
+
+Once the open questions in §3 and §4 are answered, the work left is:
+
+- The scripts are updated to send what this PRD settles.
+- DRISTI exports its data in a form the scripts can read.
+- The scripts write back what CIS returns in a form DRISTI can read.
+- DRISTI reads that back in.
+- The scripts are documented: how to run them, and how to read and act on the errors
+  they report.
+
+`[OWNER]` The scripts are likely to run as a batch at the end of each day, started by
+hand by whoever owns them.
 
 ---
 
@@ -477,6 +525,7 @@ filter: PRDs.Contains("cis-integration")
 
 ## Change log
 
+- v0.17 — 2026-12-09; new §1.1 describes PUCAR's CIS scripts: what they are for, how they enter data in CIS, the steps they cover, where their data comes from, and the limits that matter when reading §3. New §1.2 lists the work left once the open questions are answered, including documentation on running the scripts and reading their errors, and says the scripts are likely to run as a daily batch started by hand. The source line under the scope now points to it.
 - v0.16 — 2026-12-08; each Still open table in §3 has one column, *What is open, and how to resolve*, and a new *Kind* column: CIS check, Possible DRISTI change or Owner decision; §3's introduction says what each kind means. Where CIS asks for the same data at more than one touchpoint, the later rows point to the first, which says how it is resolved. New §4.4 lists the open fields by kind, counting each once. `CIF-56`: DRISTI stores CIS's location codes with each court. §3.6.3 has its own Still open table: new `CIF-97` (the outcome) and `CIF-98` (any other fields CIS takes), and `CIS-09`'s `[GAP]` points to them. §3.4 and §3.6.2 have Still open tables too: new `CIF-99` and `CIF-100` (`CIS-06`) and `CIF-101` (`CIS-16`, Gujarat). `CIF-92` (the amount on a process) moves to Still open: check whether CIS fills it itself from the case; new `CIF-102` does the same for the cause of action text on a process. `CIF-04` (court fee in CIS's amount field) moves to Still open: check what the filing form's amount field is for. New `CIF-103`: the jurisdiction value at filing. `CIF-86` uses only the CIS disposal types that apply to a Section 138 or PSS Act case. `CIF-22` and `CIF-64` also cover the local-language cause of action text, and `CIF-22` the local-language relief. `CIF-37` is withdrawn: how the objections are joined is settled in `CIF-34`. `CIF-60`: the step that sent the whole address as the taluka is removed, since CIS takes the taluka as a code. `Q-24` and `Q-25` are withdrawn, replaced by the kinds; `Q-26` now asks only which allocation date, first date and purpose are sent (`CIS-22`). `CIF-22`: if CIS's filing form requires the local-language text, DRISTI first tries sending the case to CIS at Register, and only if that cannot be done collects the text in e-filing. It names the requirements that change if the case goes to CIS only at Register. `CIF-28` and the cause of action text in `CIF-66`: find out what CIS uses the field for. `CIF-29` and the relief in `CIF-66`: the Final Relief, or the Interim Relief and Final Relief together. `CIF-54`: the CIS scripts' default listing date and purpose are no longer given as what DRISTI sends.
 - v0.15 — 2026-12-08; the version history moves from the top of the document to this change log; the Status line at the top gives only the current version. The fields DRISTI sends to CIS, and what comes back, are written out from Punjab & Haryana's CIS forms as filled in by PUCAR's CIS scripts (source line under the scope). Field tables, each split into fields that are settled and fields still open, added under `CIS-12` (case submitted), `CIS-05` (registered), `CIS-07` (hearing), `CIS-08` (every order), `CIS-11` (disposal) and `CIS-03` (process through NSTEP); `CIS-14` now sends the same fields as §3.1. New `CIS-22` (allocation in CIS, Punjab & Haryana), `CIS-23` (scrutiny result) and `CIS-24` (CIS's process number comes back); `CIS-03a` names the statuses that come back. Fields CIS has that DRISTI does not collect, or whose value is not decided, are `[GAP]` rows pointing to new `Q-25` and `Q-26`; CIS's own codes are new `Q-24`. `Q-4`, `Q-18`, `Q-19`, `Q-20`, `Q-21` and `Q-23` answered and removed; `Q-13`, `Q-14`, `Q-15`, `Q-16` and `Q-3` updated with what the scripts show. Case type and act and section are by case type; a PSS Act case's CIS codes are open (`Q-24`). On CIS's filing form the court fee goes in its amount field, and the CIS scripts write the cheque amount into the FIR number field (`CIF-26`). §3.2 now has field tables under `CIS-23` (scrutiny result); the objection description is the officer's comments joined into one text. At registration, amount and jurisdiction value both take the amount in dispute (`CIF-53`), and so does the amount sent with a process (`CIF-92`). A hearing's business is the diary entry of the order linked to it (`CIF-71`), and a disposal's is the diary entry of the order that disposes of the case (`CIF-85`). At a hearing, whether each accused appeared comes from attendance (`CIF-72`); the process issued to them is open (`CIF-75`). A case is adjourned sine die when its next hearing is *Not listed again* and it is not disposed of (`CIF-73`). A case is sent to CIS as a private complaint with no police station, at filing and at registration (`CIF-16`, `CIF-49`); the FIR number is to be sent empty, once CIS is confirmed to accept it (`CIF-26`). Every field in the tables has an ID (`CIF-01` to `CIF-96`), and each Still open table has a *How to resolve* column. The advocate code is CIS's own ID for an advocate, looked up by bar registration number. At Register, each party's name and address in the local language is to be typed in (§3.3). If CIS's filing form requires it, the case is sent to CIS at Register rather than when it is submitted (`CIF-22`). Optional e-filing fields (the complainant's gender and email, an institution's mobile and email, the accused's mobile and email) are Still open, and `Q-25` now covers fields DRISTI collects only as optional. §2 updated.
 - v0.14 — 2026-12-04; `Q-9` (the court's actions from the June report) removed; not a question for this PRD.
