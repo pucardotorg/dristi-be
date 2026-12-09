@@ -1,6 +1,6 @@
 # State configuration
 
-**Status:** v1 — 2026-11-30; first version. §2 **Court heading** moves here from court-roles.md: each state sets two headings, from a set of values: one for documents generated once the case's courtroom is known, one for documents generated before; a state with one courtroom uses only the first. §1 lists the other ways states differ, each linked to the PRD that sets it. §3 **Languages**: each state's primary, secondary and other languages.
+**Status:** v1.1 — 2026-12-09; the Consigned to Record Room stage (Punjab & Haryana) is listed in §1. What changed in each version is in the [change log](#change-log) at the end.
 
 DRISTI is one national core, configured for each state. This document lists every way the
 product differs between states. Where another PRD owns a difference, this document names
@@ -51,7 +51,8 @@ values are in the linked section.
 | Cause list sort order | [`cause-list-generation.md`](cause-list-generation.md) §4 `CLG-13` |
 | Order of stages and hearing purposes | [`cause-list-generation.md`](cause-list-generation.md) `CLG-16` |
 | Hearing purposes used | [`order-template-catalogue.md`](order-template-catalogue.md) "Master data" |
-| Long Pending Register (stage 16) | [`case-lifecycle.md`](case-lifecycle.md) §3 |
+| Moved to Long Pending Register (stage 16) | [`case-lifecycle.md`](case-lifecycle.md) §3 |
+| Consigned to Record Room (stage 17) | [`case-lifecycle.md`](case-lifecycle.md) §3 |
 
 ### 1.5 Orders and diary entries
 
@@ -185,3 +186,10 @@ filter: PRDs.Contains("state-configuration")
 |---|---|---|
 | `Q-2` | Gujarat: how many SARAS N. I. Courts are there, and what are they called? High Court notification A.0751/2008 of 5 December 2024 sets up five; this document lists four. | No |
 | `Q-3` | Punjab & Haryana: are Panchkula, Mohali and Chandigarh separate court establishments, each with its own [place]? [`court-roles.md`](court-roles.md) `RLE-00` allows one establishment per state. | No |
+
+---
+
+## Change log
+
+- v1.1 — 2026-12-09; §1 lists the Consigned to Record Room stage, Punjab & Haryana only, and the Long Pending Register stage under its new name, Moved to Long Pending Register ([`case-lifecycle.md`](case-lifecycle.md) §3).
+- v1 — 2026-11-30; first version. §2 **Court heading** moves here from court-roles.md: each state sets two headings, from a set of values: one for documents generated once the case's courtroom is known, one for documents generated before; a state with one courtroom uses only the first. §1 lists the other ways states differ, each linked to the PRD that sets it. §3 **Languages**: each state's primary, secondary and other languages.

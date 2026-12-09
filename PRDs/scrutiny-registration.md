@@ -1,10 +1,6 @@
 # Scrutiny and Registration
 
-**Status:** v3.13 — 2026-12-04; a flagged oath the filer keeps as filed is not recorded again (`SCR-14`); in `SCR-18` the filer's answer for a flagged oath is to have it recorded again at signing. v3.12 — 2026-12-04; **the filer answers every flag** after a send-back from Scrutiny, and cannot resubmit until all are answered (`SCR-18`, new, §8); **re-scrutiny** shows each flag with the filer's answer and a corrected field's value before and after, and the officer can raise flags again or flag new ones (`SCR-17`, rewritten); **no Forward or Register while a flag is raised** (`SCR-19`, new); on resubmission the officer sees which fields changed, including dates opened by `SCR-04` (§8); a Registration send-back has no flags to answer (§8). v3.11 — 2026-12-04; §8 date chain: the cause of action (`JUR-9`) is the date of service + 16 days, as in [`efiling.md`](efiling.md) `JUR-9`. v3.10 — 2026-12-04; `SCR-08`: Register gives the case the numbers its state gives at registration, as listed in [`case-numbers.md`](case-numbers.md); `SCR-06` (Register) and `SCR-12` say the same. v3.9 — 2026-12-04; **earlier comments are shown when a case returns to scrutiny** (`SCR-17`, new); there is no step to mark an earlier flag as resolved. v3.8 — 2026-11-30; `SCR-16` restated as one rule: the courtroom is chosen at Register, and also at Forward for registration where the Scrutiny officer is not also the Case registerer; any earlier choice on the case is pre-filled and can be changed, otherwise nothing is pre-filled; send back neither asks for nor clears a courtroom (§4). v3.7 — 2026-11-20; `Q-1` answered: on resubmission after a send-back from Registration, the courtroom chosen earlier is pre-selected at Scrutiny and the Scrutiny officer can change it (`SCR-16`). `Q-2` answered: when a case is forwarded, the **Case registerer** can change the courtroom the Scrutiny officer chose, and the courtroom set at registration is final (`SCR-16`, `SCR-08`). v3.6 — 2026-11-03; title no longer ends in "Developer & Agent Handover"; file renamed to `scrutiny-registration.md`. v3.5 — 2026-10-25; **how the scrutiny and registration lists are built is for the implementer** (`SCR-09`); the pending tasks stay, and a case is on a list exactly while its task is open. No longer says the lists *are* the pending tasks mechanism or forbids a second stage-query (`SCR-10`). v3.4 — 2026-10-24; wording: `SCR-15` says "not signing digitally", not "not e-signing" — e-sign means Aadhaar-based e-signing only ([`efiling.md`](efiling.md) §18). v3.3 — 2026-10-19; **cases go to the court establishment first** (§4): the Scrutiny officer and Case registerer roles are held per court establishment, not per courtroom, and the Scrutiny officer **chooses the courtroom** when forwarding or registering (`SCR-16`, new). Automatic courtroom allocation is removed; a later version will suggest a courtroom. Two questions open (`Q-1`, `Q-2`, §4). v3.2 — 2026-10-19; **oath review** (`SCR-14`, new): each oath is listed with whose it is and when it was recorded, plays in the centre panel, is flagged on its own, and shows when it carried over from an earlier round; **paper upload reason** shown to the scrutiny officer (`SCR-15`, new). Oath now at [`efiling.md`](efiling.md) §18.2. v3.1 — 2026-10-19; **oath video** can be flagged under `SCR-03`; it is recorded again on correction only when flagged (`OTH-5`, [`efiling.md`](efiling.md) §14a). v3 — 2026-10-19; **registration type** (`SCR-13`, new, §6): where a state registers a case as one of several types, the type is chosen at Forward for registration, editable at Register and final there; with one type there is no choice. Kerala and Punjab & Haryana have one type, Gujarat three. Numbers each step issues are in [`case-numbers.md`](case-numbers.md). v2 — 2026-10-19; **`SCR-10` reworded** (§5): the action that changes a case creates and closes its tasks in the same transaction; tasks never move the case. v1 — 2026-10-19; **split out of the e-filing handover** (its §20.1–§20.4, the
-court-side rows of its role matrix and lifecycle, and the scrutiny and registration
-entries of its decisions log and glossary). Requirement IDs unchanged. Changes to these
-sections before this date are in the Status line of
-[`efiling.md`](efiling.md) (v11, v16, v30–v32, v37, v38).
+**Status:** v3.14 — 2026-12-09; the stages a case passes through here use the names in [`case-lifecycle.md`](case-lifecycle.md) §3: Pending Registration and Pending Cognizance. What changed in each version is in the [change log](#change-log) at the end.
 **Date:** 2026-10-19
 **Audience:** developers and agents building scrutiny, registration and the correction
 cycle (front end and backend)
@@ -31,14 +27,14 @@ handover. Use both in tickets, commits, test names.
 # 1. Scope
 
 From the moment a filed, signed and paid case enters Scrutiny until it is registered and
-reaches Cognisance: routing the case to a courtroom, scrutiny, registration, send-backs,
+reaches Pending Cognizance: routing the case to a courtroom, scrutiny, registration, send-backs,
 and what a send-back opens for editing.
 
 The filer's side of a correction cycle — correcting, re-signing, paying any increase —
 uses the e-filing steps unchanged: [`efiling.md`](efiling.md) §4
 (`LIFE-12`, `LIFE-13`), §18 (`SIG-07`), §19.4.
 
-Out: everything from Cognisance onward; case number formats and generation
+Out: everything from Pending Cognizance onward; case number formats and generation
 ([`case-numbers.md`](case-numbers.md)).
 
 ---
@@ -70,14 +66,14 @@ in [`efiling.md`](efiling.md) §4.
 | Initial stage | Action | New stage |
 | --- | --- | --- |
 | Scrutiny | Mark Defects and Send Back | Pending Correction |
-| Scrutiny | Forward for registration | Registration |
-| Scrutiny | Register (`SCR-11`) | Cognisance |
-| Registration | Register | Cognisance |
-| Registration | Send Back | Pending Correction |
+| Scrutiny | Forward for registration | Pending Registration |
+| Scrutiny | Register (`SCR-11`) | Pending Cognizance |
+| Pending Registration | Register | Pending Cognizance |
+| Pending Registration | Send Back | Pending Correction |
 
-- Scrutiny → Register → Cognisance is available only to a person who holds both the
+- Scrutiny → Register → Pending Cognizance is available only to a person who holds both the
   Scrutiny officer and Case registerer roles at the court establishment, and replaces Forward for
-  them; a case registered that way never reaches the Registration stage. See `SCR-11` (§7).
+  them; a case registered that way never reaches the Pending Registration stage. See `SCR-11` (§7).
 - `LIFE-11` — send-backs may repeat without limit.
 
 ---
@@ -104,7 +100,7 @@ was chosen at an earlier action on the case, it is pre-filled and can be changed
 otherwise nothing is pre-filled. Send back does not ask for a courtroom and does not
 clear one already chosen. Where the establishment has **one** courtroom, no choice is
 shown and the case goes to it. The courtroom set at registration is final. From
-Cognisance onward, the case's work goes to the holders of roles in that courtroom.
+Pending Cognizance onward, the case's work goes to the holders of roles in that courtroom.
 
 There is no automatic allocation in this version. A later
 version will **suggest** a courtroom that the Scrutiny officer can change — for example
@@ -226,7 +222,7 @@ decides whether to mark the field as an error (`SCR-02`).
   errors are flagged to the filer (`REF-01`). Send-backs repeat without limit (`LIFE-11`).
 - **Forward for registration** (Scrutiny officer, **not** also Case registerer) — moves the case to Registration (§6). The officer first chooses the courtroom (`SCR-16`) and, where the state has more than one registration type, the type (`SCR-13`).
 - **Register** (Scrutiny officer **and** Case registerer) — chooses the courtroom
-  (`SCR-16`), finalises the registration type (`SCR-13`), gives the case the numbers its state gives at registration ([`case-numbers.md`](case-numbers.md)) and moves the case directly to Cognisance,
+  (`SCR-16`), finalises the registration type (`SCR-13`), gives the case the numbers its state gives at registration ([`case-numbers.md`](case-numbers.md)) and moves the case directly to Pending Cognizance,
   skipping Registration entirely (`SCR-11`, `SCR-12`).
 
 `SCR-19` While any field, section, document or oath is marked as an error, Forward for
@@ -247,7 +243,7 @@ task is their list of cases to register (`SCR-09`).
 `SCR-08` Two actions, both needing the **Case registerer** role:
 - **Register** — finalises the registration type (`SCR-13`) and the courtroom (`SCR-16`),
   gives the case the numbers its state gives at registration
-  ([`case-numbers.md`](case-numbers.md)) and moves the case to Cognisance.
+  ([`case-numbers.md`](case-numbers.md)) and moves the case to Pending Cognizance.
 - **Send back** — the Case registerer types **one single overall comment** (no individual
   field marking, consistent with `REF-02`). This opens **everything** for editing.
 
@@ -256,7 +252,7 @@ each step it governs. Under the cheque's presentation it reads *within 3 months 
 cheque date*, or — where the cheque was presented after its validity (`CHQ-11`) —
 *beyond 3 months of the cheque date* in **warning ink**. Only a step outside its window
 takes the warning ink. The warning does not stop either action. For a case registered at
-Scrutiny there is no Registration stage, and `SCR-05a` is the only court-side warning.
+Scrutiny there is no Pending Registration stage, and `SCR-05a` is the only court-side warning.
 
 **[OWNER]** There is **no outright rejection at this stage** — registration happens
 first; dismissal is possible only after registration (out of this module's scope).
@@ -303,9 +299,9 @@ every case checked by two people gives the two roles to different people.
 
 `SCR-12` Register at Scrutiny does exactly what Register at Registration does (`SCR-08`):
 finalises the registration type (`SCR-13`), gives the case the numbers its state gives at registration and moves the case
-to Cognisance. The case never reaches the
-Registration stage or its *Register case* task (`SCR-07`), so there is no registration
-send-back for it — only the Send back at Scrutiny (`SCR-06`). Everything from Cognisance
+to Pending Cognizance. The case never reaches the
+Pending Registration stage or its *Register case* task (`SCR-07`), so there is no registration
+send-back for it — only the Send back at Scrutiny (`SCR-06`). Everything from Pending Cognizance
 onward is identical either way; this module's scope ends there.
 
 ---
@@ -421,7 +417,29 @@ day's "no answers" reading of `SCR-17`.
 | --- | --- |
 | DCA | Delay Condonation Application — attaches when filed beyond limitation. |
 | Scrutiny | Court-staff defect review before registration. |
-| Registration | Case-number assignment that moves the case to Cognisance. Needs the Case registerer role; done at its own stage, or at Scrutiny by someone who also holds the Scrutiny officer role (§7). |
-| Cognisance | Post-registration stage; end of this module. |
+| Registration | Case-number assignment that moves the case to Pending Cognizance. Needs the Case registerer role; done at its own stage, or at Scrutiny by someone who also holds the Scrutiny officer role (§7). |
+| Pending Cognizance | Post-registration stage ([`case-lifecycle.md`](case-lifecycle.md) §3); end of this module. |
 | Registration type | The type a case is registered as, configured per state, each with its own number series (`SCR-13`). |
 | Court establishment | The level above the courtroom; holds one or more courtrooms. Scrutiny and registration happen here (§4). |
+
+---
+
+## Change log
+
+- v3.14 — 2026-12-09; §3 and the glossary use the stage names in case-lifecycle.md: Registration is now Pending Registration and Cognisance is now Pending Cognizance, as stages. The act of registering is still called Registration. Version history moved from the Status line to this change log.
+- v3.13 — 2026-12-04; a flagged oath the filer keeps as filed is not recorded again (`SCR-14`); in `SCR-18` the filer's answer for a flagged oath is to have it recorded again at signing.
+- v3.12 — 2026-12-04; **the filer answers every flag** after a send-back from Scrutiny, and cannot resubmit until all are answered (`SCR-18`, new, §8); **re-scrutiny** shows each flag with the filer's answer and a corrected field's value before and after, and the officer can raise flags again or flag new ones (`SCR-17`, rewritten); **no Forward or Register while a flag is raised** (`SCR-19`, new); on resubmission the officer sees which fields changed, including dates opened by `SCR-04` (§8); a Registration send-back has no flags to answer (§8).
+- v3.11 — 2026-12-04; §8 date chain: the cause of action (`JUR-9`) is the date of service + 16 days, as in [`efiling.md`](efiling.md) `JUR-9`.
+- v3.10 — 2026-12-04; `SCR-08`: Register gives the case the numbers its state gives at registration, as listed in [`case-numbers.md`](case-numbers.md); `SCR-06` (Register) and `SCR-12` say the same.
+- v3.9 — 2026-12-04; **earlier comments are shown when a case returns to scrutiny** (`SCR-17`, new); there is no step to mark an earlier flag as resolved.
+- v3.8 — 2026-11-30; `SCR-16` restated as one rule: the courtroom is chosen at Register, and also at Forward for registration where the Scrutiny officer is not also the Case registerer; any earlier choice on the case is pre-filled and can be changed, otherwise nothing is pre-filled; send back neither asks for nor clears a courtroom (§4).
+- v3.7 — 2026-11-20; `Q-1` answered: on resubmission after a send-back from Registration, the courtroom chosen earlier is pre-selected at Scrutiny and the Scrutiny officer can change it (`SCR-16`). `Q-2` answered: when a case is forwarded, the **Case registerer** can change the courtroom the Scrutiny officer chose, and the courtroom set at registration is final (`SCR-16`, `SCR-08`).
+- v3.6 — 2026-11-03; title no longer ends in "Developer & Agent Handover"; file renamed to `scrutiny-registration.md`.
+- v3.5 — 2026-10-25; **how the scrutiny and registration lists are built is for the implementer** (`SCR-09`); the pending tasks stay, and a case is on a list exactly while its task is open. No longer says the lists *are* the pending tasks mechanism or forbids a second stage-query (`SCR-10`).
+- v3.4 — 2026-10-24; wording: `SCR-15` says "not signing digitally", not "not e-signing" — e-sign means Aadhaar-based e-signing only ([`efiling.md`](efiling.md) §18).
+- v3.3 — 2026-10-19; **cases go to the court establishment first** (§4): the Scrutiny officer and Case registerer roles are held per court establishment, not per courtroom, and the Scrutiny officer **chooses the courtroom** when forwarding or registering (`SCR-16`, new). Automatic courtroom allocation is removed; a later version will suggest a courtroom. Two questions open (`Q-1`, `Q-2`, §4).
+- v3.2 — 2026-10-19; **oath review** (`SCR-14`, new): each oath is listed with whose it is and when it was recorded, plays in the centre panel, is flagged on its own, and shows when it carried over from an earlier round; **paper upload reason** shown to the scrutiny officer (`SCR-15`, new). Oath now at [`efiling.md`](efiling.md) §18.2.
+- v3.1 — 2026-10-19; **oath video** can be flagged under `SCR-03`; it is recorded again on correction only when flagged (`OTH-5`, [`efiling.md`](efiling.md) §14a).
+- v3 — 2026-10-19; **registration type** (`SCR-13`, new, §6): where a state registers a case as one of several types, the type is chosen at Forward for registration, editable at Register and final there; with one type there is no choice. Kerala and Punjab & Haryana have one type, Gujarat three. Numbers each step issues are in [`case-numbers.md`](case-numbers.md).
+- v2 — 2026-10-19; **`SCR-10` reworded** (§5): the action that changes a case creates and closes its tasks in the same transaction; tasks never move the case.
+- v1 — 2026-10-19; **split out of the e-filing handover** (its §20.1–§20.4, the court-side rows of its role matrix and lifecycle, and the scrutiny and registration entries of its decisions log and glossary). Requirement IDs unchanged. Changes to these sections before this date are in the Status line of [`efiling.md`](efiling.md) (v11, v16, v30–v32, v37, v38).
