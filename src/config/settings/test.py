@@ -102,3 +102,6 @@ MIDDLEWARE = [m for m in MIDDLEWARE if m != "whitenoise.middleware.WhiteNoiseMid
 SCRUTINY_ESTABLISHMENT_ID = env(
     "SCRUTINY_ESTABLISHMENT_ID", default="00000000-0000-0000-0000-000000000001"
 )
+
+# Enable everything in alpha release so they get tested.
+FF_ALPHA_RELEASE = True

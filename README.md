@@ -237,6 +237,7 @@ Copy `.env.example` to `.env` for local development. See `.env.prod.example` for
 | `CSRF_TRUSTED_ORIGINS` | Comma-separated trusted origins for CSRF-protected requests | `https://api.example.com` |
 | `CORS_ALLOWED_ORIGINS` | Comma-separated frontend origins allowed by CORS (local `:3000` is a common default; use your actual frontend port if different) | `https://app.example.com` |
 | `CORS_ALLOW_CREDENTIALS` | Allow cross-origin cookies/credentials for browser API calls | `True` |
+| `FF_ALPHA_RELEASE` | Release APIs that are under Alpha | `False` |
 | `DATABASE_URL` | PostgreSQL connection URL | `postgres://user:pass@db:5432/dristi` |
 | `CACHE_REDIS_URL` | Redis connection for Django cache | `redis://redis:6379/1` |
 | `CACHE_ENABLED` | Enable or disable Django's cache backend. When disabled, Django uses the dummy cache backend. | `True` |
