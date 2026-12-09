@@ -1680,14 +1680,14 @@
     "cis-integration.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-eBrQVdOTYN",
       "title": "CIS Integration",
-      "contentHash": "c98f0100e8fa",
-      "pageUpdatedAt": 1796790658.556,
+      "contentHash": "ede240d03bb6",
+      "pageUpdatedAt": 1796796074.285,
       "calloutElementId": "cl-Qcco2ObXrW",
       "sections": [
         {
           "key": "# CIS Integration",
           "elementId": "cl-aZh86Byhp8",
-          "hash": "364a10b9a8a7"
+          "hash": "9230ba374134"
         },
         {
           "key": "## 1. Context",
@@ -1702,12 +1702,12 @@
         {
           "key": "## 3. Touchpoints",
           "elementId": "cl-psYORa4Rgk",
-          "hash": "42803a3448b1"
+          "hash": "46a556fd3101"
         },
         {
           "key": "## 4. Open questions",
           "elementId": "cl-9gduaQzm4g",
-          "hash": "93689727f85d"
+          "hash": "143261c2d4a4"
         },
         {
           "key": "## Linked records",
@@ -1757,7 +1757,7 @@
         {
           "key": "## Change log",
           "elementId": "cl-7L-pA9J8Vt",
-          "hash": "fdd796a61a4d"
+          "hash": "eda5e4be8d10"
         }
       ],
       "note": "2026-12-08: patched to v0.16 (open fields by kind, how to resolve in one column): header, §3 and §4 replaced, change log replaced, callout recreated; §1, §2 and Linked records untouched. The views are empty: the master tables have no \"cis-integration\" option in their PRDs column yet."
