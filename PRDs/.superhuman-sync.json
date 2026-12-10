@@ -14,30 +14,19 @@
     "efiling.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-O7TYrxMn-4",
       "title": "E-Filing",
-      "contentHash": "125a39e2633e",
-      "pageUpdatedAt": 1796373537.644,
-      "calloutElementId": "cl-sUwstgBvn-",
-      "note": "2026-11-10: patched in place (table cells and text blocks), no rebuild; sections hashes not recomputed. 2026-11-17 v50.16: Status line, callout and DCM-12 cells (grid-TpBE7PtM6j) patched in place. 2026-11-18 v50.17: Status line, callout, §5 police-station sentence, §8 persons-responsible line (new block), §20.2 batch 21 patched; ACC-3 row deleted and ACC-14 cell updated (grid-FAAg6kHyer); WIT-8 row added (grid-s22EreNnJR). 2026-11-19: patched in place to v50.19 (ACC-6/7, ACC-16/17, JUR-7/8, missing contacts, batch 22). Hash is of the committed file; the working copy also holds uncommitted PSS Act edits (v50.18) from another session, not synced. 2026-11-23: NOT synced. The page was edited on 2026-11-19 20:36 IST by Ashish Yadav (ashish.y@beehyv.com), after the last recorded sync; local is at v50.33 (PSS Act scope, LIT-2/LIT-17, date and IFSC validations, Visible-when wording, tooltips, JUR-9/11, synopsis field IDs). Resolve with the owner before overwriting. 2026-11-23 (later): owner approved overwriting Ashish Yadav's 2026-11-19 page edit. Patched in place to v50.33: status line and callout (v50.18 entry added too), §1 scope, CHQ-11, §11 delay paragraph, §14 natively-digital paragraph, §16.1 printed labels rebuilt as new blocks; cells changed in the LIT, ADV, ACC, CHQ, LDN, JUR, DCM-5 and SYN grids (single-code cells written as plain text, since one code mark is stored literally). `sections` not recorded. 2026-11-27: patched in place to v50.34 (Status line, callout, PRY-1 Type cell in grid-UGBc7eKxqI). 2026-11-28: patched in place to v50.36 (status, callout, §16.4 rows 1.2/1.3/2.1–2.4/3.2, §16.8 ACC-14…23 row, §16.9 link/case table/what-to-look-at, §20.2 batch 23). 2026-12-01: patched in place to v50.37 (status, callout, §16.5 cover row in grid-cwdaKe_cJN, §16.8 row in grid-6YdSR6hTWf). 2026-12-03: owner approved overwriting the page edit of 2026-12-02. Patched in place to v50.47 from the committed file, which leaves out the JUR-9 +16 days change (v50.38, v50.40, Q-7, legal basis paragraph): that stays uncommitted in the working copy, not synced. Cells: LIT-17, ACC-4/13/23, CHQ-10, LDN-1/1a/3/8, JUR-5/6a, WIT-8, Q-1; rows added: SYN-2a (appended at the end of the SYN table, not after SYN-1/2), Q-8; status, callout, §15 note, batch 17. 2026-12-04: rebuilt at v50.59 (owner approved clearing the page; comments lost). Callout kept (cl-sUwstgBvn-); three live views re-created in §20.1. Section elementIds are each chunk's first block. 2026-12-10: NOT synced. Page updatedAt 1796390658.077 (Anshumanth Rao, 2026-12-04 18:54 IST) is later than the recorded pageUpdatedAt 1796373537.644 (2026-12-04 14:08 IST), so the page may hold an unrecorded edit; local changed too (v50.59 -> committed c0fa70e, change log moved to the end). Resolve with the owner before overwriting.",
+      "contentHash": "403068711aee",
+      "pageUpdatedAt": 1796911526.747,
+      "calloutElementId": "cl-ta4Ur_Zfek",
       "sections": [
         {
           "key": "# E-Filing",
           "elementId": "cl-AG4HdgzGTi",
-          "hash": "aba2e62d35fc"
+          "hash": "patched-2026-12-10"
         },
         {
-          "key": "1",
-          "elementId": "cl-JNr8xKyrCG",
-          "hash": "3844a9055e91"
-        },
-        {
-          "key": "2",
-          "elementId": "cl-G9Im-pRpGK",
-          "hash": "94e407b78c37"
-        },
-        {
-          "key": "3",
-          "elementId": "cl-e00UQ4dkE8",
-          "hash": "ff0e47278196"
+          "key": "**Status:**",
+          "elementId": "cl-8GGZNWwQxD",
+          "hash": "patched-2026-12-10"
         },
         {
           "key": "## Sources and precedence",
@@ -132,7 +121,7 @@
         {
           "key": "## 16.4 The document, in print order — `DOC-06`",
           "elementId": "cl-80EK5LxFZh",
-          "hash": "40c2415dcfa6"
+          "hash": "patched-2026-12-10"
         },
         {
           "key": "## 16.8 Where the printed document differs from the flow",
@@ -223,9 +212,13 @@
           "key": "# 24. Enhancements",
           "elementId": "cl-CyJUc2e9eV",
           "hash": "8d5c63d8bd8a"
+        },
+        {
+          "key": "## Change log",
+          "elementId": "cl-Ic_2oXubPD",
+          "hash": "8d13a48b0320"
         }
-      ],
-      "pageDirty": true
+      ]
     },
     "case-numbers.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-w5J9rG6X75",
@@ -270,14 +263,13 @@
     "order-template-catalogue.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-kK7FwGLrKj",
       "title": "Order Item Catalogue",
-      "contentHash": "92e666e2fd66",
-      "pageUpdatedAt": 1795792719.692,
-      "note": "Force-synced (cleared and rebuilt) 2026-11-26 for (23)-(24); the page's only comment (Garvita, warrant fields) was resolved first, on the owner's say-so. Sections are chunked at ## (Variables split at ### 25.); each records its first block. 2026-11-27: (25) patched in place; the order items table was replaced whole; sections marked patched-2026-11-27 will be diffed against the page on the next sync. 2026-11-27: patched in place for the catalogue's (26)-(27) round (table cells via table_rows_manage, changed blocks replaced, Status and callout by text replace). 2026-11-27: (28)-(32) patched in place: Status and callout; rows 28-31 appended to grid-cbuHdzFD-b; variables for #28-#31 inserted as one block after cl-ZEaQtRXmKD. sections hashes stale. 2026-12-09: not synced; page edited by Garvita Gupta at 1796629751.227 (2026-12-07), after the recorded pageUpdatedAt.",
+      "contentHash": "f1df9928de6d",
+      "pageUpdatedAt": 1796912494.813,
       "sections": [
         {
           "key": "# Order item catalogue",
           "elementId": "cl-Tmehw2XBUw",
-          "hash": "patched-2026-11-27"
+          "hash": "4304600d04cc"
         },
         {
           "key": "## Terminology",
@@ -287,46 +279,45 @@
         {
           "key": "## Order items",
           "elementId": "cl-VIbBRp5DrU",
-          "hash": "patched-2026-11-27"
+          "hash": "c8e4c4030eb9"
         },
         {
           "key": "## Variables by order item",
           "elementId": "cl-d4ckLF6DHW",
-          "hash": "patched-2026-11-27"
+          "hash": "9076b93720e4"
         },
         {
           "key": "### 25. Issue of miscellaneous process",
           "elementId": "cl-7mjL6ZR9JK",
-          "hash": "patched-2026-11-27"
+          "hash": "8c517884a58d"
         },
         {
           "key": "## Combination restrictions",
           "elementId": "cl-TwtIzECBvz",
-          "hash": "patched-2026-11-27"
+          "hash": "0a66a88a3d0e"
         },
         {
           "key": "## Workflow trigger order",
           "elementId": "cl-7Uz54aSeRq",
-          "hash": "patched-2026-11-27"
+          "hash": "b7d33a6778b2"
         },
         {
-          "key": "## Not in V1",
-          "elementId": "cl-XcIp9vEG_S",
-          "hash": "patched-2026-11-27"
+          "key": "## Master data",
+          "elementId": "cl-G_p4OIshQ9",
+          "hash": "879ec28d8477"
         },
         {
-          "key": "## Application types",
-          "elementId": "cl-kH4OF_SbXY",
-          "hash": "patched-2026-11-27"
+          "key": "## Future enhancements",
+          "elementId": "cl-G5T043Mi6-",
+          "hash": "8576fb54529e"
         },
         {
-          "key": "## Hearing purposes",
-          "elementId": "cl-1vzCRkT_BP",
-          "hash": "patched-2026-11-27"
+          "key": "## Open questions",
+          "elementId": "cl-peXoTc_Y9k",
+          "hash": "3e1162733c68"
         }
       ],
-      "calloutElementId": "cl--FeemPAxJA",
-      "pageDirty": true
+      "calloutElementId": "cl--FeemPAxJA"
     },
     "join-a-case.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-WxtSmHU5wu",
@@ -339,14 +330,14 @@
     "case-lifecycle.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-oci-tqnIPh",
       "title": "Case Lifecycle",
-      "contentHash": "2a80700624fa",
-      "pageUpdatedAt": 1795761196.962,
+      "contentHash": "59cb634ebb8d",
+      "pageUpdatedAt": 1796912169.316,
       "calloutElementId": "cl-IUH_IOrV8b",
       "sections": [
         {
           "key": "# Case Lifecycle",
           "elementId": "cl-MnjsMGCYyI",
-          "hash": "33ed25ff6ca7"
+          "hash": "18d436544242"
         },
         {
           "key": "## 1. Context",
@@ -356,41 +347,89 @@
         {
           "key": "## 2. Triggers",
           "elementId": "cl-0x8FtLBPDo",
-          "hash": "e4707e312ca6"
+          "hash": "c5ad0c16638d"
         },
         {
           "key": "## 3. Primary Stages",
           "elementId": "cl-_5dsLR3Il5",
-          "hash": "bd88c940284d"
+          "hash": "52e5be6248bb"
         },
         {
           "key": "## 4. Secondary Stages",
           "elementId": "cl-6adXqselSb",
-          "hash": "b34fc7204ff3"
+          "hash": "96f5179ed0e5"
         },
         {
           "key": "## 5. Case Outcome",
           "elementId": "cl-Iq3WNcJksG",
-          "hash": "d957d1e529ae"
+          "hash": "171530eb27b4"
         },
         {
           "key": "## 6. Tracking and Analysis",
           "elementId": "cl-cFVf2iKI88",
-          "hash": "eccd3f215617"
+          "hash": "3619d6f52251"
         },
         {
           "key": "## 7. Open Questions",
           "elementId": "cl-TSWsgI_EY1",
-          "hash": "c2a665f04d39"
+          "hash": "0dd9fa685761"
+        },
+        {
+          "key": "## Appendix: more than one accused",
+          "elementId": "cl-zBouR-q4Bm",
+          "hash": "c72caab9083f"
+        },
+        {
+          "key": "## Linked records",
+          "elementId": "cl-i358P76sO2",
+          "hash": "1730faa305a9"
+        },
+        {
+          "key": "view: Pending tasks (Court Side) — Case Lifecycle",
+          "elementId": "table-XRNTU3x3tm",
+          "hash": null
+        },
+        {
+          "key": "### Pending tasks (Citizen-Side)",
+          "elementId": "cl-x8titAsIAe",
+          "hash": "20c1668ccaf5"
+        },
+        {
+          "key": "view: Pending tasks (Citizen-Side) — Case Lifecycle",
+          "elementId": "table-RVhPFYksXv",
+          "hash": null
+        },
+        {
+          "key": "### Notifications",
+          "elementId": "cl-2fSQh1d958",
+          "hash": "65ac5c2cf5a5"
+        },
+        {
+          "key": "view: Notifications — Case Lifecycle",
+          "elementId": "table-SCnAgJmYZL",
+          "hash": null
+        },
+        {
+          "key": "### Events",
+          "elementId": "cl-2YX0IjZ2r6",
+          "hash": "72199396868f"
+        },
+        {
+          "key": "view: Events — Case Lifecycle",
+          "elementId": "table-DNCSzqysev",
+          "hash": null
         },
         {
           "key": "## References",
           "elementId": "cl-C5W8Sh0EMm",
-          "hash": "4046b6a6d5d3"
+          "hash": "61ce760904aa"
+        },
+        {
+          "key": "## Change log",
+          "elementId": "cl-bs-rNxw4v_",
+          "hash": "a53c4f6f74b4"
         }
-      ],
-      "note": "2026-10-30: rebuilt to v2, then reverted at the owner's request to the 2026-10-04 text and rebuilt again. 2026-11-27: patched in place for the catalogue's (26)-(27) round (table cells via table_rows_manage, changed blocks replaced, Status and callout by text replace). 2026-12-09: not synced; page updatedAt 1796394081.09 (Anshumanth Rao, 2026-12-04) is later than the recorded pageUpdatedAt, so the page may hold an unrecorded edit.",
-      "pageDirty": true
+      ]
     },
     "pending-tasks.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-brLkhW_t8M",
