@@ -172,15 +172,20 @@ def test_a_cancelled_requests_approval_cannot_be_decided(
 
 @pytest.mark.scenario("REQ-LIFECYCLE-7")
 def test_only_the_requester_can_resubmit_or_cancel(
-    auth_client, requester, approver_one, outsider, simple_type
+    auth_client, requester, approver_one, outsider, staff_user, make_user, simple_type
 ):
-    """The action routes are restricted to the requester: an outsider gets a 404."""
-    created = submit(auth_client(requester), simple_type, {"reason": "x"}).json()
+    """The action routes are restricted to the requester: anyone else gets a 404.
 
-    outsider_client = auth_client(outsider)
-    for action in ("request-resubmit", "request-cancel"):
-        response = outsider_client.post(reverse(action, args=[created["id"]]))
-        assert response.status_code == 404, action
+    Staff and superusers included (issue #346): admin flags grant nothing here.
+    """
+    created = submit(auth_client(requester), simple_type, {"reason": "x"}).json()
+    superuser = make_user("root@example.com", is_staff=True, is_superuser=True)
+
+    for user in (outsider, staff_user, superuser):
+        client = auth_client(user)
+        for action in ("request-resubmit", "request-cancel"):
+            response = client.post(reverse(action, args=[created["id"]]))
+            assert response.status_code == 404, (user.email, action)
 
     assert Request.objects.get(pk=created["id"]).status == Request.Status.PENDING
     assert (

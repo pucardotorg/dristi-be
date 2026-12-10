@@ -9,12 +9,17 @@ import logging
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
+from apps.organizations import selectors as court
+
+from . import court_actions
 from . import documents as request_documents
 from .conditions import build_context, evaluate_condition
 from .exceptions import (
     ApprovalRoutingError,
+    CourtActionRequiredError,
     InvalidApprovalStateError,
     InvalidRequestStateError,
     NotTheAssignedApproverError,
@@ -31,16 +36,48 @@ User = get_user_model()
 # ---------------------------------------------------------------------------
 # Routing (lazy, per step)
 # ---------------------------------------------------------------------------
-def candidate_approvers(step, request):
+def establishment_for(request):
+    """Return the id of the court establishment that decides ``request``.
+
+    The court where cases go: the establishment the bound scrutiny ROUTING
+    rule names (spec 0024 #2.5; account creation PRD ``REG-23b``, spec 0029
+    #10.2), so one rule names the deployment's court for cases and
+    registrations alike. Routing fails when the rule names no active
+    establishment; placing a request by the requester's own details is not
+    part of this version (spec 0029 P-3).
+    """
+    # Imported here: scrutiny reaches into cases, which this generic app must
+    # not load at import time.
+    from apps.scrutiny.checks.routing import registration_establishment
+
+    establishment = registration_establishment()
+    if establishment is None:
+        raise ApprovalRoutingError(
+            f"Request {request.request_number} cannot be placed at a court establishment: "
+            "the scrutiny ROUTING rule names no active court establishment."
+        )
+    return establishment.pk
+
+
+def candidate_approvers(step, request, establishment_id=None):
     """Return the queryset of users eligible to approve ``step``.
 
-    Roles are represented by auth groups in this project: ``approver_group``
-    points at the group directly, ``approver_role`` names it. The requester
-    is never eligible to approve their own request.
+    A step routed by a court action goes to everyone allowed either of its
+    decisions at ``establishment_id`` (spec 0029 #10.2). Otherwise roles are
+    represented by auth groups: ``approver_group`` points at the group
+    directly, ``approver_role`` names it. The requester is never eligible to
+    approve their own request.
     """
     queryset = User.objects.filter(is_active=True)
 
-    if step.approver_group_id:
+    if step.court_action:
+        holders = set()
+        for action in court_actions.decision_actions(step.court_action):
+            holders.update(
+                court.action_holders(establishment_id, action).values_list("pk", flat=True)
+            )
+        queryset = queryset.filter(pk__in=holders)
+    elif step.approver_group_id:
         queryset = queryset.filter(groups=step.approver_group_id)
     elif step.approver_role:
         queryset = queryset.filter(groups__name=step.approver_role)
@@ -100,6 +137,9 @@ def get_or_create_next_step(request):
             )
             continue
 
+        if step.court_action:
+            return _open_court_approval(step, request)
+
         return RequestApproval.objects.create(
             request=request,
             step=step,
@@ -110,6 +150,35 @@ def get_or_create_next_step(request):
         )
 
     return None
+
+
+def _open_court_approval(step, request):
+    """Open a step routed by a court action at the request's establishment.
+
+    The approval names no approver: everyone allowed the step's decisions
+    there sees it, and any of them may decide (``REG-23a``). Routing still
+    fails when nobody is allowed them, so a request never waits on no one.
+    """
+    if not court_actions.decision_actions(step.court_action):
+        raise ApprovalRoutingError(
+            f"Step {step.order} of {step.request_type.code} names {step.court_action!r}, "
+            "which is not an action that decides requests."
+        )
+    establishment_id = establishment_for(request)
+    if not candidate_approvers(step, request, establishment_id).exists():
+        raise ApprovalRoutingError(
+            f"No one is allowed {step.court_action} at the court establishment for step "
+            f"{step.order} of {step.request_type.code}."
+        )
+    return RequestApproval.objects.create(
+        request=request,
+        step=step,
+        step_order=step.order,
+        version=request.version,
+        court_action=step.court_action,
+        establishment_id=establishment_id,
+        status=RequestApproval.Status.PENDING,
+    )
 
 
 def create_first_approval_step(request):
@@ -228,7 +297,9 @@ def decide(approval, decision, actor, comments=""):
         raise InvalidApprovalStateError(
             f"Approval has already been {approval.status} and cannot be decided again."
         )
-    if approval.approver_id != getattr(actor, "pk", None):
+    if approval.court_action:
+        _require_decision(approval, decision, actor)
+    elif approval.approver_id != getattr(actor, "pk", None):
         raise NotTheAssignedApproverError()
     if request.status != Request.Status.PENDING:
         raise InvalidRequestStateError(
@@ -240,7 +311,10 @@ def decide(approval, decision, actor, comments=""):
     approval.status = decision
     approval.comments = comments or ""
     approval.decided_at = timezone.now()
-    approval.save(update_fields=["status", "comments", "decided_at", "updated_at"])
+    # On a step routed by a court action, whoever decides becomes the approver
+    # of record: the trail, the hooks and the requester all read it there.
+    approval.approver = actor
+    approval.save(update_fields=["approver", "status", "comments", "decided_at", "updated_at"])
 
     if decision == RequestApproval.Status.REJECTED:
         request.status = Request.Status.REJECTED
@@ -255,6 +329,40 @@ def decide(approval, decision, actor, comments=""):
         request.current_step = next_approval.step_order
         request.save(update_fields=["current_step", "updated_at"])
     return approval
+
+
+def _require_decision(approval, decision, actor):
+    """Refuse ``E02009`` unless ``actor`` is allowed ``decision`` at the approval's establishment.
+
+    Approving and rejecting are separate actions, so a court may give one
+    without the other. The requester never decides their own request.
+    """
+    action = court_actions.action_for(approval.court_action, decision)
+    if (
+        action is None
+        or getattr(actor, "pk", None) == approval.request.requester_id
+        or not court.can(actor, action, approval.establishment_id)
+    ):
+        raise CourtActionRequiredError()
+
+
+def court_approvals_for(user):
+    """Return a filter for the approvals waiting at establishments where ``user`` may decide them.
+
+    Everyone allowed either decision of a step's court action at the
+    approval's establishment sees it, whoever then decides (``REG-23a``),
+    except the requester, who never decides their own request.
+    """
+    where = Q(pk__in=[])
+    for code in court_actions.DECISION_ACTIONS:
+        ids = list(
+            court.establishments_of(user, court_actions.decision_actions(code)).values_list(
+                "pk", flat=True
+            )
+        )
+        if ids:
+            where |= Q(court_action=code, establishment_id__in=ids)
+    return where & Q(status=RequestApproval.Status.PENDING) & ~Q(request__requester=user)
 
 
 @transaction.atomic
@@ -333,14 +441,17 @@ def cancel(request, actor=None):
 # Authorization helpers
 # ---------------------------------------------------------------------------
 def can_access_request(user, request):
-    """Return ``True`` when ``user`` may view the request and its documents."""
+    """Return ``True`` when ``user`` may view the request and its documents.
+
+    The requester, an approver on its trail, and those who may decide it at
+    its court establishment (spec 0029 #10.2). Admin flags grant nothing here
+    (issue #346): a request and its documents are read in the Django admin.
+    """
     if not user or not user.is_authenticated:
         return False
-    if user.is_staff or user.is_superuser:
-        return True
     if request.requester_id == user.pk:
         return True
-    return request.approvals.filter(approver_id=user.pk).exists()
+    return request.approvals.filter(Q(approver_id=user.pk) | court_approvals_for(user)).exists()
 
 
 def can_access_document(user, document):

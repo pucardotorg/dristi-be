@@ -68,6 +68,7 @@ classDiagram
     +order
     +approver_role
     +approver_group
+    +court_action
     +condition
   }
   class Request {
@@ -91,6 +92,8 @@ classDiagram
   }
   class RequestApproval {
     +step_order
+    +court_action
+    +establishment_id
     +status
     +comments
     +decided_at
@@ -323,6 +326,50 @@ flowchart TD
 Routing rules (`ApprovalStep.approver_role` / `approver_group` /
 `condition`) are evaluated against the request's `data`, `request_type`, and
 `requester` at the moment each step is needed — not all at submission time.
+
+#### Steps decided by a court action (spec 0029 #10.2)
+
+A step may name a court action in `ApprovalStep.court_action` instead of a
+group: one of the actions `apps/dristi_requests/court_actions.py` lists in
+`DECISION_ACTIONS` (today `requests.approve_registration`, paired with
+`requests.reject_registration`). `ApprovalStep.clean()` refuses any other code,
+and a role or group beside it. The seeded `ADVOCATE_REGISTRATION` and
+`CLERK_REGISTRATION` steps use it; `LAWYER_BAR_UPDATE` keeps the
+`BAR_ID_APPROVER` group.
+
+- **Placement.** When the step opens, the request is placed at the court
+  establishment where cases go: the one the bound scrutiny `ROUTING` rule
+  names (spec 0024 §2.5; account creation PRD `REG-23b`). When the rule names
+  no active establishment, routing fails with `E02003`. Placing a request by
+  the requester's own details is not part of this version (spec 0029 P-3).
+- **Pool.** The `RequestApproval` copies `court_action` and records
+  `establishment_id`, and names no approver. Routing fails with `E02003` when
+  no one there holds either decision's action (`action_holders`, minus the
+  requester), so a request never waits on no one.
+- **Queue.** `GET /approvals/` lists, besides the caller's own approvals, the
+  pending ones at establishments where the caller holds either decision's
+  action (`REG-23a`: every Account approver sees it). Their documents can be
+  downloaded by the same people.
+- **Decide.** Approving needs `requests.approve_registration` at the
+  approval's establishment, rejecting needs `requests.reject_registration`
+  (`E02009`, 403 otherwise). Whoever decides is saved as `approver`, so the
+  trail and the users hooks read it as before. The approval row lock makes a
+  second decision fail with `E02002`; to anyone else the decided approval is
+  gone from the queue (404).
+- **Already open approvals** keep how they were routed: editing a step does
+  not move an approval already waiting.
+
+| Code | Status | Message | When |
+|---|---|---|---|
+| `E02009` | 403 | You are not allowed this decision at this court. | The caller is not allowed the decision's court action at the approval's establishment, or is the requester. |
+
+#### No access from admin flags (issue #346)
+
+`is_staff` and `is_superuser` grant nothing over this API. A request, its
+trail and its documents are read by the requester, an approver on its trail,
+and those who may decide it at its court establishment; everyone else gets
+`404`. Only the requester may resubmit or cancel. Staff read requests in the
+Django admin.
 
 ### 4. `decide()` control flow
 
@@ -645,7 +692,7 @@ sequenceDiagram
 
     U->>API: GET /api/v1/dristi-requests/{request_id}/documents/{document_id}/
     API->>DB: Fetch RequestDocument, join Request
-    API->>API: Check requester == user OR approver on trail OR staff
+    API->>API: Check requester == user OR approver on trail OR may decide it at its court
     alt not authorized
         API-->>U: 404 Not Found
     else authorized

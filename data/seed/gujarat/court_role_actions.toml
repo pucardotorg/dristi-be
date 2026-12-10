@@ -4,8 +4,8 @@
 #
 # Not seeded until their modules declare actions: Application onboarder,
 # Envelope receiver, Process signer, Process dispatcher, Process reporter,
-# Evidence marker, A-Diary editor, A-Diary signer and Account approver. Those
-# modules add them here in the pull request that declares them (spec 0029 #3.4).
+# Evidence marker, A-Diary editor and A-Diary signer. Those modules add them
+# here in the pull request that declares them (spec 0029 #3.4).
 
 [seed]
 model = "organizations.CourtRoleAction"
@@ -75,6 +75,15 @@ action = "scrutiny.send_back"
 [[rows]]
 role = "SCRUTINY_OFFICER"
 action = "scrutiny.forward"
+
+# SCRUTINY_OFFICER: Account approver
+[[rows]]
+role = "SCRUTINY_OFFICER"
+action = "requests.approve_registration"
+
+[[rows]]
+role = "SCRUTINY_OFFICER"
+action = "requests.reject_registration"
 
 # BENCH_CLERK: Order drafter
 [[rows]]

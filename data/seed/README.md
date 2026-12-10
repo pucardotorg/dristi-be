@@ -109,12 +109,13 @@ seeded instead of shipped as data migrations:
   station's `police_district` (issue #250). A row's
   `additional_attributes` are rejected until their keys are defined, so this
   loads before other models whatever order the files are given in.
-- `core/auth/groups.toml` — `BAR_ID_APPROVER`. Court access is not groups:
-  scrutiny, orders and hearings read court roles assigned per court
-  (spec 0029).
+- `core/auth/groups.toml` — `BAR_ID_APPROVER` (bar-ID updates). Court access
+  is not groups: scrutiny, orders, hearings and registration approval read
+  court roles assigned per court (spec 0029).
 - `core/cms/` — the default page categories and placeholder pages.
 - `core/dristi_requests/` — the request types (lawyer bar update, advocate and
-  clerk registration) and their approval steps.
+  clerk registration) and their approval steps. Registrations are decided by a
+  court action, the bar update by the `BAR_ID_APPROVER` group.
 - `core/hearings/hearing_purposes.toml` — the hearing purposes.
 - `core/messaging/` — the SMS templates (account, case filing, hearings).
 - `core/orders/` — the order types each state offers (`order_types.toml`:
@@ -166,9 +167,30 @@ rules bill before collecting. Until a deployment
 has its rules, the case stays in Pending Payment and asking for payment is
 refused with `E07040`.
 
+## Registration approvers (spec 0029 #10.2)
+
+Advocate and clerk registrations route their approval step by the court action
+`requests.approve_registration` (`court_action` on the step in
+`core/dristi_requests/approval_steps.toml`). The approval waits at the court
+establishment where cases go: the one the scrutiny `ROUTING` rule names
+(`example/scrutiny_routing_rules.toml` names `ERN_NI_COURT`). Everyone allowed
+`requests.approve_registration` or `requests.reject_registration` there sees it;
+any of them may decide (approving and rejecting are checked separately). Give
+the two actions to any role, then assign that role to employees at the
+establishment or one of its courtrooms (see *Court levels, roles and
+assignments* below). Each state's `court_role_actions.toml` gives them to the
+title its PRD names: `SCRUTINY_OFFICER` in Gujarat, `AHLMAD` in Punjab &
+Haryana. Kerala names no holder yet, so a stack seeded with Kerala's roles (as
+below) gives the two actions to a role in admin first. A request is refused (`E02003`) while the `ROUTING` rule names no
+active court establishment, or no one there is allowed the actions.
+
+Seeding is insert-only: on an environment seeded before this change, edit the
+two steps in admin (Approval steps): set `court_action` to
+`requests.approve_registration` and clear the approver role and group.
+
 ## Bar-ID approvers (local / test)
 
-Registration and bar-ID requests route their approval step to the
+Bar-ID update requests (`LAWYER_BAR_UPDATE`) route their approval step to the
 `BAR_ID_APPROVER` group. The core seed (`core/auth/groups.toml`) creates that
 group empty, so a fresh stack cannot route a request until someone is a member. `local/bar_id_approvers.toml`
 adds the user with mobile number `+919999999999`:

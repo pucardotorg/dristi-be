@@ -4,8 +4,12 @@
 #
 # Not seeded until their modules declare actions: Application onboarder,
 # Envelope receiver, Process signer, Process dispatcher, Process reporter,
-# Evidence marker, A-Diary editor, A-Diary signer and Account approver. Those
-# modules add them here in the pull request that declares them (spec 0029 #3.4).
+# Evidence marker, A-Diary editor and A-Diary signer. Those modules add them
+# here in the pull request that declares them (spec 0029 #3.4).
+#
+# Account approver (apps/dristi_requests/court_actions.py) is not seeded: the
+# PRD names no Kerala title for it yet. Give requests.approve_registration and
+# requests.reject_registration to a role in admin.
 
 [seed]
 model = "organizations.CourtRoleAction"

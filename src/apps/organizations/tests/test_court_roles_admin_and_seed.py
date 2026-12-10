@@ -373,7 +373,7 @@ class StateCourtRoleSeedTests(TestCase):
 
     SEED_DIR = settings.BASE_DIR.parent / "data" / "seed"
     # Rows per state: titles, then title actions (PRDs/court-roles.md §3).
-    STATES = {"kerala": (4, 37), "gujarat": (4, 36), "punjab_haryana": (6, 41)}
+    STATES = {"kerala": (4, 37), "gujarat": (4, 38), "punjab_haryana": (6, 43)}
 
     def seed(self, state):
         folder = self.SEED_DIR / state
@@ -395,5 +395,25 @@ class StateCourtRoleSeedTests(TestCase):
                 )
                 self.assertEqual(CourtRole.objects.count(), roles)
                 self.assertEqual(CourtRoleAction.objects.count(), role_actions)
+                CourtRoleAction.objects.all().delete()
+                CourtRole.objects.all().delete()
+
+    def test_account_approver_actions_go_to_each_states_title(self):
+        # Account approver: Scrutiny officer in Gujarat, Ahlmad in Punjab & Haryana,
+        # no holder named in Kerala yet (PRDs/court-roles.md §3, spec 0029 #10.2).
+        registration = {"requests.approve_registration", "requests.reject_registration"}
+        holders = {"kerala": set(), "gujarat": {"SCRUTINY_OFFICER"}, "punjab_haryana": {"AHLMAD"}}
+        for state, expected in holders.items():
+            with self.subTest(state=state):
+                self.seed(state)
+                for action in registration:
+                    self.assertEqual(
+                        set(
+                            CourtRoleAction.objects.filter(action=action).values_list(
+                                "role__code", flat=True
+                            )
+                        ),
+                        expected,
+                    )
                 CourtRoleAction.objects.all().delete()
                 CourtRole.objects.all().delete()
