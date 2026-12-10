@@ -159,6 +159,11 @@ def _open_court_approval(step, request):
     there sees it, and any of them may decide (``REG-23a``). Routing still
     fails when nobody is allowed them, so a request never waits on no one.
     """
+    if not court_actions.decision_actions(step.court_action):
+        raise ApprovalRoutingError(
+            f"Step {step.order} of {step.request_type.code} names {step.court_action!r}, "
+            "which is not an action that decides requests."
+        )
     establishment_id = establishment_for(request)
     if not candidate_approvers(step, request, establishment_id).exists():
         raise ApprovalRoutingError(
@@ -333,8 +338,10 @@ def _require_decision(approval, decision, actor):
     without the other. The requester never decides their own request.
     """
     action = court_actions.action_for(approval.court_action, decision)
-    if getattr(actor, "pk", None) == approval.request.requester_id or not court.can(
-        actor, action, approval.establishment_id
+    if (
+        action is None
+        or getattr(actor, "pk", None) == approval.request.requester_id
+        or not court.can(actor, action, approval.establishment_id)
     ):
         raise CourtActionRequiredError()
 
@@ -343,7 +350,8 @@ def court_approvals_for(user):
     """Return a filter for the approvals waiting at establishments where ``user`` may decide them.
 
     Everyone allowed either decision of a step's court action at the
-    approval's establishment sees it, whoever then decides (``REG-23a``).
+    approval's establishment sees it, whoever then decides (``REG-23a``),
+    except the requester, who never decides their own request.
     """
     where = Q(pk__in=[])
     for code in court_actions.DECISION_ACTIONS:
@@ -354,7 +362,7 @@ def court_approvals_for(user):
         )
         if ids:
             where |= Q(court_action=code, establishment_id__in=ids)
-    return where & Q(status=RequestApproval.Status.PENDING)
+    return where & Q(status=RequestApproval.Status.PENDING) & ~Q(request__requester=user)
 
 
 @transaction.atomic
@@ -433,11 +441,14 @@ def cancel(request, actor=None):
 # Authorization helpers
 # ---------------------------------------------------------------------------
 def can_access_request(user, request):
-    """Return ``True`` when ``user`` may view the request and its documents."""
+    """Return ``True`` when ``user`` may view the request and its documents.
+
+    The requester, an approver on its trail, and those who may decide it at
+    its court establishment (spec 0029 #10.2). Admin flags grant nothing here
+    (issue #346): a request and its documents are read in the Django admin.
+    """
     if not user or not user.is_authenticated:
         return False
-    if user.is_staff or user.is_superuser:
-        return True
     if request.requester_id == user.pk:
         return True
     return request.approvals.filter(Q(approver_id=user.pk) | court_approvals_for(user)).exists()

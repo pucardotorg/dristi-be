@@ -125,6 +125,8 @@ The type's only step has `court_action = "requests.approve_registration"`.
 | 14 | a courtroom holder with only approve | they reject | 403 `E02009` |
 | 15 | a holder | their account stops being an employee's | empty queue, 404 |
 | 16 | two establishments with holders, the rule naming the first | a request is submitted, then the rule is re-pointed at the second and another is submitted | the first waits at the first court, the second at the second; each court's holders see and decide only their own (404 on the other) |
+| 17 | a holder raises a request themselves | they and another holder list it | it is not in the raiser's queue and their decide is 404; the other holder decides it (200) |
+| 18 | a step, and a waiting approval, naming a code that decides nothing (seed typo, removed action) | a request is submitted; a holder lists and decides the waiting one | 409 `E02003` on submit; the waiting one is in no queue and deciding it is refused `E02009`, never a 500 |
 
 Notes:
 
@@ -145,7 +147,7 @@ Endpoints: `POST /api/v1/dristi-requests/{request_id}/resubmit/` · `POST /api/v
 | 4 | a pending request with a pending approval | the requester POSTs cancel | 200, status `cancelled`; the pending approval becomes `skipped` ("Request cancelled by the requester.") and leaves the approver's pending list; documents are kept |
 | 5 | an approved request | the requester POSTs cancel | 400 with code `E02001` |
 | 6 | a cancelled request | the former approver POSTs decide on its skipped approval | 400 with code `E02002` — the skipped approval is not pending and cannot be decided |
-| 7 | another user's request | the outsider POSTs resubmit or cancel | 404 — the action routes are restricted to the requester (staff excepted) |
+| 7 | another user's request | an outsider, a staff user and a superuser each POST resubmit or cancel | 404 — the action routes are restricted to the requester; admin flags grant nothing (issue #346) |
 
 Notes:
 
@@ -165,7 +167,7 @@ Endpoints: `GET /api/v1/dristi-requests/{request_id}/documents/{document_id}/` (
 | 1 | a submitted request with two PDF documents | the requester downloads the first document | 200, `Content-Disposition` attachment with the recorded `file_name`, recorded `content_type`, bytes identical to the upload |
 | 2 | the same request | an approver on the trail downloads it | 200 — any approver on the trail is authorized |
 | 3 | the same request | an outsider downloads it (and a bare `file_id` guess against the same URL pattern) | 404 — access is decided by the request's rules before `apps.files` is asked; a document is never served by `file_id` alone |
-| 4 | the same request | a staff user (neither requester nor approver) downloads it | 200 |
+| 4 | the same request | a staff user and a superuser (neither requester nor approver) download it | 404 — admin flags grant nothing (issue #346) |
 | 5 | the same request, its document's `File` deactivated in the files admin | the requester downloads it | 404 — a deactivated file reads as not found (spec 0014 §6.4) |
 | 6 | a document whose recorded size exceeds `FILE_MAX_READ_BYTES` (`override_settings`) | the requester downloads it | 413 with code `E02005` — the limit is checked from metadata before the object is opened |
 

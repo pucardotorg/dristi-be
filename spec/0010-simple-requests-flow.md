@@ -363,6 +363,14 @@ and a role or group beside it. The seeded `ADVOCATE_REGISTRATION` and
 |---|---|---|---|
 | `E02009` | 403 | You are not allowed this decision at this court. | The caller is not allowed the decision's court action at the approval's establishment, or is the requester. |
 
+#### No access from admin flags (issue #346)
+
+`is_staff` and `is_superuser` grant nothing over this API. A request, its
+trail and its documents are read by the requester, an approver on its trail,
+and those who may decide it at its court establishment; everyone else gets
+`404`. Only the requester may resubmit or cancel. Staff read requests in the
+Django admin.
+
 ### 4. `decide()` control flow
 
 Location: `apps.dristi_requests.services`
@@ -684,7 +692,7 @@ sequenceDiagram
 
     U->>API: GET /api/v1/dristi-requests/{request_id}/documents/{document_id}/
     API->>DB: Fetch RequestDocument, join Request
-    API->>API: Check requester == user OR approver on trail OR staff
+    API->>API: Check requester == user OR approver on trail OR may decide it at its court
     alt not authorized
         API-->>U: 404 Not Found
     else authorized

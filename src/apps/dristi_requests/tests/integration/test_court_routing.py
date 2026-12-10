@@ -11,7 +11,7 @@ from django.core.exceptions import ValidationError
 from django.urls import reverse
 
 from apps.dristi_requests import court_actions, services
-from apps.dristi_requests.exceptions import ApprovalRoutingError
+from apps.dristi_requests.exceptions import ApprovalRoutingError, CourtActionRequiredError
 from apps.dristi_requests.models import ApprovalStep, Request, RequestApproval, RequestType
 from apps.dristi_requests.tests.court import (
     make_registration_approver,
@@ -280,6 +280,9 @@ def test_seeded_registrations_are_decided_by_the_court_action():
         step.request_type.code: step
         for step in ApprovalStep.objects.select_related("request_type", "approver_group")
     }
+    for step in steps.values():
+        # Seeding skips ``clean()``, so a seeded code must decide something.
+        assert not step.court_action or step.court_action in court_actions.DECISION_ACTIONS
     for code in ("ADVOCATE_REGISTRATION", "CLERK_REGISTRATION"):
         assert steps[code].court_action == APPROVE.code
         assert steps[code].approver_group is None
@@ -418,3 +421,32 @@ def test_requests_go_to_the_court_the_routing_rule_names(
     assert decide(auth_client(second_holder), first_approval.pk, "approved").status_code == 404
     assert decide(auth_client(approver), first_approval.pk, "approved").status_code == 200
     assert decide(auth_client(second_holder), second_approval.pk, "approved").status_code == 200
+
+
+@pytest.mark.scenario("REQ-COURT-17")
+def test_a_holder_never_sees_their_own_request(auth_client, approver, establishment, court_type):
+    """A holder who raises a request is left out of its pool; another holder decides it."""
+    other = make_registration_approver(establishment=establishment)
+    _, approval = submitted(auth_client, approver, court_type)
+
+    assert queue(auth_client(approver)) == []
+    assert decide(auth_client(approver), approval.pk, "approved").status_code == 404
+    assert [row["id"] for row in queue(auth_client(other))] == [str(approval.pk)]
+    assert decide(auth_client(other), approval.pk, "approved").status_code == 200
+
+
+@pytest.mark.scenario("REQ-COURT-18")
+def test_an_unknown_court_action_fails_cleanly(
+    auth_client, requester, approver, court_type, make_user
+):
+    """A code that decides nothing (a seed typo, a removed action) refuses, never a 500."""
+    _, approval = submitted(auth_client, requester, court_type)
+    RequestApproval.objects.filter(pk=approval.pk).update(court_action="requests.typo")
+    court_type.approval_steps.update(court_action="requests.typo")
+
+    assert queue(auth_client(approver)) == []
+    refused = submit(auth_client(make_user("late@example.com")), court_type, {"reason": "x"})
+    assert refused.status_code == 409
+    assert error_codes(refused) == {None: ["E02003"]}
+    with pytest.raises(CourtActionRequiredError):
+        services.decide(RequestApproval.objects.get(pk=approval.pk), "approved", approver)

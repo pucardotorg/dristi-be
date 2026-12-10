@@ -36,10 +36,14 @@ DECISION_ACTIONS = {
 
 
 def decision_actions(code):
-    """Return the actions that decide a step routed by ``code`` (both decisions)."""
-    return tuple(DECISION_ACTIONS[code].values())
+    """Return the actions that decide a step routed by ``code`` (both decisions).
+
+    Empty for a code that decides nothing (a typo in a seed file, which skips
+    ``ApprovalStep.clean``, or an action since removed), so no one holds it.
+    """
+    return tuple(DECISION_ACTIONS.get(code, {}).values())
 
 
 def action_for(code, decision):
-    """Return the action a ``decision`` needs on a step routed by ``code``."""
-    return DECISION_ACTIONS[code][decision]
+    """Return the action a ``decision`` needs on a step routed by ``code``, or None."""
+    return DECISION_ACTIONS.get(code, {}).get(decision)

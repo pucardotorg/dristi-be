@@ -124,7 +124,11 @@ class RequestViewSet(
     unpaginated_actions = {"approvals"}
 
     def get_queryset(self):
-        """Return the caller's own requests (staff see every request)."""
+        """Return the caller's own requests.
+
+        Admin flags grant nothing here (issue #346): staff read requests in the
+        Django admin, and approvers through ``approvals/``.
+        """
         queryset = (
             Request.objects.select_related("request_type", "requester")
             .prefetch_related("documents__file__user", "approvals__approver")
@@ -136,8 +140,6 @@ class RequestViewSet(
         request_number = self.request.query_params.get("request_number")
         if self.action == "list" and request_number:
             queryset = queryset.filter(request_number__iexact=request_number.strip())
-        if user.is_staff or user.is_superuser:
-            return queryset
         return queryset.filter(requester=user)
 
     def get_serializer_class(self):
@@ -189,8 +191,7 @@ class RequestViewSet(
     def _get_own_request(self):
         """Return the request being acted on, restricted to its requester."""
         instance = self.get_object()
-        user = self.request.user
-        if instance.requester_id != user.pk and not (user.is_staff or user.is_superuser):
+        if instance.requester_id != self.request.user.pk:
             raise Http404
         return instance
 
