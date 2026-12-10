@@ -41,6 +41,7 @@ from apps.esign.models import ESignTransaction
 from apps.files import services as files
 from apps.parties.models import PAN_CIN_REQUIRED_MESSAGE
 from apps.pdf.services.documents import delete_documents
+from apps.workflows.enums import ClosedReason
 
 from .. import errors
 from ..access import require_case_editor, require_case_viewer
@@ -67,7 +68,7 @@ from ..models import (
     scan_type_message,
 )
 from ..serializers import CasePreviewSerializer
-from . import fees
+from . import fees, sign_tasks
 from .case_types import (
     EVIDENCE_SCAN_TYPES,
     DocumentType,
@@ -85,7 +86,7 @@ from .services import (
     lock_case,
     touch,
 )
-from .signing import is_signer
+from .signing import is_signer, required_signatories, slots_of
 
 logger = logging.getLogger(__name__)
 
@@ -704,23 +705,30 @@ def submit_for_signing(case_id, user, signing_option=SigningOption.DIGITAL):
         CaseStatus.DRAFT_IN_PROGRESS,
         CaseStatus.PENDING_SIGN,
         check,
+        after=sign_tasks.open_sign_tasks,
         signing_option=signing_option,
     )
 
 
 def _check_signed(case):
-    """Refuse a case some complainant or POA holder has not signed, one error per signer."""
-    unsigned = (
+    """Refuse a case whose round still has an unsigned slot, one error per slot (D9).
+
+    The round's slots, not the role filter, decide who must sign: a complainant
+    who gave a PoA has no slot (spec 0041 #3).
+    """
+    package = ComplaintSigningPackage.objects.filter(
+        case=case, status=SigningPackageStatus.OPEN
+    ).first()
+    slots = slots_of(package) if package else required_signatories(case)
+    signed = set(
         CaseParticipant.objects.active()
-        .filter(case=case, role__in=SIGNING_ROLES, has_signed=False)
-        .order_by(*PARTICIPANT_ORDERING)
+        .filter(case=case, pk__in=[slot.key for slot in slots], has_signed=True)
+        .values_list("pk", flat=True)
     )
     problems = [
-        _error_item(
-            f"participants.{participant.id}",
-            f"{participant.get_role_display()} #{participant.ordinal} has not signed.",
-        )
-        for participant in unsigned
+        _error_item(f"participants.{slot.key}", f"{slot.label} has not signed.")
+        for slot in slots
+        if slot.key not in signed
     ]
     if problems:
         _raise_not_ready(errors.SIGNATURES_PENDING, problems)
@@ -788,12 +796,13 @@ def enter_payment(case, user=None):
         case.refresh_from_db()
 
 
-def _transition(case_id, user, from_status, to_status, check=None, **fields):
+def _transition(case_id, user, from_status, to_status, check=None, after=None, **fields):
     """Move ``user``'s case from ``from_status`` to ``to_status`` once ``check`` passes.
 
     The case row is locked, so two concurrent submissions cannot both pass the
     status check. A plain ``save()``, so each step is kept in the case's history.
-    A callable value in ``fields`` is called with the locked case.
+    A callable value in ``fields`` is called with the locked case; ``after`` runs
+    with the moved case in the same transaction (e.g. to open its tasks).
     """
     with transaction.atomic():
         case = lock_case(require_case_editor(case_id, user, editable=False))
@@ -809,6 +818,8 @@ def _transition(case_id, user, from_status, to_status, check=None, **fields):
         for field, value in fields.items():
             setattr(case, field, value(case) if callable(value) else value)
         case.save(update_fields=["status", *fields, "updated_by", "updated_at"])
+        if after is not None:
+            after(case)
         clear_preview_cache(case.pk)
     return case
 
@@ -885,6 +896,13 @@ def record_signature(case_id, case_participant_id, user, signature_document_id):
             raise errors.SIGNED_OLDER_VERSION.validation_error(
                 {"signature_document_id": [errors.SIGNED_OLDER_VERSION.message]}
             )
+        # The round's stored slots decide who signs (D9): a complainant who gave
+        # a PoA has no slot, so may not sign even though their role allows it.
+        slot_ids = {slot.key for slot in slots_of(package)}
+        if participant.pk not in slot_ids:
+            raise errors.NOT_A_SIGNER.validation_error(
+                {"case_participant_id": [errors.NOT_A_SIGNER.message]}
+            )
         participant.has_signed = True
         participant.signature_document_id = signature_document_id
         participant.updated_by = user
@@ -894,12 +912,13 @@ def record_signature(case_id, case_participant_id, user, signature_document_id):
         package.current_file_id = signature_document_id
         if not (
             CaseParticipant.objects.active()
-            .filter(case=case, role__in=SIGNING_ROLES, has_signed=False)
+            .filter(case=case, pk__in=slot_ids, has_signed=False)
             .exists()
         ):
             package.status = SigningPackageStatus.COMPLETE
         package.updated_by = user
         package.save(update_fields=["current_file", "status", "updated_by", "updated_at"])
+        sign_tasks.complete_sign_task(case, participant.pk, actor=user)
         touch(case, user)
         # The last signature moves the case on to payment (efiling §4).
         if package.status == SigningPackageStatus.COMPLETE:
@@ -984,6 +1003,7 @@ def delete_draft(case_id, user):
         ).exists():
             raise BusinessError(errors.SIGNING_IN_PROGRESS)
         fees.cancel_open_bill(case, user)
+        sign_tasks.expire_sign_tasks(case, ClosedReason.NO_LONGER_RELEVANT)
         case.status = CaseStatus.DELETED
         case.updated_by = user
         case._change_reason = "Deleted by its creator (LIFE-14)."
@@ -1014,6 +1034,8 @@ def _clear_signatures(case, user=None):
         package.status = SigningPackageStatus.SUPERSEDED
         package.updated_by = user
         package.save(update_fields=["status", "updated_by", "updated_at"])
+    # The round's Sign tasks are no longer needed: the signatures are voided.
+    sign_tasks.expire_sign_tasks(case, ClosedReason.SUPERSEDED)
     if file_ids:
         transaction.on_commit(lambda: delete_documents(file_ids))
 
@@ -1054,6 +1076,7 @@ def return_to_signing(case, oaths_to_record=()):
     # digital until the filer chooses otherwise.
     case.signing_option = SigningOption.DIGITAL
     case.save()
+    sign_tasks.open_sign_tasks(case)
     clear_preview_cache(case.pk)
 
 

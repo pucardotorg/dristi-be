@@ -1,0 +1,26 @@
+# Pending-task definitions (spec 0041 #5.1, #5.4). Insert-only (spec 0025):
+# the Coda master tables stay the source of truth. Only the two tasks this spec
+# builds are seeded; every other row of #12 is seeded by its own module.
+
+[seed]
+model = "workflows.TaskDefinition"
+
+[[rows]]
+task_key = "sign_complaint"
+name = "Sign case file for {case_name}"
+action_label = "Sign"
+side = "CITIZEN"
+category = "SIGN"
+visibility = "SAME_SIDE"
+link = "/cases/{case_id}/sign"
+config_schema = { type = "object", required = ["case_id", "case_name", "slot_label"], properties = { case_id = { type = "string" }, case_name = { type = "string" }, slot_label = { type = "string" } } }
+
+[[rows]]
+task_key = "pay_case_filing"
+name = "Complete payment for {case_name}"
+action_label = "Pay"
+side = "CITIZEN"
+category = "PAY"
+visibility = "SAME_SIDE"
+link = "/cases/{case_id}/payment"
+config_schema = { type = "object", required = ["case_id", "case_name", "demand_id"], properties = { case_id = { type = "string" }, case_name = { type = "string" }, demand_id = { type = "string" } } }

@@ -181,7 +181,11 @@ def open_signing_package(user, case_id):
     Returns the package; the endpoint that renders the real one is tested in
     ``test_complaint_pdf``.
     """
+    from apps.cases.models import Case
+    from apps.cases.services import signing
+
     file = make_file(user=user)
+    case = Case.objects.get(pk=case_id)
     rounds = ComplaintSigningPackage.objects.filter(case_id=case_id).count()
     return ComplaintSigningPackage.objects.create(
         case_id=case_id,
@@ -189,6 +193,8 @@ def open_signing_package(user, case_id):
         complaint_file=file,
         signing_file=file,
         current_file=file,
+        # The round's slots, as the real PDF build stores them (spec 0041 #3).
+        signatories=signing.slot_rows(signing.required_signatories(case)),
     )
 
 
@@ -2498,6 +2504,190 @@ class TestSign:
         )
 
         assert response.status_code == 409
+
+
+class TestSignTasks:
+    """The e-filing Sign task's lifecycle on the task store (spec 0041 #5.2)."""
+
+    def _sign_tasks(self, draft, status=None):
+        from apps.workflows.models import CaseTask
+
+        qs = CaseTask.objects.filter(case_id=draft, task__task_key="sign_complaint")
+        return qs.filter(status=status) if status else qs
+
+    def test_submit_opens_one_task_per_slot(self, client, user, draft, pdf):
+        complainant = make_complete_case(client, draft, pdf)
+
+        assert submit(client, draft, "signing").status_code == 200
+
+        task = self._sign_tasks(draft, "OPEN").get()
+        assert str(task.reference_id) == complainant["case_participant_id"]
+        assert task.reference_type == "CASE_PARTICIPANT"
+        assert task.side == "COMPLAINANT"
+        assert task.name.startswith("Sign case file for ")
+        assert task.context["slot_label"] == "Complainant 1"
+
+    def test_the_task_reaches_a_linked_signatory(self, client, user, draft, pdf):
+        complainant = make_complete_case(client, draft, pdf)
+        Person.objects.filter(pk=complainant["person_id"]).update(user=user)
+
+        submit(client, draft, "signing")
+
+        task = self._sign_tasks(draft, "OPEN").get()
+        assert list(task.task_users.values_list("user_id", flat=True)) == [user.pk]
+
+    def test_recording_the_signature_completes_the_task(self, client, user, draft, pdf):
+        complainant = make_complete_case(client, draft, pdf)
+        Person.objects.filter(pk=complainant["person_id"]).update(user=user)
+        submit(client, draft, "signing")
+        open_signing_package(user, draft)
+
+        sign(client, draft, complainant["case_participant_id"], signed_document(user, draft))
+
+        task = self._sign_tasks(draft).get()
+        assert task.status == "COMPLETED"
+        assert task.completed_by_id == user.pk
+
+    def test_return_to_draft_expires_the_tasks(self, client, user, draft, pdf):
+        make_complete_case(client, draft, pdf)
+        submit(client, draft, "signing")
+
+        to_draft = reverse("case-return-to-draft", args=[draft])
+        assert client.post(to_draft, {"reason": "Fix it."}, format="json").status_code == 200
+
+        assert not self._sign_tasks(draft, "OPEN").exists()
+        expired = self._sign_tasks(draft, "EXPIRED").get()
+        assert expired.closed_reason == "SUPERSEDED"
+
+    def test_signing_again_after_a_return_opens_a_new_task(self, client, user, draft, pdf):
+        make_complete_case(client, draft, pdf)
+        submit(client, draft, "signing")
+        client.post(
+            reverse("case-return-to-draft", args=[draft]), {"reason": "Fix."}, format="json"
+        )
+
+        assert submit(client, draft, "signing").status_code == 200
+
+        assert self._sign_tasks(draft, "OPEN").count() == 1
+        assert self._sign_tasks(draft).count() == 2  # the superseded one stays closed
+
+    def test_a_complainant_who_gave_a_poa_gets_no_task_their_holder_does(
+        self, client, user, draft, pdf
+    ):
+        complainant = make_complete_case(client, draft, pdf)
+        holder = add_poa_holder(
+            client, draft, [complainant["case_participant_id"]], mobile_numbers=[POA_MOBILE]
+        ).json()
+        upload(
+            client,
+            draft,
+            pdf,
+            "POA_DOCUMENT",
+            case_participant_id=complainant["case_participant_id"],
+        )
+
+        assert submit(client, draft, "signing").status_code == 200
+
+        references = {str(t.reference_id) for t in self._sign_tasks(draft, "OPEN")}
+        assert references == {holder["case_participant_id"]}
+
+
+class TestSigningSms:
+    """The pending-signature SMS on ``task_opened`` (spec 0041 #8, #11)."""
+
+    def test_opening_a_sign_task_texts_the_signatory(
+        self, client, user, draft, pdf, django_capture_on_commit_callbacks
+    ):
+        from apps.messaging.models import MessageLog
+
+        complainant = make_complete_case(client, draft, pdf)
+        add_poa_holder(
+            client, draft, [complainant["case_participant_id"]], mobile_numbers=[POA_MOBILE]
+        )
+        upload(
+            client,
+            draft,
+            pdf,
+            "POA_DOCUMENT",
+            case_participant_id=complainant["case_participant_id"],
+        )
+
+        with django_capture_on_commit_callbacks(execute=True):
+            assert submit(client, draft, "signing").status_code == 200
+
+        (log,) = MessageLog.objects.filter(message_key="CASE_FILING_SIGNATURE_PENDING_SMS")
+        assert log.context["link"].endswith("/sign")
+
+    def test_no_sms_when_the_slot_has_no_mobile(self, db, user):
+        import uuid
+
+        from apps.cases.models import Case, CaseStatus, CaseType
+        from apps.cases.services import sign_tasks
+        from apps.messaging.models import MessageLog
+        from apps.workflows.services.tasks import TaskService
+
+        case = Case.objects.create(
+            case_type=CaseType.CHEQUE_BOUNCE, status=CaseStatus.PENDING_SIGN, created_by=user
+        )
+        task = TaskService.open(
+            case=case,
+            task_key="sign_complaint",
+            users=[],
+            reference=("CASE_PARTICIPANT", uuid.uuid4()),
+            context={"case_id": str(case.pk), "case_name": "X", "slot_label": "Complainant 1"},
+        )
+
+        sign_tasks.send_signing_sms(task)
+
+        assert not MessageLog.objects.filter(
+            message_key="CASE_FILING_SIGNATURE_PENDING_SMS"
+        ).exists()
+
+
+@pytest.mark.usefixtures("case_routing")
+class TestPaymentTask:
+    """The Complete payment task's lifecycle on the task store (spec 0041 #5.4)."""
+
+    def _pay_tasks(self, draft, status=None):
+        from apps.workflows.models import CaseTask
+
+        qs = CaseTask.objects.filter(case_id=draft, task__task_key="pay_case_filing")
+        return qs.filter(status=status) if status else qs
+
+    def _to_payment(self, client, user, draft, pdf):
+        complainant = make_complete_case(client, draft, pdf)
+        Person.objects.filter(pk=complainant["person_id"]).update(user=user)
+        submit(client, draft, "signing")
+        open_signing_package(user, draft)
+        sign(client, draft, complainant["case_participant_id"], signed_document(user, draft))
+
+    def test_a_raised_bill_opens_a_payment_task(self, client, user, draft, pdf):
+        self._to_payment(client, user, draft, pdf)
+
+        demand = FilingDemand.objects.get(case_id=draft)
+        task = self._pay_tasks(draft, "OPEN").get()
+        assert task.reference_type == "FILING_DEMAND"
+        assert str(task.reference_id) == str(demand.pk)
+        assert task.context["demand_id"] == str(demand.demand_id)
+        assert task.side == "COMPLAINANT"
+        # The whole complainant side can pay (spec 0017 #13): the filer is one.
+        assert user.pk in set(task.task_users.values_list("user_id", flat=True))
+
+    def test_paying_completes_the_task(self, client, user, draft, pdf):
+        self._to_payment(client, user, draft, pdf)
+
+        pay_demand(FilingDemand.objects.get(case_id=draft).demand_id, user)
+
+        assert self._pay_tasks(draft).get().status == "COMPLETED"
+
+    def test_deleting_the_draft_expires_the_task(self, client, user, draft, pdf):
+        self._to_payment(client, user, draft, pdf)
+        assert self._pay_tasks(draft, "OPEN").exists()
+
+        assert client.delete(reverse("case-detail", args=[draft])).status_code == 204
+
+        assert not self._pay_tasks(draft, "OPEN").exists()
+        assert self._pay_tasks(draft, "EXPIRED").get().closed_reason == "NO_LONGER_RELEVANT"
 
 
 @pytest.mark.usefixtures("case_routing")

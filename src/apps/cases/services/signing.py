@@ -15,6 +15,7 @@ another person; a filer is never a signer on someone else's behalf.
 """
 
 import uuid
+from dataclasses import dataclass, field
 
 from django.db.models import OuterRef, Q, Subquery
 
@@ -28,9 +29,110 @@ from ..models import (
     CaseStatus,
     ComplaintSigningPackage,
     ContactType,
+    ParticipantRole,
+    PoaMandate,
     SigningOption,
 )
 from ..models import SigningPackageStatus as Status
+
+# The two kinds of signing slot (spec 0021 §8, spec 0041 #3). Advocate slots
+# land with advocate signing; until then ``required_signatories`` returns
+# participant slots only.
+PARTICIPANT = "PARTICIPANT"
+ADVOCATE = "ADVOCATE"
+
+
+@dataclass(frozen=True)
+class Slot:
+    """One signature a round needs (spec 0041 #3).
+
+    ``key`` is the ``case_participant_id`` of a participant slot, or the
+    ``AdvocateProfile`` id of an advocate slot. ``covers`` lists the litigants an
+    advocate slot represents; it is empty for a participant slot.
+    """
+
+    kind: str
+    key: uuid.UUID
+    name: str
+    label: str
+    covers: tuple = field(default_factory=tuple)
+
+
+def required_signatories(case):
+    """The slots that must sign ``case``'s filing this round (spec 0021 §8).
+
+    Participant slots only until advocate signing ships (spec 0041 #3): each
+    active complainant or PoA holder, except a complainant who gave a PoA — the
+    PoA holder signs in their place (D9, ``SIG-03``, ``OTH-3``). A PoA holder is
+    one slot even when they act for several complainants; its label names them.
+    """
+    participants = list(
+        CaseParticipant.objects.active()
+        .filter(case=case, role__in=SIGNING_ROLES)
+        .order_by("role", "ordinal")
+    )
+    label_of = {
+        p.pk: f"Complainant {p.ordinal}"
+        for p in participants
+        if p.role == ParticipantRole.COMPLAINANT
+    }
+    ordinal_of = {p.pk: p.ordinal for p in participants}
+    represented = set()
+    holder_covers = {}
+    for mandate in PoaMandate.objects.filter(case=case, is_active=True).values(
+        "poa_participant_id", "represented_participant_id"
+    ):
+        represented.add(mandate["represented_participant_id"])
+        holder_covers.setdefault(mandate["poa_participant_id"], []).append(
+            mandate["represented_participant_id"]
+        )
+    slots = []
+    for p in participants:
+        if p.role == ParticipantRole.COMPLAINANT:
+            if p.pk in represented:
+                continue  # D9: their PoA holder signs instead
+            label = label_of[p.pk]
+        else:
+            covered = sorted(holder_covers.get(p.pk, []), key=lambda pk: ordinal_of.get(pk, 0))
+            label = "PoA holder for " + ", ".join(label_of[pk] for pk in covered if pk in label_of)
+        name = p.name_at_filing or p.entity_name_at_filing or "-"
+        slots.append(Slot(kind=PARTICIPANT, key=p.pk, name=name, label=label))
+    return slots
+
+
+def slot_rows(slots):
+    """Serialize ``slots`` for storage on a package's ``signatories`` (spec 0041 #3).
+
+    Participant rows keep the ``{key, name, label}`` shape the complaint PDF,
+    the signing serializer and physical signing already read.
+    """
+    rows = []
+    for slot in slots:
+        row = {"key": str(slot.key), "name": slot.name, "label": slot.label}
+        if slot.kind != PARTICIPANT:
+            row["kind"] = slot.kind
+        if slot.covers:
+            row["covers"] = [str(c) for c in slot.covers]
+        rows.append(row)
+    return rows
+
+
+def slots_of(package):
+    """The slots stored on ``package`` when it was built (spec 0041 #3).
+
+    The open package's stored slots decide the round, so the complaint PDF, the
+    e-sign authorizer, the fully-signed check and the Sign tasks cannot disagree.
+    """
+    return [
+        Slot(
+            kind=row.get("kind", PARTICIPANT),
+            key=uuid.UUID(str(row["key"])),
+            name=row["name"],
+            label=row["label"],
+            covers=tuple(uuid.UUID(str(c)) for c in row.get("covers", ())),
+        )
+        for row in package.signatories
+    ]
 
 
 def can_sign_case_filing(*, user, entity_type, entity_id, organization_id=None, file_id=None):
@@ -50,13 +152,16 @@ def can_sign_case_filing(*, user, entity_type, entity_id, organization_id=None, 
         # Every party signs the same way (efiling SIG-04): a case being signed
         # on paper takes no e-signature.
         .exclude(case__signing_option=SigningOption.PHYSICAL)
-        .only("case_id", "current_file_id")
+        .only("case_id", "current_file_id", "signatories")
         .first()
     )
     if package is None or not file_id or str(file_id) != str(package.current_file_id):
         return False
+    # The round's stored slots decide who still signs, not the role filter (D9):
+    # a complainant who gave a PoA has no slot, so may not e-sign.
+    slot_ids = [slot.key for slot in slots_of(package)]
     unsigned = CaseParticipant.objects.active().filter(
-        case_id=package.case_id, role__in=SIGNING_ROLES, has_signed=False
+        case_id=package.case_id, pk__in=slot_ids, has_signed=False
     )
     if not unsigned.filter(signer_q(user)).exists():
         return False

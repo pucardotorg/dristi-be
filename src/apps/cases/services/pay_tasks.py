@@ -1,0 +1,93 @@
+"""The Complete payment task, wired to the task store (spec 0041 #5.4).
+
+One task per filing bill raised, so the task and the bill can never disagree.
+``apps.cases.services.fees`` opens it when the bill is raised, completes it when
+the bill is paid, and expires it when the bill is cancelled — each in the
+transaction of that action. Its users are the whole complainant side, all able
+to act: anyone on the case may pay (spec 0017 #13).
+"""
+
+from django.utils import timezone
+
+from apps.workflows.enums import CaseSide, ClosedReason, ReferenceType, TaskStatus
+from apps.workflows.models import CaseTask
+from apps.workflows.services.tasks import TaskService
+
+from ..models import FILING_SIDE_ROLES, Representation
+from .sign_tasks import case_name, participant_users
+
+TASK_KEY = "pay_case_filing"
+
+
+def pay_task_users(case):
+    """Every account on the complainant side (spec 0041 #5.4).
+
+    The filer; each active complainant and PoA holder (a complainant who gave a
+    PoA included — D9 changes only who signs), resolved as in #5.3; and each
+    active advocate of them. Never a clerk, the accused side or a witness.
+    """
+    users = {}
+    if case.created_by_id:
+        users[case.created_by_id] = case.created_by
+    for participant in case.participants.active().filter(role__in=FILING_SIDE_ROLES):
+        for account in participant_users(case, participant.pk):
+            users[account.pk] = account
+    advocates = (
+        Representation.objects.active()
+        .filter(case=case, case_participant__role__in=FILING_SIDE_ROLES)
+        .select_related("advocate__user")
+    )
+    for representation in advocates:
+        account = representation.advocate.user
+        if account is not None:
+            users[account.pk] = account
+    return list(users.values())
+
+
+def _reference(filing_demand):
+    return (ReferenceType.FILING_DEMAND, filing_demand.pk)
+
+
+def open_pay_task(case, filing_demand):
+    """Open the Complete payment task for a newly raised bill (spec 0041 #5.4)."""
+    return TaskService.open(
+        case=case,
+        task_key=TASK_KEY,
+        users=pay_task_users(case),
+        reference=_reference(filing_demand),
+        due_date=timezone.localdate(),
+        context={
+            "case_id": str(case.pk),
+            "case_name": case_name(case),
+            # The frontend pays this demand through /payments/demands/{id}/payments/.
+            "demand_id": str(filing_demand.demand_id),
+        },
+        side=CaseSide.COMPLAINANT,
+    )
+
+
+def complete_pay_task(case, filing_demand):
+    """Complete the task of a bill just paid in full; no actor (the notice has none)."""
+    return TaskService.complete_for(
+        case=case, task_key=TASK_KEY, reference=_reference(filing_demand)
+    )
+
+
+def expire_pay_task(case, filing_demand):
+    """Expire the task of a bill that was cancelled (spec 0041 #5.4)."""
+    return TaskService.expire_for(
+        case=case,
+        task_key=TASK_KEY,
+        reference=_reference(filing_demand),
+        reason=ClosedReason.NO_LONGER_RELEVANT,
+    )
+
+
+def refresh_pay_task_users(case):
+    """Re-resolve the open payment task's users when an account is linked (spec 0041 #7)."""
+    task = CaseTask.objects.filter(
+        case=case, task__task_key=TASK_KEY, status=TaskStatus.OPEN
+    ).first()
+    if task is None:
+        return None
+    return TaskService.set_users(task, pay_task_users(case))

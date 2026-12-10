@@ -42,7 +42,6 @@ from apps.pdf.services.generator import document_filename, render_document_with_
 from .. import errors
 from ..access import require_case_editor, require_case_viewer
 from ..models import (
-    SIGNING_ROLES,
     Case,
     CaseParticipant,
     CaseStatus,
@@ -66,7 +65,7 @@ from .filing import (
     validation_errors,
 )
 from .services import lock_case
-from .signing import signer_q
+from .signing import required_signatories, signer_q, slot_rows
 
 TEMPLATE_KEY = "case-complaint"
 APPENDIX_HEADING = "Documents uploaded by the Complainant."
@@ -130,7 +129,9 @@ def build_payload(case):
     }
 
     data["documents"] = _ordered_documents(data, complainant_label)
-    data["signatories"] = signatories(data, complainant_label)
+    # The round's slots are the single source (spec 0041 #3): a complainant who
+    # gave a PoA has no signature block, their PoA holder signs for them (D9).
+    data["signatories"] = slot_rows(required_signatories(case))
     data["extras"] = {
         "court_name": case.court.name if case.court_id else "-",
         "case_type_long_title": LONG_TITLES.get(case.case_type, case.get_case_type_display()),
@@ -141,31 +142,6 @@ def build_payload(case):
         "rich_text": _rich_text(data),
     }
     return data
-
-
-def signatories(data, complainant_label):
-    """Return one ``{key, name, label}`` per required signer, in signing-block order.
-
-    The signers the filing records (``SIGNING_ROLES``): each complainant, then
-    each POA holder, labelled with whom they sign for (``DOC-02``).
-    """
-    represented = {}
-    for mandate in data.get("poa_mandates", []):
-        label = complainant_label.get(mandate["represented_participant_id"])
-        if label:
-            represented.setdefault(mandate["poa_participant_id"], []).append(label)
-    rows = []
-    for role in SIGNING_ROLES:
-        for p in data["participants"]:
-            if p["role"] != role:
-                continue
-            if role == ParticipantRole.POA_HOLDER:
-                label = "PoA holder for " + ", ".join(represented.get(p["case_participant_id"], []))
-            else:
-                label = complainant_label[p["case_participant_id"]]
-            name = p["name_at_filing"] or p.get("entity_name_at_filing") or "-"
-            rows.append({"key": p["case_participant_id"], "name": name, "label": label})
-    return rows
 
 
 def _side_title(parties):
