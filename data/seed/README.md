@@ -240,7 +240,21 @@ deployment-wide roles holding each PRD role's actions: `SCRUTINY_OFFICER` and
 courtroom: they apply there and in no other courtroom. They are
 examples, not any state's titles: a state's real roles are its staff titles
 (`court-roles.md` §3), which differ by state, so they belong in that state's
-folder (for example `kerala/`), not in `core/`.
+folder, not in `core/`.
+
+`kerala/`, `gujarat/` and `punjab_haryana/` each seed their titles
+(`court_roles.toml`) and each title's actions (`court_role_actions.toml`), from
+that state's §3 table. Only actions some app declares today are listed; a module
+that declares a PRD role's actions (process, evidence, A-Diary, application
+onboarding, account approval) adds them to these files in the same pull request
+(spec 0029 #3.4). Each deployment seeds its own folder:
+
+```sh
+python manage.py seed data/seed/kerala/court_roles.toml data/seed/kerala/court_role_actions.toml
+```
+
+Then assign the titles to staff in admin: the Scrutiny officer at the
+establishment, every other title at a courtroom on the person's list.
 
 ### Where filed cases go
 
