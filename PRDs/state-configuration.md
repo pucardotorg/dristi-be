@@ -1,6 +1,6 @@
 # State configuration
 
-**Status:** v1.1 — 2026-12-09; the Consigned to Record Room stage (Punjab & Haryana) is listed in §1. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v1.2 — 2026-12-10; the courtroom shown in a citizen's lists of cases and filings is listed in §1.1. What changed in each version is in the [change log](#change-log) at the end.
 
 DRISTI is one national core, configured for each state. This document lists every way the
 product differs between states. Where another PRD owns a difference, this document names
@@ -22,6 +22,7 @@ values are in the linked section.
 | Registration types | [`scrutiny-registration.md`](scrutiny-registration.md) `SCR-13` |
 | Case number formats, when they are given and where they come from | [`case-numbers.md`](case-numbers.md) §1–§3 |
 | Clerk registration with or without approval (`clerkApproval`) | [`account-creation.md`](account-creation.md) §5.4 `REG-25`–`REG-28` |
+| Courtroom shown in a citizen's lists of cases and filings, only where the state has more than one courtroom | [`navigation.md`](navigation.md) `CSL-22`, `FLS-13` |
 
 ### 1.2 Filing
 
@@ -191,5 +192,6 @@ filter: PRDs.Contains("state-configuration")
 
 ## Change log
 
+- v1.2 — 2026-12-10; §1.1 lists the courtroom shown in a citizen's lists of cases and filings, only where the state has more than one courtroom ([`navigation.md`](navigation.md) `CSL-22`, `FLS-13`).
 - v1.1 — 2026-12-09; §1 lists the Consigned to Record Room stage, Punjab & Haryana only, and the Long Pending Register stage under its new name, Moved to Long Pending Register ([`case-lifecycle.md`](case-lifecycle.md) §3).
 - v1 — 2026-11-30; first version. §2 **Court heading** moves here from court-roles.md: each state sets two headings, from a set of values: one for documents generated once the case's courtroom is known, one for documents generated before; a state with one courtroom uses only the first. §1 lists the other ways states differ, each linked to the PRD that sets it. §3 **Languages**: each state's primary, secondary and other languages.

@@ -1,6 +1,6 @@
 # Signing Methods
 
-**Status:** v4 — 2026-12-10; DSC setup, linking and certificate checks added (§8). What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v4.1 — 2026-12-10; on the citizen side, a DSC is linked, replaced and removed only in Settings (`SGM-22`). What changed in each version is in the [change log](#change-log) at the end.
 **Date:** 2026-10-24
 **Audience:** developers and agents building signing (front end and backend)
 
@@ -169,6 +169,7 @@ Aadhaar signature refers to the documents it authorises, is open (`SQ-7`).
 | `SGM-19` | DSC can be chosen only when the person can actually sign with it: they have linked a DSC (`SGM-16`) and the DSC signing software is running on their computer. When DSC can't be used, the person sees why and can open the setup page (`SGM-18`). |
 | `SGM-20` | A DSC certificate must be issued by a licensed certifying authority in India. This is checked when the DSC is linked and at every signature. A certificate that fails is not linked, and a signature made with it is refused. |
 | `SGM-21` | Signing several documents in one action with a DSC is limited to a maximum number of documents. A person cannot select more than that maximum. |
+| `SGM-22` | **[OWNER]** On the citizen side, a person links, replaces and removes their DSC (`SGM-16`, `SGM-17`) only in their Settings ([`navigation.md`](navigation.md) `STG-09`). Wherever DSC is offered and the person has not linked one, they are taken to that part of Settings. No other screen offers linking, replacing or removing a DSC. |
 
 # 9. Enhancements
 
@@ -188,6 +189,7 @@ Aadhaar signature refers to the documents it authorises, is open (`SQ-7`).
 
 ## Change log
 
+- v4.1 — 2026-12-10; new `SGM-22`: on the citizen side, a DSC is linked, replaced and removed only in the person's Settings ([`navigation.md`](navigation.md) `STG-09`); wherever DSC is offered and none is linked, the person is taken there.
 - v4 — 2026-12-10; new §8 DSC: one-time linking of a DSC to the account, signing only with the linked certificate (`SGM-16`); removing a linked DSC and linking a new one (`SGM-17`); a setup page wherever DSC is offered (`SGM-18`); DSC can be chosen only when the person can sign with it, having linked a DSC and with the signing software running (`SGM-19`); the certificate must come from a licensed certifying authority in India, checked at linking and at every signature (`SGM-20`); a maximum number of documents in one DSC signing action (`SGM-21`). `SGM-02` now links §8. `SQ-3` answered and removed; `SQ-8` new. Enhancements is now §9 and Open questions §10. Version history moved from the Status line to this change log.
 - v3.12 — 2026-11-20; **two signing options renamed** (§3, §4, §5, §7, §9): "Aadhaar e-sign alone" is now **Regular Aadhaar e-sign** (`SGM-03`); "Aadhaar e-sign with system-generated signatures" is now **Aadhaar e-sign on the main document, plus system-generated signatures on attached documents** (`SGM-13`). Meaning unchanged.
 - v3.11 — 2026-11-20; **a document type disallowing signing options moves to a later version** (`SGM-09`, new §8 Enhancements); `SQ-5`, which asked which options each document type disallows, is removed. Open questions is now §9.

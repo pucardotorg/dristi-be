@@ -1248,6 +1248,22 @@ It was held by the Magistrate, Bench clerk / Reader and Typist in Kerala and Guj
 
 ---
 
+## Separate order items for each kind of disposal (order-template-catalogue.md #7, #8, #11, #16, #24)
+
+Withdrawn 2026-12-04, replaced by **#32 Dispose case** with a disposal type.
+
+| # | Order item | Category | Workflow | Logic | States |
+|---|---|---|---|---|---|
+| 7 | Case transfer | Case management | | | Kerala, Gujarat, Punjab & Haryana |
+| 8 | Case settlement | Disposal | | | Kerala, Gujarat, Punjab & Haryana |
+| 11 | Withdrawal of case | Disposal | | | Kerala, Gujarat, Punjab & Haryana |
+| 16 | Dismiss case | Case management | | Offered only until cognizance is taken or the case is dismissed. Once either is ordered, neither can be ordered again. | Kerala, Gujarat, Punjab & Haryana |
+| 24 | Abate case | Disposal | | | Kerala, Gujarat, Punjab & Haryana |
+
+None had variables. Combination rule 2 read: "**Cognizance and Dismiss case** cannot stand in the same order, and neither may be repeated."
+
+---
+
 ## Repeated cheque rows not imported (bulk-filing.md `BLK-37`)
 
 **Dropped 2026-12-07.** There is no reason to refuse a row that repeats an earlier row's cheque number and amount; it is imported like any other row.
@@ -1297,3 +1313,132 @@ It was held by the Magistrate, Bench clerk / Reader and Typist in Kerala and Guj
 ### From bulk-filing.md §2
 
 > | `BLK-08` | **[OWNER]** How far the cases of a batch can move apart is left to design and engineering. The aim is the simplest approach: as little to build, and as few edge cases, as possible, even where that gives the filer less freedom. Every restriction must have a reason. For example, until a case is filed it is still the filer's to change, so there is no reason to let it be removed from the batch before it is signed but not after. The approach has to answer:<br>• whether some cases can go on to the next step while others stay behind;<br>• whether some cases can be filed while the rest stay as drafts;<br>• whether a case can be edited while others of the batch are already filed;<br>• whether a case, or every case, can be removed from a batch, and what then happens to the case and to the batch.<br>*Suggested approach: the batch moves through the steps together, going on once every case is ready. Until it is filed, a case can be removed at any step, which deletes it; the filer can file it on its own or in a new batch. Removing the last case deletes the batch. Signing, the oath and payment cover every case, and the cases are filed together. This keeps one step per batch, so cases signed at different times, partly paid batches and filed cases sitting beside drafts cannot arise. The prototype instead lets each case move on its own.* |
+
+---
+
+## Court-side items from the prototype (navigation.md `NAV-53`, `NAV-63`, `NAV-64`, `NAV-70`–`NAV-76`)
+
+**Dropped 2026-12-09.** The first draft of the court-side items came from the prototype. They were replaced by the owner's list of 13 November 2026.
+
+**Now:** [`navigation.md`](navigation.md) §3.1 (`NAV-51`, `NAV-61`, `NAV-66`–`NAV-69`) and `RGS-02`.
+
+### From navigation.md §3.1
+
+> | `NAV-53` | **Registers** | Everyone `[DERIVED]` | The court's registers (§3.4). |
+> | `NAV-63` | **Schedule hearing** | Next hearing setter `[DERIVED]` | Cases waiting for a hearing date. Shows the number waiting. Scheduling is in [`scheduling-product.md`](../../scheduling/scheduling-product.md). |
+> | `NAV-64` | **Configurations** | `[GAP]` | The court's order templates ([`order-generation.md`](order-generation.md) §5.1). |
+> | `NAV-70` | **Sign orders** | Orders are signed from Pending orders ([`order-generation.md`](order-generation.md) `SGN-02`); a separate list may not be needed. |
+> | `NAV-71` | **Sign bail bonds** | [`bail-bond.md`](bail-bond.md) is not started. |
+> | `NAV-72` | **Sign forms** | No PRD says what forms the court signs. |
+> | `NAV-73` | **Sign witness deposition** | No PRD covers depositions; the Feature List has the deposition workflow after launch. |
+> | `NAV-74` | **Sign evidence** | Marking evidence is an order ([`evidence-marking.md`](evidence-marking.md) `EVM-26`); a separate list may not be needed. |
+> | `NAV-75` | **Approve copy application** | No PRD covers certified copies; the Feature List has them after launch. |
+> | `NAV-76` | **Bulk reschedule hearings** | The Feature List has bulk rescheduling after launch. |
+
+---
+
+## Sending the case to CIS only at Register (cis-integration.md `CIF-22`, step 2)
+
+**Dropped 2026-12-09.** Holding the case back from CIS until Register, so the local-language text could be typed in first, would mean backdating the case in CIS.
+
+**Now:** the case always goes to CIS when it is submitted. If CIS requires the local-language text, DRISTI fills it in itself and it is corrected at Register; only if that cannot be done is it collected in e-filing ([`cis-integration.md`](cis-integration.md) `CIF-22`).
+
+### From cis-integration.md §3.1
+
+> (2) If it does, check whether DRISTI can send the case to CIS at Register instead of when it is submitted, once the text has been typed in (`CIF-64`). […] If step 2 is taken, the parts of this document that say DRISTI sends the case to CIS when it is submitted (`CIS-01`, `CIS-12`, `CIS-22` and §2), and case-numbers `CNO-14a` and `CNO-14b`, change to match
+
+---
+
+## When the navigation panel is hidden, and hiding is not a permission (navigation.md `NAV-01`, `NAV-03`)
+
+**Dropped 2026-12-10.** `NAV-01` described screen behaviour, not a requirement. `NAV-03` came from the prototype; each PRD owns the checks on its own actions.
+
+### From navigation.md §1
+
+> | `NAV-01` | The navigation panel is shown on every screen of the signed-in app, except inside a flow that takes the whole screen. On the citizen side, filing a case, and acting on a pending task, are such flows; on the court side, the order screen is. |
+> | `NAV-03` | Hiding an item from the navigation panel is not a permission. Every action is checked server-side against the person's profile or roles, as the PRD that owns it sets. |
+
+---
+
+## The navigation panel is the same in every state (navigation.md `NAV-05`)
+
+**Dropped 2026-12-10.** Not needed: the rows that differ by state say so.
+
+### From navigation.md §1
+
+> | `NAV-05` | The navigation panel is the same in every state, except where a row in §2.2 or §3.1 names a state. Labels follow the state's terms ([`state-configuration.md`](state-configuration.md)). |
+
+---
+
+## A clerk's profile switch left open (navigation.md `NAV-12`)
+
+**Dropped 2026-12-10.** The owner decided a clerk also has a Litigant profile and can switch to it.
+
+**Now:** [`navigation.md`](navigation.md) `NAV-10`.
+
+### From navigation.md §2.1
+
+> | `NAV-12` | What a clerk can switch to is not decided (`Q-3`). |
+
+---
+
+## Vakalatnama list, and Settings as its own item (navigation.md `NAV-26`, `NAV-30`, `VKL-01`, `VKL-02`)
+
+**Dropped 2026-12-10.** Vakalatnama is not in this version; Settings is reached from Account.
+
+**Now:** [`navigation.md`](navigation.md) §5 Enhancements; `NAV-31`.
+
+### From navigation.md §2.2
+
+> | `NAV-26` | **Vakalatnama** | Every profile | The person's vakalatnamas (§2.7). |
+>
+> | `NAV-30` | **Settings** | Every profile | The person's settings (§2.8). |
+
+### From navigation.md §2.7
+
+> ### 2.7 Vakalatnama
+>
+> | ID | Requirement |
+> |---|---|
+> | `VKL-01` | The person sees every vakalatnama they have started, with its parties, the advocates on it and its status, and can start a new one. |
+> | `VKL-02` | A vakalatnama not yet filed can be discarded, after the person confirms. |
+>
+> `[GAP]` How a vakalatnama is made outside joining a case, and its statuses, are not in
+> any PRD; [`join-a-case.md`](join-a-case.md) covers the vakalatnama only within joining
+> (`Q-7`).
+
+### navigation.md — `CSL-07` (2026-12-10)
+
+`CSL-07` **Join a case** is offered from the list of cases ([`join-a-case.md`](join-a-case.md) §2b). Dropped: joining a case is reached from the navigation panel (`NAV-27`).
+
+### navigation.md — `STG-04` (2026-12-10)
+
+`STG-04` A person with the Litigant profile alone can ask for an advocate profile from Settings. Moved to navigation.md §5 Enhancements: not in this version, since the pending and rejected states are not worked out.
+
+### navigation.md — `SRC-02` court-side search (2026-12-10)
+
+`SRC-02` court-side search finds the screens the person can reach, by name. Not in this version: what court-side search finds has not been decided. Listed in navigation.md Enhancements.
+
+### navigation.md — `STG-07` (2026-12-10)
+
+`STG-07` While an advocate's request to change their details waits for approval, the advocate sees the values they asked for. Dropped: they do not need to see them. The rule that the request cannot be withdrawn, and only one can wait at a time, moved to `STG-17`.
+
+### navigation.md — `RGS-02` (2026-12-10)
+
+`RGS-02` The registers include an undated hearings register: the cases that have no next hearing date, from which the next hearing can be set. Dropped: the registers do not include it; those cases are reached from Schedule hearing (`NAV-69`), which will later move into the registers.
+
+### navigation.md — `NAV-77` (2026-12-10)
+
+`NAV-77` Dashboard as its own item, split from Dashboard and Registers, for holders of Dashboard viewer, after launch. Dropped: Dashboard and Registers stays one item (`NAV-51`), and both parts come after launch.
+
+### navigation.md — `ACS-14` (2026-12-10)
+
+`ACS-14` Priority: Any that apply: pending cognizance, accused in custody, stayed, time-bound, appeal or revision, process awaited. `[DERIVED]` from the prototype; confirm (`Q-11`). Dropped: cases have no priority.
+
+### navigation.md — `RGS-01` (2026-12-10)
+
+`RGS-01` The person sees the court's registers, each with its name and number of entries, and can open one. Dropped: the registers are not there at launch, and what they show is not worked out.
+
+### navigation.md — `Q-26` (2026-12-10)
+
+`Q-26` If email and SMS are both down, nobody can get a sign-in code. What is the person told? Removed from navigation.md: it is about signing in, not the navigation panel.
