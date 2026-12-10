@@ -459,8 +459,9 @@ def _evidence_set_errors(evidence):
 
 
 # The drawer has 15 days from service of the demand notice to pay (NI Act
-# s.138(c)); the cause of action arises when they run out (PRD JUR-9).
-PAYMENT_DAYS_AFTER_SERVICE = 15
+# s.138(c)); the cause of action arises the day after they run out: service
+# + 16 days (PRD JUR-9: served 25 Oct, cause of action 10 Nov).
+CAUSE_OF_ACTION_DAYS_AFTER_SERVICE = 16
 
 
 def _service_date(info):
@@ -491,26 +492,26 @@ def _earliest_service(evidence):
 
 
 def _cause_of_action_date(evidence):
-    """Return the cause of action (JUR-9): the earliest service + 15 days, as stored; or ``None``."""
+    """Return the cause of action (JUR-9): the earliest service + 16 days, as stored; or ``None``."""
     served = _earliest_service(evidence)
     if served is None:
         return None
-    return (served[0] + timedelta(days=PAYMENT_DAYS_AFTER_SERVICE)).isoformat()
+    return (served[0] + timedelta(days=CAUSE_OF_ACTION_DAYS_AFTER_SERVICE)).isoformat()
 
 
 def _cause_of_action_errors(sections, evidence):
-    """Refuse a cause of action date other than 15 days after the demand notice's service.
+    """Refuse a cause of action date other than 16 days after the demand notice's service.
 
-    The cause of action arises when the drawer's 15 days to pay run out, so it
-    is exactly that day: neither earlier nor later. The server keeps it so
-    (``derived_details``); this reports one written another way.
+    The cause of action arises the day after the drawer's 15 days to pay run
+    out, so it is exactly that day: neither earlier nor later. The server keeps
+    it so (``derived_details``); this reports one written another way.
     """
     arose = _date_of(sections.get("jurisdiction_limitation") or {}, "cause_of_action_date")
     served = _earliest_service(evidence)
     if arose is None or served is None:
         return []
     earliest, ordinal = served
-    expected = earliest + timedelta(days=PAYMENT_DAYS_AFTER_SERVICE)
+    expected = earliest + timedelta(days=CAUSE_OF_ACTION_DAYS_AFTER_SERVICE)
     if arose == expected:
         return []
     return [
@@ -518,7 +519,7 @@ def _cause_of_action_errors(sections, evidence):
             "jurisdiction_limitation",
             SchemaError(
                 "cause_of_action_date",
-                f"The cause of action date must be {PAYMENT_DAYS_AFTER_SERVICE} days after "
+                f"The cause of action date must be {CAUSE_OF_ACTION_DAYS_AFTER_SERVICE} days after "
                 f"the service of demand notice #{ordinal} on {earliest.isoformat()}: "
                 f"{expected.isoformat()}.",
                 "const",
@@ -563,7 +564,7 @@ CASE_TYPES = {
                             properties={"court": _text(), "case_number": _text()},
                         ),
                     },
-                    # Service of the demand notice + 15 days (PRD JUR-9): set
+                    # Service of the demand notice + 16 days (PRD JUR-9): set
                     # by the server, never by the filer.
                     "cause_of_action_date": _date(),
                     "complaint_filing_date": _date(),

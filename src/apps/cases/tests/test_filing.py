@@ -67,7 +67,7 @@ JURISDICTION = {
     "cheque_deposited_by_payee": False,
     "drawer_bank_police_station": "Ernakulam Central",
     "other_complaints_pending": False,
-    "cause_of_action_date": "2024-02-20",
+    "cause_of_action_date": "2024-02-21",
     "complaint_filing_date": "2024-03-05",
 }
 PRAYER = {
@@ -1180,8 +1180,8 @@ class TestValidate:
             evidence_info={**notice.evidence_info, key: "2024-01-30"}
         )
         if key == "delivery_date":
-            # 15 days after the new delivery, so only the notice is reported.
-            self.set_cause_of_action(draft, "2024-02-14")
+            # 16 days after the new delivery, so only the notice is reported.
+            self.set_cause_of_action(draft, "2024-02-15")
 
         body = validate(client, draft)
 
@@ -1367,18 +1367,18 @@ class TestValidate:
         assert fields_of(validate(client, draft)) == {"details.jurisdiction_limitation"}
 
     # The notice was delivered on 2024-02-05, so the cause of action is
-    # 2024-02-20 (PRD JUR-9).
+    # 2024-02-21 (PRD JUR-9).
     def set_cause_of_action(self, draft, day):
         section = {**JURISDICTION, "cause_of_action_date": day}
         ChequeBounceCase.objects.filter(case_id=draft).update(jurisdiction_limitation=section)
 
-    def test_a_cause_of_action_15_days_after_service_is_valid(self, client, draft, pdf):
+    def test_a_cause_of_action_16_days_after_service_is_valid(self, client, draft, pdf):
         make_complete_case(client, draft, pdf)
-        self.set_cause_of_action(draft, "2024-02-20")
+        self.set_cause_of_action(draft, "2024-02-21")
 
         assert validate(client, draft)["is_valid"] is True
 
-    @pytest.mark.parametrize("day", ["2024-02-21", "2024-02-19", "2024-02-05"])
+    @pytest.mark.parametrize("day", ["2024-02-22", "2024-02-20", "2024-02-05"])
     def test_any_other_cause_of_action_date_is_reported(self, client, draft, pdf, day):
         make_complete_case(client, draft, pdf)
         self.set_cause_of_action(draft, day)
@@ -1387,8 +1387,8 @@ class TestValidate:
             {
                 "field": "details.jurisdiction_limitation",
                 "message": (
-                    "cause_of_action_date: The cause of action date must be 15 days after the "
-                    "service of demand notice #1 on 2024-02-05: 2024-02-20."
+                    "cause_of_action_date: The cause of action date must be 16 days after the "
+                    "service of demand notice #1 on 2024-02-05: 2024-02-21."
                 ),
             }
         ]
@@ -1422,15 +1422,15 @@ class TestValidate:
 
         # The server moved the cause of action to the earlier service.
         jurisdiction = ChequeBounceCase.objects.get(case_id=draft).jurisdiction_limitation
-        assert jurisdiction["cause_of_action_date"] == "2024-02-17"
+        assert jurisdiction["cause_of_action_date"] == "2024-02-18"
         assert validate(client, draft)["is_valid"] is True
 
         # Written another way, a stale date is still reported.
-        self.set_cause_of_action(draft, "2024-02-20")
+        self.set_cause_of_action(draft, "2024-02-21")
         body = validate(client, draft)
         assert fields_of(body) == {"details.jurisdiction_limitation"}
         assert "demand notice #2 on 2024-02-02" in body["errors"][0]["message"]
-        assert body["errors"][0]["message"].endswith(": 2024-02-17.")
+        assert body["errors"][0]["message"].endswith(": 2024-02-18.")
 
     def test_other_users_cases_are_not_found(self, client, client_for, other_user, draft):
         add_complainant(client, draft)

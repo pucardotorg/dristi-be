@@ -399,14 +399,14 @@ class TestCauseOfAction:
         )
 
         assert response.status_code == 200
-        assert cause_of_action(filing["case"]) == "2024-02-25"
+        assert cause_of_action(filing["case"]) == "2024-02-26"
         # Announced on its own field, so a flag on it is answered.
         assert [
             (kwargs["field_ref"], kwargs["section"], kwargs["old"], kwargs["new"])
             for _, kwargs in sent
         ] == [
             ("LDN-6[0]", "LDN", "2024-02-05", "2024-02-10"),
-            ("JUR-9", None, "2024-02-20", "2024-02-25"),
+            ("JUR-9", None, "2024-02-21", "2024-02-26"),
         ]
 
     def test_a_stale_value_is_fixed_by_saving_the_section(self, client, filing, sent):
@@ -423,7 +423,7 @@ class TestCauseOfAction:
 
         # Not the filer's change, so not refused although JUR is not open.
         assert response.status_code == 200
-        assert cause_of_action(filing["case"]) == "2024-02-20"
+        assert cause_of_action(filing["case"]) == "2024-02-21"
         assert [(kwargs["field_ref"], kwargs["section"]) for _, kwargs in sent] == [("JUR-9", None)]
 
 

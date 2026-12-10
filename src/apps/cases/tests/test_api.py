@@ -460,8 +460,8 @@ def put_section(client, case_id, section, data):
 
 
 def serve_notice(client, case_id):
-    """Add a demand notice delivered on 2024-02-06, so the cause of action is 2024-02-21."""
-    info = {**DEMAND_NOTICE_INFO, "delivery_date": "2024-02-06"}
+    """Add a demand notice delivered on 2024-02-05, so the cause of action is 2024-02-21."""
+    info = {**DEMAND_NOTICE_INFO, "delivery_date": "2024-02-05"}
     assert add_evidence(client, case_id, "LEGAL_DEMAND_NOTICE", info).status_code == 201
 
 
@@ -677,7 +677,7 @@ class TestDetails:
 
     def test_the_cause_of_action_follows_the_notice(self, client, draft):
         put_section(client, draft, "jurisdiction_limitation", JURISDICTION)
-        info = {**DEMAND_NOTICE_INFO, "delivery_date": "2024-02-06"}
+        info = {**DEMAND_NOTICE_INFO, "delivery_date": "2024-02-05"}
         notice = item_url(
             "case-evidence-detail",
             add_evidence(client, draft, "LEGAL_DEMAND_NOTICE", info).json()["case_evidence_id"],
@@ -688,12 +688,12 @@ class TestDetails:
             return section.get("cause_of_action_date")
 
         assert cause_of_action() == "2024-02-21"
-        info["delivery_date"] = "2024-02-10"
+        info["delivery_date"] = "2024-02-09"
         client.patch(notice, {"evidence_info": info}, format="json")
         assert cause_of_action() == "2024-02-25"
         # Returned undelivered: served on its return date.
         del info["delivery_date"]
-        info.update(is_delivered=False, return_date="2024-02-08", non_delivery_reason="REFUSED")
+        info.update(is_delivered=False, return_date="2024-02-07", non_delivery_reason="REFUSED")
         client.patch(notice, {"evidence_info": info}, format="json")
         assert cause_of_action() == "2024-02-23"
         client.delete(notice)
