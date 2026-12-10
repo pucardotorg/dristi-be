@@ -169,6 +169,9 @@ def test_withdraw_keeps_edited_auto_marked_dates(case, officer):
     statuses = {flag.target_ref: flag.status for flag in open_round(case).flags.all()}
     assert statuses["CHQ-8[0]"] == FlagStatus.DRAFT
     assert {statuses[flag.target_ref] for flag in rest} == {FlagStatus.WITHDRAWN}
+    # It stands on its own: no longer marked by the withdrawn source.
+    presented.refresh_from_db()
+    assert presented.auto_marked_by is None
 
 
 # Send back, correction and re-scrutiny (#4.3, #5, #4.5)

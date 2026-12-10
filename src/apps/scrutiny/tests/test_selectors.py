@@ -297,6 +297,18 @@ def test_history_tells_the_rounds(case, officer, filer):
     assert "Scrutiny started" in [entry["text"] for entry in filer_view["entries"]]
 
 
+def test_history_counts_a_date_kept_after_its_source_is_withdrawn(case, officer):
+    source, presented, *_ = draft_field(case, officer, "CHQ-1[0]")
+    flags.edit(case.pk, presented.pk, officer, note="Presentation date looks wrong too.")
+    flags.withdraw(case.pk, source.pk, officer)
+    rounds.send_back(case.pk, officer)
+
+    sent_back = next(e for e in selectors.history(case)["entries"] if e["kind"] == "SENT_BACK")
+
+    assert sent_back["text"] == "Sent back with 1 item · round 1"
+    assert [item["flag_id"] for item in sent_back["items"]] == [presented.pk]
+
+
 def _sent_back_answer(case):
     entry = next(e for e in selectors.history(case)["entries"] if e["kind"] == "SENT_BACK")
     return entry["items"][0]["answer"]
