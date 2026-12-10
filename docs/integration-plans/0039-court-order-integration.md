@@ -311,10 +311,10 @@ Response (`200`, any signed-in account; `{"establishments": []}` for someone wit
 | *Is this person an order drafter / data filler / next hearing setter / signer here?* | Yes | The courtroom's `actions`, by the table above |
 | Hearing roles (start, end, pass over, attendance) | Yes | Court actions `hearings.start`, `.pass_over`, `.end`, `.reorder`, `.set_next` and `.mark_attendance`, held per courtroom (spec 0029) |
 
-**Staging test users** need, per courtroom: the courtroom on their staff list, a court role there
-holding the order actions (`data/seed/example/court_roles.toml` seeds one per PRD role), and, until
-hearings moves to 0029, the hearing groups. An order data filler without the `ORDER_DATA_FILLER`
-group cannot mark the attendance an order needs before it is sent (`E14007`).
+**Staging test users** need, per courtroom: the courtroom on their staff list and a court role there
+holding the order and hearing actions (the state's titles, seeded from `data/seed/<state>/court_roles.toml`,
+for example Kerala's Bench clerk / Reader). An order data filler without `hearings.mark_attendance`
+cannot mark the attendance an order needs before it is sent (`E14007`).
 
 **What the frontend does:**
 

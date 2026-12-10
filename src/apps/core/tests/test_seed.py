@@ -621,13 +621,8 @@ class TestDirectoryAndFlags:
         }
         # The example state routes every case to its establishment (spec 0024 #2.5).
         assert routing.routed_establishment().code == "ERN_NI_COURT"
-        # The example scrutiny roles hold their PRD roles' actions (spec 0029 #10.1).
-        officer = CourtRole.objects.get(code="SCRUTINY_OFFICER", establishment__isnull=True)
-        assert set(officer.actions.values_list("action", flat=True)) == {
-            "scrutiny.flag",
-            "scrutiny.send_back",
-            "scrutiny.forward",
-        }
+        # Court roles are each state's titles, seeded from its own folder (spec 0040 #6.1).
+        assert not CourtRole.objects.exists()
         assert "skipped 0" in output
 
     def test_same_model_files_load_in_given_order(self, tmp_path):

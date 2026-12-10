@@ -2,7 +2,7 @@
 #
 # BAR_ID_APPROVER approves registration and bar-ID update requests
 # (dristi_requests/request_types.toml). Court roles are not groups: they are
-# court roles assigned per court (spec 0029, example/court_roles.toml).
+# court roles assigned per court (spec 0029, <state>/court_roles.toml).
 
 [seed]
 model = "auth.Group"

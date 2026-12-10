@@ -759,7 +759,7 @@ Each model is registered in `apps/core/seeding/specs.py` (`SeedSpec`):
 
 * Seeding is insert-only: a row that exists is left exactly as it is. A deployment that already has the catalogue changes a field, a message or a suggested purpose in admin; re-seeding never overwrites it.
 * `field_schema` is a TOML table (`[rows.field_schema]` / inline); no JSON text is needed. `preselect_from` is a list of strings.
-* Court roles are not seeded here: they are per environment ([`0029`](0029-court-roles.md) #11). `data/seed/example/court_roles.toml` has an example role for each PRD role of #2.1, holding its actions.
+* Court roles are not seeded here: they are per environment ([`0029`](0029-court-roles.md) #11). Each state's folder (`data/seed/<state>/court_roles.toml`, `court_role_actions.toml`) seeds its staff titles holding the actions of their PRD roles of #2.1.
 * A new item, type or rule is a new TOML row plus, for an item with a workflow, a handler. A test loads the directory with `--strict` and checks every seeded item with `has_workflow` has a handler, so a catalogue row cannot ship without one.
 * The session test database seeds `core/orders` with the other core folders (`src/conftest.py`).
 
