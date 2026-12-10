@@ -549,7 +549,7 @@ class TestCoreSeed:
     # Rows per model that the session seed (src/conftest.py) loads: the data
     # the old data migrations inserted.
     SESSION = {
-        Group: 4,
+        Group: 1,
         MessageTemplate: 13,
         OrderType: 5,
         OrderItemType: 23,
@@ -587,11 +587,11 @@ class TestCoreSeed:
         assert not any(model.objects.exists() for model in self.REST)
 
         output = run(str(CORE_DIR), "--strict")
-        assert "created 15, unchanged 83, skipped 0" in output
+        assert "created 15, unchanged 80, skipped 0" in output
         expected = {**self.SESSION, **self.REST}
         assert {m: m.objects.count() for m in expected} == expected
 
-        assert "created 0, unchanged 98, skipped 0" in run(str(CORE_DIR), "--strict")
+        assert "created 0, unchanged 95, skipped 0" in run(str(CORE_DIR), "--strict")
 
 
 def test_migrations_carry_no_data():
@@ -621,13 +621,8 @@ class TestDirectoryAndFlags:
         }
         # The example state routes every case to its establishment (spec 0024 #2.5).
         assert routing.routed_establishment().code == "ERN_NI_COURT"
-        # The example scrutiny roles hold their PRD roles' actions (spec 0029 #10.1).
-        officer = CourtRole.objects.get(code="SCRUTINY_OFFICER", establishment__isnull=True)
-        assert set(officer.actions.values_list("action", flat=True)) == {
-            "scrutiny.flag",
-            "scrutiny.send_back",
-            "scrutiny.forward",
-        }
+        # Court roles are each state's titles, seeded from its own folder (spec 0040 #6.1).
+        assert not CourtRole.objects.exists()
         assert "skipped 0" in output
 
     def test_same_model_files_load_in_given_order(self, tmp_path):

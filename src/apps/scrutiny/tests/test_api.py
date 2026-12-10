@@ -69,9 +69,11 @@ def test_scrutiny_list(case, officer):
     assert "meta" in body
 
 
-def test_lists_need_a_court_role(case, filer):
+def test_lists_need_a_court_role(case):
+    # A citizen never gets this far (users test_employees, the employee gate).
+    employee = User.objects.create_employee("+919800000103", "court-passphrase", name="Clerk")
     for path in ("/api/v1/scrutiny/cases/", "/api/v1/registration/cases/"):
-        response = client_for(filer).get(path)
+        response = client_for(employee).get(path)
         assert (response.status_code, error_codes(response)) == (403, {None: ["E09008"]})
 
 
@@ -106,7 +108,8 @@ def test_detail_carries_its_version(case, officer):
 
 
 def test_outsiders_are_told_the_case_does_not_exist(case, filer):
-    for path in (url(case), url(case, "history")):
+    # One case's routes are not employee-gated, so a citizen gets 404 too (0040 A-1).
+    for path in (url(case), url(case, "history"), registration_url(case)):
         response = client_for(filer).get(path)
         assert (response.status_code, error_codes(response)) == (404, {None: ["E00105"]})
 

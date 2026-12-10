@@ -109,10 +109,9 @@ seeded instead of shipped as data migrations:
   station's `police_district` (issue #250). A row's
   `additional_attributes` are rejected until their keys are defined, so this
   loads before other models whatever order the files are given in.
-- `core/auth/groups.toml` — `BAR_ID_APPROVER` and the placeholder court-role
-  groups hearings still reads (`HEARING_CONTROLLER`, `NEXT_HEARING_SETTER`,
-  `ORDER_DATA_FILLER`). Orders reads court roles assigned per courtroom
-  (spec 0029), not groups.
+- `core/auth/groups.toml` — `BAR_ID_APPROVER`. Court access is not groups:
+  scrutiny, orders and hearings read court roles assigned per court
+  (spec 0029).
 - `core/cms/` — the default page categories and placeholder pages.
 - `core/dristi_requests/` — the request types (lawyer bar update, advocate and
   clerk registration) and their approval steps.
@@ -232,18 +231,29 @@ mobile number, `courtroom` by code), then `organizations.RoleAssignment`
 the user's list first; the files load in that order. Seeding is insert-only:
 change roles and assignments in admin afterwards.
 
-`example/court_roles.toml` and `example/court_role_actions.toml` seed
-deployment-wide roles holding each PRD role's actions: `SCRUTINY_OFFICER` and
-`CASE_REGISTERER` (`apps/scrutiny/court_actions.py`), and `ORDER_DRAFTER`,
-`ORDER_DATA_FILLER`, `ORDER_SIGNER` and `NEXT_HEARING_SETTER`
-(`apps/orders/court_actions.py`, `apps/hearings/court_actions.py`). Assign the
-order roles at a courtroom: they apply there and in no other courtroom. Hearings
-still reads its placeholder groups (`core/auth/groups.toml`), so until it moves
-to court actions, someone who marks attendance or starts hearings needs the
-group too. They are
-examples, not any state's titles: a state's real roles are its staff titles
-(`court-roles.md` §3), which differ by state, so they belong in that state's
-folder (for example `kerala/`), not in `core/`.
+A state's court roles are its staff titles (`court-roles.md` §3), which differ
+by state, so they live in that state's folder, not in `core/` or `example/`.
+`kerala/`, `gujarat/` and `punjab_haryana/` each seed their titles
+(`court_roles.toml`) and each title's actions (`court_role_actions.toml`), from
+that state's §3 table. Only actions some app declares today are listed; a module
+that declares a PRD role's actions (process, evidence, A-Diary, application
+onboarding, account approval) adds them to these files in the same pull request
+(spec 0029 #3.4). Each deployment seeds its own folder:
+
+```sh
+python manage.py seed data/seed/kerala/court_roles.toml data/seed/kerala/court_role_actions.toml
+```
+
+Then assign the titles to staff in admin: the Scrutiny officer at the
+establishment, every other title at a courtroom on the person's list.
+
+The roles are deployment-wide, so a local stack seeds Kerala's next to
+`example/`, whose `ERN_NI_COURT` establishment and courtrooms they are then
+assigned at:
+
+```sh
+python manage.py seed data/seed/example/ data/seed/kerala/court_roles.toml data/seed/kerala/court_role_actions.toml
+```
 
 ### Where filed cases go
 

@@ -1,0 +1,167 @@
+# The actions of Gujarat's court roles (court_roles.toml), each title's PRD roles
+# from PRDs/court-roles.md §3.2 expanded to the actions declared today in
+# apps/scrutiny, apps/orders and apps/hearings court_actions.py (spec 0029 #3.3).
+#
+# Not seeded until their modules declare actions: Application onboarder,
+# Envelope receiver, Process signer, Process dispatcher, Process reporter,
+# Evidence marker, A-Diary editor, A-Diary signer and Account approver. Those
+# modules add them here in the pull request that declares them (spec 0029 #3.4).
+
+[seed]
+model = "organizations.CourtRoleAction"
+
+# MAGISTRATE: Case registerer
+[[rows]]
+role = "MAGISTRATE"
+action = "registration.register"
+
+[[rows]]
+role = "MAGISTRATE"
+action = "registration.send_back"
+
+# MAGISTRATE: Order drafter
+[[rows]]
+role = "MAGISTRATE"
+action = "orders.edit_text"
+
+[[rows]]
+role = "MAGISTRATE"
+action = "orders.send_for_signing"
+
+[[rows]]
+role = "MAGISTRATE"
+action = "orders.move_to_draft"
+
+[[rows]]
+role = "MAGISTRATE"
+action = "orders.discard_draft"
+
+# MAGISTRATE: Next hearing setter
+[[rows]]
+role = "MAGISTRATE"
+action = "hearings.set_next"
+
+# MAGISTRATE: Order signer
+[[rows]]
+role = "MAGISTRATE"
+action = "orders.sign"
+
+# MAGISTRATE: Hearing controller
+[[rows]]
+role = "MAGISTRATE"
+action = "hearings.start"
+
+[[rows]]
+role = "MAGISTRATE"
+action = "hearings.pass_over"
+
+[[rows]]
+role = "MAGISTRATE"
+action = "hearings.end"
+
+[[rows]]
+role = "MAGISTRATE"
+action = "hearings.reorder"
+
+# SCRUTINY_OFFICER: Scrutiny officer
+[[rows]]
+role = "SCRUTINY_OFFICER"
+action = "scrutiny.flag"
+
+[[rows]]
+role = "SCRUTINY_OFFICER"
+action = "scrutiny.send_back"
+
+[[rows]]
+role = "SCRUTINY_OFFICER"
+action = "scrutiny.forward"
+
+# BENCH_CLERK: Order drafter
+[[rows]]
+role = "BENCH_CLERK"
+action = "orders.edit_text"
+
+[[rows]]
+role = "BENCH_CLERK"
+action = "orders.send_for_signing"
+
+[[rows]]
+role = "BENCH_CLERK"
+action = "orders.move_to_draft"
+
+[[rows]]
+role = "BENCH_CLERK"
+action = "orders.discard_draft"
+
+# BENCH_CLERK: Order data filler
+[[rows]]
+role = "BENCH_CLERK"
+action = "orders.fill_data"
+
+[[rows]]
+role = "BENCH_CLERK"
+action = "orders.mark_data_complete"
+
+[[rows]]
+role = "BENCH_CLERK"
+action = "orders.reopen_data"
+
+[[rows]]
+role = "BENCH_CLERK"
+action = "hearings.mark_attendance"
+
+# BENCH_CLERK: Next hearing setter
+[[rows]]
+role = "BENCH_CLERK"
+action = "hearings.set_next"
+
+# BENCH_CLERK: Hearing controller
+[[rows]]
+role = "BENCH_CLERK"
+action = "hearings.start"
+
+[[rows]]
+role = "BENCH_CLERK"
+action = "hearings.pass_over"
+
+[[rows]]
+role = "BENCH_CLERK"
+action = "hearings.end"
+
+[[rows]]
+role = "BENCH_CLERK"
+action = "hearings.reorder"
+
+# TYPIST: Order drafter
+[[rows]]
+role = "TYPIST"
+action = "orders.edit_text"
+
+[[rows]]
+role = "TYPIST"
+action = "orders.send_for_signing"
+
+[[rows]]
+role = "TYPIST"
+action = "orders.move_to_draft"
+
+[[rows]]
+role = "TYPIST"
+action = "orders.discard_draft"
+
+# TYPIST: Order data filler
+[[rows]]
+role = "TYPIST"
+action = "orders.fill_data"
+
+[[rows]]
+role = "TYPIST"
+action = "orders.mark_data_complete"
+
+[[rows]]
+role = "TYPIST"
+action = "orders.reopen_data"
+
+[[rows]]
+role = "TYPIST"
+action = "hearings.mark_attendance"

@@ -1,11 +1,9 @@
 """Builders for the orders tests."""
 
-from itertools import count
-
 from apps.hearings import court_actions as hearing_actions
-from apps.hearings.enums import HearingRole
 from apps.hearings.services import courtroom as hearing_courtroom
 from apps.hearings.tests.factories import (  # noqa: F401  (re-exported)
+    CONTROLLER,
     TODAY,
     code,
     field,
@@ -15,9 +13,8 @@ from apps.hearings.tests.factories import (  # noqa: F401  (re-exported)
     make_user,
     schedule,
 )
+from apps.hearings.tests.factories import make_staff as make_court_staff
 from apps.orders import court_actions
-from apps.organizations import services as court_services
-from apps.organizations.tests.court_factories import assign, make_employee, make_role
 
 # The PRD roles the tests give people, each as the court actions it bundles (spec 0029 #4).
 DRAFTER = "ORDER_DRAFTER"
@@ -26,36 +23,26 @@ SETTER = "NEXT_HEARING_SETTER"
 SIGNER = "ORDER_SIGNER"
 ROLE_ACTIONS = {
     DRAFTER: court_actions.DRAFTER,
-    FILLER: court_actions.DATA_FILLER,
+    FILLER: (*court_actions.DATA_FILLER, hearing_actions.MARK_ATTENDANCE),
     SETTER: (hearing_actions.SET_NEXT,),
     SIGNER: (court_actions.SIGN,),
+    CONTROLLER: hearing_actions.CONTROLLER,
 }
-_roles = count(1)
 
 
 def all_roles():
-    """Every role an order action needs, plus the hearing controller."""
-    return (*ROLE_ACTIONS, HearingRole.HEARING_CONTROLLER.value)
+    """Every role an order action needs, and the hearing controller."""
+    return tuple(ROLE_ACTIONS)
 
 
 def make_staff(*roles, court, name="User"):
     """Return an account on ``court``'s list holding ``roles`` there and nowhere else.
 
-    ``court`` may be a tuple of courtrooms, for someone on several lists. Order
-    actions come from a court role assigned at each (spec 0029). The hearing roles
-    among ``roles`` are also given as the placeholder groups that ``apps.hearings``
-    still reads, so the same person can start a hearing or mark the roll.
+    ``court`` may be a tuple of courtrooms, for someone on several lists. Every
+    role, the hearing controller's included, is court actions held through a
+    court role assigned at each courtroom (spec 0029).
     """
-    user = make_user(*(role for role in roles if role in HearingRole.values), name=name)
-    make_employee(user)
-    actions = [action for role in roles for action in ROLE_ACTIONS.get(role, ())]
-    role = make_role(f"ORDERS_TEST_{next(_roles)}", actions) if actions else None
-    for courtroom in court if isinstance(court, tuple) else (court,):
-        if role is None:
-            court_services.assign_courtroom(user, courtroom, actor=None)
-        else:
-            assign(user, courtroom, role)
-    return user
+    return make_court_staff(*roles, court=court, name=name, role_actions=ROLE_ACTIONS)
 
 
 def started_hearing(case, controller, date=TODAY, purpose="APPEARANCE"):

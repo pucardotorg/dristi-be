@@ -243,7 +243,7 @@ that is blocked.
 
 | ID | What | Why | Owner | Blocks |
 | --- | --- | --- | --- | --- |
-| B1 | **Order roles per courtroom. Solved for orders** (§3.1). `GET court-roles/me/` (spec 0029 #9.2) returns the caller's establishments and courtrooms, and each courtroom's `actions` now carry the order actions the caller holds there (`orders.*`, `hearings.set_next`). Courtroom `id` is the `court` the order endpoints take, and orders checks the same actions at the order's courtroom (`apps/orders/court_actions.py`, `permissions.py`). **Still open:** hearings' own endpoints (attendance, start, end, pass over) read Django groups (`hearings/ports.py`), not court actions | Every list takes `court`, and choices made before an order exists need the actions (§3.1) | Backend (hearings part) | Nothing in orders. On staging, H3 attendance and the 0023 board still need the hearing groups |
+| B1 | **Order roles per courtroom. Solved for orders** (§3.1). `GET court-roles/me/` (spec 0029 #9.2) returns the caller's establishments and courtrooms, and each courtroom's `actions` now carry the order actions the caller holds there (`orders.*`, `hearings.set_next`). Courtroom `id` is the `court` the order endpoints take, and orders checks the same actions at the order's courtroom (`apps/orders/court_actions.py`, `permissions.py`). Hearings' own endpoints (attendance, start, end, pass over, reorder) check court actions at the hearing's courtroom too (`hearings.*`, `apps/hearings/court_actions.py`) | Every list takes `court`, and choices made before an order exists need the actions (§3.1) | Done | Nothing. Give staff the `HEARING_CONTROLLER` role (or a state's equivalent) at their courtroom for the board |
 | B2 | **0023 hearings integration on the frontend.** The hearings backend is done. The frontend integration starts shortly, and until it lands the board, `started_at`, `order_id`, attendance, calendar, purposes and Next case stay on sandbox data (`hearing-session.ts`) | Hearing orders are keyed by real hearing UUIDs, so S1, S2 and the hearing parts of P4 and P6 must run on the real board | Frontend (in progress) | P4, P6 (hearing parts). Plan those PRs after, or alongside, the hearings integration |
 | B3 | **Case file for court staff.** `GET cases/{id}/documents/` serves the case's filer only (`services.get_case`) | S2 *Case file* tab and *Link* need the document ids that O7 accepts | Backend | linking documents (P4). Until then the side panel shows "not connected yet" |
 | B4 | **Downloading a signed order PDF.** No endpoint serves `signed_file_id` or `roznama_file_id` (`apps.files` has no URLs). Proposed: `GET orders/{id}/pdf/` (signed order) and `GET orders/{id}/roznama/pdf/`, with the same visibility as O2 | S9 *View order* / *Download*, and the S6 signed view | Backend | P8 |
@@ -309,12 +309,12 @@ Response (`200`, any signed-in account; `{"establishments": []}` for someone wit
 | The `court` id for O23, O24, O26, O27, O33 and the board | Yes | `establishments[].courtrooms[].id` |
 | A courtroom picker when someone works in several | Yes | The same list |
 | *Is this person an order drafter / data filler / next hearing setter / signer here?* | Yes | The courtroom's `actions`, by the table above |
-| Hearing roles (start, end, pass over, attendance) | **No** | Hearings still reads the `HEARING_CONTROLLER`, `NEXT_HEARING_SETTER` and `ORDER_DATA_FILLER` groups (`hearings/ports.py`) until it moves to 0029 |
+| Hearing roles (start, end, pass over, attendance) | Yes | Court actions `hearings.start`, `.pass_over`, `.end`, `.reorder`, `.set_next` and `.mark_attendance`, held per courtroom (spec 0029) |
 
-**Staging test users** need, per courtroom: the courtroom on their staff list, a court role there
-holding the order actions (`data/seed/example/court_roles.toml` seeds one per PRD role), and, until
-hearings moves to 0029, the hearing groups. An order data filler without the `ORDER_DATA_FILLER`
-group cannot mark the attendance an order needs before it is sent (`E14007`).
+**Staging test users** need, per courtroom: the courtroom on their staff list and a court role there
+holding the order and hearing actions (the state's titles, seeded from `data/seed/<state>/court_roles.toml`,
+for example Kerala's Bench clerk / Reader). An order data filler without `hearings.mark_attendance`
+cannot mark the attendance an order needs before it is sent (`E14007`).
 
 **What the frontend does:**
 

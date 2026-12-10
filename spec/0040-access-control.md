@@ -110,6 +110,13 @@ Every endpoint runs `REST_FRAMEWORK["DEFAULT_PERMISSION_CLASSES"]` in this order
 3. not awaiting approval (advocate or clerk PENDING/REJECTED, `REG-24`);
 4. current terms accepted (`E01007`).
 
+**Court collections add one gate.** Lists and other collection routes only
+court staff use (scrutiny and registration lists, the hearings board, a court's
+calendar) add `IsCourtEmployee` (`User.is_employee`, spec 0042) after these
+through `EmployeeOnlyMixin`: a citizen gets `403 E01016` before any court
+lookup. One entity's routes do not add it, so an outsider is still told the
+entity does not exist (A-1), citizen or employee alike.
+
 An endpoint opts out only for a reason written next to the opt-out, in its
 module's access table (#5.2). The allowed kinds of opt-out are:
 

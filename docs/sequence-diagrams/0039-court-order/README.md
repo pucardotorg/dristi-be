@@ -46,7 +46,7 @@ These follow the content conventions of the 0023 hearings and 0024 scrutiny diag
   | Next hearing setter | `hearings.set_next` |
   | Order signer | `orders.sign` |
 
-  Reading a courtroom's orders needs no action: the courtroom must be on the person's staff list (`REG-35`). Hearings' own endpoints (attendance, start, end, pass over) still read the Django groups of `hearings/ports.py`, so an order data filler who marks attendance also needs the `ORDER_DATA_FILLER` group.
+  Reading a courtroom's orders needs no action: the courtroom must be on the person's staff list (`REG-35`). Hearings' own endpoints (attendance, start, end, pass over) check court actions the same way: marking attendance is `hearings.mark_attendance`, which the order data filler role holds.
 
 - `Frontend` and `Backend (orders)` are the main participants. `Backend (hearings)` is the 0023 module, called in-process by orders or over HTTP by the screen. Other modules (`E-sign module`, `Files`, `Worker`) appear only where they matter.
 - A `FRONTEND:` note marks a place where the prototype screen differs from the API. The prototype calls no API today: every action writes browser storage.

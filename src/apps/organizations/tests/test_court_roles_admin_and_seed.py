@@ -4,6 +4,7 @@ import tempfile
 from io import StringIO
 from pathlib import Path
 
+from django.conf import settings
 from django.core.management import call_command
 from django.test import TestCase
 from django.urls import reverse
@@ -365,3 +366,34 @@ role = "BENCH_CLERK.SEED_EST"
         self.assertEqual(list(own.actions.values_list("action", flat=True)), ["testing.edit"])
         assignment = RoleAssignment.objects.get(user=user)
         self.assertEqual(assignment.role, own)
+
+
+class StateCourtRoleSeedTests(TestCase):
+    """Each state's titles seed from its folder with only declared actions (spec 0040 #6.1)."""
+
+    SEED_DIR = settings.BASE_DIR.parent / "data" / "seed"
+    # Rows per state: titles, then title actions (PRDs/court-roles.md §3).
+    STATES = {"kerala": (4, 37), "gujarat": (4, 36), "punjab_haryana": (6, 41)}
+
+    def seed(self, state):
+        folder = self.SEED_DIR / state
+        out = StringIO()
+        call_command(
+            "seed",
+            str(folder / "court_roles.toml"),
+            str(folder / "court_role_actions.toml"),
+            "--strict",
+            stdout=out,
+        )
+        return out.getvalue()
+
+    def test_every_state_seeds_strictly(self):
+        for state, (roles, role_actions) in self.STATES.items():
+            with self.subTest(state=state):
+                self.assertIn(
+                    f"created {roles + role_actions}, unchanged 0, skipped 0", self.seed(state)
+                )
+                self.assertEqual(CourtRole.objects.count(), roles)
+                self.assertEqual(CourtRoleAction.objects.count(), role_actions)
+                CourtRoleAction.objects.all().delete()
+                CourtRole.objects.all().delete()
