@@ -1,5 +1,6 @@
 """Tests for messaging senders and backends."""
 
+import json
 from unittest.mock import patch
 
 import requests
@@ -134,6 +135,9 @@ class DummySMSBackendTests(TestCase):
         )
         self.assertTrue(provider_id)
         payload = mock_post.call_args.kwargs["json"]
+        # Google Chat incoming-webhook shape: a single "text" field.
+        self.assertEqual(set(payload), {"text"})
+        payload = json.loads(payload["text"])
         self.assertEqual(payload["phone_number"], "+1234567890")
         self.assertEqual(payload["message"], "Hello")
         self.assertEqual(payload["message_key"], "CASE_FILING_SUBMITTED")
@@ -186,6 +190,50 @@ class DummySMSBackendTests(TestCase):
                     body="Hello",
                 )
             )
+
+    @override_settings(
+        MESSAGING_BACKENDS={"sms": "apps.messaging.senders.sms.DummySMSBackend"},
+        MESSAGING_DUMMY_SMS_ENDPOINT="https://example.com/sms?key=SECRET_KEY&token=SECRET_TOKEN",
+    )
+    @patch("apps.messaging.senders.sms.requests.post")
+    def test_http_error_does_not_leak_endpoint(self, mock_post):
+        response = requests.Response()
+        response.status_code = 429
+        response.url = "https://example.com/sms?key=SECRET_KEY&token=SECRET_TOKEN"
+        mock_post.return_value = response
+        sender = get_backend("sms")
+        with self.assertRaises(MessageSendError) as ctx:
+            sender.send(
+                RenderedMessage(
+                    message_type="sms",
+                    recipient={"phone_number": "+1234567890"},
+                    subject="",
+                    body="Hello",
+                )
+            )
+        self.assertIn("429", str(ctx.exception))
+        self.assertNotIn("SECRET", str(ctx.exception))
+
+    @override_settings(
+        MESSAGING_BACKENDS={"sms": "apps.messaging.senders.sms.DummySMSBackend"},
+        MESSAGING_DUMMY_SMS_ENDPOINT="https://example.com/sms?key=SECRET_KEY&token=SECRET_TOKEN",
+    )
+    @patch("apps.messaging.senders.sms.requests.post")
+    def test_connection_error_does_not_leak_endpoint(self, mock_post):
+        mock_post.side_effect = requests.ConnectionError(
+            "Max retries exceeded with url: /sms?key=SECRET_KEY&token=SECRET_TOKEN"
+        )
+        sender = get_backend("sms")
+        with self.assertRaises(MessageSendError) as ctx:
+            sender.send(
+                RenderedMessage(
+                    message_type="sms",
+                    recipient={"phone_number": "+1234567890"},
+                    subject="",
+                    body="Hello",
+                )
+            )
+        self.assertNotIn("SECRET", str(ctx.exception))
 
 
 class SMTPEmailBackendTests(TestCase):

@@ -57,6 +57,14 @@ class DummySMSBackend(SMSSender):
                 timeout=getattr(settings, "MESSAGING_DUMMY_SMS_TIMEOUT", 30),
             )
             response.raise_for_status()
+        except requests.HTTPError as exc:
+            # str(exc) embeds the endpoint URL, which can carry credentials
+            # (e.g. a Google Chat webhook's key/token); report the status only.
+            raise MessageSendError(
+                f"SMS delivery failed: HTTP {exc.response.status_code}"
+                if exc.response is not None
+                else "SMS delivery failed: HTTP error"
+            ) from exc
         except requests.RequestException as exc:
-            raise MessageSendError(f"SMS delivery failed: {exc}") from exc
+            raise MessageSendError(f"SMS delivery failed: {type(exc).__name__}") from exc
         return provider_message_id
