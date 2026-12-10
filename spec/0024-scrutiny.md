@@ -404,9 +404,9 @@ cases go in admin, without a release.
   failure, or a code that is not an active court establishment refuses the
   submission (`503 E09019`), rolled back, the case left in `PENDING_PAYMENT`.
 * **Startup checks** (`check --database`): `scrutiny.W002` no binding;
-  `E003` the rule names no active establishment; `W003` hearings'
-  `SCRUTINY_ESTABLISHMENT_ID` names another establishment (hearings scopes its
-  roles by it until it moves to court roles).
+  `E003` the rule names no active establishment. `W003` (hearings'
+  `SCRUTINY_ESTABLISHMENT_ID` naming another establishment) is retired: hearings
+  reads court roles per courtroom (#345).
 
 Who may act at the establishment is decided by court roles (spec 0029 #10.1).
 
