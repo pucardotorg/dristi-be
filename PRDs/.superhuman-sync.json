@@ -17,7 +17,7 @@
       "contentHash": "125a39e2633e",
       "pageUpdatedAt": 1796373537.644,
       "calloutElementId": "cl-sUwstgBvn-",
-      "note": "2026-11-10: patched in place (table cells and text blocks), no rebuild; sections hashes not recomputed. 2026-11-17 v50.16: Status line, callout and DCM-12 cells (grid-TpBE7PtM6j) patched in place. 2026-11-18 v50.17: Status line, callout, §5 police-station sentence, §8 persons-responsible line (new block), §20.2 batch 21 patched; ACC-3 row deleted and ACC-14 cell updated (grid-FAAg6kHyer); WIT-8 row added (grid-s22EreNnJR). 2026-11-19: patched in place to v50.19 (ACC-6/7, ACC-16/17, JUR-7/8, missing contacts, batch 22). Hash is of the committed file; the working copy also holds uncommitted PSS Act edits (v50.18) from another session, not synced. 2026-11-23: NOT synced. The page was edited on 2026-11-19 20:36 IST by Ashish Yadav (ashish.y@beehyv.com), after the last recorded sync; local is at v50.33 (PSS Act scope, LIT-2/LIT-17, date and IFSC validations, Visible-when wording, tooltips, JUR-9/11, synopsis field IDs). Resolve with the owner before overwriting. 2026-11-23 (later): owner approved overwriting Ashish Yadav's 2026-11-19 page edit. Patched in place to v50.33: status line and callout (v50.18 entry added too), §1 scope, CHQ-11, §11 delay paragraph, §14 natively-digital paragraph, §16.1 printed labels rebuilt as new blocks; cells changed in the LIT, ADV, ACC, CHQ, LDN, JUR, DCM-5 and SYN grids (single-code cells written as plain text, since one code mark is stored literally). `sections` not recorded. 2026-11-27: patched in place to v50.34 (Status line, callout, PRY-1 Type cell in grid-UGBc7eKxqI). 2026-11-28: patched in place to v50.36 (status, callout, §16.4 rows 1.2/1.3/2.1–2.4/3.2, §16.8 ACC-14…23 row, §16.9 link/case table/what-to-look-at, §20.2 batch 23). 2026-12-01: patched in place to v50.37 (status, callout, §16.5 cover row in grid-cwdaKe_cJN, §16.8 row in grid-6YdSR6hTWf). 2026-12-03: owner approved overwriting the page edit of 2026-12-02. Patched in place to v50.47 from the committed file, which leaves out the JUR-9 +16 days change (v50.38, v50.40, Q-7, legal basis paragraph): that stays uncommitted in the working copy, not synced. Cells: LIT-17, ACC-4/13/23, CHQ-10, LDN-1/1a/3/8, JUR-5/6a, WIT-8, Q-1; rows added: SYN-2a (appended at the end of the SYN table, not after SYN-1/2), Q-8; status, callout, §15 note, batch 17. 2026-12-04: rebuilt at v50.59 (owner approved clearing the page; comments lost). Callout kept (cl-sUwstgBvn-); three live views re-created in §20.1. Section elementIds are each chunk's first block.",
+      "note": "2026-11-10: patched in place (table cells and text blocks), no rebuild; sections hashes not recomputed. 2026-11-17 v50.16: Status line, callout and DCM-12 cells (grid-TpBE7PtM6j) patched in place. 2026-11-18 v50.17: Status line, callout, §5 police-station sentence, §8 persons-responsible line (new block), §20.2 batch 21 patched; ACC-3 row deleted and ACC-14 cell updated (grid-FAAg6kHyer); WIT-8 row added (grid-s22EreNnJR). 2026-11-19: patched in place to v50.19 (ACC-6/7, ACC-16/17, JUR-7/8, missing contacts, batch 22). Hash is of the committed file; the working copy also holds uncommitted PSS Act edits (v50.18) from another session, not synced. 2026-11-23: NOT synced. The page was edited on 2026-11-19 20:36 IST by Ashish Yadav (ashish.y@beehyv.com), after the last recorded sync; local is at v50.33 (PSS Act scope, LIT-2/LIT-17, date and IFSC validations, Visible-when wording, tooltips, JUR-9/11, synopsis field IDs). Resolve with the owner before overwriting. 2026-11-23 (later): owner approved overwriting Ashish Yadav's 2026-11-19 page edit. Patched in place to v50.33: status line and callout (v50.18 entry added too), §1 scope, CHQ-11, §11 delay paragraph, §14 natively-digital paragraph, §16.1 printed labels rebuilt as new blocks; cells changed in the LIT, ADV, ACC, CHQ, LDN, JUR, DCM-5 and SYN grids (single-code cells written as plain text, since one code mark is stored literally). `sections` not recorded. 2026-11-27: patched in place to v50.34 (Status line, callout, PRY-1 Type cell in grid-UGBc7eKxqI). 2026-11-28: patched in place to v50.36 (status, callout, §16.4 rows 1.2/1.3/2.1–2.4/3.2, §16.8 ACC-14…23 row, §16.9 link/case table/what-to-look-at, §20.2 batch 23). 2026-12-01: patched in place to v50.37 (status, callout, §16.5 cover row in grid-cwdaKe_cJN, §16.8 row in grid-6YdSR6hTWf). 2026-12-03: owner approved overwriting the page edit of 2026-12-02. Patched in place to v50.47 from the committed file, which leaves out the JUR-9 +16 days change (v50.38, v50.40, Q-7, legal basis paragraph): that stays uncommitted in the working copy, not synced. Cells: LIT-17, ACC-4/13/23, CHQ-10, LDN-1/1a/3/8, JUR-5/6a, WIT-8, Q-1; rows added: SYN-2a (appended at the end of the SYN table, not after SYN-1/2), Q-8; status, callout, §15 note, batch 17. 2026-12-04: rebuilt at v50.59 (owner approved clearing the page; comments lost). Callout kept (cl-sUwstgBvn-); three live views re-created in §20.1. Section elementIds are each chunk's first block. 2026-12-10: NOT synced. Page updatedAt 1796390658.077 (Anshumanth Rao, 2026-12-04 18:54 IST) is later than the recorded pageUpdatedAt 1796373537.644 (2026-12-04 14:08 IST), so the page may hold an unrecorded edit; local changed too (v50.59 -> committed c0fa70e, change log moved to the end). Resolve with the owner before overwriting.",
       "sections": [
         {
           "key": "# E-Filing",
@@ -224,7 +224,8 @@
           "elementId": "cl-CyJUc2e9eV",
           "hash": "8d5c63d8bd8a"
         }
-      ]
+      ],
+      "pageDirty": true
     },
     "case-numbers.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-w5J9rG6X75",
@@ -990,32 +991,42 @@
     "court-roles.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-QZMTyidPZD",
       "title": "Court Roles",
-      "contentHash": "920127aacfd5",
-      "pageUpdatedAt": 1795792881.711,
-      "calloutElementId": "cl-F9ItCYdmYV",
+      "contentHash": "3904c62de9bf",
+      "pageUpdatedAt": 1796910399.134,
+      "calloutElementId": "cl-a7WHyy1EY-",
       "sections": [
         {
           "key": "# Court roles",
           "elementId": "cl-XCC5WlGTMz",
-          "hash": "2913614b50b3"
+          "hash": "db20932b5ced"
         },
         {
           "key": "## 1. How roles work",
           "elementId": "cl-FOWR_QPYdx",
-          "hash": "cc19d48e90e2"
+          "hash": "41614dd2942a"
         },
         {
           "key": "## 2. The roles",
           "elementId": "cl-7H8w9i70dP",
-          "hash": "d93b964bffa7"
+          "hash": "7aa0dafa303b"
         },
         {
           "key": "## 3. Who holds which role, by state",
           "elementId": "cl-QNDZq8RlBI",
-          "hash": "41f457719d9b"
+          "hash": "c978b49b5007"
+        },
+        {
+          "key": "## 4. Open questions",
+          "elementId": "cl-RG2ogNOxEY",
+          "hash": "8ebf84a2c91c"
+        },
+        {
+          "key": "## Change log",
+          "elementId": "cl-R0Ma1mJbd2",
+          "hash": "8e9e825a16e0"
         }
       ],
-      "note": "2026-11-08: '-handover' file names replaced in place on the page (text and table cells), no rebuild. Links on pages with comments (account-creation, efiling, join-a-case, cognizance-cheat-sheet, scrutiny-registration, some status lines) show the new name but still point at the old -handover.md target. sections hashes not recomputed. Patched 2026-11-20 at v10.9: Status and callout; §2 Application onboarder row deleted; §3 cells (role removed; Kerala Scrutiny officer + Account approver; P&H Typist / Steno + Evidence marker). sections hashes not recomputed. Patched 2026-11-20 at v10.10: Status and callout; §4 Q-1 table replaced by \"None open.\" (cl-zUWIng0NPs). Patched 2026-11-20 at v10.11: Status and callout; six §3 cells (Magistrate signs warrants, proclamation and attachment; Bench clerk / Reader the rest). Patched 2026-11-25 at v10.13: Status and callout; §2 Evidence marker cell; Document submitter row added at the end of the §2 table (local file moved to match); six §3 cells (Magistrate and Bench clerk / Reader gain Document submitter). sections hashes not recomputed. Patched 2026-11-25 at v10.14: Status and callout; Evidence marker cell (exhibit number). 2026-11-27: patched in place to v10.15 (Status line, callout, Order drafter cell in grid-H_HKcFYmuM). 2026-11-27: Evidence marker row deleted from grid-H_HKcFYmuM; nine staff cells in grid-LXD0xBSTUi, grid-IiJtAib9HK, grid-RwZY5pCb3G. sections hashes not recomputed. 2026-11-27: Status and callout patched to v10.16."
+      "note": "2026-11-08: '-handover' file names replaced in place on the page (text and table cells), no rebuild. Links on pages with comments (account-creation, efiling, join-a-case, cognizance-cheat-sheet, scrutiny-registration, some status lines) show the new name but still point at the old -handover.md target. sections hashes not recomputed. Patched 2026-11-20 at v10.9: Status and callout; §2 Application onboarder row deleted; §3 cells (role removed; Kerala Scrutiny officer + Account approver; P&H Typist / Steno + Evidence marker). sections hashes not recomputed. Patched 2026-11-20 at v10.10: Status and callout; §4 Q-1 table replaced by \"None open.\" (cl-zUWIng0NPs). Patched 2026-11-20 at v10.11: Status and callout; six §3 cells (Magistrate signs warrants, proclamation and attachment; Bench clerk / Reader the rest). Patched 2026-11-25 at v10.13: Status and callout; §2 Evidence marker cell; Document submitter row added at the end of the §2 table (local file moved to match); six §3 cells (Magistrate and Bench clerk / Reader gain Document submitter). sections hashes not recomputed. Patched 2026-11-25 at v10.14: Status and callout; Evidence marker cell (exhibit number). 2026-11-27: patched in place to v10.15 (Status line, callout, Order drafter cell in grid-H_HKcFYmuM). 2026-11-27: Evidence marker row deleted from grid-H_HKcFYmuM; nine staff cells in grid-LXD0xBSTUi, grid-IiJtAib9HK, grid-RwZY5pCb3G. sections hashes not recomputed. 2026-11-27: Status and callout patched to v10.16. 2026-12-10: patched in place to v10.19: old callout and Status block deleted, new callout (cl-a7WHyy1EY-) and Status + intro paragraph block inserted after the title; RLE-06 cell; four role rows appended to grid-H_HKcFYmuM (name cells carry a trailing zero-width italic character); staff cells in grid-LXD0xBSTUi, grid-IiJtAib9HK, grid-RwZY5pCb3G; Change log inserted after cl-zUWIng0NPs as one block. sections recomputed (each chunk's first block)."
     },
     "scrutiny-registration.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-h9S6cM70_A",
@@ -1165,9 +1176,9 @@
     "dropped-ideas.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-_zbeNwNLPs",
       "title": "Dropped Ideas",
-      "contentHash": "c89546664528",
-      "pageUpdatedAt": 1796382509.458,
-      "note": "2026-11-03: 'Where the next hearing is entered' section appended at the end; status and callout updated. `sections` not recorded. 2026-11-04: 'Cap on upfront channel-fee rounds (PMT-12)' section appended at the end; status and callout updated. `sections` not recorded. 2026-11-17: four case-file sections (CFL-13; CFL-16–18; CFL-20; CFL-23/25) appended at the end; status and callout updated. `sections` not recorded. 2026-11-17: CFL-27–30 section appended; status updated. 2026-11-18: ACC-3 section appended; callout date updated. 2026-11-20: Application onboarder role section appended; status and callout date updated. `sections` not recorded. 2026-11-23: PSS-03 section appended at the end; status and callout date updated. `sections` not recorded. 2026-11-25: Documents tab detail section (DSB-05, DSB-07–DSB-11, DSB-22, part of DSB-23) appended at the end; status and callout date updated. `sections` not recorded. 2026-11-25: the 'Now' line of the Documents tab section patched. 2026-11-27: patched in place for the catalogue's (26)-(27) round (table cells via table_rows_manage, changed blocks replaced, Status and callout by text replace). 2026-11-27: six template sections (SHC-06–08, BLK-10c/i/d, TMP-04/05, TMP-11, TMP-08a/16, SHC-03) appended at the end; Status updated. 2026-11-27: five evidence-marking sections (DSB-13/14, DSB-15, EVM-25, Evidence marker role, CFL-07 split by party) appended at the end in two blocks; Status updated. `sections` not recorded. 2026-12-02: ENH-02 (cause-list-generation) section appended at the end; callout date updated. `sections` not recorded. 2026-12-04: CIS Gujarat gap rows section appended at the end; callout date updated. `sections` not recorded.",
+      "contentHash": "b90a26dd62f8",
+      "pageUpdatedAt": 1796910490.208,
+      "note": "2026-11-03: 'Where the next hearing is entered' section appended at the end; status and callout updated. `sections` not recorded. 2026-11-04: 'Cap on upfront channel-fee rounds (PMT-12)' section appended at the end; status and callout updated. `sections` not recorded. 2026-11-17: four case-file sections (CFL-13; CFL-16–18; CFL-20; CFL-23/25) appended at the end; status and callout updated. `sections` not recorded. 2026-11-17: CFL-27–30 section appended; status updated. 2026-11-18: ACC-3 section appended; callout date updated. 2026-11-20: Application onboarder role section appended; status and callout date updated. `sections` not recorded. 2026-11-23: PSS-03 section appended at the end; status and callout date updated. `sections` not recorded. 2026-11-25: Documents tab detail section (DSB-05, DSB-07–DSB-11, DSB-22, part of DSB-23) appended at the end; status and callout date updated. `sections` not recorded. 2026-11-25: the 'Now' line of the Documents tab section patched. 2026-11-27: patched in place for the catalogue's (26)-(27) round (table cells via table_rows_manage, changed blocks replaced, Status and callout by text replace). 2026-11-27: six template sections (SHC-06–08, BLK-10c/i/d, TMP-04/05, TMP-11, TMP-08a/16, SHC-03) appended at the end; Status updated. 2026-11-27: five evidence-marking sections (DSB-13/14, DSB-15, EVM-25, Evidence marker role, CFL-07 split by party) appended at the end in two blocks; Status updated. `sections` not recorded. 2026-12-02: ENH-02 (cause-list-generation) section appended at the end; callout date updated. `sections` not recorded. 2026-12-04: CIS Gujarat gap rows section appended at the end; callout date updated. `sections` not recorded. 2026-12-10: eleven sections (order items #7/#8/#11/#16/#24 through the navigation.md entries) appended at the end in two blocks; callout date updated. `sections` not recorded.",
       "calloutElementId": "cl-e-XQNr8pNU"
     },
     "office-management.md": {
@@ -1288,8 +1299,8 @@
     "signing-methods.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-KW0hA2odq0",
       "title": "Signing Methods",
-      "contentHash": "7f96afe436c5",
-      "pageUpdatedAt": 1796859947.785,
+      "contentHash": "e41634aa2d87",
+      "pageUpdatedAt": 1796910146.037,
       "calloutElementId": "cl-mlDMHdsRgp",
       "sections": [
         {
@@ -1343,7 +1354,7 @@
           "hash": "069374277d1c"
         }
       ],
-      "note": "Created 2026-10-24. Each chunk expands to several blocks on the page; elementId is the chunk heading block. 2026-11-20: rebuilt for v3.11 (restructure; no comments on the page) — new content inserted, old blocks deleted, callout recreated. 2026-11-20: v3.12 rename patched in place (Status line, SGM-15 bullet re-inserted, §7 heading, cells in the §3, §5 and §9 tables; the §5 ID cells hold a zero-width space between two code spans). 2026-12-10: patched in place to v4 (history block under the title deleted, new Status line; callout recreated; SGM-02 Implications cell in grid-hQKUZ2TvAa; new §8 DSC inserted after §7 as heading, paragraph and grid-OJpo284Bbe with SGM-16 to SGM-21; §9/§10 headings renumbered; SQ-3 row deleted and SQ-8 row added in grid-7VIxBDTqvQ, ID cells carry a trailing zero-width italic character; Change log appended at the end as two blocks). sections hashes stale."
+      "note": "Created 2026-10-24. Each chunk expands to several blocks on the page; elementId is the chunk heading block. 2026-11-20: rebuilt for v3.11 (restructure; no comments on the page) — new content inserted, old blocks deleted, callout recreated. 2026-11-20: v3.12 rename patched in place (Status line, SGM-15 bullet re-inserted, §7 heading, cells in the §3, §5 and §9 tables; the §5 ID cells hold a zero-width space between two code spans). 2026-12-10: patched in place to v4 (history block under the title deleted, new Status line; callout recreated; SGM-02 Implications cell in grid-hQKUZ2TvAa; new §8 DSC inserted after §7 as heading, paragraph and grid-OJpo284Bbe with SGM-16 to SGM-21; §9/§10 headings renumbered; SQ-3 row deleted and SQ-8 row added in grid-7VIxBDTqvQ, ID cells carry a trailing zero-width italic character; Change log appended at the end as two blocks). sections hashes stale. 2026-12-10: patched in place to v4.1 (Status, callout, SGM-22 row appended to grid-OJpo284Bbe, v4.1 change-log bullet inserted after the Change log heading). sections hashes stale."
     },
     "bulk-filing.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-HQEZP10hYG",
@@ -1922,7 +1933,8 @@
           "hash": null
         }
       ],
-      "note": "2026-12-01: patched in place to v1.48 (status, callout, Court heading row in grid-M5jl7O82lE). `sections` not recorded. 2026-12-03: owner approved overwriting Zara Dias's page edit of 2026-12-03. Patched in place to v1.50 from the committed file, which leaves out the JUR-9 +16 days change (legal basis paragraph, Q-11, Q-8 removal): that stays uncommitted in the working copy, not synced. Cells: DBT-5, LDN-1/1a/3/8, JUR-5, Q-10; rows: SYN-P14, SYN-P13 added (appended), Q-3 and Q-5 deleted; legal-basis paragraphs for DBT-5 and the bank block inserted; status, callout. 2026-12-04: patched in place from the committed file."
+      "note": "2026-12-01: patched in place to v1.48 (status, callout, Court heading row in grid-M5jl7O82lE). `sections` not recorded. 2026-12-03: owner approved overwriting Zara Dias's page edit of 2026-12-03. Patched in place to v1.50 from the committed file, which leaves out the JUR-9 +16 days change (legal basis paragraph, Q-11, Q-8 removal): that stays uncommitted in the working copy, not synced. Cells: DBT-5, LDN-1/1a/3/8, JUR-5, Q-10; rows: SYN-P14, SYN-P13 added (appended), Q-3 and Q-5 deleted; legal-basis paragraphs for DBT-5 and the bank block inserted; status, callout. 2026-12-04: patched in place from the committed file. 2026-12-10: page edited by Nishika Yadav (nishika@pucar.org) at 1796713729.361 (2026-12-08 12:38 IST), after the recorded pageUpdatedAt; local unchanged. Ask the owner whether to pull the edit down or overwrite.",
+      "pageDirty": true
     },
     "e-post.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-mzCQ8BW4Ux",
@@ -2019,8 +2031,8 @@
     "state-configuration.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-UzQW1tmB2Z",
       "title": "State Configuration",
-      "contentHash": "5db04a11cf9e",
-      "pageUpdatedAt": 1796820151.701,
+      "contentHash": "4dbe06abc030",
+      "pageUpdatedAt": 1796910207.521,
       "calloutElementId": "cl-p--ohQQpWL",
       "sections": [
         {
@@ -2094,7 +2106,112 @@
           "hash": "a25d08beda3d"
         }
       ],
-      "note": "Created 2026-12-01. The final \"---\" and \"## 4. Open questions\" chunks were inserted as one block (starts at edl-TSNUxEB-Xx). Four live views created; the empty \"### \" lines the view inserts left were deleted. 2026-12-09: patched in place to v1.1 (Status, callout, Moved to Long Pending Register cell and new Consigned to Record Room row in grid-Fybr7sJUSn, Change log block appended after grid-QxtMXz-PK9). sections hashes not recomputed."
+      "note": "Created 2026-12-01. The final \"---\" and \"## 4. Open questions\" chunks were inserted as one block (starts at edl-TSNUxEB-Xx). Four live views created; the empty \"### \" lines the view inserts left were deleted. 2026-12-09: patched in place to v1.1 (Status, callout, Moved to Long Pending Register cell and new Consigned to Record Room row in grid-Fybr7sJUSn, Change log block appended after grid-QxtMXz-PK9). sections hashes not recomputed. 2026-12-10: patched in place to v1.2 (Status, callout, navigation.md row appended to grid-oi14ZG4MHi, v1.2 change-log bullet inserted after the Change log heading). sections hashes not recomputed."
+    },
+    "navigation.md": {
+      "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-Rae28-31eb",
+      "title": "Navigation",
+      "contentHash": "15cc27fb9d49",
+      "pageUpdatedAt": 1796910816.95,
+      "calloutElementId": "cl-x2LSTjEIqq",
+      "sections": [
+        {
+          "key": "# Navigation",
+          "elementId": "cl-mqR3MHGAUF",
+          "hash": "e77731cb6fa9"
+        },
+        {
+          "key": "## 1. Context",
+          "elementId": "cl-NHENJiI-no",
+          "hash": "23041192b16c"
+        },
+        {
+          "key": "## 2. Citizen side",
+          "elementId": "cl-2Mktt516A4",
+          "hash": "2e91ddc2ef08"
+        },
+        {
+          "key": "### 2.6 Filings",
+          "elementId": "cl-YPLhmTRTH5",
+          "hash": "0405f1f2584b"
+        },
+        {
+          "key": "## 3. Court side",
+          "elementId": "cl-e4kC-Uw89d",
+          "hash": "90b2bd796372"
+        },
+        {
+          "key": "## 4. Search",
+          "elementId": "cl-Hc4oDcP4m0",
+          "hash": "645700f11de4"
+        },
+        {
+          "key": "## 5. Enhancements",
+          "elementId": "cl-pWRlrgXE0l",
+          "hash": "9ef0564b7cb9"
+        },
+        {
+          "key": "## 6. Open questions",
+          "elementId": "cl-jNTbXClKvA",
+          "hash": "672f3cb45bed"
+        },
+        {
+          "key": "## 7. Linked records",
+          "elementId": "cl-OB0U6p60SF",
+          "hash": "a5d9214969a5"
+        },
+        {
+          "key": "view: Pending tasks (Court Side) — Navigation",
+          "elementId": "table-VX67UbFcw6",
+          "hash": "751c2b2a8bd2"
+        },
+        {
+          "key": "### Pending tasks (Citizen-Side)",
+          "elementId": "cl-hnXyYr6rny",
+          "hash": "20c1668ccaf5"
+        },
+        {
+          "key": "view: Pending tasks (Citizen-Side) — Navigation",
+          "elementId": "table-IlMa0yUx5N",
+          "hash": "078034cf588a"
+        },
+        {
+          "key": "### Notifications",
+          "elementId": "cl-TCubRgu6aE",
+          "hash": "65ac5c2cf5a5"
+        },
+        {
+          "key": "view: Notifications — Navigation",
+          "elementId": "table-3ABvX-tWTP",
+          "hash": "c0a1148fdb19"
+        },
+        {
+          "key": "### Events",
+          "elementId": "cl-8YCZoAZ3Fb",
+          "hash": "72199396868f"
+        },
+        {
+          "key": "view: Events — Navigation",
+          "elementId": "table-3Fl7jRsa1Y",
+          "hash": "b137298e3bd8"
+        },
+        {
+          "key": "16",
+          "elementId": "edl-c58hWi6vcN",
+          "hash": "cb3f91d54eee"
+        },
+        {
+          "key": "## Change log",
+          "elementId": "cl-y4VX426W9R",
+          "hash": "41dbf2900fd9"
+        },
+        {
+          "key": "18",
+          "elementId": "cl-JrvKYgcuXq",
+          "hash": "84d6a4ada9f4"
+        }
+      ],
+      "note": "Created 2026-12-10 at v0.87. Four live views created; the empty '### ' lines the views left were deleted. The views are empty: 'navigation' is not an option in the PRDs column of the master tables. PRDs table row added (Status blank); page moved to position 19."
     }
   },
   "prdsTableUri": "superhuman://docs/KtL_rwN6Qw/pages/section-WnGJlAWqcu/tables/grid-3QCTt30e1H"
