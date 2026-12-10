@@ -317,10 +317,72 @@ def add_notice(client, case_id, info=None, **changes):
     return item_url("case-evidence-detail", response.json()["case_evidence_id"])
 
 
+def returned_notice_info():
+    """The demand notice, returned undelivered on 2024-02-06."""
+    info = {
+        **DEMAND_NOTICE_INFO,
+        "is_delivered": False,
+        "return_date": "2024-02-06",
+        "non_delivery_reason": "REFUSED",
+    }
+    del info["delivery_date"]
+    return info
+
+
 def cause_of_action(case_id):
     return Case.objects.get(pk=case_id).cheque_bounce.jurisdiction_limitation.get(
         "cause_of_action_date"
     )
+
+
+class TestDemandNoticeService:
+    """How a notice was served is corrected together: delivered or returned, its date and why."""
+
+    def test_a_flagged_return_date_is_corrected(self, client, filing, sent):
+        notice = add_notice(client, filing["case"], returned_notice_info())
+        send_back(filing["case"], fields=["LDN-7[0]"])
+
+        response = client.patch(
+            notice,
+            {"evidence_info": {**returned_notice_info(), "return_date": "2024-02-08"}},
+            format="json",
+        )
+
+        assert response.status_code == 200
+        assert [kwargs["field_ref"] for _, kwargs in sent] == ["LDN-7[0]", "JUR-9"]
+
+    def test_a_flagged_delivery_date_opens_switching_to_returned(self, client, filing, sent):
+        notice = add_notice(client, filing["case"])
+        send_back(filing["case"], fields=["LDN-6[0]", "JUR-9"])
+
+        response = client.patch(notice, {"evidence_info": returned_notice_info()}, format="json")
+
+        assert response.status_code == 200
+        assert {kwargs["field_ref"] for _, kwargs in sent} == {
+            "LDN-5[0]",
+            "LDN-6[0]",
+            "LDN-7[0]",
+            "LDN-8[0]",
+            "JUR-9",
+        }
+
+    def test_the_group_opens_nothing_else(self, client, filing):
+        notice = add_notice(client, filing["case"])
+        second = add_notice(client, filing["case"])
+        send_back(filing["case"], fields=["LDN-6[0]"])
+
+        # Another value of the flagged notice.
+        response = client.patch(
+            notice,
+            {"evidence_info": {**DEMAND_NOTICE_INFO, "tracking_number": "RR000000000IN"}},
+            format="json",
+        )
+        assert error_codes(response) == {"evidence_info.tracking_number": ["E07029"]}
+        # The same values of another notice.
+        response = client.patch(second, {"evidence_info": returned_notice_info()}, format="json")
+        assert response.status_code == 409
+        codes = error_codes(response)
+        assert codes and all(found == ["E07029"] for found in codes.values())
 
 
 class TestCauseOfAction:

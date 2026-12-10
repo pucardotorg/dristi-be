@@ -118,9 +118,10 @@ def check_write(case, actor, part, changed=(), *, whole=False, field=None, recor
     if case.status != CaseStatus.PENDING_CORRECTION or not (whole or changed):
         return
     scope = get_scope(case) or {}
-    section = get_config(case.case_type).correction_sections.get(part)
+    config = get_config(case.case_type)
+    section = config.correction_sections.get(part)
     if scope.get("mode") != ALL and section not in scope.get("sections", ()):
-        open_refs = {*scope.get("fields", ()), *scope.get("required", ())}
+        open_refs = _open_refs(config, scope)
         open_records = set(scope.get("records", ()))
         if whole:
             if not (
@@ -148,6 +149,17 @@ def check_write(case, actor, part, changed=(), *, whole=False, field=None, recor
             actor=actor,
             records=tuple(records),
         )
+
+
+def _open_refs(config, scope):
+    """Return the field refs ``scope`` opens, with the rest of each one's group (``correction_groups``)."""
+    refs = {*scope.get("fields", ()), *scope.get("required", ())}
+    for group in config.correction_groups:
+        for ref in list(refs):
+            field_id, bracket, index = ref.partition("[")
+            if field_id in group:
+                refs.update(f"{member}{bracket}{index}" for member in group)
+    return refs
 
 
 def record_derived(case, actor, changed):

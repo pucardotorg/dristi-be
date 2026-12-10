@@ -209,6 +209,9 @@ class CaseTypeConfig:
     # (part, key) -> the court's field id, for each value it can flag on its own.
     # An evidence value's ref carries the record index, ``CHQ-3[0]``.
     correction_fields: dict[tuple[str, str], str] = field(default_factory=dict)
+    # Field ids decided together: a scope opening one of them for a record
+    # opens the others for that record too.
+    correction_groups: tuple[tuple[str, ...], ...] = ()
     # (details section, key) -> how the case derives that value from its
     # evidence rather than the filer typing it: called with the case's active
     # evidence in ordinal order; returns the value, or ``None`` while it cannot
@@ -740,7 +743,10 @@ CASE_TYPES = {
             (EvidenceType.RETURN_MEMO, "presentation_date"): "CHQ-8",
             (EvidenceType.RETURN_MEMO, "return_date"): "CHQ-9",
             (EvidenceType.LEGAL_DEMAND_NOTICE, "dispatch_date"): "LDN-2",
+            (EvidenceType.LEGAL_DEMAND_NOTICE, "is_delivered"): "LDN-5",
             (EvidenceType.LEGAL_DEMAND_NOTICE, "delivery_date"): "LDN-6",
+            (EvidenceType.LEGAL_DEMAND_NOTICE, "return_date"): "LDN-7",
+            (EvidenceType.LEGAL_DEMAND_NOTICE, "non_delivery_reason"): "LDN-8",
             ("jurisdiction_limitation", "cause_of_action_date"): "JUR-9",
             ("jurisdiction_limitation", "condonation_reason"): "JUR-12",
             ("adr_other_prayer", "adr_preference"): "PRY-5",
@@ -749,6 +755,9 @@ CASE_TYPES = {
             ("adr_other_prayer", "final_relief"): "PRY-3",
             (AFFIDAVIT_PART, "affidavit"): "PRY-4",
         },
+        # How a notice was served: correcting its delivery or return date may
+        # mean it was in fact returned, or delivered, and why.
+        correction_groups=(("LDN-5", "LDN-6", "LDN-7", "LDN-8"),),
     ),
 }
 

@@ -267,7 +267,7 @@ _EVIDENCE_FIELDS = {
     "CHQ-9": ("Date of return", EvidenceType.RETURN_MEMO, "return_date"),
     "LDN-2": ("Dispatch of demand notice", EvidenceType.LEGAL_DEMAND_NOTICE, "dispatch_date"),
     "LDN-6": ("Delivery of demand notice", EvidenceType.LEGAL_DEMAND_NOTICE, "delivery_date"),
-    "LDN-7": ("Return of demand notice", EvidenceType.LEGAL_DEMAND_NOTICE, None),
+    "LDN-7": ("Return of demand notice", EvidenceType.LEGAL_DEMAND_NOTICE, "return_date"),
 }
 _MEMO_FIELDS = ("CHQ-8", "CHQ-9")
 DELAY_FIELDS = ("JUR-11", "JUR-12")
