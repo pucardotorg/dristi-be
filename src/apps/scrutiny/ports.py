@@ -637,7 +637,6 @@ def _accused(participant):
     if institution is None:
         rows += [
             ("ACC-2", "Full name", participant.name_at_filing, None),
-            ("ACC-3", "Age", participant.age_at_filing, None),
             ("ACC-6", "Mobile number", _contact(own, MOBILE), None),
             ("ACC-7", "Email address", _contact(own, EMAIL), None),
             ("ACC-8", "Addresses", _contacts(own, ADDRESS), None),

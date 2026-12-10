@@ -208,6 +208,13 @@ def test_an_alert_on_a_party_field_points_at_a_field_on_screen(case):
     assert "LIT-18a[0]" not in ports.fields(case)  # the complainant is an individual
 
 
+def test_an_individual_accused_has_no_age_to_flag(case):
+    # The PRD no longer asks the accused's age (ACC-3 was removed).
+    catalogue = ports.fields(case)
+    assert "ACC-2[0]" in catalogue
+    assert not any(ref.startswith("ACC-3[") for ref in catalogue)
+
+
 # Flagging (#3.2)
 
 
@@ -318,10 +325,12 @@ def test_a_party_field_flag_opens_only_that_party(case, officer, filer):
 def test_a_party_edit_answers_only_that_partys_flags(case, officer, filer):
     add_second_accused(case)
     first = draft_field(case, officer, "ACC-2[0]", note="Check the name.")[0]
-    second = draft_field(case, officer, "ACC-3[1]", note="Check the age.")[0]
+    second = draft_field(case, officer, "ACC-2[1]", note="Check the name.")[0]
     rounds.send_back(case.pk, officer)
 
-    participants.update_participant(accused(case, 2), filer, {"age_at_filing": 41})
+    participants.update_participant(
+        accused(case, 2), filer, {"name_at_filing": "Second accused, corrected"}
+    )
 
     first.refresh_from_db()
     second.refresh_from_db()
@@ -332,12 +341,12 @@ def test_a_party_edit_answers_only_that_partys_flags(case, officer, filer):
 def test_a_party_edit_answers_a_flag_on_a_blank_value(case, officer, filer):
     # A party write carries no value of its own, so it cannot look like the
     # blank value flagged being put back.
-    CaseParticipant.objects.filter(pk=accused(case, 1).pk).update(age_at_filing=None)
-    flag = draft_field(case, officer, "ACC-3[0]", note="The age is missing.")[0]
+    CaseParticipant.objects.filter(pk=accused(case, 1).pk).update(name_at_filing=None)
+    flag = draft_field(case, officer, "ACC-2[0]", note="The name is missing.")[0]
     assert flag.value_at_flag in (None, "")
     rounds.send_back(case.pk, officer)
 
-    participants.update_participant(accused(case, 1), filer, {"age_at_filing": 41})
+    participants.update_participant(accused(case, 1), filer, {"name_at_filing": "First accused"})
 
     flag.refresh_from_db()
     assert flag.status == FlagStatus.RESPONDED
