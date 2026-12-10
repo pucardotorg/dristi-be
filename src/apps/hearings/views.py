@@ -145,10 +145,10 @@ class HearingsViewMixin:
 class HearingViewSet(EmployeeOnlyMixin, HearingsViewMixin, viewsets.GenericViewSet):
     """The board, one hearing, and running the courtroom (#5, #6, #8.2, #10).
 
-    Court staff only, but for one hearing's detail: a party reads its own.
+    The board and other collections are for court staff only. One hearing's
+    routes are not gated: a party reads its own, and anyone who cannot see the
+    hearing is told it does not exist.
     """
-
-    open_actions = frozenset({"retrieve"})
 
     lookup_value_regex = UUID_PATTERN
     pagination_class = HearingPagination
@@ -491,7 +491,7 @@ class CourtHearingsViewSet(EmployeeOnlyMixin, HearingsViewMixin, viewsets.Generi
     Court staff only, but for the business date: parties read when to report.
     """
 
-    open_actions = frozenset({"business_date"})
+    employee_actions = frozenset({"calendar", "entries", "delete_entry"})
 
     lookup_field = "court_id"
     lookup_value_regex = UUID_PATTERN

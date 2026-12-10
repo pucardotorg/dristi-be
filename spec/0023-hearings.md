@@ -1122,6 +1122,7 @@ Baseline from [`0000`](0000-api-coding-spec.md) #6: `IsAuthenticated`,
 * **Parties** — a user whose `case_ids_visible_to(user)` includes the hearing's case. Read-only. They never see `PROVISIONAL` or `RELEASED` rows: a date is not announced before the order is triggered (`PUB-07`).
 * **Everyone else** — a hearing on a case or court they are not involved in is `404 E00105`, never `403`, so the API does not reveal that it exists.
 * Court staff acting on another court's hearing get `404 E00105` for the same reason; a court-staff-only endpoint called by a non-staff user is `403 E10018`.
+* **Employees only on court collections.** The board, counts, current hearing, scheduling queue, bulk action, reorder, bulk reschedule preview and a court's calendar and calendar entries refuse an account that is not an employee's (`User.is_employee`, spec 0042) with `403 E01016` before any court lookup (spec 0040 #2). One hearing's routes, a bulk move's routes, the business date and a case's hearings are not gated that way, so a hearing still answers `404 E00105` to an outsider, citizen or employee.
 * Roles are read for the hearing's court only (`RLE-02b`); a role held in another courtroom grants nothing here.
 
 Signing is not a hearing action and is not granted here.
@@ -1341,7 +1342,7 @@ No new environment variables. Nothing here is a secret.
 * **Cancel:** case closure cancels `SCHEDULED`/`PASSED_OVER`/`ABANDONED`, releases other drafts' holds, leaves the `IN_PROGRESS` hearing and the triggering order's own hold; `LISTED_IN_ERROR` is the only direct cancel.
 * **Business date:** IST boundary around midnight UTC; override honoured outside production and refused by the system check in production.
 * **Adjournments and trial target:** counts by side from ends and moves; warning at the threshold, never a block; `beyond_trial_target` flips at `trial_target_days`.
-* **Visibility:** court staff see their court only; parties see their cases only and never `PROVISIONAL`/`RELEASED`; others get `404 E00105`; court-staff endpoints return `403 E10018` to parties.
+* **Visibility:** court staff see their court only; parties see their cases only and never `PROVISIONAL`/`RELEASED`; others get `404 E00105`; court-staff endpoints return `403 E10018` to parties, and court collections `403 E01016` to any citizen.
 * **Roles:** each action allowed with its role (#10.1) in the hearing's court and refused with `403 E10025` without it, including for a role held only in another courtroom; `allowed_actions` follows the caller's roles.
 * **Concurrency:** two holds racing for a day's last place in `block` mode leave one; two starts of one hearing leave one; constraints asserted directly.
 * **Midnight sweep:** `SCHEDULED`, `IN_PROGRESS` and `PASSED_OVER` hearings of the day become `ABANDONED` with `abandoned_at`; an open `IN_PROGRESS` period is added to `heard_duration`; heard hearings untouched.

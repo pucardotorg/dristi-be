@@ -16,6 +16,7 @@ from apps.api.errors import BusinessError
 from apps.cases.models import CaseStatus
 from apps.cases.services import filing
 from apps.organizations.models import Organization, OrganizationType
+from apps.organizations.tests.court_factories import make_employee
 from apps.scrutiny import court_actions as actions
 from apps.scrutiny import permissions, selectors
 from apps.scrutiny.enums import RoundDecision, RoundStage
@@ -262,9 +263,10 @@ def test_registration_steps_need_their_own_actions(case, officer, establishment)
 
 
 def test_groups_and_superusers_allow_nothing(case):
-    grouped = make_user()
+    # Employees, so the list gets past the employee gate to the court-role check.
+    grouped = make_employee(make_user())
     grouped.groups.add(Group.objects.create(name="SCRUTINY_OFFICER"))
-    superuser = make_user()
+    superuser = make_employee(make_user())
     superuser.is_superuser = superuser.is_staff = True
     superuser.save()
     for user in (grouped, superuser):

@@ -105,16 +105,22 @@ def with_employee_gate():
 
 
 class EmployeeOnlyMixin:
-    """Gates a viewset's actions with ``IsCourtEmployee``, except ``open_actions``.
+    """Gates a viewset's collection actions (``detail=False``) with ``IsCourtEmployee``.
 
-    ``open_actions`` names the actions citizens reach too (a party reading its
-    own hearing); they keep the view's ordinary permission classes.
+    Detail routes keep the view's ordinary permission classes. Their own
+    lookup tells anyone who cannot see the object that it does not exist
+    (``404``, spec 0040 A-1), citizen or employee alike; a ``403`` from the
+    gate would answer differently by caller type. A collection has no object
+    to hide, so a citizen is refused there up front.
+
+    ``employee_actions`` adds detail routes whose object is not hidden from
+    anyone, such as a court's calendar: its outsiders already get ``403``.
     """
 
-    open_actions = frozenset()
+    employee_actions = frozenset()
 
     def get_permissions(self):
-        if getattr(self, "action", None) in self.open_actions:
+        if getattr(self, "detail", False) and self.action not in self.employee_actions:
             return super().get_permissions()
         return with_employee_gate()
 

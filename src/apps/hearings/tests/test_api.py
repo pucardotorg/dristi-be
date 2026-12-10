@@ -178,16 +178,10 @@ class TestBoard:
         assert body["count"] == 1 and "meta" in body
         assert body["results"][0]["hearing_date"] == TODAY.isoformat()
 
-    def test_court_required_and_staff_only(
-        self, complainant_user, controller, courtroom, foreign_court
-    ):
+    def test_court_required_and_staff_only(self, controller, foreign_court):
         assert errors_of(client_for(controller).get(reverse("hearing-list"))) == [
             ("E00002", "court")
         ]
-        # A citizen is refused as one, before any court is looked at.
-        assert errors_of(
-            client_for(complainant_user).get(reverse("hearing-list"), {"court": courtroom.pk})
-        ) == [("E01016", None)]
         assert errors_of(
             client_for(controller).get(reverse("hearing-list"), {"court": foreign_court.pk})
         ) == [("E10018", None)]
@@ -314,9 +308,10 @@ class TestCourtroomActions:
     def test_tiers(self, hearing, filler, complainant_user, stranger, sibling_courtroom):
         url = reverse("hearing-start", args=[hearing.pk])
         assert errors_of(client_for(filler).post(url)) == [("E10025", None)]
-        # Citizens, parties included, are refused as citizens before the hearing is looked up.
-        assert errors_of(client_for(complainant_user).post(url)) == [("E01016", None)]
-        assert errors_of(client_for(stranger).post(url)) == [("E01016", None)]
+        # One hearing's routes are not employee-gated: a party sees the hearing
+        # but is not court staff; anyone else is told it does not exist (0040 A-1).
+        assert errors_of(client_for(complainant_user).post(url)) == [("E10018", None)]
+        assert errors_of(client_for(stranger).post(url)) == [("E00105", None)]
         elsewhere = make_staff(*HEARING_ROLE_ACTIONS, court=sibling_courtroom)
         assert errors_of(client_for(elsewhere).post(url)) == [("E00105", None)]
 
@@ -600,7 +595,7 @@ class TestMoves:
         assert preview["warnings"] == []
         job_url = reverse("hearing-bulk-reschedule-detail", args=[preview["job_id"]])
         assert client_for(controller).get(job_url).status_code == 200
-        assert errors_of(client_for(stranger).get(job_url)) == [("E01016", None)]
+        assert client_for(stranger).get(job_url).status_code == 404
         elsewhere = make_staff(SETTER, court=sibling_courtroom)
         assert client_for(elsewhere).get(job_url).status_code == 404
         confirm_url = reverse("hearing-bulk-reschedule-confirm", args=[preview["job_id"]])
