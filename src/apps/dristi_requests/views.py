@@ -1,6 +1,7 @@
 """API views for the generic request and approval workflow."""
 
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db.models import Q
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
@@ -222,6 +223,7 @@ class RequestViewSet(
                     "The request is cancelled and is no longer awaiting approval."
                 ),
                 errors.NOT_THE_ASSIGNED_APPROVER,
+                errors.COURT_ACTION_REQUIRED,
                 errors.APPROVAL_ROUTING.example(
                     "No eligible approver found for step 2 of LEAVE_REQUEST."
                 ),
@@ -239,7 +241,12 @@ class RequestApprovalViewSet(
     lookup_value_regex = UUID_REGEX
 
     def get_queryset(self):
-        """Return approvals assigned to the caller, filtered by status."""
+        """Return the caller's approvals, filtered by status.
+
+        Those assigned to the caller or decided by them, and those waiting at
+        a court establishment where the caller may decide them (spec 0029
+        #10.2).
+        """
         user = getattr(self.request, "user", None)
         base = RequestApproval.objects.select_related(
             "request", "request__request_type", "request__requester", "approver"
@@ -247,7 +254,7 @@ class RequestApprovalViewSet(
         if user is None or not user.is_authenticated:
             return base.none()
 
-        queryset = base.filter(approver=user)
+        queryset = base.filter(Q(approver=user) | services.court_approvals_for(user))
         statuses = self.request.query_params.getlist("status")
         if statuses:
             queryset = queryset.filter(status__in=statuses)

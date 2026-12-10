@@ -14,6 +14,7 @@ __all__ = [
     "InvalidApprovalStateError",
     "ApprovalRoutingError",
     "NotTheAssignedApproverError",
+    "CourtActionRequiredError",
 ]
 
 
@@ -44,3 +45,10 @@ class NotTheAssignedApproverError(PermissionDenied):
 
     default_detail = errors.NOT_THE_ASSIGNED_APPROVER.message
     default_code = errors.NOT_THE_ASSIGNED_APPROVER.code
+
+
+class CourtActionRequiredError(PermissionDenied):
+    """Raised when the decider is not allowed the step's decision at its establishment."""
+
+    default_detail = errors.COURT_ACTION_REQUIRED.message
+    default_code = errors.COURT_ACTION_REQUIRED.code

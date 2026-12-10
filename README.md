@@ -43,7 +43,12 @@ A Django-based API project template using:
    docker compose --env-file .env -f docker/docker-compose.yml exec web python manage.py createsuperuser
    ```
 
-   To let advocate and clerk registration requests be approved, create the superuser with
+   Advocate and clerk registrations are approved by court staff allowed
+   `requests.approve_registration` at the court establishment: give that action (and
+   `requests.reject_registration`) to a role, and the role to an employee account, in
+   admin (see `data/seed/README.md`, *Registration approvers*).
+
+   To let bar-ID update requests be approved, create the superuser with
    mobile number `+919999999999` and add it to the `BAR_ID_APPROVER` group:
    ```bash
    docker compose --env-file .env -f docker/docker-compose.yml exec web python manage.py seed /data/seed/local/

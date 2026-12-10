@@ -621,12 +621,15 @@ class TestDirectoryAndFlags:
         }
         # The example state routes every case to its establishment (spec 0024 #2.5).
         assert routing.routed_establishment().code == "ERN_NI_COURT"
-        # The example scrutiny roles hold their PRD roles' actions (spec 0029 #10.1).
+        # The example scrutiny roles hold their PRD roles' actions (spec 0029 #10.1),
+        # and the example officer also approves registrations (#10.2).
         officer = CourtRole.objects.get(code="SCRUTINY_OFFICER", establishment__isnull=True)
         assert set(officer.actions.values_list("action", flat=True)) == {
             "scrutiny.flag",
             "scrutiny.send_back",
             "scrutiny.forward",
+            "requests.approve_registration",
+            "requests.reject_registration",
         }
         assert "skipped 0" in output
 

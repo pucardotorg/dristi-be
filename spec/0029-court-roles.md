@@ -6,8 +6,9 @@ Proposed
 
 Builds on `main`. `apps.scrutiny` and its `SCRUTINY_ESTABLISHMENT_ID`
 stop-gap are on `main` (PR #179, merged), so #10.1 can be done with the rest;
-the table in #10.1 matches the code as merged. #10.2 still waits on open
-question P-3.
+the table in #10.1 matches the code as merged. #10.2 is done: registrations go to the establishment the scrutiny `ROUTING`
+rule names, where cases go (`REG-23b`); P-3 stays open for placing them by the
+advocate's own details.
 
 ## References
 
@@ -733,8 +734,15 @@ keep forwarded cases on their *Closed* tab.
 * With it set, `candidate_approvers` returns `action_holders(establishment_id, court_action)` minus the requester; the approve and reject services `require` their action.
 * The registration request types move from `BAR_ID_APPROVER` to `court_action = "requests.approve_registration"`.
 
-Which establishment a registration belongs to is open question P-3. Until it
-is answered, registration steps keep their group, and this part waits.
+**Done.** The account creation PRD (v19, `REG-23b`) settles P-3 for this
+version: each state deployment has one court establishment, and every Account
+approver there receives every registration. So:
+
+* A registration is placed when its step opens, at the establishment where cases go: the bound scrutiny `ROUTING` rule's answer for a cheque bounce case filed today (`apps.scrutiny.checks.routing.registration_establishment`, called by `services.establishment_for`). One rule names the deployment's court for both, so environments that host other establishments still route. When the rule names no active establishment, routing fails with `E02003`. P-3 stays open for placing a registration by the advocate's own details.
+* `REG-23a` gives the task to **every** approver, so the approval names no approver. `RequestApproval` records `court_action` and `establishment_id`; the approvals queue lists it to everyone allowed either action there, and whoever decides is saved as `approver`. Routing still fails with `E02003` when no one holds the actions.
+* Approving and rejecting are checked separately with `selectors.can`, refusing with the module's own `403 E02009`. Which role holds the actions is data: `example/court_role_actions.toml` gives them to `SCRUTINY_OFFICER`; a court may give them to any role.
+* `ApprovalStep.court_action` takes only an action `apps/dristi_requests/court_actions.py` lists in `DECISION_ACTIONS`, which pairs each with its reject action.
+* `LAWYER_BAR_UPDATE` keeps the `BAR_ID_APPROVER` group: a bar-ID update is not a registration (#11 step 5 named it; left for its own change).
 
 #### 10.3 `apps.cases`
 
@@ -762,7 +770,7 @@ migration command.
 2. **Levels and roles:** set levels in admin or through seeding (0025), per environment. Seed `CourtRole` rows from the PRD's §3 table for the state (a `organizations.CourtRole` seeder, natural key `code` + `establishment`). There is no data migration: establishments and titles differ by environment.
 3. **Test users:** on dev and QA, assign roles to the test accounts in admin (or seed them), in place of their group memberships.
 4. **Switch scrutiny** (#10.1).
-5. **Switch registration approval** (#10.2) once P-3 is answered: a data migration in `apps.dristi_requests` moves the approval steps seeded by `dristi_requests/0002_seed_lawyer_bar_update` and `users/0004_seed_registration_request_types` from the `BAR_ID_APPROVER` group to `court_action = "requests.approve_registration"`.
+5. **Switch registration approval** (#10.2): reference data is seeded, not migrated (spec 0036), so `data/seed/core/dristi_requests/approval_steps.toml` routes the `ADVOCATE_REGISTRATION` and `CLERK_REGISTRATION` steps by `court_action = "requests.approve_registration"`. Seeding is insert-only: an environment seeded before this edits the two steps in admin (set `court_action`, clear the approver role and group). Approvals already waiting keep their named approver.
 6. **Stop reading the groups.** Nothing creates them in a migration; any left on an environment are deleted in admin.
 
 ### 12. Testing
@@ -857,7 +865,7 @@ This spec:
   - `src/apps/scrutiny/court_actions.py` (new), `ports.py`, `enums.py`, `permissions.py`, `selectors.py`, `services/rounds.py`, `services/flags.py`, `views.py`
   - `src/apps/scrutiny/system_checks.py` (`W002`, `E003`, `W003` check the `ROUTING` rule, 0024 §2.5)
   - `src/apps/scrutiny/tests/conftest.py`, `factories.py`, `test_establishment.py`, `test_selectors.py`
-- `src/apps/dristi_requests/court_actions.py` (new), `models.py`, `services.py`, and a data migration for the approval steps (#10.2, #11 step 5)
+- `src/apps/dristi_requests/court_actions.py` (new), `models.py`, `services.py`, `views.py`, `serializers.py`, `errors.py`, migration `0003_court_action_routing`, and `data/seed/core/dristi_requests/approval_steps.toml` (#10.2, #11 step 5)
 - `src/config/settings/base.py`, `src/config/settings/test.py`, `.env.example`, `.env.prod.example`, `.env.ci`, `.github/workflows/ci.yml`, `README.md`, and `spec/0024-scrutiny.md` (`SCRUTINY_ESTABLISHMENT_ID` no longer routes scrutiny, which uses the `ROUTING` rule; hearings still reads it; court roles decide who acts)
 - `spec/0008-organization.md` (out-of-scope note points here)
 

@@ -60,3 +60,14 @@ action = "orders.sign"
 [[rows]]
 role = "NEXT_HEARING_SETTER"
 action = "hearings.set_next"
+
+# The Account approver actions (apps/dristi_requests/court_actions.py), given
+# here to the scrutiny officer. A court may give them to any role instead.
+
+[[rows]]
+role = "SCRUTINY_OFFICER"
+action = "requests.approve_registration"
+
+[[rows]]
+role = "SCRUTINY_OFFICER"
+action = "requests.reject_registration"

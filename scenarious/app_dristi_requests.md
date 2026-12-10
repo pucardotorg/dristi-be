@@ -23,8 +23,9 @@ fixture creates `KL`) and the `files_storage` fixture pointing the `files`
 alias at `InMemoryStorage`; actors use one `APIClient` per user (spec 0037
 §4.1). "Seeded type" below means `manage.py seed
 data/seed/core/dristi_requests/` (`LAWYER_BAR_UPDATE`,
-`ADVOCATE_REGISTRATION`, `CLERK_REGISTRATION`, each with one
-`BAR_ID_APPROVER` step); other types are built per test with the
+`ADVOCATE_REGISTRATION`, `CLERK_REGISTRATION`, each with one step: the
+bar update's to the `BAR_ID_APPROVER` group, the registrations' by the court
+action `requests.approve_registration`); other types are built per test with the
 `simple_type` / `two_step_type` style factories.
 
 ## Request types — seeded configuration read back
@@ -95,6 +96,41 @@ Notes:
   profile side effects of the seeded registration types are owned and pinned
   by `apps.users` (spec 0037 §2 rule 1).
 - Tests: `apps/dristi_requests/tests/integration/test_approve.py`.
+
+## Court action — steps decided at the court establishment
+
+ID: REQ-COURT
+Endpoints: `POST /api/v1/dristi-requests/` · `GET /api/v1/dristi-requests/approvals/` · `GET /api/v1/dristi-requests/approvals/{approval_id}/` · `POST /api/v1/dristi-requests/approvals/{approval_id}/decide/` · `GET /api/v1/dristi-requests/{request_id}/documents/{document_id}/` (spec 0029 #10.2, spec 0010 §3)
+
+"Holder" is an employee assigned a role holding `requests.approve_registration`
+and/or `requests.reject_registration` at the establishment the scrutiny
+`ROUTING` rule names (where cases go).
+The type's only step has `court_action = "requests.approve_registration"`.
+
+| # | Given | When | Then |
+|---|-------|------|------|
+| 1 | a holder at the establishment and one at its courtroom | a request is submitted | the approval names no approver, records `court_action` and `establishment_id`; both holders list it (`approver` null) |
+| 2 | the pending approval | the requester, a citizen, a holder at another establishment and an employee holding only `scrutiny.flag` list, read and decide it | empty queue, 404 on detail and on decide |
+| 3 | two holders | the second approves | 200, `approver` is the second holder, the request is `approved`; the first holder's pending queue is empty, the decider's `?status=approved` history shows it, and the first holder's decide is 404 |
+| 4 | one holder with only approve, one with only reject | each tries the other decision | 403 `E02009`, the approval stays pending with no approver; then the reject-only holder rejects (200) |
+| 5 | a rejected request | it is resubmitted | version 2 waits at the establishment with no approver; any holder approves it |
+| 6 | the pending approval | the holder's role assignment ends | empty queue, decide 404, the approval stays pending |
+| 7 | a request with a document | a holder and an outsider download it | 200 for the holder, 404 for the outsider |
+| 8 | an establishment with no holder | a request is submitted | 409 `E02003`, nothing created |
+| 9 | no `ROUTING` rule bound, or one naming an inactive or unknown court | a request is created | `ApprovalRoutingError`, nothing created |
+| 10 | a holder whose role is assigned at a courtroom of the establishment | they approve | 200, they are the approver of record, the request is `approved` |
+| 11 | a courtroom holder | the courtroom is taken off their list (`remove_courtroom`) | their queue is empty and decide is 404 |
+| 12 | a courtroom holder and an establishment holder | the courtroom is deactivated | the courtroom holder loses it (404); the establishment holder still approves (200) |
+| 13 | a holder at a courtroom of another establishment | they list and decide | empty queue, 404 |
+| 14 | a courtroom holder with only approve | they reject | 403 `E02009` |
+| 15 | a holder | their account stops being an employee's | empty queue, 404 |
+| 16 | two establishments with holders, the rule naming the first | a request is submitted, then the rule is re-pointed at the second and another is submitted | the first waits at the first court, the second at the second; each court's holders see and decide only their own (404 on the other) |
+
+Notes:
+
+- The users suite pins the seeded registration types end to end
+  (`apps/users/tests/test_verification.py`, `test_rejection.py`).
+- Tests: `apps/dristi_requests/tests/integration/test_court_routing.py`.
 
 ## Lifecycle — reject, resubmit, cancel
 
