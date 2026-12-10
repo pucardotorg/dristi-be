@@ -548,7 +548,7 @@ CHQ-1 date on cheque
          └─ LDN-2 dispatch of demand notice (warn > 30 days after return)
              ├─ LDN-6 delivery        (delivered = Yes)
              └─ LDN-7 return          (delivered = No)
-                 └─ JUR-9 cause of action (service + 15 days)
+                 └─ JUR-9 cause of action (service + 16 days)
                      └─ JUR-10 filing date
                          └─ JUR-11 delay
 ```
