@@ -150,6 +150,27 @@ def check_write(case, actor, part, changed=(), *, whole=False, field=None, recor
         )
 
 
+def record_derived(case, actor, changed):
+    """Announce values the case derived from the filer's write, such as the cause of action.
+
+    The filer did not write them, so the scope does not limit them; each is
+    announced on its own field only, never answering a section flag.
+    """
+    if case.status != CaseStatus.PENDING_CORRECTION:
+        return
+    for change in changed:
+        signals.case_field_changed.send(
+            sender=Case,
+            case_id=case.pk,
+            field_ref=change.ref,
+            section=None,
+            old=change.old,
+            new=change.new,
+            actor=actor,
+            records=(),
+        )
+
+
 def check_replacement(case, actor, old_document, new_document):
     """Refuse replacing a document the scope does not open; otherwise announce the replacement.
 

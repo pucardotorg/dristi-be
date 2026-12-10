@@ -1420,15 +1420,17 @@ class TestValidate:
         )
         assert dispatch.status_code == 201, dispatch.json()
 
-        body = validate(client, draft)
+        # The server moved the cause of action to the earlier service.
+        jurisdiction = ChequeBounceCase.objects.get(case_id=draft).jurisdiction_limitation
+        assert jurisdiction["cause_of_action_date"] == "2024-02-17"
+        assert validate(client, draft)["is_valid"] is True
 
+        # Written another way, a stale date is still reported.
+        self.set_cause_of_action(draft, "2024-02-20")
+        body = validate(client, draft)
         assert fields_of(body) == {"details.jurisdiction_limitation"}
         assert "demand notice #2 on 2024-02-02" in body["errors"][0]["message"]
         assert body["errors"][0]["message"].endswith(": 2024-02-17.")
-
-        self.set_cause_of_action(draft, "2024-02-17")
-
-        assert validate(client, draft)["is_valid"] is True
 
     def test_other_users_cases_are_not_found(self, client, client_for, other_user, draft):
         add_complainant(client, draft)

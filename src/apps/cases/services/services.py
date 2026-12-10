@@ -637,6 +637,7 @@ def add_evidence(case_or_draft_id, user, *, evidence_type, evidence_info, case_d
             updated_by=user,
         )
         validated_save(evidence, renamed=EVIDENCE_FIELD_NAMES)
+        _refresh_derived_details(case, user)
     return evidence
 
 
@@ -689,6 +690,7 @@ def update_evidence(evidence, user, *, evidence_info=_UNSET, case_document_id=_U
         correction.check_write(case, user, evidence.evidence_type, changed)
         evidence.updated_by = user
         validated_save(evidence, update_fields=fields, renamed=EVIDENCE_FIELD_NAMES)
+        _refresh_derived_details(case, user)
     return evidence
 
 
@@ -704,6 +706,7 @@ def remove_evidence(evidence, user):
         evidence = get_active_case_item(CaseEvidence, evidence.pk, user)
         deactivate(evidence, user)
         unlink(evidence.documents.active(), "case_evidence", user)
+        _refresh_derived_details(case, user)
 
 
 # Affidavit
@@ -758,16 +761,84 @@ def save_details_section(case_or_draft_id, user, section, data):
     case_type = get_case_type(case_or_draft_id, user)
     config = get_config(case_type)
     _require_allowed(section, config.sections, "section", case_type)
-    data = without_blanks(data, config.section_schemas[section])
+    # A derived value the filer sends is replaced, so it is not checked either.
+    derived_keys = {key for part, key in config.derived_details if part == section}
+    data = _without(without_blanks(data, config.section_schemas[section]), derived_keys)
     _raise_schema_errors(section_errors(config, section, data, complete=False), "data")
     with editing_or_creating(case_or_draft_id, user) as case:
         detail = _get_or_create_detail_row(case, user)
-        changed = correction.changes(case, section, getattr(detail, section), data, field="data")
+        old = getattr(detail, section) or {}
+        derived = _derived_details(case).get(section, {})
+        if derived:
+            data = _with_values(data, derived)
+            # Rules between the filer's values and the derived ones, such as a
+            # filing date before the cause of action; nothing is saved if refused.
+            _raise_schema_errors(section_errors(config, section, data, complete=False), "data")
+        # Only the rest is the filer's write; the scope does not limit the derived values.
+        changed = correction.changes(
+            case, section, _without(old, derived), _without(data, derived), field="data"
+        )
         correction.check_write(case, user, section, changed)
+        derived_changed = correction.changes(
+            case, section, _only(old, derived), _only(data, derived), field="data"
+        )
+        correction.record_derived(case, user, derived_changed)
         setattr(detail, section, data)
         detail.updated_by = user
         detail.save(update_fields=[section, "updated_by", "updated_at"])
     return case
+
+
+def _refresh_derived_details(case, user):
+    """Store the details the case derives from its evidence, such as the cause of action.
+
+    Called in every evidence write's transaction, so a derived value is never
+    stale. A section not saved yet stays empty: saving it sets the values.
+    A change in correction is announced (``correction.record_derived``).
+    """
+    derived = _derived_details(case)
+    if not derived:
+        return
+    detail = _get_or_create_detail_row(case, user)
+    fields = []
+    for section, values in derived.items():
+        old = getattr(detail, section) or {}
+        new = _with_values(old, values)
+        if not old or new == old:
+            continue
+        correction.record_derived(
+            case, user, correction.changes(case, section, old, new, field="data")
+        )
+        setattr(detail, section, new)
+        fields.append(section)
+    if fields:
+        detail.updated_by = user
+        detail.save(update_fields=[*fields, "updated_by", "updated_at"])
+
+
+def _derived_details(case):
+    """Return ``{section: {key: value or None}}`` derived from the case's active evidence."""
+    derivations = get_config(case.case_type).derived_details
+    if not derivations:
+        return {}
+    evidence = list(CaseEvidence.objects.active().filter(case=case).order_by("ordinal"))
+    derived = {}
+    for (section, key), derive in derivations.items():
+        derived.setdefault(section, {})[key] = derive(evidence)
+    return derived
+
+
+def _with_values(data, values):
+    """Return ``data`` with ``values`` set in it; a ``None`` value removes its key."""
+    return {**_without(data, values), **{k: v for k, v in values.items() if v is not None}}
+
+
+def _without(data, keys):
+    return {key: value for key, value in data.items() if key not in keys}
+
+
+def _only(data, keys):
+    return {key: value for key, value in data.items() if key in keys}
 
 
 def _get_or_create_detail_row(case, user):

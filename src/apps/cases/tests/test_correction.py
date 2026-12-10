@@ -303,6 +303,68 @@ class TestMarkedScope:
         ]
 
 
+def add_notice(client, case_id, info=None, **changes):
+    """Add a demand notice (delivered 2024-02-05 unless ``info`` says otherwise); return its URL."""
+    response = client.post(
+        reverse("case-evidence-list", args=[case_id]),
+        {
+            "evidence_type": "LEGAL_DEMAND_NOTICE",
+            "evidence_info": {**(info or DEMAND_NOTICE_INFO), **changes},
+        },
+        format="json",
+    )
+    assert response.status_code == 201
+    return item_url("case-evidence-detail", response.json()["case_evidence_id"])
+
+
+def cause_of_action(case_id):
+    return Case.objects.get(pk=case_id).cheque_bounce.jurisdiction_limitation.get(
+        "cause_of_action_date"
+    )
+
+
+class TestCauseOfAction:
+    """The cause of action (JUR-9) follows the notice's service; the filer never writes it."""
+
+    def test_follows_a_corrected_delivery_date_though_not_open(self, client, filing, sent):
+        notice = add_notice(client, filing["case"])
+        send_back(filing["case"], fields=["LDN-6[0]"])
+
+        response = client.patch(
+            notice,
+            {"evidence_info": {**DEMAND_NOTICE_INFO, "delivery_date": "2024-02-10"}},
+            format="json",
+        )
+
+        assert response.status_code == 200
+        assert cause_of_action(filing["case"]) == "2024-02-25"
+        # Announced on its own field, so a flag on it is answered.
+        assert [
+            (kwargs["field_ref"], kwargs["section"], kwargs["old"], kwargs["new"])
+            for _, kwargs in sent
+        ] == [
+            ("LDN-6[0]", "LDN", "2024-02-05", "2024-02-10"),
+            ("JUR-9", None, "2024-02-20", "2024-02-25"),
+        ]
+
+    def test_a_stale_value_is_fixed_by_saving_the_section(self, client, filing, sent):
+        add_notice(client, filing["case"])
+        # Stored before the server kept it.
+        detail = Case.objects.get(pk=filing["case"]).cheque_bounce
+        detail.jurisdiction_limitation = {**JURISDICTION, "cause_of_action_date": "2024-03-01"}
+        detail.save()
+        send_back(filing["case"], fields=["CHQ-3[0]"])
+
+        response = client.put(
+            details_url(filing["case"], "jurisdiction_limitation"), JURISDICTION, format="json"
+        )
+
+        # Not the filer's change, so not refused although JUR is not open.
+        assert response.status_code == 200
+        assert cause_of_action(filing["case"]) == "2024-02-20"
+        assert [(kwargs["field_ref"], kwargs["section"]) for _, kwargs in sent] == [("JUR-9", None)]
+
+
 class TestOtherStates:
     def test_all_opens_everything(self, client, filing):
         send_back(filing["case"], mode="ALL")

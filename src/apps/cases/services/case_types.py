@@ -209,6 +209,12 @@ class CaseTypeConfig:
     # (part, key) -> the court's field id, for each value it can flag on its own.
     # An evidence value's ref carries the record index, ``CHQ-3[0]``.
     correction_fields: dict[tuple[str, str], str] = field(default_factory=dict)
+    # (details section, key) -> how the case derives that value from its
+    # evidence rather than the filer typing it: called with the case's active
+    # evidence in ordinal order; returns the value, or ``None`` while it cannot
+    # be derived. It is stored on every write that can change it, and whatever
+    # the filer sends for it is replaced.
+    derived_details: dict[tuple[str, str], Callable[[list], object]] = field(default_factory=dict)
 
     @property
     def sections(self):
@@ -467,23 +473,40 @@ def _service_date(info):
     return None
 
 
-def _cause_of_action_errors(sections, evidence):
-    """Refuse a cause of action date other than 15 days after the demand notice's service.
+def _earliest_service(evidence):
+    """Return ``(date, ordinal)`` of the earliest served demand notice, or ``None`` if none is.
 
-    The cause of action arises when the drawer's 15 days to pay run out, so it
-    is exactly that day: neither earlier nor later. With several notices, the
-    earliest service counts (PRD JUR-9, JUR-11).
+    With several notices, the earliest service counts (PRD JUR-9, JUR-11).
     """
-    arose = _date_of(sections.get("jurisdiction_limitation") or {}, "cause_of_action_date")
     served = [
         (day, notice.ordinal)
         for notice in evidence
         if notice.evidence_type == EvidenceType.LEGAL_DEMAND_NOTICE
         and (day := _service_date(notice.evidence_info))
     ]
-    if arose is None or not served:
+    return min(served) if served else None
+
+
+def _cause_of_action_date(evidence):
+    """Return the cause of action (JUR-9): the earliest service + 15 days, as stored; or ``None``."""
+    served = _earliest_service(evidence)
+    if served is None:
+        return None
+    return (served[0] + timedelta(days=PAYMENT_DAYS_AFTER_SERVICE)).isoformat()
+
+
+def _cause_of_action_errors(sections, evidence):
+    """Refuse a cause of action date other than 15 days after the demand notice's service.
+
+    The cause of action arises when the drawer's 15 days to pay run out, so it
+    is exactly that day: neither earlier nor later. The server keeps it so
+    (``derived_details``); this reports one written another way.
+    """
+    arose = _date_of(sections.get("jurisdiction_limitation") or {}, "cause_of_action_date")
+    served = _earliest_service(evidence)
+    if arose is None or served is None:
         return []
-    earliest, ordinal = min(served)
+    earliest, ordinal = served
     expected = earliest + timedelta(days=PAYMENT_DAYS_AFTER_SERVICE)
     if arose == expected:
         return []
@@ -508,10 +531,11 @@ CASE_TYPES = {
         section_schemas={
             # Which court can hear the case, and whether the complaint is in time.
             "jurisdiction_limitation": _object(
+                # The cause of action date is derived (``derived_details``): a
+                # notice without its service date is reported on the notice.
                 required=[
                     "cheque_deposited_by_payee",
                     "other_complaints_pending",
-                    "cause_of_action_date",
                     "complaint_filing_date",
                 ],
                 properties={
@@ -536,6 +560,8 @@ CASE_TYPES = {
                             properties={"court": _text(), "case_number": _text()},
                         ),
                     },
+                    # Service of the demand notice + 15 days (PRD JUR-9): set
+                    # by the server, never by the filer.
                     "cause_of_action_date": _date(),
                     "complaint_filing_date": _date(),
                     # Why the complaint is late; required when it is filed
@@ -581,6 +607,9 @@ CASE_TYPES = {
         },
         evidence_set_checks=_evidence_set_errors,
         details_evidence_checks=_cause_of_action_errors,
+        derived_details={
+            ("jurisdiction_limitation", "cause_of_action_date"): _cause_of_action_date,
+        },
         document_types=(
             DocumentType.BOUNCED_CHEQUE,
             DocumentType.RETURN_MEMO,
