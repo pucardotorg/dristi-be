@@ -451,7 +451,7 @@ class CorrectionsView(APIView):
 
 
 class CorrectionExplainView(APIView):
-    """POST /cases/{case_id}/corrections/{flag_id}/explain/ — answer without a change (#5.2)."""
+    """POST /cases/{case_id}/corrections/flags/{flag_id}/explain/ — answer without a change (#5.2)."""
 
     @extend_schema(
         request=ExplainSerializer,
@@ -474,7 +474,7 @@ class CorrectionExplainView(APIView):
 
 
 class CorrectionRerecordView(APIView):
-    """POST /cases/{case_id}/corrections/{flag_id}/rerecord/ — record a flagged oath again at signing (#5.2)."""
+    """POST /cases/{case_id}/corrections/flags/{flag_id}/rerecord/ — record a flagged oath again at signing (#5.2)."""
 
     @extend_schema(
         request=None,

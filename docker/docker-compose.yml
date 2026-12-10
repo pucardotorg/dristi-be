@@ -133,6 +133,7 @@ services:
       - ../.env
     environment:
       MESSAGING_DUMMY_SMS_ENDPOINT: "http://httpbin:8080/post"
+      FF_ALPHA_RELEASE: "${FF_ALPHA_RELEASE:-True}"
     ports:
       - "127.0.0.1:8000:8000"
     volumes:

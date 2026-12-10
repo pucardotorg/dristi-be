@@ -92,7 +92,7 @@ def test_submission_routes_to_the_configured_establishment(
         None,
     )
     assert permissions.court_case(case.pk, officer) == (case, round_)
-    listed = client_for(officer).get("/api/v1/scrutiny/").json()
+    listed = client_for(officer).get("/api/v1/scrutiny/cases/").json()
     assert [row["case_id"] for row in listed["results"]] == [str(case.pk)]
 
 
@@ -226,14 +226,14 @@ def test_forward_alone_chooses_the_courtroom(case, establishment):
 def test_send_back_only_starts_scrutiny_but_not_registration(case, officer, establishment):
     sender = make_user(actions.SEND_BACK, at=establishment)
     client = client_for(sender)
-    assert client.get("/api/v1/scrutiny/").status_code == 200
+    assert client.get("/api/v1/scrutiny/cases/").status_code == 200
     rounds.start(case.pk, sender, RoundStage.SCRUTINY)
 
     rounds.forward(case.pk, officer)
     with pytest.raises(BusinessError) as excinfo:
         rounds.start(case.pk, sender, RoundStage.REGISTRATION)
     assert code(excinfo) == "E09008"
-    response = client.get("/api/v1/registration/")
+    response = client.get("/api/v1/registration/cases/")
     assert (response.status_code, error_codes(response)) == (403, {None: ["E09008"]})
 
 
@@ -271,7 +271,7 @@ def test_groups_and_superusers_allow_nothing(case):
     superuser.save()
     for user in (grouped, superuser):
         assert client_for(user).get(url(case)).status_code == 404
-        response = client_for(user).get("/api/v1/scrutiny/")
+        response = client_for(user).get("/api/v1/scrutiny/cases/")
         assert (response.status_code, error_codes(response)) == (403, {None: ["E09008"]})
 
 
@@ -309,11 +309,11 @@ def test_officer_at_two_establishments_sees_both(
     grant(both, other_establishment, SCRUTINY_OFFICER)
     client = client_for(both)
 
-    listed = client.get("/api/v1/scrutiny/").json()
+    listed = client.get("/api/v1/scrutiny/cases/").json()
     assert {row["case_id"] for row in listed["results"]} == {str(case.pk), str(other_case.pk)}
     assert listed["counts"]["registry"] == 2
 
-    narrowed = client.get("/api/v1/scrutiny/", {"establishment": str(other_establishment.pk)})
+    narrowed = client.get("/api/v1/scrutiny/cases/", {"establishment": str(other_establishment.pk)})
     assert [row["case_id"] for row in narrowed.json()["results"]] == [str(other_case.pk)]
 
 
@@ -325,26 +325,29 @@ def test_registerer_at_two_establishments_sees_both(
     both = make_user(CASE_REGISTERER, at=establishment)
     grant(both, other_establishment, CASE_REGISTERER)
 
-    listed = client_for(both).get("/api/v1/registration/").json()
+    listed = client_for(both).get("/api/v1/registration/cases/").json()
     assert {row["case_id"] for row in listed["results"]} == {str(case.pk), str(other_case.pk)}
 
 
 def test_lists_show_only_the_callers_establishments(case, other_case, officer, registerer):
-    listed = client_for(officer).get("/api/v1/scrutiny/").json()
+    listed = client_for(officer).get("/api/v1/scrutiny/cases/").json()
     assert [row["case_id"] for row in listed["results"]] == [str(case.pk)]
     assert listed["counts"]["registry"] == 1
 
 
 def test_lists_refuse_another_establishment(case, other_establishment, officer, registerer):
-    for user, path in ((officer, "/api/v1/scrutiny/"), (registerer, "/api/v1/registration/")):
+    for user, path in (
+        (officer, "/api/v1/scrutiny/cases/"),
+        (registerer, "/api/v1/registration/cases/"),
+    ):
         response = client_for(user).get(path, {"establishment": str(other_establishment.pk)})
         assert (response.status_code, error_codes(response)) == (403, {None: ["E09008"]})
 
 
 def test_a_registerer_is_not_given_the_scrutiny_list(case, registerer, officer):
-    response = client_for(registerer).get("/api/v1/scrutiny/")
+    response = client_for(registerer).get("/api/v1/scrutiny/cases/")
     assert (response.status_code, error_codes(response)) == (403, {None: ["E09008"]})
-    response = client_for(officer).get("/api/v1/registration/")
+    response = client_for(officer).get("/api/v1/registration/cases/")
     assert (response.status_code, error_codes(response)) == (403, {None: ["E09008"]})
 
 
@@ -355,7 +358,7 @@ def test_officer_still_reads_a_forwarded_case_on_the_closed_tab(case, officer):
     rounds.forward(case.pk, officer)
     client = client_for(officer)
     assert client.get(url(case)).status_code == 200
-    closed = client.get("/api/v1/scrutiny/", {"tab": "closed"}).json()
+    closed = client.get("/api/v1/scrutiny/cases/", {"tab": "closed"}).json()
     assert [row["case_id"] for row in closed["results"]] == [str(case.pk)]
 
 

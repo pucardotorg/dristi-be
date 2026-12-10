@@ -35,7 +35,7 @@ sequenceDiagram
     Note over FE,BE: The client holds the chosen courtroom (§6), the server stores none. Pass it as ?court= where an endpoint asks.<br/>Show actions from `actions`, roles are labels only (RLE-08).
 
     E->>FE: Open a court screen
-    FE->>BE: e.g. GET /scrutiny/, GET /registration/,<br/>GET /diary-entries/?court={courtroom_id}
+    FE->>BE: e.g. GET /scrutiny/cases/, GET /registration/cases/,<br/>GET /diary-entries/?court={courtroom_id}
     alt Holds the action there
         BE-->>FE: 200
     else Does not
