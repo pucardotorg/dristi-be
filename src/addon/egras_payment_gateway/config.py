@@ -79,6 +79,9 @@ class EGRASConfig:
     # One head until NIC confirms the field names of the second and later heads
     # (spec 0022 #16 Q-3); see ``constants.scheme_name_field``.
     max_schemes: int = 1
+    # account_head or charge_type -> ``IFSC-AccountNumber``, for money credited
+    # straight to a bank account as an e-GRAS service charge (spec 0022 #4.3.1).
+    service_account_map: dict = field(default_factory=dict)
     bank_options: tuple[BankOption, ...] = ()
     default_bank: str = ""
     application_prefix: str = "DR"
@@ -179,8 +182,38 @@ class EGRASConfig:
                 )
         if isinstance(self.max_schemes, bool) or not isinstance(self.max_schemes, int):
             yield ("EGRAS_MAX_SCHEMES", "EGRAS_MAX_SCHEMES must be an integer.")
-        elif self.max_schemes < 1:
-            yield ("EGRAS_MAX_SCHEMES", "EGRAS_MAX_SCHEMES must be at least 1.")
+        elif not 1 <= self.max_schemes <= constants.MAX_GOVERNMENT_SCHEMES:
+            yield (
+                "EGRAS_MAX_SCHEMES",
+                f"EGRAS_MAX_SCHEMES must be between 1 and {constants.MAX_GOVERNMENT_SCHEMES} "
+                "(the e-GRAS government-charge slots).",
+            )
+        yield from self._validate_service_accounts()
+
+    def _validate_service_accounts(self):
+        accounts = self.service_account_map or {}
+        for key, account in accounts.items():
+            if not constants.SERVICE_ACCOUNT_RE.match(str(account)):
+                yield (
+                    "EGRAS_SERVICE_ACCOUNT_MAP",
+                    f"EGRAS_SERVICE_ACCOUNT_MAP[{key!r}] = {account!r} is not "
+                    "'IFSC-AccountNumber' (e.g. PUNB0098810-0988102100001192).",
+                )
+        overlap = sorted(set(accounts) & set(self.scheme_map or {}))
+        if overlap:
+            yield (
+                "EGRAS_SERVICE_ACCOUNT_MAP",
+                "EGRAS_SERVICE_ACCOUNT_MAP and EGRAS_SCHEME_MAP both map "
+                + ", ".join(map(repr, overlap))
+                + "; a charge must go to exactly one destination.",
+            )
+        distinct = {str(account) for account in accounts.values()}
+        if len(distinct) > constants.MAX_SERVICE_ACCOUNTS:
+            yield (
+                "EGRAS_SERVICE_ACCOUNT_MAP",
+                f"EGRAS_SERVICE_ACCOUNT_MAP names {len(distinct)} accounts; e-GRAS has "
+                f"{constants.MAX_SERVICE_ACCOUNTS} service-charge slots.",
+            )
 
     def _validate_banks(self):
         codes = [bank.code for bank in self.bank_options]
@@ -232,6 +265,7 @@ def resolve_config() -> EGRASConfig:
         user_id=get("EGRAS_USER_ID", "") or "guest",
         scheme_map=dict(get("EGRAS_SCHEME_MAP", {}) or {}),
         max_schemes=int(get("EGRAS_MAX_SCHEMES", 1)),
+        service_account_map=dict(get("EGRAS_SERVICE_ACCOUNT_MAP", {}) or {}),
         bank_options=_bank_options(get("EGRAS_BANK_OPTIONS", ())),
         default_bank=get("EGRAS_DEFAULT_BANK", ""),
         application_prefix=get("EGRAS_APPLICATION_PREFIX", "") or "DR",

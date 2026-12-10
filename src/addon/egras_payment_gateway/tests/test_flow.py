@@ -221,3 +221,120 @@ def test_double_payment_seen_after_confirmation_is_flagged(egras, raise_demand, 
     payment.refresh_from_db()
     assert payment.demand.paid_amount == Decimal("100.00")
     assert payment.needs_reconciliation
+
+
+AWF_ACCOUNT = "PUNB0098810-0988102100001192"
+
+
+@pytest.fixture
+def egras_with_awf(egras, settings):
+    """e-GRAS with the Advocate Welfare Fund credited to its bank account (#4.3.1)."""
+
+    settings.EGRAS_SERVICE_ACCOUNT_MAP = {ChargeType.ADVOCATE_WELFARE_FUND: AWF_ACCOUNT}
+    return egras
+
+
+def raise_filing_bill(case, user):
+    """A P&H-style filing bill: a government fee plus the AWF, held by the case."""
+
+    from apps.cases.models import FilingDemand
+    from apps.payments.enums import ReferenceType
+    from apps.payments.services import DemandService
+    from apps.payments.tests.helpers import item
+
+    demand = DemandService.raise_demand(
+        case=case.pk,
+        reference_type=ReferenceType.CASE_FILING,
+        reference_id=str(case.pk),
+        items=[
+            item(charge_type=ChargeType.COURT_FEE, unit_amount="60.00"),
+            item(charge_type=ChargeType.ADVOCATE_WELFARE_FUND, unit_amount="50.00"),
+        ],
+        user_id=user.pk,
+    )
+    FilingDemand.objects.create(
+        case=case, demand_id=demand.pk, signing_round=0, total_amount=demand.total_amount
+    )
+    return demand
+
+
+def test_service_charge_rides_on_the_challan(egras_with_awf, user, case_id):
+    from apps.cases.models import Case
+
+    demand = raise_filing_bill(Case.objects.get(pk=case_id), user)
+    form = pay(demand, user=user).action.form_fields
+
+    assert form["SCHEMENAME"] == "0030-01-501-01-00"
+    assert form["FEEAMOUNT1"] == "60"
+    assert form["SCHEMENAME5"] == AWF_ACCOUNT
+    assert form["FEEAMOUNT6"] == "50"
+    assert form[constants.FIELD_SCHEME_COUNT] == "2"
+    assert form[constants.FIELD_TOTAL_AMOUNT] == "110"
+
+
+def test_without_a_service_account_the_awf_bill_is_refused(egras, user, case_id):
+    """The welfare fund is no government head: unmapped, the payment fails cleanly."""
+    from apps.cases.models import Case
+
+    demand = raise_filing_bill(Case.objects.get(pk=case_id), user)
+    with pytest.raises(BusinessError) as caught:
+        pay(demand, user=user)
+
+    assert caught.value.error is payments_errors.PROVIDER_REJECTED
+    assert Payment.objects.get(demand=demand).failure_code == constants.EGRAS_SCHEME_UNMAPPED
+
+
+def test_paying_only_the_awf_item_is_refused(egras_with_awf, user, case_id):
+    """A challan needs a government head; the AWF alone cannot be posted."""
+    from apps.cases.models import Case
+
+    demand = raise_filing_bill(Case.objects.get(pk=case_id), user)
+    awf = demand.items.get(charge_type=ChargeType.ADVOCATE_WELFARE_FUND)
+    with pytest.raises(BusinessError) as caught:
+        PaymentService.create_payment(
+            demand=demand, demand_item_ids=[awf.pk], client_request_id="awf", actor=user
+        )
+
+    assert caught.value.error is payments_errors.PROVIDER_REJECTED
+    assert Payment.objects.get(demand=demand).failure_code == constants.EGRAS_SERVICE_CHARGE_ONLY
+
+
+@pytest.mark.usefixtures("case_routing")
+def test_verified_mixed_payment_files_the_case(egras_with_awf, user, case_id):
+    """Signed case → bill with AWF → e-GRAS verifies the full total → case to scrutiny."""
+    from apps.cases.models import Case, CaseStatus, FilingDemand, FilingDemandStatus
+    from apps.payments.tasks import notify_payment_completed
+
+    case = Case.objects.get(pk=case_id)
+    case.status = CaseStatus.PENDING_PAYMENT
+    case.save()
+    demand = raise_filing_bill(case, user)
+    payment = pay(demand, user=user).payment
+
+    with mock_verify(grn_xml(amount="110")):
+        assert redirect_status(callback(payment.provider_payment_id)) == PaymentStatus.SUCCESS
+    notify_payment_completed(str(payment.pk))  # the worker's job, run in-process
+
+    payment.refresh_from_db()
+    case.refresh_from_db()
+    assert payment.status == PaymentStatus.SUCCESS
+    assert payment.demand.paid_amount == Decimal("110.00")
+    assert FilingDemand.objects.get(demand_id=demand.pk).status == FilingDemandStatus.PAID
+    assert case.status == CaseStatus.UNDER_SCRUTINY
+    assert case.filed_at
+
+
+def test_verified_amount_without_the_service_charge_is_not_credited(egras_with_awf, user, case_id):
+    """e-GRAS reporting only the government part is a mismatch, never a credit."""
+    from apps.cases.models import Case
+
+    demand = raise_filing_bill(Case.objects.get(pk=case_id), user)
+    payment = pay(demand, user=user).payment
+
+    with mock_verify(grn_xml(amount="60")):
+        callback(payment.provider_payment_id)
+
+    payment.refresh_from_db()
+    assert payment.status != PaymentStatus.SUCCESS
+    assert payment.needs_reconciliation
+    assert payment.demand.paid_amount == Decimal("0.00")

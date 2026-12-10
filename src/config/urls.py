@@ -21,9 +21,16 @@ urlpatterns = [
     path("api/v1/", include("apps.pdf.urls")),
     path("api/v1/", include("apps.cases.urls")),
     path("api/v1/", include("apps.scrutiny.urls")),
-    path("api/v1/", include("apps.hearings.urls")),
-    path("api/v1/", include("apps.applications.urls")),
-    path("api/v1/", include("apps.orders.urls")),
+]
+
+# This is a startup switch: omitting these URLconfs makes their endpoints
+# return 404 and removes their operations from the generated OpenAPI schema.
+if settings.FF_ALPHA_RELEASE:
+    urlpatterns.append(path("api/v1/", include("apps.hearings.urls")))
+    urlpatterns.append(path("api/v1/", include("apps.applications.urls")))
+    urlpatterns.append(path("api/v1/", include("apps.orders.urls")))
+
+urlpatterns += [
     path("api/v1/", include("apps.esign.urls")),
     path("api/v1/", include("apps.cms.urls")),
     path("api/v1/", include("apps.payments.urls")),

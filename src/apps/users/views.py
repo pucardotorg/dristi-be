@@ -109,6 +109,9 @@ SESSION_RESPONSE = inline_serializer(
     name="SessionState",
     fields={
         "user_id": serializers.UUIDField(),
+        "is_employee": serializers.BooleanField(
+            help_text="A court employee's account: read GET /court-roles/me/ for its courts.",
+        ),
         "registration_status": serializers.ChoiceField(choices=RegistrationStatus.choices),
         "approval_status": serializers.ChoiceField(
             choices=ApprovalStatus.choices,
@@ -371,6 +374,7 @@ class SessionView(APIView):
         return Response(
             {
                 "user_id": str(user.pk),
+                "is_employee": user.is_employee,
                 "registration_status": user.registration_status,
                 "approval_status": approval_status,
                 "next": next_step(user),

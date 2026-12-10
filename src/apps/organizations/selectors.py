@@ -1,9 +1,9 @@
 """Every court-access read other modules make (spec 0029 #6).
 
-Each selector counts only active assignments of active users at active
-organizations, through active roles, and only registered action codes. None
-special-cases superusers: Django groups, ``is_staff`` and ``is_superuser``
-allow no court action (#3.2).
+Each selector counts only active assignments of active employee accounts
+(spec 0042 #6) at active organizations, through active roles, and only
+registered action codes. None special-cases superusers: Django groups,
+``is_staff`` and ``is_superuser`` allow no court action (#3.2).
 
 A **grant** is the unit computed here: ``(action, organization_id, scope)``,
 after expanding roles and applying the level rule (#5.4): an assignment at a
@@ -36,8 +36,13 @@ class Grant:
 
 
 def _is_actor(user):
-    """Whether ``user`` is an authenticated, active account."""
-    return bool(user is not None and user.is_authenticated and user.is_active)
+    """Whether ``user`` is an authenticated, active employee's account (spec 0042 #6)."""
+    return bool(
+        user is not None
+        and user.is_authenticated
+        and user.is_active
+        and getattr(user, "is_employee", False)
+    )
 
 
 def scope_matches(scope, process_type=None, channel=None):
@@ -63,6 +68,7 @@ def _active_assignments():
         RoleAssignment.objects.filter(
             is_active=True,
             user__is_active=True,
+            user__is_employee=True,
             organization__is_active=True,
             organization__court_level__isnull=False,
             role__is_active=True,
@@ -230,6 +236,7 @@ def action_holders(organization_id, action, *, process_type=None, channel=None):
         role__is_active=True,
         role__assignments__is_active=True,
         role__assignments__user__is_active=True,
+        role__assignments__user__is_employee=True,
         role__assignments__organization__is_active=True,
     ).values_list("role__assignments__user_id", "scope")
 
@@ -281,6 +288,7 @@ def staff_of_courtroom(courtroom_id):
     return (
         user_model.objects.filter(
             is_active=True,
+            is_employee=True,
             courtroom_assignments__courtroom_id=courtroom_id,
             courtroom_assignments__is_active=True,
             courtroom_assignments__courtroom__is_active=True,

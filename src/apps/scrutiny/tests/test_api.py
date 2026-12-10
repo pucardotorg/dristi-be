@@ -9,8 +9,18 @@ from apps.cases.services.case_types import DocumentType, EvidenceType
 from apps.scrutiny import ports
 from apps.scrutiny.enums import DocumentIssue, FlagStatus, FlagTarget, ResponseKind
 from apps.scrutiny.services import flags
+from apps.users.models import RegistrationStatus, Role, User
 
-from .factories import add_courtroom, draft_field, make_case, make_user, open_round
+from .factories import (
+    CASE_REGISTERER,
+    SCRUTINY_OFFICER,
+    add_courtroom,
+    draft_field,
+    grant,
+    make_case,
+    make_user,
+    open_round,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -30,11 +40,11 @@ def error_codes(response):
 
 
 def url(case, *parts):
-    return "/".join(["/api/v1/scrutiny", str(case.pk), *parts]) + "/"
+    return "/".join(["/api/v1/scrutiny/cases", str(case.pk), *parts]) + "/"
 
 
 def registration_url(case, *parts):
-    return "/".join(["/api/v1/registration", str(case.pk), *parts]) + "/"
+    return "/".join(["/api/v1/registration/cases", str(case.pk), *parts]) + "/"
 
 
 def filer_url(case, *parts):
@@ -50,7 +60,7 @@ def version(case):
 
 
 def test_scrutiny_list(case, officer):
-    response = client_for(officer).get("/api/v1/scrutiny/")
+    response = client_for(officer).get("/api/v1/scrutiny/cases/")
     assert response.status_code == 200
     body = response.json()
     assert (body["count"], body["counts"]) == (1, {"registry": 1, "advocate": 0, "closed": 0})
@@ -60,13 +70,31 @@ def test_scrutiny_list(case, officer):
 
 
 def test_lists_need_a_court_role(case, filer):
-    for path in ("/api/v1/scrutiny/", "/api/v1/registration/"):
+    for path in ("/api/v1/scrutiny/cases/", "/api/v1/registration/cases/"):
         response = client_for(filer).get(path)
         assert (response.status_code, error_codes(response)) == (403, {None: ["E09008"]})
 
 
+def test_employee_reaches_the_lists_without_accepting_terms(case, establishment):
+    """The terms are asked of citizens only (spec 0042 #4, ``REG-06``)."""
+    employee = User.objects.create_employee("+919800000101", "court-passphrase", name="Clerk")
+    grant(employee, establishment, SCRUTINY_OFFICER, CASE_REGISTERER)
+    assert employee.terms_version_accepted is None
+
+    for path in ("/api/v1/scrutiny/cases/", "/api/v1/registration/cases/"):
+        assert client_for(employee).get(path).status_code == 200
+
+
+def test_citizen_without_current_terms_is_still_refused(case):
+    citizen = User.objects.create_user(
+        "+919800000102", role=Role.LITIGANT, registration_status=RegistrationStatus.COMPLETE
+    )
+    response = client_for(citizen).get("/api/v1/scrutiny/cases/")
+    assert (response.status_code, error_codes(response)) == (403, {None: ["E01007"]})
+
+
 def test_list_refuses_an_unknown_tab(case, officer):
-    response = client_for(officer).get("/api/v1/scrutiny/", {"tab": "archive"})
+    response = client_for(officer).get("/api/v1/scrutiny/cases/", {"tab": "archive"})
     assert (response.status_code, error_codes(response)) == (400, {"tab": ["E00005"]})
 
 
@@ -205,20 +233,58 @@ def test_edit_title_is_gone(case, officer):
     assert response.status_code == 404
 
 
-def test_start_and_resolve(case, officer, filer):
+def test_start_and_raise_again(case, officer, filer):
     flag = draft_field(case, officer, "CHQ-3[0]")[0]
     client = client_for(officer)
     client.post(url(case, "send-back"))
     client_for(filer).post(
-        filer_url(case, "corrections", str(flag.pk), "explain"), {"note": "Right."}
+        filer_url(case, "corrections", "flags", str(flag.pk), "explain"), {"note": "Right."}
     )
     client_for(filer).post(filer_url(case, "corrections", "submit"))
     enter_scrutiny_again(case, officer)
     response = client.post(url(case, "start"))
     assert (response.status_code, response.json()["started_by"]["name"]) == (200, "Biju B")
-    carried = open_round(case).flags.get()
-    response = client.post(url(case, "flags", str(carried.pk), "resolve"))
-    assert (response.status_code, response.json()["status"]) == (200, FlagStatus.RESOLVED)
+    assert not open_round(case).flags.exists()
+    detail = client.get(url(case)).json()
+    assert detail["flags"]["raised_last_round"][0]["raised_again_flag_id"] is None
+    assert "carried" not in detail["flags"]
+
+    raise_again = url(case, "flags", str(flag.pk), "raise-again")
+    response = client.post(raise_again, {"note": "Still differs."}, format="json")
+    assert response.status_code == 201
+    (draft,) = response.json()["data"]
+    assert (draft["status"], draft["carried_from"], draft["note"]) == (
+        FlagStatus.DRAFT,
+        str(flag.pk),
+        "Still differs.",
+    )
+    detail = client.get(url(case)).json()
+    assert detail["flags"]["raised_last_round"][0]["raised_again_flag_id"] == draft["id"]
+    assert [item["id"] for item in detail["flags"]["draft"]] == [draft["id"]]
+    response = client.post(raise_again, {}, format="json")
+    assert (response.status_code, error_codes(response)) == (409, {"flag_id": ["E09009"]})
+
+    response = client.post(url(case, "forward"), {}, format="json")
+    assert (response.status_code, error_codes(response)) == (409, {None: ["E09006"]})
+    client.delete(url(case, "flags", draft["id"]))
+    response = client.post(url(case, "forward"), {}, format="json")
+    assert response.status_code == 200
+    flag.refresh_from_db()
+    assert flag.status == FlagStatus.RESOLVED
+
+
+def test_resolve_is_gone(case, officer):
+    flag = draft_field(case, officer, "CHQ-3[0]")[0]
+    response = client_for(officer).post(url(case, "flags", str(flag.pk), "resolve"))
+    assert response.status_code == 404
+
+
+def test_raise_again_refuses_a_flag_not_sent_back(case, officer):
+    flag = draft_field(case, officer, "CHQ-3[0]")[0]
+    response = client_for(officer).post(
+        url(case, "flags", str(flag.pk), "raise-again"), {}, format="json"
+    )
+    assert (response.status_code, error_codes(response)) == (409, {None: ["E09021"]})
 
 
 # Registration
@@ -227,7 +293,7 @@ def test_start_and_resolve(case, officer, filer):
 def test_registration_list_detail_and_register(case, officer, registerer):
     client_for(officer).post(url(case, "forward"), {}, format="json")
     client = client_for(registerer)
-    listed = client.get("/api/v1/registration/").json()
+    listed = client.get("/api/v1/registration/cases/").json()
     assert [row["case_id"] for row in listed["results"]] == [str(case.pk)]
     detail = client.get(registration_url(case))
     assert detail.status_code == 200
@@ -291,8 +357,9 @@ def test_filer_corrects_and_resubmits(case, officer, filer):
     assert (view["open"], view["mode"], view["flags"][0]["id"]) == (True, "MARKED", str(flag.pk))
 
     response = client.post(filer_url(case, "corrections", "submit"))
-    assert (response.status_code, error_codes(response)) == (409, {None: ["E09012"]})
-    explain = filer_url(case, "corrections", str(flag.pk), "explain")
+    assert (response.status_code, error_codes(response)) == (409, {None: ["E09022"]})
+    assert str(flag.pk) in response.json()["errors"][0]["message"]
+    explain = filer_url(case, "corrections", "flags", str(flag.pk), "explain")
     response = client.post(explain, {"note": " "})
     assert error_codes(response) == {"note": ["E09011"]}
     response = client.post(explain, {"note": "The amount is right."})
@@ -301,6 +368,31 @@ def test_filer_corrects_and_resubmits(case, officer, filer):
     assert (response.status_code, response.json()["case_status"]) == (200, CaseStatus.PENDING_SIGN)
     response = client.post(filer_url(case, "corrections", "submit"))
     assert error_codes(response) == {None: ["E09001"]}
+
+
+def test_filer_chooses_to_record_a_flagged_oath_again(case, officer, filer, monkeypatch):
+    monkeypatch.setattr(ports, "oath_required", lambda case: True)
+    monkeypatch.setattr(ports, "oaths", lambda case: [{"id": "oath-1", "complainant": "Prateek"}])
+    oath = flags.draft(
+        case.pk, officer, target_type=FlagTarget.OATH, target_ref="oath-1", note="Inaudible."
+    )[0]
+    amount = draft_field(case, officer, "CHQ-3[0]")[0]
+    client_for(officer).post(url(case, "send-back"))
+    client = client_for(filer)
+    view = client.get(filer_url(case, "corrections")).json()
+    answers = {item["id"]: item["answers"] for item in view["flags"]}
+    assert answers == {
+        str(oath.pk): [ResponseKind.WILL_RERECORD, ResponseKind.EXPLAINED],
+        str(amount.pk): [ResponseKind.EXPLAINED],
+    }
+
+    response = client.post(filer_url(case, "corrections", "flags", str(amount.pk), "rerecord"))
+    assert (response.status_code, error_codes(response)) == (400, {None: ["E09023"]})
+    response = client.post(filer_url(case, "corrections", "flags", str(oath.pk), "rerecord"))
+    assert (response.status_code, response.json()["kind"]) == (201, ResponseKind.WILL_RERECORD)
+    assert response.json()["contested"] is False
+    oath.refresh_from_db()
+    assert oath.status == FlagStatus.RESPONDED
 
 
 def test_filer_corrects_through_the_filing_endpoints(case, officer, filer, document, settings):
@@ -323,7 +415,7 @@ def test_filer_corrects_through_the_filing_endpoints(case, officer, filer, docum
     )[0]
     client_for(officer).post(url(case, "send-back"))
     client = client_for(filer)
-    evidence_url = f"/api/v1/case-evidence/{cheque.pk}/"
+    evidence_url = f"/api/v1/cases/{case.pk}/case-evidence/{cheque.pk}/"
 
     response = client.patch(
         evidence_url,
@@ -339,7 +431,9 @@ def test_filer_corrects_through_the_filing_endpoints(case, officer, filer, docum
     )
     assert response.status_code == 200
     upload = SimpleUploadedFile("affidavit.pdf", b"%PDF-1.4 fake", "application/pdf")
-    response = client.post(f"/api/v1/case-documents/{document.pk}/replace/", {"file": upload})
+    response = client.post(
+        f"/api/v1/cases/{case.pk}/case-documents/{document.pk}/replace/", {"file": upload}
+    )
     assert response.status_code == 201
     new_document_id = response.json()["case_document_id"]
 
@@ -403,9 +497,10 @@ def test_court_readers_cannot_act_for_the_filer(case, officer):
     # The officer reads the case as its court staff (RLE-06), but is not its filing side.
     client = client_for(officer)
     assert client.get(filer_url(case, "corrections")).status_code == 200
-    explain = filer_url(case, "corrections", str(flag.pk), "explain")
+    explain = filer_url(case, "corrections", "flags", str(flag.pk), "explain")
     for response in (
         client.post(explain, {"note": "The amount is right."}),
+        client.post(filer_url(case, "corrections", "flags", str(flag.pk), "rerecord")),
         client.post(filer_url(case, "corrections", "submit")),
     ):
         assert (response.status_code, error_codes(response)) == (404, {None: ["E00105"]})

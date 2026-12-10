@@ -12,9 +12,22 @@ _numbers = count(1)
 
 
 def make_user(**kwargs):
-    """Create an active user with a unique mobile number."""
+    """Create an active user with a unique mobile number.
+
+    An employee's account, which court access needs (spec 0042 #6), unless it
+    is given a citizen ``role`` or admin flags.
+    """
     number = kwargs.pop("mobile_number", None) or f"+91900000{next(_numbers):04d}"
-    return User.objects.create_user(mobile_number=number, password="x", **kwargs)
+    if kwargs.keys() & {"role", "is_staff", "is_superuser"}:
+        return User.objects.create_user(mobile_number=number, password="x", **kwargs)
+    return User.objects.create_employee(number, "x", name=kwargs.pop("name", "Staff"), **kwargs)
+
+
+def make_employee(user):
+    """Mark an existing account as an employee's, as the admin's convert action does."""
+    User.objects.filter(pk=user.pk).update(is_employee=True)
+    user.is_employee = True
+    return user
 
 
 def make_establishment(code, **kwargs):

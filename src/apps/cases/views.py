@@ -2,13 +2,14 @@
 
 Ids in POST/PUT paths may be a case id or a draft session id; the first save
 on a draft creates the case (see ``services.get_or_create_case``). Other case
-routes take a case id; a document, evidence item, participant, mandate or
-representation is changed by its own id (``/case-documents/{id}``,
-``/case-evidence/{id}``, ``/case-participants/{id}``, ``/poa-mandates/{id}``,
-``/representations/{id}``). Callers only ever reach their own cases.
+routes take a case id. A document, evidence item, participant, mandate or
+representation is changed under its case (``/cases/{case_id}/case-documents/{id}``,
+``…/case-evidence/{id}``, ``…/case-participants/{id}``, ``…/poa-mandates/{id}``,
+``…/representations/{id}``); an id of another case is not found. Callers only
+ever reach their own cases.
 """
 
-from django.http import HttpResponse
+from django.http import FileResponse, HttpResponse
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import generics, status
@@ -23,6 +24,7 @@ from apps.api import errors as api_errors
 from apps.api.schema import error_responses
 from apps.payments import errors as payment_errors
 from apps.pdf import errors as pdf_errors
+from apps.users import errors as user_errors
 
 from . import errors
 from .access import require_case_viewer
@@ -69,6 +71,7 @@ from .serializers import (
     ParticipantUpdateSerializer,
     PhysicalSignCodeSerializer,
     PhysicalSignConfirmSerializer,
+    PhysicalSignResendSerializer,
     PhysicalUploadRequestSerializer,
     PoaHolderCreatedSerializer,
     PoaHolderCreateSerializer,
@@ -225,7 +228,7 @@ class CaseByNumberView(generics.RetrieveAPIView):
     get=extend_schema(tags=TAGS, parameters=[OpenApiParameter("document_type", str)])
 )
 class CaseDocumentListView(generics.ListAPIView):
-    """GET /cases/{case_id}/documents — active documents (filing side, court staff). POST — upload one (the filer)."""
+    """GET /cases/{case_id}/case-documents — active documents (filing side, court staff). POST — upload one (the filer)."""
 
     serializer_class = CaseDocumentSerializer
     parser_classes = [MultiPartParser, FormParser]
@@ -268,10 +271,52 @@ class CaseDocumentListView(generics.ListAPIView):
 
 
 @extend_schema(tags=TAGS)
+class CaseDocumentStreamView(APIView):
+    """GET /cases/{case_id}/case-documents/{case_document_id}/stream — the uploaded file."""
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter(
+                "download",
+                bool,
+                description="Send as an attachment rather than for display in the browser.",
+            )
+        ],
+        responses={
+            (200, "application/octet-stream"): OpenApiTypes.BINARY,
+            **error_responses(errors.DOCUMENT_TOO_LARGE),
+        },
+    )
+    def get(self, request, case_id, case_document_id):
+        """Stream an active document's file, if the caller may view its case.
+
+        Sent inline with its stored content type, so a PDF or image shows in
+        the browser; ``?download=true`` sends it as an attachment instead.
+        """
+        stream, metadata = filing.open_document(case_id, case_document_id, request.user)
+        return FileResponse(
+            stream,
+            as_attachment=request.query_params.get("download") in ("true", "1"),
+            filename=metadata["file_name"],
+            content_type=metadata["content_type"],
+        )
+
+
+@extend_schema(tags=TAGS)
 class CaseDocumentDetailView(APIView):
-    """PATCH /case-documents/{case_document_id} — links and details. DELETE — soft delete."""
+    """/cases/{case_id}/case-documents/{case_document_id}.
+
+    GET — the document (anyone who may read the case). PATCH — links and
+    details. DELETE — soft delete (both the filing side, while editable).
+    """
 
     parser_classes = JSON_ONLY
+
+    @extend_schema(responses=CaseDocumentSerializer)
+    def get(self, request, case_id, case_document_id):
+        """Return an active document of a case the caller may read."""
+        document = filing.get_viewable_document(case_id, case_document_id, request.user)
+        return Response(CaseDocumentSerializer(document).data)
 
     @extend_schema(
         request=CaseDocumentUpdateSerializer,
@@ -286,12 +331,12 @@ class CaseDocumentDetailView(APIView):
             ),
         },
     )
-    def patch(self, request, case_document_id):
+    def patch(self, request, case_id, case_document_id):
         """Link a document to its party or evidence item, or change its details."""
         serializer = CaseDocumentUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         document = services.update_document(
-            case_document_id, request.user, serializer.validated_data
+            case_document_id, request.user, serializer.validated_data, case_id=case_id
         )
         return Response(CaseDocumentSerializer(document).data)
 
@@ -302,15 +347,15 @@ class CaseDocumentDetailView(APIView):
             **error_responses(errors.CASE_NOT_EDITABLE, errors.FIELD_NOT_OPEN_FOR_CORRECTION),
         },
     )
-    def delete(self, request, case_document_id):
+    def delete(self, request, case_id, case_document_id):
         """Remove a document from its case."""
-        services.remove_document(case_document_id, request.user)
+        services.remove_document(case_document_id, request.user, case_id=case_id)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 @extend_schema(tags=TAGS)
 class CaseDocumentReplaceView(APIView):
-    """POST /case-documents/{case_document_id}/replace — upload a new file in its place."""
+    """POST /cases/{case_id}/case-documents/{case_document_id}/replace — upload a new file in its place."""
 
     parser_classes = [MultiPartParser, FormParser]
 
@@ -327,12 +372,12 @@ class CaseDocumentReplaceView(APIView):
             ),
         },
     )
-    def post(self, request, case_document_id):
+    def post(self, request, case_id, case_document_id):
         """Replace a document, keeping its type; its evidence links move to the new one."""
         serializer = CaseDocumentReplaceSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         document = services.replace_document(
-            case_document_id, request.user, serializer.validated_data["file"]
+            case_document_id, request.user, serializer.validated_data["file"], case_id=case_id
         )
         return Response(CaseDocumentSerializer(document).data, status=status.HTTP_201_CREATED)
 
@@ -405,7 +450,13 @@ class CaseAffidavitView(APIView):
 
     @extend_schema(
         request=CaseAffidavitSerializer,
-        responses={200: CaseAffidavitSerializer, **error_responses(errors.CASE_NOT_EDITABLE)},
+        responses={
+            200: CaseAffidavitSerializer,
+            **error_responses(
+                errors.CASE_NOT_EDITABLE,
+                errors.FIELD_NOT_OPEN_FOR_CORRECTION.example(field="affidavit"),
+            ),
+        },
     )
     def put(self, request, case_id):
         """Replace the affidavit; the first save on a draft creates the case."""
@@ -476,7 +527,7 @@ class CaseEvidenceListView(generics.ListAPIView):
 
 @extend_schema(tags=TAGS)
 class CaseEvidenceDetailView(APIView):
-    """PATCH or DELETE /case-evidence/{case_evidence_id}."""
+    """PATCH or DELETE /cases/{case_id}/case-evidence/{case_evidence_id}."""
 
     parser_classes = JSON_ONLY
 
@@ -493,9 +544,9 @@ class CaseEvidenceDetailView(APIView):
             ),
         },
     )
-    def patch(self, request, case_evidence_id):
+    def patch(self, request, case_id, case_evidence_id):
         """Replace ``evidence_info`` and/or link or unlink a document."""
-        evidence = services.get_evidence(case_evidence_id, request.user)
+        evidence = services.get_evidence(case_evidence_id, request.user, case_id)
         serializer = EvidenceUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         evidence = services.update_evidence(evidence, request.user, **serializer.validated_data)
@@ -508,9 +559,9 @@ class CaseEvidenceDetailView(APIView):
             **error_responses(errors.CASE_NOT_EDITABLE, errors.FIELD_NOT_OPEN_FOR_CORRECTION),
         },
     )
-    def delete(self, request, case_evidence_id):
+    def delete(self, request, case_id, case_evidence_id):
         """Remove evidence from its case."""
-        evidence = services.get_evidence(case_evidence_id, request.user)
+        evidence = services.get_evidence(case_evidence_id, request.user, case_id)
         services.remove_evidence(evidence, request.user)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -640,7 +691,7 @@ class CaseParticipantListView(generics.ListAPIView):
 
 @extend_schema(tags=TAGS)
 class CaseParticipantDetailView(APIView):
-    """PATCH or DELETE /case-participants/{case_participant_id}."""
+    """PATCH or DELETE /cases/{case_id}/case-participants/{case_participant_id}."""
 
     parser_classes = JSON_ONLY
 
@@ -665,9 +716,9 @@ class CaseParticipantDetailView(APIView):
             ),
         },
     )
-    def patch(self, request, case_participant_id):
+    def patch(self, request, case_id, case_participant_id):
         """Change the case's copy of the party's details; never the person or institution rows."""
-        participant = participants.get_participant(case_participant_id, request.user)
+        participant = participants.get_participant(case_participant_id, request.user, case_id)
         serializer = ParticipantUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         participant = participants.update_participant(
@@ -686,9 +737,9 @@ class CaseParticipantDetailView(APIView):
             ),
         },
     )
-    def delete(self, request, case_participant_id):
+    def delete(self, request, case_id, case_participant_id):
         """Remove the party; the rest of the role is renumbered."""
-        participant = participants.get_participant(case_participant_id, request.user)
+        participant = participants.get_participant(case_participant_id, request.user, case_id)
         participants.remove_participant(participant, request.user)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -762,7 +813,7 @@ class PoaMandateListView(generics.ListAPIView):
 
 @extend_schema(tags=TAGS)
 class PoaMandateDetailView(APIView):
-    """DELETE /poa-mandates/{poa_mandate_id}."""
+    """DELETE /cases/{case_id}/poa-mandates/{poa_mandate_id}."""
 
     @extend_schema(
         tags=TAGS,
@@ -771,9 +822,9 @@ class PoaMandateDetailView(APIView):
             **error_responses(errors.CASE_NOT_EDITABLE, errors.FIELD_NOT_OPEN_FOR_CORRECTION),
         },
     )
-    def delete(self, request, poa_mandate_id):
+    def delete(self, request, case_id, poa_mandate_id):
         """Revoke the mandate; a holder left acting for no one is removed too."""
-        mandate = participants.get_mandate(poa_mandate_id, request.user)
+        mandate = participants.get_mandate(poa_mandate_id, request.user, case_id)
         participants.revoke_mandate(mandate, request.user)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -853,7 +904,7 @@ class RepresentationListView(generics.ListAPIView):
 
 @extend_schema(tags=TAGS)
 class RepresentationDetailView(APIView):
-    """DELETE /representations/{representation_id}."""
+    """DELETE /cases/{case_id}/representations/{representation_id}."""
 
     @extend_schema(
         tags=TAGS,
@@ -862,9 +913,9 @@ class RepresentationDetailView(APIView):
             **error_responses(errors.CASE_NOT_EDITABLE, errors.FIELD_NOT_OPEN_FOR_CORRECTION),
         },
     )
-    def delete(self, request, representation_id):
+    def delete(self, request, case_id, representation_id):
         """End the representation; the row is kept."""
-        representation = participants.get_representation(representation_id, request.user)
+        representation = participants.get_representation(representation_id, request.user, case_id)
         participants.end_representation(representation, request.user)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -1324,6 +1375,52 @@ class PhysicalSignSendCodeView(APIView):
         )
         try:
             physical_sign.send_code(case_id, participant_id)
+        except ResendTooSoonError as exc:
+            raise OTPResendThrottled(wait=exc.retry_after) from exc
+        return Response(
+            {"detail": "A code has been sent to the signatory's mobile number."},
+            status=status.HTTP_202_ACCEPTED,
+        )
+
+
+@extend_schema(tags=TAGS)
+class PhysicalSignResendView(APIView):
+    """POST /cases/{case_id}/physical-sign/resend — the filing side resends a signatory's SMS.
+
+    For a signatory whose SMS never arrived, who has no link to ask from
+    (``send-otp``). Their own link and a fresh code go to the number entered
+    for them; the response holds neither.
+    """
+
+    parser_classes = JSON_ONLY
+
+    @extend_schema(
+        tags=TAGS,
+        request=PhysicalSignResendSerializer,
+        responses={
+            202: None,
+            **error_responses(
+                errors.SIGN_CONFIRMATION_INVALID.example(field="case_participant_id"),
+                errors.SIGNED_COPY_NOT_UPLOADED,
+                errors.ALREADY_CONFIRMED,
+                errors.SIGNATORY_HAS_NO_MOBILE,
+                errors.WRONG_SIGNING_OPTION,
+                errors.INVALID_STATUS_TRANSITION,
+                user_errors.OTP_RESEND_TOO_SOON,
+            ),
+        },
+    )
+    def post(self, request, case_id):
+        """Send the signatory their link and a new code; nothing else changes."""
+        from apps.users.services.otp import ResendTooSoonError
+        from apps.users.views import OTPResendThrottled
+
+        serializer = PhysicalSignResendSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            physical_sign.resend_code(
+                case_id, request.user, str(serializer.validated_data["case_participant_id"])
+            )
         except ResendTooSoonError as exc:
             raise OTPResendThrottled(wait=exc.retry_after) from exc
         return Response(

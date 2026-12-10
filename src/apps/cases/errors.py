@@ -143,9 +143,15 @@ WRONG_SIGNING_OPTION = define(
 SIGNED_COPY_NOT_UPLOADED = define("E07045", "Upload the physically signed copy first.", status=409)
 SIGN_CONFIRMATION_INVALID = define("E07046", "The code is wrong or has expired.")
 ALREADY_CONFIRMED = define("E07047", "This signatory has already confirmed.", status=409)
+# A resend for a signatory with no mobile number on the case: nothing can be sent.
+SIGNATORY_HAS_NO_MOBILE = define(
+    "E07050", "This signatory has no mobile number on the case to send the code to.", status=409
+)
+
+# Reading a case document's file (spec 0021 §3.2).
+DOCUMENT_TOO_LARGE = define("E07048", "This document is too large to download.", status=413)
 
 # Deleting a draft (efiling LIFE-14): only its creator, and only before payment.
-# E07048 is taken on the unmerged enhancement/cases_document_apis branch.
 NOT_THE_CREATOR = define(
     "E07049", "Only the user who created this filing can delete it.", status=403
 )

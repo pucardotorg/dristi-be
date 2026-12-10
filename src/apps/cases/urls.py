@@ -51,6 +51,11 @@ urlpatterns = [
         name="case-physical-sign-send-otp",
     ),
     path(
+        "cases/<uuid:case_id>/physical-sign/resend/",
+        views.PhysicalSignResendView.as_view(),
+        name="case-physical-sign-resend",
+    ),
+    path(
         "cases/<uuid:case_id>/physical-sign/confirm/",
         views.PhysicalSignConfirmView.as_view(),
         name="case-physical-sign-confirm",
@@ -77,9 +82,24 @@ urlpatterns = [
         name="case-upfront-processes",
     ),
     path(
-        "cases/<uuid:case_id>/documents/",
+        "cases/<uuid:case_id>/case-documents/",
         views.CaseDocumentListView.as_view(),
         name="case-document-list",
+    ),
+    path(
+        "cases/<uuid:case_id>/case-documents/<uuid:case_document_id>/",
+        views.CaseDocumentDetailView.as_view(),
+        name="case-document-detail",
+    ),
+    path(
+        "cases/<uuid:case_id>/case-documents/<uuid:case_document_id>/stream/",
+        views.CaseDocumentStreamView.as_view(),
+        name="case-document-stream",
+    ),
+    path(
+        "cases/<uuid:case_id>/case-documents/<uuid:case_document_id>/replace/",
+        views.CaseDocumentReplaceView.as_view(),
+        name="case-document-replace",
     ),
     path(
         "cases/<uuid:case_id>/affidavit/", views.CaseAffidavitView.as_view(), name="case-affidavit"
@@ -94,6 +114,11 @@ urlpatterns = [
         "cases/<uuid:case_id>/evidence/",
         views.CaseEvidenceListView.as_view(),
         name="case-evidence-list",
+    ),
+    path(
+        "cases/<uuid:case_id>/case-evidence/<uuid:case_evidence_id>/",
+        views.CaseEvidenceDetailView.as_view(),
+        name="case-evidence-detail",
     ),
     path(
         "cases/<uuid:case_id>/complainants/",
@@ -116,6 +141,11 @@ urlpatterns = [
         name="case-participant-list",
     ),
     path(
+        "cases/<uuid:case_id>/case-participants/<uuid:case_participant_id>/",
+        views.CaseParticipantDetailView.as_view(),
+        name="case-participant-detail",
+    ),
+    path(
         "cases/<uuid:case_id>/participants/<uuid:case_participant_id>/sign/",
         views.ParticipantSignView.as_view(),
         name="case-participant-sign",
@@ -131,6 +161,11 @@ urlpatterns = [
         name="case-representation-list",
     ),
     path(
+        "cases/<uuid:case_id>/representations/<uuid:representation_id>/",
+        views.RepresentationDetailView.as_view(),
+        name="representation-detail",
+    ),
+    path(
         "cases/<uuid:case_id>/poa-holders/",
         views.PoaHolderCreateView.as_view(),
         name="case-poa-holder-list",
@@ -140,36 +175,9 @@ urlpatterns = [
         views.PoaMandateListView.as_view(),
         name="case-poa-mandate-list",
     ),
-    # Items are changed by their own id: it is unique across cases, and the
-    # owning case is found through it.
     path(
-        "case-participants/<uuid:case_participant_id>/",
-        views.CaseParticipantDetailView.as_view(),
-        name="case-participant-detail",
-    ),
-    path(
-        "case-documents/<uuid:case_document_id>/",
-        views.CaseDocumentDetailView.as_view(),
-        name="case-document-detail",
-    ),
-    path(
-        "case-documents/<uuid:case_document_id>/replace/",
-        views.CaseDocumentReplaceView.as_view(),
-        name="case-document-replace",
-    ),
-    path(
-        "case-evidence/<uuid:case_evidence_id>/",
-        views.CaseEvidenceDetailView.as_view(),
-        name="case-evidence-detail",
-    ),
-    path(
-        "poa-mandates/<uuid:poa_mandate_id>/",
+        "cases/<uuid:case_id>/poa-mandates/<uuid:poa_mandate_id>/",
         views.PoaMandateDetailView.as_view(),
         name="poa-mandate-detail",
-    ),
-    path(
-        "representations/<uuid:representation_id>/",
-        views.RepresentationDetailView.as_view(),
-        name="representation-detail",
     ),
 ]

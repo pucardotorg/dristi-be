@@ -31,7 +31,7 @@ from apps.parties.models import (
 from apps.parties.tests.factories import ADDRESS_DEFAULTS, make_institution
 from apps.users.models import AdvocateProfile, ApprovalStatus
 
-from .conftest import error_codes
+from .conftest import error_codes, item_url
 
 pytestmark = pytest.mark.django_db
 
@@ -86,12 +86,12 @@ def listing(client, case_id, **params):
 
 
 def patch(client, participant_id, body):
-    url = reverse("case-participant-detail", args=[participant_id])
+    url = item_url("case-participant-detail", participant_id)
     return client.patch(url, body, format="json")
 
 
 def remove(client, participant_id):
-    return client.delete(reverse("case-participant-detail", args=[participant_id]))
+    return client.delete(item_url("case-participant-detail", participant_id))
 
 
 def completeness(client, case_id, participant_id):
@@ -2013,7 +2013,7 @@ def mandates(client, case_id):
 
 
 def revoke(client, mandate_id):
-    return client.delete(reverse("poa-mandate-detail", args=[mandate_id]))
+    return client.delete(item_url("poa-mandate-detail", mandate_id))
 
 
 class TestAddPoaHolder:
@@ -2268,7 +2268,7 @@ def representations(client, case_id):
 
 
 def end(client, representation_id):
-    return client.delete(reverse("representation-detail", args=[representation_id]))
+    return client.delete(item_url("representation-detail", representation_id))
 
 
 class TestAddAdvocate:
@@ -3521,7 +3521,7 @@ class TestJsonOnly:
     def test_a_form_patch_is_refused_and_changes_nothing(self, client, draft):
         add_complainant(client, draft)
         accused = add(client, draft, "accused", person={**PERSON, "name": "Suresh"}).json()
-        url = reverse("case-participant-detail", args=[accused["case_participant_id"]])
+        url = item_url("case-participant-detail", accused["case_participant_id"])
 
         response = client.patch(url, {"name_at_filing": "S. Kumar"}, format="multipart")
 
@@ -3684,3 +3684,28 @@ class TestEmptyInputs:
         refused = add(client, draft, person=PERSON, mobile_numbers=["", "12"])
 
         assert error_codes(refused) == {"mobile_numbers[1]": ["E00001"]}
+
+
+class TestItemsUnderTheirCase:
+    """An item is reached only under the case it belongs to (spec 0021 §13)."""
+
+    def test_a_participant_under_another_case_is_not_found(self, client, user, draft):
+        first = add_complainant(client, draft)
+        other_draft = services.start_draft(user, CaseType.CHEQUE_BOUNCE)["draft_session_id"]
+        second = add_complainant(client, other_draft)
+        url = reverse(
+            "case-participant-detail", args=[second["case_id"], first["case_participant_id"]]
+        )
+
+        assert client.patch(url, {"name": "Changed"}, format="json").status_code == 404
+        assert client.delete(url).status_code == 404
+        assert CaseParticipant.objects.get(pk=first["case_participant_id"]).is_active
+
+    def test_a_participant_under_its_own_case_is_changed(self, client, draft):
+        participant = add_complainant(client, draft)
+        url = reverse(
+            "case-participant-detail",
+            args=[participant["case_id"], participant["case_participant_id"]],
+        )
+
+        assert client.delete(url).status_code == 204

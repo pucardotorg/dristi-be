@@ -29,6 +29,7 @@ import logging
 import re
 
 from django.core.cache import cache
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.db.models import Prefetch
 from django.utils import timezone
@@ -37,6 +38,7 @@ from rest_framework.exceptions import NotFound, ValidationError
 from apps.api.errors import BusinessError
 from apps.esign.constants import ACTIVE_STATUSES, EntityType, ESignStatus
 from apps.esign.models import ESignTransaction
+from apps.files import services as files
 from apps.parties.models import PAN_CIN_REQUIRED_MESSAGE
 from apps.pdf.services.documents import delete_documents
 
@@ -97,6 +99,45 @@ def get_preview(case_id, user):
     never stale. Access is checked before the cache is read.
     """
     return preview_data(require_case_viewer(case_id, user))
+
+
+def get_viewable_document(case_id, case_document_id, user):
+    """Return an active document of a case ``user`` may read, or raise ``NotFound``.
+
+    Reading follows the case (``access.require_case_viewer``), as the document
+    list does: its filing side, its registered parties and its court staff. A
+    removed document, or one filed on another case, is not found.
+    """
+    case = require_case_viewer(case_id, user)
+    document = (
+        CaseDocument.objects.active()
+        .select_related("document")
+        .filter(pk=case_document_id, case=case)
+        .first()
+    )
+    if document is None:
+        raise NotFound("Case document not found.")
+    return document
+
+
+def open_document(case_id, case_document_id, user):
+    """Return ``(stream, metadata)`` for a viewable case document's stored file.
+
+    The caller owns the stream. Access is decided before ``apps.files`` is
+    asked for anything, as that module has no access model of its own. A file
+    that is gone is not found; one over ``FILE_MAX_READ_BYTES`` raises
+    ``DOCUMENT_TOO_LARGE``.
+    """
+    document = get_viewable_document(case_id, case_document_id, user)
+    try:
+        metadata = files.get_file(document.document_id)
+        stream = files.get_file_content(document.document_id)
+    except (files.FileNotFound, FileNotFoundError):
+        # The row is gone, or the row is there but the stored object is not.
+        raise NotFound("The stored file no longer exists.") from None
+    except DjangoValidationError:
+        raise BusinessError(errors.DOCUMENT_TOO_LARGE) from None
+    return stream, metadata
 
 
 def preview_data(case):
@@ -977,7 +1018,7 @@ def _clear_signatures(case, user=None):
         transaction.on_commit(lambda: delete_documents(file_ids))
 
 
-def return_to_signing(case):
+def return_to_signing(case, oaths_to_record=()):
     """Send the locked, corrected ``case`` back to PENDING_SIGN with no signatures.
 
     Any edit invalidates all signatures (spec 0024 ``LIFE-13``, ``SIG-07``), so
@@ -989,6 +1030,14 @@ def return_to_signing(case):
 
     Correction can remove parties, evidence and documents, so the corrected
     filing must pass the completeness check again, as at ``submit_for_signing``.
+
+    ``oaths_to_record`` are the oaths scrutiny wants recorded again at signing
+    (spec 0024 #5.3, ``OTH-5``): only their complainants are asked for an oath
+    and get the *with oath* signing SMS (efiling §18.3), and the case may not
+    leave PENDING_SIGN until they are in (``SIG-06``); every other oath carries
+    over. Oath recording and the signing SMS are not built yet, and no state
+    requires an oath, so the list is always empty for now; whichever change
+    builds them reads it here.
     """
     if case.status != CaseStatus.PENDING_CORRECTION:
         raise BusinessError(

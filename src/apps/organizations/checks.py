@@ -87,7 +87,7 @@ def _invalid_assignments():
         CourtroomAssignment,
         RoleAssignment,
         assignment_problems,
-        citizen_problem,
+        court_access_problem,
     )
 
     warnings = []
@@ -108,11 +108,11 @@ def _invalid_assignments():
             )
     for assignment in (
         CourtroomAssignment.objects.filter(is_active=True, user__is_active=True)
-        .filter(~Q(courtroom__court_level=CourtLevel.COURTROOM) | Q(user__role__isnull=False))
+        .filter(~Q(courtroom__court_level=CourtLevel.COURTROOM) | Q(user__is_employee=False))
         .select_related("courtroom", "user")
         .order_by("created_at")
     ):
-        problem = citizen_problem(assignment.user).get("user") or (
+        problem = court_access_problem(assignment.user).get("user") or (
             f"{assignment.courtroom.code} is not a courtroom."
         )
         warnings.append(

@@ -2,6 +2,7 @@
 
 from django.conf import settings
 from django.contrib.auth.models import AbstractBaseUser, PermissionsMixin
+from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
 from django.db import models
 
@@ -85,6 +86,10 @@ class User(AbstractBaseUser, PermissionsMixin, BaseModel):
     # authenticate so the registration can be resumed (section 2.3).
     is_active = models.BooleanField(default=True)
     is_staff = models.BooleanField(default=False)
+    # A court employee's account (spec 0042): created in admin by
+    # `create_employee`, never from a request or an editable field. Not
+    # `is_staff`, which opens Django admin.
+    is_employee = models.BooleanField(default=False, editable=False)
 
     objects = UserManager()
 
@@ -106,11 +111,33 @@ class User(AbstractBaseUser, PermissionsMixin, BaseModel):
                 condition=models.Q(role__isnull=True) | models.Q(role__in=Role.values),
                 name="users_user_role_valid",
             ),
+            # An employee is never a citizen user type and never in the wizard.
+            models.CheckConstraint(
+                condition=models.Q(is_employee=False)
+                | models.Q(role__isnull=True, registration_status=RegistrationStatus.COMPLETE),
+                name="users_user_employee_is_not_citizen",
+            ),
         ]
 
     def __str__(self):
         """Return the login identifier."""
         return self.mobile_number
+
+    def clean(self):
+        """Refuse a citizen role or an unfinished registration on an employee's account.
+
+        The database constraint says the same, but a form without
+        ``is_employee`` skips it and the save would fail with an IntegrityError.
+        """
+        super().clean()
+        if not self.is_employee:
+            return
+        if self.role:
+            raise ValidationError({"role": "An employee's account cannot have a citizen role."})
+        if self.registration_status != RegistrationStatus.COMPLETE:
+            raise ValidationError(
+                {"registration_status": "An employee's account is always complete."}
+            )
 
     @property
     def is_registration_complete(self) -> bool:
@@ -249,6 +276,17 @@ class ClerkProfile(BaseModel):
     def __str__(self):
         """Return a readable label."""
         return self.clerk_registration_number
+
+
+class Employee(User):
+    """A court employee's account: the same table, listed apart in admin (spec 0042 #3)."""
+
+    class Meta:
+        """Meta options."""
+
+        proxy = True
+        verbose_name = "employee"
+        verbose_name_plural = "employees"
 
 
 # The profile table each role registers into. A role absent from here has none.

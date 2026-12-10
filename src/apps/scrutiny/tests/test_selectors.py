@@ -19,10 +19,11 @@ from apps.cases.models import (
     Representation,
 )
 from apps.cases.services.case_types import EvidenceType
+from apps.cases.signals import case_oath_recorded
 from apps.parties.models import Person
 from apps.scrutiny import case_selectors, permissions, ports, selectors
 from apps.scrutiny import court_actions as actions
-from apps.scrutiny.enums import FlagStatus, FlagTarget, RoundStage, RoutingReason
+from apps.scrutiny.enums import FlagStatus, FlagTarget, ResponseKind, RoundStage, RoutingReason
 from apps.scrutiny.models import ScrutinyFlag, ScrutinyRound
 from apps.scrutiny.services import flags, responses, rounds
 from apps.users.models import AdvocateProfile, ApprovalStatus
@@ -188,13 +189,21 @@ def test_detail_marks_flagged_fields_and_actions(case, officer, officer_register
     assert "register" in as_both and "forward" not in as_both
 
 
-def test_detail_shows_carried_items_with_their_history(case, officer, filer):
+def test_detail_shows_last_rounds_answers_and_what_is_raised_again(case, officer, filer):
     flag = send_back_and_resubmit(case, officer, filer)
     detail = selectors.scrutiny_detail(case, open_round(case), officer)
-    carried = detail["flags"]["carried"][0]
-    assert carried["carried_from"] == flag.pk
-    assert carried["history"][0]["responses"][0]["contested"] is True
-    assert [item["id"] for item in detail["flags"]["raised_last_round"]] == [flag.pk]
+    assert "carried" not in detail["flags"]
+    assert detail["flags"]["draft"] == []
+    (sent,) = detail["flags"]["raised_last_round"]
+    assert (sent["id"], sent["raised_again_flag_id"]) == (flag.pk, None)
+    assert sent["responses"][0]["contested"] is True
+    assert detail["round"]["summary"].startswith("2 rounds · 1 item open since ")
+
+    (draft,) = flags.raise_again(case.pk, flag.pk, officer)
+    detail = selectors.scrutiny_detail(case, open_round(case), officer)
+    assert [item["id"] for item in detail["flags"]["draft"]] == [draft.pk]
+    assert detail["flags"]["draft"][0]["carried_from"] == flag.pk
+    assert detail["flags"]["raised_last_round"][0]["raised_again_flag_id"] == draft.pk
     assert detail["round"]["summary"].startswith("2 rounds · 1 item open since ")
 
 
@@ -272,14 +281,57 @@ def test_history_tells_the_rounds(case, officer, filer):
         "Routed to scrutiny",
         "Scrutiny started · Biju B",
         "Sent back with 1 item · round 1",
-        "Resubmitted · 1 of 1 item answered",
+        "Resubmitted · 1 item answered",
         "Returned to scrutiny · 1 item contested",
     ]
-    item = found["entries"][3]["items"][0]
-    assert item["label"] == "Cheque amount"
-    assert item["state"].startswith("answered ")
+    sent_back = next(entry for entry in found["entries"] if entry["kind"] == "SENT_BACK")
+    [item] = sent_back["items"]
+    assert item["note"] == "Amount reads ₹50,25,000."
+    assert item["value_at_flag"] == 5205000
+    assert (item["answer"]["kind"], item["answer"]["note"]) == (
+        ResponseKind.EXPLAINED,
+        "The amount is right.",
+    )
+    assert item["answer"]["text"].startswith("explained ")
     filer_view = selectors.history(case, for_filer=True)
     assert "Scrutiny started" in [entry["text"] for entry in filer_view["entries"]]
+
+
+def _sent_back_answer(case):
+    entry = next(e for e in selectors.history(case)["entries"] if e["kind"] == "SENT_BACK")
+    return entry["items"][0]["answer"]
+
+
+def test_history_items_read_their_answer_in_that_round(case, officer, filer):
+    flag = draft_field(case, officer, "CHQ-3[0]")[0]
+    rounds.send_back(case.pk, officer)
+    assert (_sent_back_answer(case)["kind"], _sent_back_answer(case)["text"]) == (
+        None,
+        "not answered",
+    )
+    correct_amount(case, filer)
+    day = selectors._day(flag.responses.get().responded_at)
+    assert _sent_back_answer(case)["text"] == f"corrected {day}"
+    # Put back to the flagged value, the item is unanswered again.
+    correct_amount(case, filer, 5205000)
+    assert _sent_back_answer(case)["text"] == "not answered"
+
+
+def test_history_reads_an_oath_answer(case, officer, filer, monkeypatch):
+    monkeypatch.setattr(ports, "oath_required", lambda case: True)
+    monkeypatch.setattr(ports, "oaths", lambda case: [{"id": "oath-1", "complainant": "Prateek"}])
+    monkeypatch.setattr(ports, "send_to_signing", lambda case, oaths_to_record=(): None)
+    flag = flags.draft(
+        case.pk, officer, target_type=FlagTarget.OATH, target_ref="oath-1", note="Inaudible."
+    )[0]
+    rounds.send_back(case.pk, officer)
+    responses.explain(case.pk, flag.pk, filer, "The recording is clear.")
+    assert _sent_back_answer(case)["text"].startswith("kept as filed ")
+    responses.will_rerecord(case.pk, flag.pk, filer)
+    assert _sent_back_answer(case)["text"] == "to be recorded again at signing"
+    responses.submit_correction(case.pk, filer)
+    case_oath_recorded.send(sender=None, case_id=case.pk, oath_id="oath-1", actor=filer)
+    assert _sent_back_answer(case)["text"].startswith("re-recorded ")
 
 
 # Filer correction view (#7.6)
@@ -461,11 +513,10 @@ def test_history_names_the_routing_reason(case):
     assert entries[1]["text"] == "Routed to scrutiny · Random check"
 
 
-def test_history_says_an_item_was_resolved(case, officer, filer):
+def test_history_has_no_open_items_once_settled(case, officer, filer):
     send_back_and_resubmit(case, officer, filer)
-    flags.resolve(case.pk, open_round(case).flags.get().pk, officer)
-    sent_back = next(e for e in selectors.history(case)["entries"] if e["kind"] == "SENT_BACK")
-    assert sent_back["items"][0]["state"].startswith("resolved ")
+    rounds.forward(case.pk, officer)
+    assert selectors.history(case)["summary"] == "3 rounds"
 
 
 def test_history_through_registration(case, officer, registerer, filer, establishment):

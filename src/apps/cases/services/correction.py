@@ -2,9 +2,9 @@
 
 The court stores what the filer may change as the case's correction scope:
 ``mode = ALL`` opens everything; ``MARKED`` opens only the flagged values
-(``fields``, plus the ``required`` ones), whole sections (``sections``) and
-flagged documents (``documents``), named by the court's refs (``CHQ-3[0]``,
-``LDN``). The case type's ``correction_sections`` and ``correction_fields``
+(``fields``, plus the ``required`` ones), whole sections (``sections``), single
+parties (``records``) and flagged documents (``documents``), named by the
+court's refs (``CHQ-3[0]``, ``LDN``, ``ACC[1]``). The case type's ``correction_sections`` and ``correction_fields``
 translate a write into those refs.
 
 Every write path calls ``check_write`` (or ``check_replacement``) on the locked
@@ -57,6 +57,15 @@ def mark_changed(case):
         row.save(update_fields=["additional_details", "updated_at"])
 
 
+def _open_document(case, document_id):
+    """Add ``document_id`` to the documents the scope opens."""
+    row = _detail_row(case)
+    scope = row.additional_details.get(SCOPE_KEY)
+    if scope is not None and document_id not in scope.setdefault("documents", []):
+        scope["documents"].append(document_id)
+        row.save(update_fields=["additional_details", "updated_at"])
+
+
 def _detail_row(case):
     model = get_config(case.case_type).get_detail_model()
     return model.objects.get_or_create(case=case)[0]
@@ -93,7 +102,7 @@ def changes(case, part, old, new, *, index=None, field=""):
     return found
 
 
-def check_write(case, actor, part, changed=(), *, whole=False, field=None):
+def check_write(case, actor, part, changed=(), *, whole=False, field=None, records=()):
     """Refuse a write to ``part`` of a case in correction that is outside its scope.
 
     ``changed`` are the values the write changes. ``whole`` is a write that
@@ -101,8 +110,10 @@ def check_write(case, actor, part, changed=(), *, whole=False, field=None):
     party), so needs its whole section open; ``field`` is the request field it
     is refused on. An item may also be added when the court flagged one of the
     values it fills (a missing return memo's dates): ``changed`` then holds
-    the new item's values. A write that changes nothing passes, and so does
-    anything outside correction.
+    the new item's values. ``records`` are the court's record indexes of the
+    party an edit changes: a flag on one of that party's values opens it
+    (``records`` in the scope). A write that changes nothing passes, and so
+    does anything outside correction.
     """
     if case.status != CaseStatus.PENDING_CORRECTION or not (whole or changed):
         return
@@ -110,8 +121,12 @@ def check_write(case, actor, part, changed=(), *, whole=False, field=None):
     section = get_config(case.case_type).correction_sections.get(part)
     if scope.get("mode") != ALL and section not in scope.get("sections", ()):
         open_refs = {*scope.get("fields", ()), *scope.get("required", ())}
+        open_records = set(scope.get("records", ()))
         if whole:
-            if not any(change.ref in open_refs for change in changed):
+            if not (
+                any(change.ref in open_refs for change in changed)
+                or any(f"{section}[{index}]" in open_records for index in records)
+            ):
                 raise BusinessError(errors.FIELD_NOT_OPEN_FOR_CORRECTION, field=field)
         else:
             for change in changed:
@@ -131,6 +146,7 @@ def check_write(case, actor, part, changed=(), *, whole=False, field=None):
             old=change.old,
             new=change.new,
             actor=actor,
+            records=tuple(records),
         )
 
 
@@ -138,7 +154,8 @@ def check_replacement(case, actor, old_document, new_document):
     """Refuse replacing a document the scope does not open; otherwise announce the replacement.
 
     A flagged document may be replaced; an unflagged one only when the
-    documents section is open (spec 0024 #5.1).
+    documents section is open (spec 0024 #5.1). The new upload takes the
+    flagged one's place in the scope, so it may be replaced again.
     """
     if case.status != CaseStatus.PENDING_CORRECTION:
         return
@@ -152,6 +169,9 @@ def check_replacement(case, actor, old_document, new_document):
         raise BusinessError(
             errors.FIELD_NOT_OPEN_FOR_CORRECTION, "Only a flagged document may be replaced."
         )
+    documents = scope.get("documents") or []
+    if str(old_document.pk) in documents:
+        _open_document(case, str(new_document.pk))
     mark_changed(case)
     signals.case_document_replaced.send(
         sender=Case,

@@ -50,7 +50,14 @@ CHECKLIST = (
 )
 
 # What a numbered record of each section is called on the detail screen.
-RECORD_TITLES = {"CHQ": "Cheque", "LDN": "Notice"}
+RECORD_TITLES = {
+    "LIT": "Complainant",
+    "ADV": "Advocate",
+    "ACC": "Accused",
+    "WIT": "Witness",
+    "CHQ": "Cheque",
+    "LDN": "Notice",
+}
 
 
 def _local_date(moment):
@@ -149,18 +156,33 @@ def get_filing_view(case, catalogue):
 
 
 def get_bundle(case):
-    """Return the numbered case bundle: generated documents first (none yet), then uploads."""
-    documents = CaseDocument.objects.active().filter(case=case).order_by("created_at")
-    return [
+    """Return the numbered case bundle: generated documents first, then uploads.
+
+    A generated document has no ``document_id``: it is a page of the signed
+    complaint (``ports.generated_documents``), never flagged itself (``DOC-01``).
+    """
+    generated = [
         {
-            "no": number,
+            "kind": "GENERATED",
+            "name": name,
+            "document_id": None,
+            "page": page,
+            "poor_scan": False,
+        }
+        for name, page in ports.generated_documents(case)
+    ]
+    documents = CaseDocument.objects.active().filter(case=case).order_by("created_at")
+    uploads = [
+        {
             "kind": "SCAN",
             "name": document.get_document_type_display(),
             "document_id": document.pk,
+            "page": None,
             "poor_scan": bool(document.additional_details.get("poor_scan")),
         }
-        for number, document in enumerate(documents, start=1)
+        for document in documents
     ]
+    return [{"no": number, **item} for number, item in enumerate(generated + uploads, start=1)]
 
 
 def checklist(case):

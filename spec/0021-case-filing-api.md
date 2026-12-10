@@ -195,7 +195,7 @@ Every upload requires a case ID and a `document_type`. Only **case-level documen
 ### 3.1 Upload Document
 
 ```
-POST /cases/{case_id_or_draft_session_id}/documents
+POST /cases/{case_id_or_draft_session_id}/case-documents
 ```
 
 **Request (multipart/form-data):**
@@ -254,7 +254,7 @@ If document upload is the first action, the case must exist before we can link t
 ### 3.2 List Documents
 
 ```
-GET /cases/{case_id}/documents?document_type={type}
+GET /cases/{case_id}/case-documents?document_type={type}
 ```
 
 **Query Parameters:**
@@ -278,10 +278,32 @@ GET /cases/{case_id}/documents?document_type={type}
 
 Used for in-step previews and completeness checks.
 
+The list, the detail and the stream below share one access rule: whoever may
+read the case (`require_case_viewer`, the "Read the filing" row of §9.6). A
+caller who can open one document can list them all, and the reverse.
+
+```
+GET /cases/{case_id}/case-documents/{case_document_id}
+```
+
+One document, in the same shape as a list item. Whoever may read the case
+(`require_case_viewer`, the "Read the filing" row of §9.6) may read its
+documents: the filing side, every party once registered, and the court staff
+`RLE-06` names. A removed document, or one filed on another case, is `404`.
+
+```
+GET /cases/{case_id}/case-documents/{case_document_id}/stream?download={bool}
+```
+
+The uploaded file itself, with its stored content type and file name, under
+the same access rule. Sent `inline` so the browser can show a PDF or image;
+`download=true` sends it as an attachment. A file over `FILE_MAX_READ_BYTES` is
+`413` with `E07048`; a stored file that no longer exists is `404`.
+
 ### 3.3 Change or Delete Document
 
 ```
-PATCH /case-documents/{case_document_id}
+PATCH /cases/{case_id}/case-documents/{case_document_id}
 ```
 
 Changes a document's links and details without uploading the file again, for
@@ -305,14 +327,13 @@ or to correct an "Other document"'s name. Any of these may be sent:
 **Response (200 OK):** the document, as in §3.1.
 
 ```
-DELETE /case-documents/{case_document_id}
+DELETE /cases/{case_id}/case-documents/{case_document_id}
 ```
 
 **Response (204 No Content)**
 
-The document is addressed by its own id, which is unique across cases; the
-owning case is found through it. A document on a case the caller did not
-create returns 404.
+The document is addressed under its case. A document of another case, or on
+a case the caller did not create, returns 404.
 
 **Implementation:**
 Soft delete: sets `is_active = false`. The underlying `document` row is not deleted (spec 0017 §8.4). Evidence linked to the document is unlinked (`case_document_id` set to null) in the same transaction, so no evidence points at a document that is no longer part of the case.
@@ -320,7 +341,7 @@ Soft delete: sets `is_active = false`. The underlying `document` row is not dele
 ### 3.3a Replace Document
 
 ```
-POST /case-documents/{case_document_id}/replace
+POST /cases/{case_id}/case-documents/{case_document_id}/replace
 Content-Type: multipart/form-data
 
 file: <binary>
@@ -374,7 +395,7 @@ Complainants, accused, witnesses and POA holders are all rows in `case_participa
 
 ![Parties sequence](../docs/sequence-diagrams/0021-case-filing-api/parties.svg)
 
-Adding a party uses a **per-role endpoint** under the case, for frontend clarity (see §9.2). Like documents and evidence, the case id in the path may be a draft session id: adding the first party creates the case (§9.1). Once something exists it is changed by its own id, which is unique across cases, so item endpoints are flat:
+Adding a party uses a **per-role endpoint** under the case, for frontend clarity (see §9.2). Like documents and evidence, the case id in the path may be a draft session id: adding the first party creates the case (§9.1). Once something exists it is changed under its case, by its own id; an id of another case returns 404:
 
 ```
 POST   /cases/{case_id_or_draft_session_id}/complainants
@@ -387,10 +408,10 @@ GET    /cases/{case_id}/participants?role={role}
 GET    /cases/{case_id}/representations
 GET    /cases/{case_id}/poa-mandates
 
-PATCH  /case-participants/{case_participant_id}
-DELETE /case-participants/{case_participant_id}
-DELETE /representations/{representation_id}
-DELETE /poa-mandates/{poa_mandate_id}
+PATCH  /cases/{case_id}/case-participants/{case_participant_id}
+DELETE /cases/{case_id}/case-participants/{case_participant_id}
+DELETE /cases/{case_id}/representations/{representation_id}
+DELETE /cases/{case_id}/poa-mandates/{poa_mandate_id}
 ```
 
 **Rules for every party write:**
@@ -470,7 +491,7 @@ POST /cases/{case_id_or_draft_session_id}/complainants
 
 Exactly one of `person` or `self` describes the individual, and either may be left out when `institution` is given. `designation` is accepted only when both an individual and an institution are given; it is required to file for a complainant's authorised representative (PRD LIT-25a; spec 0020 §4.2; asked for by §6.3, not on save), and optional for a person responsible for an accused institution (PRD ACC-15). `date_of_birth` and `age` are both optional. `person.name` may be left out while drafting; every party but a witness needs a name to file.
 
-`permanent_address` (an address, optional) is accepted only for an individual complainant (`E07023` otherwise): send it when the permanent address differs from their first address (PRD LIT-8, LIT-15). It is the case's, a `PERMANENT_ADDRESS` contact of the participant (spec 0020 §4.6), stored only while it differs from their first address; left out, or equal to the first address, their first address is their permanent address too. The person row, and the participant's other cases, are not changed. PATCH `/case-participants/{id}` may send `permanent_address` for an individual complainant or POA holder; the participant's other contacts and snapshot are unchanged. `null` makes it the participant's first address again (after any change to `addresses` in the same request), as when it is left out on create; for a party with no permanent address, `null` is accepted and changes nothing. It is refused (`E07023`) for any other participant. Like the other contacts it is the case's copy, so it may be changed for a person another user has claimed.
+`permanent_address` (an address, optional) is accepted only for an individual complainant (`E07023` otherwise): send it when the permanent address differs from their first address (PRD LIT-8, LIT-15). It is the case's, a `PERMANENT_ADDRESS` contact of the participant (spec 0020 §4.6), stored only while it differs from their first address; left out, or equal to the first address, their first address is their permanent address too. The person row, and the participant's other cases, are not changed. PATCH `/cases/{case_id}/case-participants/{id}` may send `permanent_address` for an individual complainant or POA holder; the participant's other contacts and snapshot are unchanged. `null` makes it the participant's first address again (after any change to `addresses` in the same request), as when it is left out on create; for a party with no permanent address, `null` is accepted and changes nothing. It is refused (`E07023`) for any other participant. Like the other contacts it is the case's copy, so it may be changed for a person another user has claimed.
 
 **Response (201 Created):**
 ```json
@@ -525,7 +546,7 @@ Exactly one of `person` or `self` describes the individual, and either may be le
 
 7. **Touch the case** (`updated_at`), and clear the preview cache.
 
-**PATCH `/case-participants/{case_participant_id}`:**
+**PATCH `/cases/{case_id}/case-participants/{case_participant_id}`:**
 Updates only the participant's own data. The `person` and `institution` rows are **never** changed by it (spec 0020 §2.5). Any of these may be sent:
 
 ```json
@@ -562,7 +583,7 @@ Updates only the participant's own data. The `person` and `institution` rows are
 - `entity_name_at_filing` is accepted only when the participant has an institution (`E07023` otherwise); `null` or `""` clears it while drafting.
 - `party_in_person_affidavit` (rich text) is accepted only for a complainant (`E07023` otherwise), here and when the complainant is added; `null` clears it, and empty editor output is stored as sent. It is stored whether or not the complainant is party-in-person, and required by the completeness check (§6.3) only when they are. For an institution with no person acting for it, `name_at_filing` and `entity_name_at_filing` are the same value: changing one changes the other.
 
-**DELETE `/case-participants/{case_participant_id}`:**
+**DELETE `/cases/{case_id}/case-participants/{case_participant_id}`:**
 Soft delete: sets `is_active = false`, `end_date = now()`. Then, in the same transaction:
 - the remaining active participants of that role are **renumbered** 1…n, so ordinals stay gap-free (spec 0020 §4.4);
 - the participant's active representations end (`is_active = false`, `to_date = now()`), and so do the mandates in which they are the represented party; removing a POA holder revokes all their mandates;
@@ -638,7 +659,7 @@ POST /cases/{case_id_or_draft_session_id}/witnesses
 
 ```
 POST   /cases/{case_id_or_draft_session_id}/advocates
-DELETE /representations/{representation_id}
+DELETE /cases/{case_id}/representations/{representation_id}
 ```
 
 **POST Request Body:**
@@ -692,7 +713,7 @@ Sets `is_active = false`, `to_date = now()`. Rows are never hard-deleted.
 
 ```
 POST   /cases/{case_id_or_draft_session_id}/poa-holders
-DELETE /poa-mandates/{poa_mandate_id}
+DELETE /cases/{case_id}/poa-mandates/{poa_mandate_id}
 ```
 
 **POST Request Body:**
@@ -747,8 +768,8 @@ Revokes the mandate: `is_active = false`, `revoked_at = now()`. Revoking a holde
 ```
 POST   /cases/{case_id_or_draft_session_id}/evidence
 GET    /cases/{case_id}/evidence?evidence_type={type}
-PATCH  /case-evidence/{case_evidence_id}
-DELETE /case-evidence/{case_evidence_id}
+PATCH  /cases/{case_id}/case-evidence/{case_evidence_id}
+DELETE /cases/{case_id}/case-evidence/{case_evidence_id}
 ```
 
 GET lists the case's active evidence by type, then `ordinal`. `evidence_type`
@@ -758,10 +779,8 @@ as saved and `case_document_id`. Removing evidence does not renumber the rest,
 so an ordinal stays the same for as long as the evidence exists: a cheque, its
 return memo and its demand notice can be paired by it.
 
-Adding and listing evidence happen under the case. Updating and removing one
-piece of evidence use its own id, which is unique across cases; the owning case
-is found through it, and evidence on a case the caller did not create returns
-404.
+Adding, listing, updating and removing evidence all happen under the case.
+Evidence of another case, or on a case the caller did not create, returns 404.
 
 On POST, `evidence_type` is sent in the request body only, never as a query
 parameter. The `evidence_type` query parameter exists on GET, as a filter.
@@ -1557,7 +1576,7 @@ Draft creation sets `status = 'DRAFT_IN_PROGRESS'`. Moving through the lifecycle
 
 **Only drafts can be changed.** Every write by the filing side (§9.6) (uploading, replacing or removing a document, adding, changing or removing evidence or a party, saving a details section) is refused with `409 Conflict` and code `E07001` once the case has left `DRAFT_IN_PROGRESS`, except inside the correction scope of a case sent back (below), so what is signed, paid for and reviewed cannot change underneath it. In `PENDING_SIGN` the filer changes the filing by calling `return-to-draft` first (efiling §4, §18; `LIFE-13`: every signature is cleared); in `PENDING_PAYMENT` the efiling PRD allows only Delete Draft or Pay. A write never moves the case back to draft by itself. Reads are unaffected.
 
-**Correction.** A case the court sent back (`PENDING_CORRECTION`, spec 0024 #5) also takes writes, but only inside the correction scope stored on it by `services.correction.open_for_correction`. The case type maps each part of the filing to the court's section code (`correction_sections`: evidence type, details section, participant role, documents, advocates) and each value the court flags on its own to its field id (`correction_fields`: `CHEQUE.amount` → `CHQ-3`, indexed by record as `CHQ-3[0]`). With `mode = ALL` everything is open. With `mode = MARKED`:
+**Correction.** A case the court sent back (`PENDING_CORRECTION`, spec 0024 #5) also takes writes, but only inside the correction scope stored on it by `services.correction.open_for_correction`. The case type maps each part of the filing to the court's section code (`correction_sections`: evidence type, details section, participant role, documents, advocates, the affidavit) and each value the court flags on its own to its field id (`correction_fields`: `CHEQUE.amount` → `CHQ-3`, indexed by record as `CHQ-3[0]`; `adr_other_prayer.interim_relief` → `PRY-2`; the affidavit, `PUT /cases/{id}/affidavit`, → `PRY-4` in section `AFF`). With `mode = ALL` everything is open. With `mode = MARKED`:
 
 - a value may change when its ref is in `fields` or `required`, or its section is in `sections`;
 - adding or removing an item, changing a party, or changing a value with no field id needs its whole section in `sections`; an item may also be added when one of its own values is in `fields` (a return memo the court flagged as missing, `CHQ-8[0]`);
@@ -1807,6 +1826,29 @@ package (`signing_option`). Every party signs the same way (efiling `SIG-04`):
      proves the number, `SIG-05`): `POST /cases/{id}/physical-sign/confirm/`
      `{"token", "otp"}`. A new code:
      `POST /cases/{id}/physical-sign/send-otp/` `{"token"}`.
+  3a. **A signatory with no link** (their SMS never arrived: wrong number, gateway
+     failure, or skipped inside the number's 30-second resend window at upload)
+     cannot ask with `send-otp`. The filing side resends it:
+     `POST /cases/{id}/physical-sign/resend/` `{"case_participant_id"}` → `202`.
+     * **Who to resend to.** The frontend takes the id from the signing
+       package's `signatories[]`, the same rows as the eSign screen. Each row's
+       `confirmed` says whether that signatory has confirmed (null on a digital
+       case); a row with `confirmed: false` can be resent to.
+     * **What is sent.** That signatory's own link and a fresh code for the
+       current copy, to the number entered for them (the same SMS as at upload).
+     * **What is not changed.** The copy, other signatories and confirmations
+       already made stay as they are; no new upload is needed.
+     * **Nothing in the response.** It never holds the token or the code, so
+       the signatory still confirms on their own device (`SIG-05`).
+     * **Refusals.**
+       * `409 E07047`: that signatory has already confirmed.
+       * `409 E07050`: that signatory has no mobile number on the case, so
+         nothing can be sent (the number is corrected through
+         `return-to-draft`).
+       * `429 E01005`: inside the number's resend window (with `Retry-After`).
+       * `400 E07046` on `case_participant_id`: not a signatory.
+       * `409 E07044` / `E07045` / `E07004`: as for `send-otp`.
+       * `404`: off the filing side.
   4. When the last signatory confirms, every signatory counts as signed and the
      case moves to `PENDING_PAYMENT` in the same transaction, through the same
      entry to payment as the last digital signature (`filing.enter_payment`).
@@ -1829,6 +1871,7 @@ the option, so each round chooses again (`SIG-07`).
 | `E07045` | 409 | A confirmation before the signed copy was uploaded |
 | `E07046` | 400 | The code is wrong or expired (or sent for an earlier upload), or the link token is invalid / not a signatory's |
 | `E07047` | 409 | The signatory has already confirmed this copy |
+| `E07050` | 409 | Resend to a signatory with no mobile number on the case: nothing can be sent |
 
 ## 9. Design Decisions and Open Questions
 
@@ -2068,7 +2111,7 @@ def validate_evidence_info(evidence_type, evidence_info):
 Use optimistic locking on `cases.updated_at`:
 
 ```
-PATCH /case-participants/{participant_id}
+PATCH /cases/{case_id}/case-participants/{participant_id}
 If-Unmodified-Since: Wed, 15 Mar 2024 12:00:00 GMT
 ```
 
@@ -2109,7 +2152,7 @@ Evidence and document lists use the project's default page-number pagination
 
 ```
 GET /cases/{id}/evidence?evidence_type=CHEQUE&page=1
-GET /cases/{id}/documents?page=2
+GET /cases/{id}/case-documents?page=2
 ```
 
 But the full preview (`GET /cases/{id}`) returns everything — it's cached and intended for one-time assembly.
@@ -2138,7 +2181,7 @@ CREATE INDEX ON representation (advocate_id, is_active);
 ### 12.1 Happy Path
 
 1. User creates draft: `POST /cases` with `case_type=CHEQUE_BOUNCE`
-2. Uploads cheque scan: `POST /cases/{id}/documents` with `document_type=BOUNCED_CHEQUE`
+2. Uploads cheque scan: `POST /cases/{id}/case-documents` with `document_type=BOUNCED_CHEQUE`
 3. Adds complainant: `POST /cases/{id}/complainants`
 4. Adds accused: `POST /cases/{id}/accused`
 5. Adds evidence: `POST /cases/{id}/evidence` with `evidence_type=CHEQUE`
@@ -2186,15 +2229,17 @@ their own actions (spec 0024, `scrutiny.*`, `registration.*`).
 | Find a case to join | `GET cases/by-number/{case_number}/` (metadata only) | any user, registered cases only | any user | any user | any user | any user | any user | `404 E00105` before registration | `JOIN-08a`, `JOIN-10`, `JOIN-11` |
 | List my filings | `GET cases/` | ✓ creator only | ✗ (empty list) | ✗ (empty list) | ✗ (empty list) | ✗ | ✗ | — | `LIFE-14` |
 | Start a filing | `POST cases/` (draft session; the case is created on first save, §9.1) | any user | any user | any user | any user | ✗ (until office access, 0040 #3.1) | ✗ | — | `FIL-06` |
-| Read the filing | `GET cases/{id}/`, `details/`, `details/{section}/`, `documents/`, `evidence/`, `affidavit/`, `participants/`, `representations/`, `poa-mandates/`, `complaint-pdf/` | ✓ | ✓ | ✓ once registered | ✓ once registered | ✗ (as advocate) | R | `404 E00105` | `ROLE-01`–`ROLE-07`, `JOIN-28`, `ASM-02`, `DET-12` |
-| Edit the filing | `POST cases/{id}/documents/`, `complainants/`, `accused/`, `witnesses/`, `advocates/`, `poa-holders/`, `evidence/`; `PUT details/{section}/`, `affidavit/`; `PATCH`/`DELETE case-participants/{id}/`, `case-documents/{id}/`, `case-evidence/{id}/`; `POST case-documents/{id}/replace/`; `DELETE representations/{id}/`, `poa-mandates/{id}/` | ✓ while editable | ✓ while editable | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E07001`; `409 E07029` outside the correction scope | `ROLE-06`, `ROLE-07`, `LIFE-13` |
+| Read the filing | `GET cases/{id}/`, `details/`, `details/{section}/`, `case-documents/`, `case-documents/{id}/`, `case-documents/{id}/stream/`, `evidence/`, `affidavit/`, `participants/`, `representations/`, `poa-mandates/`, `complaint-pdf/` | ✓ | ✓ | ✓ once registered | ✓ once registered | ✗ (as advocate) | R | `404 E00105` | `ROLE-01`–`ROLE-07`, `JOIN-28`, `ASM-02`, `DET-12` |
+| Edit the filing | `POST cases/{id}/case-documents/`, `complainants/`, `accused/`, `witnesses/`, `advocates/`, `poa-holders/`, `evidence/`; `PUT details/{section}/`, `affidavit/`; `PATCH`/`DELETE case-participants/{id}/`, `case-documents/{id}/`, `case-evidence/{id}/`; `POST case-documents/{id}/replace/`; `DELETE representations/{id}/`, `poa-mandates/{id}/` | ✓ while editable | ✓ while editable | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E07001`; `409 E07029` outside the correction scope | `ROLE-06`, `ROLE-07`, `LIFE-13` |
 | Delete the filing | `DELETE cases/{id}/` | ✓ creator only, until paid | `403 E07049` | ✗ | ✗ | ✗ | ✗ | `404 E00105`; `403 E07049`; `409 E07004`, `E07039`, `E06021` | `LIFE-14` |
 | Check and move on | `POST cases/{id}/validate/`, `submit-for-signing/`, `submit-for-payment/`, `submit-for-scrutiny/`, `return-to-draft/` | ✓ | ✓ | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E07004`; `400 E07005`, `E07006`; `409 E07039` | `LIFE-13`, `SIG-07`, §4 |
 | Prepare the copy to sign | `POST cases/{id}/complaint-pdf/` | ✓ | ✓ | ✗ | ✗ | ✗ | ✗ | `404 E00105`; `409 E07004` | `SIG-03` |
 | Open the copy being signed | `GET cases/{id}/complaint-pdf/signing/` | ✓; also a signatory with no account yet, matched by the number entered for them (`signing.signer_q`, efiling §18) | ✓ | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105` | `SIG-03` |
+| Sign on paper | `POST cases/{id}/signing-option/physical/`, `complaint-pdf/physical-upload/`, `physical-sign/resend/` | ✓ | ✓ | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E07004`, `E07044`, `E07045`, `E07047`, `E07050`; `400 E07046`; `429 E01005` | `SIG-01/02`, `SIG-05`, `SIG-10` |
+| Confirm a paper signature | `POST cases/{id}/physical-sign/send-otp/`, `physical-sign/confirm/` | open, no login: the signatory's link `token` and phone code (`SIG-05`) | — | — | — | — | — | `400 E07046`; `409 E07044`, `E07045`, `E07047`; `429 E01005` | `SIG-05` |
 | Record a signature | `POST cases/{id}/participants/{id}/sign/` | ✓ for a complainant or PoA holder, whose own e-sign made the signature (the e-sign authorizer lets only them sign) | ✓ records it; never signs for the client (§8) | ✗ | ✗ | ✗ (never signs, `ROLE-08`) | ✗ | `404 E00105`; `409 E07004`; `400 E07008`, `E07027`; `409 E07007` | `SIG-03`, `ROLE-08` |
 | Read the corrections and timeline | `GET cases/{id}/corrections/`, `scrutiny-history/` (spec 0024 #7.5, #7.6) | ✓ | ✓ | ✗ | ✗ | ✗ (as advocate) | R | `404 E00105` | `SCR-*`, 0024 §8.4 |
-| Answer the corrections | `POST cases/{id}/corrections/{flag_id}/explain/`, `corrections/submit/` | ✓ in `PENDING_CORRECTION` | ✓ in `PENDING_CORRECTION` | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E09001`; `409 E09012` | `SCR-*` |
+| Answer the corrections | `POST cases/{id}/corrections/flags/{flag_id}/explain/`, `corrections/submit/` | ✓ in `PENDING_CORRECTION` | ✓ in `PENDING_CORRECTION` | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E09001`; `409 E09012` | `SCR-*` |
 
 Filing side, columns and marks: 0040 #3 and #5.2. Witnesses are `✗` on every
 row.
@@ -2214,7 +2259,7 @@ row.
   (`Case.court_id`). Not before the case is submitted for scrutiny.
 - **Hidden from the accused side:** corrections and the scrutiny timeline,
   always. Identity proofs (`IDENTITY_PROOF`, `DCM-9`, `DCM-10`) are still
-  served to every reader, in `documents/` and inside `complaint-pdf/`; hiding
+  served to every reader, in `case-documents/` and inside `complaint-pdf/`; hiding
   them from the accused side is open (0040 #4 C-2).
 - **States:** writes only in `DRAFT_IN_PROGRESS`, and in `PENDING_CORRECTION`
   inside the scope the court opened (§7). In `PENDING_SIGN` the filer calls
@@ -2235,24 +2280,26 @@ row.
 | GET | `/cases/{id}` | Preview full filing |
 | DELETE | `/cases/{id}` | Delete the filing, up to payment; creator only; cancels its open bill (`LIFE-14`) |
 | POST | `/cases/{id}/validate` | Completeness check |
-| POST | `/cases/{id_or_draft}/documents` | Upload document (creates case if first action) |
-| GET | `/cases/{id}/documents?document_type=` | List documents |
-| DELETE | `/case-documents/{case_document_id}` | Remove document |
+| POST | `/cases/{id_or_draft}/case-documents` | Upload document (creates case if first action) |
+| GET | `/cases/{id}/case-documents?document_type=` | List documents |
+| GET | `/cases/{case_id}/case-documents/{case_document_id}` | One document's details |
+| GET | `/cases/{case_id}/case-documents/{case_document_id}/stream` | Stream the uploaded file |
+| DELETE | `/cases/{case_id}/case-documents/{case_document_id}` | Remove document |
 | POST | `/cases/{id_or_draft}/complainants` | Add complainant (creates case if first action) |
 | POST | `/cases/{id_or_draft}/accused` | Add accused (creates case if first action) |
 | POST | `/cases/{id_or_draft}/witnesses` | Add witness (creates case if first action) |
 | POST | `/cases/{id_or_draft}/poa-holders` | Add POA holder and their mandates (creates case if first action) |
 | GET | `/cases/{id}/participants?role=` | List participants, optionally of one role |
-| PATCH | `/case-participants/{participant_id}` | Update a participant's case data (never the person) |
-| DELETE | `/case-participants/{participant_id}` | Remove a participant (soft); renumbers that role |
+| PATCH | `/cases/{case_id}/case-participants/{participant_id}` | Update a participant's case data (never the person) |
+| DELETE | `/cases/{case_id}/case-participants/{participant_id}` | Remove a participant (soft); renumbers that role |
 | POST | `/cases/{id_or_draft}/advocates` | Add an advocate for one or more clients (creates case if first action) |
 | GET | `/cases/{id}/representations` | List advocates and their clients |
-| DELETE | `/representations/{representation_id}` | End a representation |
+| DELETE | `/cases/{case_id}/representations/{representation_id}` | End a representation |
 | GET | `/cases/{id}/poa-mandates` | List POA mandates |
-| DELETE | `/poa-mandates/{mandate_id}` | Revoke a mandate |
+| DELETE | `/cases/{case_id}/poa-mandates/{mandate_id}` | Revoke a mandate |
 | POST | `/cases/{id_or_draft}/evidence` | Add evidence (creates case if first action) |
-| PATCH | `/case-evidence/{case_evidence_id}` | Update evidence |
-| DELETE | `/case-evidence/{case_evidence_id}` | Remove evidence |
+| PATCH | `/cases/{case_id}/case-evidence/{case_evidence_id}` | Update evidence |
+| DELETE | `/cases/{case_id}/case-evidence/{case_evidence_id}` | Remove evidence |
 | GET | `/cases/{id}/evidence?evidence_type=` | List evidence, of one type or several (comma-separated) |
 | PUT | `/cases/{id_or_draft}/details/{section}` | Update case details (creates case if first action) |
 | GET | `/cases/{id}/details/{section}` | Get one details section |
@@ -2261,6 +2308,11 @@ row.
 | GET | `/cases/{id}/affidavit` | Get the case's affidavit |
 | POST | `/cases/{id}/submit-for-signing` | Advance to signing |
 | POST | `/cases/{id}/participants/{id}/sign` | Record signature |
+| POST | `/cases/{id}/signing-option/physical` | Switch a case pending signature to signing on paper |
+| POST | `/cases/{id}/complaint-pdf/physical-upload` | Upload the physically signed copy; SMS every signatory |
+| POST | `/cases/{id}/physical-sign/resend` | Filing side: resend one signatory their SMS (link and a fresh code) |
+| POST | `/cases/{id}/physical-sign/send-otp` | Signatory, from their link: a new code |
+| POST | `/cases/{id}/physical-sign/confirm` | Signatory, from their link: confirm with the code |
 | POST | `/cases/{id}/submit-for-payment` | Move to payment and raise the bill (also done by the last signature) |
 | POST | `/cases/{id}/submit-for-scrutiny` | File a paid case (also done by payment) |
 | GET | `/cases/{id}/fees` | The filing bill, line by line, and the demand to pay (§8.1) |

@@ -15,7 +15,7 @@ from uuid import UUID
 from apps.payments.providers.base import InitiationRequest, ProviderPermanentError
 
 from . import constants, sanitise
-from .schemes import build_schemes
+from .schemes import build_challan
 
 logger = logging.getLogger(constants.LOGGER_NAME)
 
@@ -115,6 +115,13 @@ def _mask_payer(payer) -> str:
     return f"name={masked_name} phone={masked_phone}"
 
 
+def _mask_account(account: str) -> str:
+    """IFSC and the last four account digits only, for log lines."""
+
+    ifsc, _, number = account.partition("-")
+    return f"{ifsc}-****{number[-4:]}"
+
+
 def build_request(request: InitiationRequest, config) -> EGRASRequest:
     """Assemble the e-GRAS form fields for one collection (spec 0022 #4)."""
 
@@ -124,14 +131,18 @@ def build_request(request: InitiationRequest, config) -> EGRASRequest:
             f"e-GRAS collects only {SUPPORTED_CURRENCY}, not {request.currency!r}.",
         )
 
-    schemes = build_schemes(
-        request.lines, scheme_map=config.scheme_map, max_schemes=config.max_schemes
+    challan = build_challan(
+        request.lines,
+        scheme_map=config.scheme_map,
+        max_schemes=config.max_schemes,
+        service_account_map=config.service_account_map,
     )
-    total = sum(scheme.amount for scheme in schemes)
+    schemes, service_charges = challan.schemes, challan.service_charges
+    total = challan.total
     if request.amount <= 0 or Decimal(total) != request.amount:
         raise ProviderPermanentError(
             constants.EGRAS_AMOUNT_INCONSISTENT,
-            f"Request amount {request.amount} does not equal the scheme total {total}.",
+            f"Request amount {request.amount} does not equal the challan total {total}.",
         )
 
     payer = sanitise.sanitise_payer(request.payer, config)
@@ -158,24 +169,35 @@ def build_request(request: InitiationRequest, config) -> EGRASRequest:
         constants.FIELD_VALID_UPTO: valid_upto(request.initiated_at, config.pending_horizon),
         constants.FIELD_REMARKS: build_remarks(request.demand_numbers, config.remarks_template),
         constants.FIELD_TOTAL_AMOUNT: str(total),
-        constants.FIELD_SCHEME_COUNT: str(len(schemes)),
+        # Every slot used, government and service (NIC: SCHEMECOUNT max 9).
+        constants.FIELD_SCHEME_COUNT: str(len(schemes) + len(service_charges)),
         constants.FIELD_UURL: config.return_url,
     }
     for index, scheme in enumerate(schemes, start=constants.FIRST_SCHEME_INDEX):
         form_fields[constants.scheme_name_field(index)] = scheme.code
         form_fields[constants.fee_amount_field(index)] = str(scheme.amount)
+    # Service charges sit in fixed slots after the four government ones,
+    # whatever number of heads is used: SCHEMENAME5/FEEAMOUNT6 onwards.
+    for index, charge in enumerate(service_charges, start=1):
+        form_fields[constants.service_scheme_name_field(index)] = charge.account
+        form_fields[constants.service_fee_amount_field(index)] = str(charge.amount)
 
     metadata = {
         "schemes": [{"code": scheme.code, "amount": scheme.amount} for scheme in schemes],
         "bank": bank,
         "total": total,
     }
+    if service_charges:
+        metadata["service_charges"] = [
+            {"account": charge.account, "amount": charge.amount} for charge in service_charges
+        ]
 
     logger.info(
-        "event=%s provider_payment_id=%s scheme_count=%d total=%d bank=%s %s",
+        "event=%s provider_payment_id=%s scheme_count=%d service_accounts=%s total=%d bank=%s %s",
         constants.EVENT_REQUEST_BUILT,
         provider_payment_id,
         len(schemes),
+        ",".join(_mask_account(charge.account) for charge in service_charges) or "-",
         total,
         bank,
         _mask_payer(request.payer),

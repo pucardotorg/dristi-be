@@ -237,6 +237,7 @@ Copy `.env.example` to `.env` for local development. See `.env.prod.example` for
 | `CSRF_TRUSTED_ORIGINS` | Comma-separated trusted origins for CSRF-protected requests | `https://api.example.com` |
 | `CORS_ALLOWED_ORIGINS` | Comma-separated frontend origins allowed by CORS (local `:3000` is a common default; use your actual frontend port if different) | `https://app.example.com` |
 | `CORS_ALLOW_CREDENTIALS` | Allow cross-origin cookies/credentials for browser API calls | `True` |
+| `FF_ALPHA_RELEASE` | Release APIs that are under Alpha | `False` |
 | `DATABASE_URL` | PostgreSQL connection URL | `postgres://user:pass@db:5432/dristi` |
 | `CACHE_REDIS_URL` | Redis connection for Django cache | `redis://redis:6379/1` |
 | `CACHE_ENABLED` | Enable or disable Django's cache backend. When disabled, Django uses the dummy cache backend. | `True` |
@@ -427,6 +428,7 @@ entry removes the integration entirely.
 | `EGRAS_USER_ID` | e-GRAS user id | `guest` |
 | `EGRAS_SCHEME_MAP` | JSON: `account_head` or `charge_type` → 17-character scheme code `NNNN-NN-NNN-NN-NN` | `{"COURT_FEE": "0030-01-501-01-00"}` |
 | `EGRAS_MAX_SCHEMES` | Government-charge scheme slots per transaction. Keep `1` until NIC confirms the field names of the second and later heads (spec 0022 Q-3); up to `4` once confirmed | `1` |
+| `EGRAS_SERVICE_ACCOUNT_MAP` | JSON: `account_head` or `charge_type` → `IFSC-AccountNumber`, for charges credited straight to a bank account as e-GRAS service charges (posted as `SCHEMENAME5…9` / `FEEAMOUNT6…10`; at most 5 accounts; a key may not also be in `EGRAS_SCHEME_MAP`). A challan needs at least one government head besides them | `{"ADVOCATE_WELFARE_FUND": "PUNB0098810-0988102100001192"}` |
 | `EGRAS_BANK_OPTIONS` | JSON list of `{code, label, group}` bank/UPI choices issued by NIC (internet-banking aggregator codes, e.g. `0001509` SBI, `0300103` Canara) | `[{"code": "0001509", "label": "SBI", "group": "NET_BANKING"}]` |
 | `EGRAS_DEFAULT_BANK` | Bank code used when the client sends none; must be one of the options | `0001509` |
 | `EGRAS_APPLICATION_PREFIX` | ≤ 2 alphanumeric characters prefixing the application number | `DR` |

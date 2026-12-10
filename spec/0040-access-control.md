@@ -240,7 +240,7 @@ source of truth.
 
 | Part | Endpoints | Filing side | Complainant's advocate | Accused side | Accused's advocate | Clerk | Court | Refused with | PRD |
 | --- | --- | :-: | :-: | :-: | :-: | :-: | --- | --- | --- |
-| Read the filing | `GET cases/{id}/`, `details/`, `documents/`, `evidence/`, `participants/`, `complaint-pdf/` | ✓ | ✓ | ✓ once filed | ✓ once filed | ✗ (as advocate) | R | `404 E00105` | `JOIN-28`, `DET-12` |
+| Read the filing | `GET cases/{id}/`, `details/`, `case-documents/`, `evidence/`, `participants/`, `complaint-pdf/` | ✓ | ✓ | ✓ once filed | ✓ once filed | ✗ (as advocate) | R | `404 E00105` | `JOIN-28`, `DET-12` |
 | Edit the filing | writes to details, affidavit, parties, contacts, documents, evidence, advocates, PoA | ✓ while editable | ✓ while editable | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E07001`, `E07039`, `E07040` | `ROLE-06`, `ROLE-07` |
 | Sign the complaint | `POST cases/{id}/complaint-pdf/signing/`, `participants/{id}/sign/` | ✓ signatory only | ✓ own signature | ✗ | ✗ | ✗ (never, `ROLE-08`) | ✗ | `404 E00105`; `403` | `SIG-03` |
 

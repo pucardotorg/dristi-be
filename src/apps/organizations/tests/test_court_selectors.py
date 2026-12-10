@@ -1,5 +1,6 @@
 """Selectors and the check helper (spec 0029 #6, #7; #12 "Selectors", "Check helper")."""
 
+from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser, Group
 from django.core.exceptions import ImproperlyConfigured
 from django.db import connection
@@ -41,6 +42,16 @@ class SelectorTests(TwoCourtsMixin, TestCase):
         self.assertEqual(selectors.actions_of(user, self.room_a1.pk), {"testing.sign"})
         self.assertEqual(selectors.actions_of(user, self.est_a.pk), {"testing.register"})
         self.assertEqual(selectors.actions_of(user, self.room_a2.pk), frozenset())
+
+    def test_an_account_that_is_not_an_employees_gets_nothing(self):
+        """Spec 0042 #6: an assignment left on a non-employee grants nothing."""
+        get_user_model().objects.filter(pk=self.magistrate.pk).update(is_employee=False)
+        user = get_user_model().objects.get(pk=self.magistrate.pk)
+        self.assertFalse(selectors.can(user, actions.SIGN, self.room_a1.pk))
+        self.assertEqual(list(selectors.courtrooms_of(user)), [])
+        self.assertEqual(selectors.court_access_summary(user), {"establishments": []})
+        self.assertEqual(list(selectors.staff_of_courtroom(self.room_a1.pk)), [])
+        self.assertEqual(list(selectors.action_holders(self.room_a1.pk, actions.SIGN)), [])
 
     def test_part_of_a_prd_role(self):
         user = make_user()

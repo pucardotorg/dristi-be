@@ -7,7 +7,8 @@ saved in one transaction, and the case row is locked for it, so ordinals are
 assigned and renumbered one write at a time.
 
 A party's details have no field the court flags on its own, so in correction
-a party write needs its whole section open (``correction.check_write``).
+editing a party needs a flag on one of its values or on its section, and adding
+or removing one needs its whole section open (``correction.check_write``).
 """
 
 from django.db.models import Q
@@ -194,9 +195,9 @@ def _get_represented(case, data, field):
     return [found[pk] for pk in case_participant_ids]
 
 
-def get_mandate(poa_mandate_id, user):
-    """Return an active mandate on one of ``user``'s cases, or raise ``NotFound``."""
-    return get_active_case_item(PoaMandate, poa_mandate_id, user)
+def get_mandate(poa_mandate_id, user, case_id=None):
+    """Return an active mandate on one of ``user``'s cases (``case_id``, if given), or raise ``NotFound``."""
+    return get_active_case_item(PoaMandate, poa_mandate_id, user, case_id)
 
 
 def revoke_mandate(mandate, user):
@@ -238,9 +239,9 @@ def add_advocate(case_or_draft_id, user, data):
     return representations
 
 
-def get_representation(representation_id, user):
-    """Return an active representation on one of ``user``'s cases, or raise ``NotFound``."""
-    return get_active_case_item(Representation, representation_id, user)
+def get_representation(representation_id, user, case_id=None):
+    """Return an active representation on one of ``user``'s cases (``case_id``, if given), or raise ``NotFound``."""
+    return get_active_case_item(Representation, representation_id, user, case_id)
 
 
 def end_representation(representation, user):
@@ -507,9 +508,9 @@ def _change_person(person, user, **fields):
         clear_preview_cache(case_id)
 
 
-def get_participant(case_participant_id, user):
-    """Return an active participant on one of ``user``'s cases, or raise ``NotFound``."""
-    return get_active_case_item(CaseParticipant, case_participant_id, user)
+def get_participant(case_participant_id, user, case_id=None):
+    """Return an active participant on one of ``user``'s cases (``case_id``, if given), or raise ``NotFound``."""
+    return get_active_case_item(CaseParticipant, case_participant_id, user, case_id)
 
 
 def update_participant(participant, user, data):
@@ -676,9 +677,11 @@ def update_participant(participant, user, data):
         raise serializers.ValidationError(problems)
 
     with editing(participant.case, user) as case:
-        correction.check_write(case, user, participant.role, whole=True)
         # Read again under the case lock: a concurrent removal is not undone.
         participant = get_participant(participant.pk, user)
+        correction.check_write(
+            case, user, participant.role, whole=True, records=_court_records(participant)
+        )
         if person_fields:
             # The person may be on other cases, which this case's lock does
             # not serialise.
@@ -940,6 +943,25 @@ def remove_participant(participant, user):
         correction.check_write(case, user, participant.role, whole=True)
         # Read again under the case lock, so a second removal finds nothing.
         _remove(get_participant(participant.pk, user), user, timezone.now())
+
+
+def _court_records(participant):
+    """Return the court's record indexes of the party whose values ``participant`` holds.
+
+    A party's index is its place among its role's active parties (spec 0024
+    #3.2: accused 2 is ``1``). A POA holder's values sit on the record of each
+    complainant they act for.
+    """
+    if participant.role != ParticipantRole.POA_HOLDER:
+        return (participant.ordinal - 1,)
+    ordinals = (
+        participant.poa_mandates_held.active()
+        .filter(represented_participant__is_active=True)
+        .values_list("represented_participant__ordinal", flat=True)
+        .order_by("represented_participant__ordinal")
+        .distinct()
+    )
+    return tuple(ordinal - 1 for ordinal in ordinals)
 
 
 def _remove(participant, user, now):

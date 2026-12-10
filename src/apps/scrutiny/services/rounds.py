@@ -10,7 +10,6 @@ import logging
 import uuid
 
 from django.db import transaction
-from django.db.models import Q
 from django.utils import timezone
 
 from apps.api.errors import BusinessError
@@ -22,7 +21,7 @@ from .. import court_actions as actions
 from .. import errors, ports
 from ..checks import routing
 from ..enums import FlagStatus, FlagTarget, RoundDecision, RoundStage, RoutingReason
-from ..models import ScrutinyFlag, ScrutinyRound
+from ..models import ScrutinyRound
 from ..selectors import prefilled_courtroom
 
 logger = logging.getLogger(__name__)
@@ -32,7 +31,7 @@ STAGE_ACTIONS = {
     RoundStage.SCRUTINY: actions.SCRUTINY_STAGE,
     RoundStage.REGISTRATION: actions.REGISTRATION_STAGE,
 }
-# Sent to the filer and not yet resolved; carried into the next round (#4.1).
+# Sent to the filer and not yet settled by the officer's next decision (#4.5).
 UNRESOLVED = (FlagStatus.RAISED, FlagStatus.RESPONDED)
 
 
@@ -41,9 +40,9 @@ def open_round(case, visit_id=None, routing_reason=""):
 
     Numbered by visit of that stage. A scrutiny round after a send back is
     ``RESUBMITTED``; a registration round keeps the courtroom and type chosen
-    at Forward. Every unresolved flag of the previous round is carried over as
-    a draft, and the correction scope is closed. Returns None when the case is
-    in no stage.
+    at Forward. No flag is copied: the previous round's flags wait for the
+    officer's decision (#4.5). The correction scope is closed. Returns None
+    when the case is in no stage.
 
     Raises ``SCRUTINY_NOT_CONFIGURED`` when the deployment names no
     establishment, so the transition that moved the case rolls back instead of
@@ -86,46 +85,9 @@ def open_round(case, visit_id=None, routing_reason=""):
             routing_reason=routing_reason,
             **fields,
         )
-        if previous is not None:
-            _carry_forward(previous, round_)
         ports.place_case(case, establishment_id)
         ports.close_correction(case)
     return round_
-
-
-def _carry_forward(previous, round_):
-    """Copy each unresolved flag of ``previous`` into ``round_`` as a draft; mark it ``CARRIED``.
-
-    Unresolved: raised or responded, or a carried draft that travelled with a
-    forwarded case. Date-chain and field–document links are kept between copies.
-    """
-    carried = list(
-        previous.flags.filter(
-            Q(status__in=UNRESOLVED) | Q(status=FlagStatus.DRAFT, carried_from__isnull=False)
-        ).order_by("created_at")
-    )
-    copies = {}
-    for flag in carried:
-        copies[flag.pk] = ScrutinyFlag.objects.create(
-            round=round_,
-            target_type=flag.target_type,
-            target_ref=flag.target_ref,
-            target_label=flag.target_label,
-            section_id=flag.section_id,
-            reason_code=flag.reason_code,
-            note=flag.note,
-            value_at_flag=flag.value_at_flag,
-            carried_from=flag,
-            status=FlagStatus.DRAFT,
-        )
-        flag.status = FlagStatus.CARRIED
-        flag.save()
-    for flag in carried:
-        copy = copies[flag.pk]
-        copy.auto_marked_by = copies.get(flag.auto_marked_by_id)
-        copy.linked_flag = copies.get(flag.linked_flag_id)
-        if copy.auto_marked_by or copy.linked_flag:
-            copy.save()
 
 
 def lock_open_round(case_id, stage):
@@ -154,9 +116,47 @@ def lock_case(case_id, expected_version=None):
     return case
 
 
-def unresolved_count(round_):
-    """Return how many flags of the open round are still unresolved: its carried drafts."""
-    return round_.flags.filter(status=FlagStatus.DRAFT, carried_from__isnull=False).count()
+def previous_round(round_):
+    """Return the round before ``round_`` on its case, or None."""
+    return (
+        ScrutinyRound.objects.filter(case_id=round_.case_id, created_at__lt=round_.created_at)
+        .order_by("-created_at")
+        .first()
+    )
+
+
+def marked_count(round_):
+    """Return how many flags are marked in the open round: its live drafts, new or raised again."""
+    return round_.flags.filter(status=FlagStatus.DRAFT).count()
+
+
+def _settle_previous_round(round_, actor):
+    """Settle every flag the previous round sent back (#4.5).
+
+    One raised again — a live draft of ``round_`` points to it — becomes
+    ``CARRIED``; every other one is ``RESOLVED`` by the deciding officer, with
+    the earlier copies in its ``carried_from`` chain.
+    """
+    previous = previous_round(round_)
+    if previous is None:
+        return
+    raised_again = set(
+        round_.flags.filter(status=FlagStatus.DRAFT, carried_from__isnull=False).values_list(
+            "carried_from_id", flat=True
+        )
+    )
+    now = timezone.now()
+    for flag in previous.flags.filter(status__in=UNRESOLVED).order_by("created_at"):
+        if flag.pk in raised_again:
+            flag.status = FlagStatus.CARRIED
+            flag.save()
+            continue
+        item = flag
+        while item is not None:
+            if item.status != FlagStatus.RESOLVED:
+                item.status, item.resolved_by, item.resolved_at = FlagStatus.RESOLVED, actor, now
+                item.save()
+            item = item.carried_from
 
 
 def start(case_id, actor, stage):
@@ -181,6 +181,7 @@ def send_back(case_id, actor, *, expected_version=None):
         drafts = list(round_.flags.filter(status=FlagStatus.DRAFT))
         if not drafts:
             raise BusinessError(errors.NOTHING_TO_SEND_BACK)
+        _settle_previous_round(round_, actor)
         for flag in drafts:
             flag.status = FlagStatus.RAISED
             flag.save()
@@ -191,15 +192,34 @@ def send_back(case_id, actor, *, expected_version=None):
 
 
 def _marked_scope(case, flags):
-    """Return what a scrutiny send back opens: the flagged targets and the delay fields (#5.1)."""
+    """Return what a scrutiny send back opens: the flagged targets and the delay fields (#5.1).
+
+    A party is written whole, so a field flag on one opens that party's record
+    (``records``: ``ACC[1]``), or, for an advocate, the ``ADV`` section. Adding
+    or removing a party still needs a flag on its section.
+    """
 
     def targets(target_type):
         return [flag.target_ref for flag in flags if flag.target_type == target_type]
 
+    party_flags = [
+        flag
+        for flag in flags
+        if flag.target_type == FlagTarget.FIELD and flag.section_id in ports.PARTY_SECTIONS
+    ]
+    records = [
+        f"{flag.section_id}[{ports.split_ref(flag.target_ref)[1]}]"
+        for flag in party_flags
+        if flag.section_id in ports.RECORD_SECTIONS
+    ]
+    party_sections = [
+        flag.section_id for flag in party_flags if flag.section_id not in ports.RECORD_SECTIONS
+    ]
     return {
         "mode": "MARKED",
         "fields": targets(FlagTarget.FIELD),
-        "sections": targets(FlagTarget.SECTION),
+        "sections": list(dict.fromkeys(targets(FlagTarget.SECTION) + party_sections)),
+        "records": list(dict.fromkeys(records)),
         "documents": targets(FlagTarget.DOCUMENT),
         "oaths": targets(FlagTarget.OATH),
         "required": _delay_fields(case),
@@ -217,7 +237,6 @@ def forward(
     *,
     courtroom_id=None,
     registration_type="",
-    acknowledge_open_items=False,
     expected_version=None,
 ):
     """Forward the case to the Case registerer (#4.4); for someone not allowed to register here."""
@@ -227,7 +246,6 @@ def forward(
         False,
         courtroom_id,
         registration_type,
-        acknowledge_open_items,
         expected_version,
     )
 
@@ -238,7 +256,6 @@ def register_at_scrutiny(
     *,
     courtroom_id=None,
     registration_type="",
-    acknowledge_open_items=False,
     expected_version=None,
 ):
     """Register the case at Scrutiny (#4.4); for someone allowed both to forward and to register."""
@@ -248,13 +265,12 @@ def register_at_scrutiny(
         True,
         courtroom_id,
         registration_type,
-        acknowledge_open_items,
         expected_version,
     )
 
 
 def _decide_at_scrutiny(
-    case_id, actor, register, courtroom_id, registration_type, acknowledge, expected_version
+    case_id, actor, register, courtroom_id, registration_type, expected_version
 ):
     with transaction.atomic():
         round_ = lock_open_round(case_id, RoundStage.SCRUTINY)
@@ -268,20 +284,12 @@ def _decide_at_scrutiny(
         type_code, stored_type = _choose_registration_type(
             round_.establishment_id, registration_type
         )
-        open_items = _acknowledged_open_items(round_, acknowledge)
-        for flag in round_.flags.filter(status=FlagStatus.DRAFT, carried_from__isnull=True):
-            flag.status = FlagStatus.WITHDRAWN
-            flag.save()
+        _refuse_marked_flags(round_)
+        _settle_previous_round(round_, actor)
         ports.set_court(case, courtroom.pk)
         round_.courtroom_id, round_.registration_type = courtroom.pk, stored_type
         decision = RoundDecision.REGISTERED if register else RoundDecision.FORWARDED
-        _decide(
-            round_,
-            actor,
-            decision,
-            open_items_acknowledged=bool(open_items),
-            open_items_at_decision=open_items,
-        )
+        _decide(round_, actor, decision)
         if register:
             ports.register_case(case, type_code, actor)
         else:
@@ -324,16 +332,15 @@ def _choose_registration_type(establishment_id, code, preselected=""):
     raise BusinessError(errors.REGISTRATION_TYPE_REQUIRED, field="registration_type")
 
 
-def _acknowledged_open_items(round_, acknowledged):
-    """Return the round's unresolved items, refusing ``E09006`` unless they are acknowledged."""
-    count = unresolved_count(round_)
-    if count and not acknowledged:
+def _refuse_marked_flags(round_):
+    """Refuse ``E09006`` while a flag is marked, new or raised again; no open flag goes past Scrutiny (#4.4)."""
+    count = marked_count(round_)
+    if count:
         raise BusinessError(
-            errors.OPEN_ITEMS_NOT_ACKNOWLEDGED,
-            f"The case has {count} open item{'s' if count != 1 else ''}; "
-            "acknowledge them to continue.",
+            errors.FLAGS_MARKED,
+            f"{count} flag{'s are' if count != 1 else ' is'} marked. "
+            f"Send the case back or remove {'them' if count != 1 else 'it'} before you continue.",
         )
-    return count
 
 
 def register(
@@ -342,7 +349,6 @@ def register(
     *,
     courtroom_id=None,
     registration_type="",
-    acknowledge_open_items=False,
     expected_version=None,
 ):
     """Register a forwarded case (#6.1): Forward's courtroom and type may be changed; both are final."""
@@ -354,17 +360,10 @@ def register(
         type_code, stored_type = _choose_registration_type(
             round_.establishment_id, registration_type, preselected=round_.registration_type
         )
-        open_items = _acknowledged_open_items(round_, acknowledge_open_items)
         if case.court_id != courtroom.pk:
             ports.set_court(case, courtroom.pk)
         round_.courtroom_id, round_.registration_type = courtroom.pk, stored_type
-        _decide(
-            round_,
-            actor,
-            RoundDecision.REGISTERED,
-            open_items_acknowledged=bool(open_items),
-            open_items_at_decision=open_items,
-        )
+        _decide(round_, actor, RoundDecision.REGISTERED)
         ports.register_case(case, type_code, actor)
     return round_
 

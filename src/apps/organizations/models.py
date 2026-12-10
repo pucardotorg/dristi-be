@@ -393,11 +393,11 @@ class CourtroomAssignment(BaseModel, BaseActivatableModel, BaseAuditableModel):
         ]
 
     def clean(self):
-        """Refuse a citizen account (spec 0029 #3.2), and a courtroom that is not an active courtroom."""
+        """Refuse a non-employee (spec 0042 #6), and a courtroom that is not an active courtroom."""
         super().clean()
         if not self.is_active or self.courtroom_id is None:
             return
-        if self.user_id is not None and (problem := citizen_problem(self.user)):
+        if self.user_id is not None and (problem := court_access_problem(self.user)):
             raise ValidationError(problem)
         if self.courtroom.court_level != CourtLevel.COURTROOM:
             raise ValidationError({"courtroom": "Must be a courtroom."})
@@ -454,18 +454,24 @@ class RoleAssignment(BaseModel, BaseActivatableModel, BaseAuditableModel):
         return f"{self.user} - {self.role.code} @ {self.organization}"
 
 
-def citizen_problem(user):
+def court_access_problem(user):
     """Return why ``user`` cannot hold court access, as a field -> message dict.
 
-    A citizen account (``User.role`` set: litigant, POA holder, advocate or
-    clerk, spec 0005) may hold no courtroom and no court role (spec 0029 #3.2).
-    ``User.role`` is the only marker: an account that has not finished
-    registration has no role yet and is not caught here.
+    Only an employee's account may hold a courtroom or a court role (spec 0042
+    #6, settling spec 0029 ``O-1``). A citizen account (``User.role`` set) is
+    named as such; any other account is told to become an employee's.
 
     Shared by both assignment models' ``clean``, the services and system check W002.
     """
     if user.role:
         return {"user": f"A citizen account ({user.get_role_display()}) cannot hold court access."}
+    if not user.is_employee:
+        return {
+            "user": (
+                "Only an employee's account can hold court access. Create it under "
+                "Employees, or convert this account there."
+            )
+        }
     return {}
 
 
@@ -474,7 +480,7 @@ def assignment_problems(user, organization, role):
 
     Shared by ``RoleAssignment.clean``, the services and system check W002.
     """
-    if problem := citizen_problem(user):
+    if problem := court_access_problem(user):
         return problem
     if not organization.is_active:
         return {"organization": "The organization is not active."}

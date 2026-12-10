@@ -465,3 +465,26 @@ class TestGeneral:
         text = str(schema)
         for code in ("E13001", "E13008", "E13013", "E13030"):
             assert code in text
+
+
+def test_endpoints_are_hidden_without_the_alpha_release_flag(world, settings):
+    """``FF_ALPHA_RELEASE`` off: no application route is mounted (config/urls.py)."""
+    import importlib
+
+    from django.urls import clear_url_caches
+
+    import config.urls
+
+    settings.FF_ALPHA_RELEASE = False
+    try:
+        importlib.reload(config.urls)
+        clear_url_caches()
+        response = client_for(world.a1).get(f"/api/v1/cases/{world.case.pk}/applications/")
+        assert response.status_code == 404
+    finally:
+        settings.FF_ALPHA_RELEASE = True
+        importlib.reload(config.urls)
+        clear_url_caches()
+    assert (
+        client_for(world.a1).get(f"/api/v1/cases/{world.case.pk}/applications/").status_code == 200
+    )

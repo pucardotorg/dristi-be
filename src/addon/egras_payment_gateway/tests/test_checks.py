@@ -36,6 +36,19 @@ class AddonCheckTests(EGRASSettingsMixin, SimpleTestCase):
         self.configure(EGRAS_SCHEME_MAP={"COURT_FEE": "nope"})
         self.assertIn("egras_payment_gateway.E004", ids(check_egras_configuration(None)))
 
+    def test_bad_service_account_is_an_error(self):
+        self.configure(EGRAS_SERVICE_ACCOUNT_MAP={"ADVOCATE_WELFARE_FUND": ""})
+        self.assertIn("egras_payment_gateway.E004", ids(check_egras_configuration(None)))
+
+    def test_charge_types_on_a_service_account_count_as_covered(self):
+        mapped = dict.fromkeys(_all_charge_types(), "0030-01-501-01-00")
+        del mapped["ADVOCATE_WELFARE_FUND"]
+        self.configure(
+            EGRAS_SCHEME_MAP=mapped,
+            EGRAS_SERVICE_ACCOUNT_MAP={"ADVOCATE_WELFARE_FUND": "PUNB0098810-0988102100001192"},
+        )
+        self.assertEqual(check_egras_configuration(None), [])
+
     def test_unknown_default_bank_is_an_error(self):
         self.configure(EGRAS_DEFAULT_BANK="HDFC")
         self.assertIn("egras_payment_gateway.E005", ids(check_egras_configuration(None)))
