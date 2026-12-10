@@ -96,9 +96,27 @@ def changes(case, part, old, new, *, index=None, field=""):
     for key in sorted(old.keys() | new.keys()):
         if old.get(key) == new.get(key):
             continue
+        name = f"{field}.{key}" if field else key
+        # A list of records whose values are fields of their own
+        # (``other_complaints.court``): each changes as the list of its values.
+        columns = {
+            mapped[len(key) + 1 :]: field_id
+            for (mapped_part, mapped), field_id in field_ids.items()
+            if mapped_part == part and mapped.startswith(f"{key}.")
+        }
+        if columns:
+            was, now = old.get(key) or [], new.get(key) or []
+            split = [
+                Change(field_id, name, column_was, column_now)
+                for column, field_id in sorted(columns.items())
+                if (column_was := [item.get(column) for item in was])
+                != (column_now := [item.get(column) for item in now])
+            ]
+            found.extend(split or [Change(None, name, old.get(key), new.get(key))])
+            continue
         field_id = field_ids.get((part, key))
         ref = field_id if field_id is None or index is None else f"{field_id}[{index}]"
-        found.append(Change(ref, f"{field}.{key}" if field else key, old.get(key), new.get(key)))
+        found.append(Change(ref, name, old.get(key), new.get(key)))
     return found
 
 

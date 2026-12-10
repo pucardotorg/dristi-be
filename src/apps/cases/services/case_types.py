@@ -207,7 +207,8 @@ class CaseTypeConfig:
     # court's section code.
     correction_sections: dict[str, str] = field(default_factory=dict)
     # (part, key) -> the court's field id, for each value it can flag on its own.
-    # An evidence value's ref carries the record index, ``CHQ-3[0]``.
+    # An evidence value's ref carries the record index, ``CHQ-3[0]``. A key of
+    # ``list.column`` names one value of each record in a list.
     correction_fields: dict[tuple[str, str], str] = field(default_factory=dict)
     # Field ids decided together: a scope opening one of them for a record
     # opens the others for that record too.
@@ -743,11 +744,29 @@ CASE_TYPES = {
             (EvidenceType.CHEQUE, "amount"): "CHQ-3",
             (EvidenceType.RETURN_MEMO, "presentation_date"): "CHQ-8",
             (EvidenceType.RETURN_MEMO, "return_date"): "CHQ-9",
+            (EvidenceType.LEGAL_DEMAND_NOTICE, "nature_of_debt"): "LDN-1",
+            (EvidenceType.LEGAL_DEMAND_NOTICE, "nature_of_debt_other"): "LDN-1a",
             (EvidenceType.LEGAL_DEMAND_NOTICE, "dispatch_date"): "LDN-2",
+            (EvidenceType.LEGAL_DEMAND_NOTICE, "mode_of_service"): "LDN-3",
+            (EvidenceType.LEGAL_DEMAND_NOTICE, "tracking_number"): "LDN-4",
             (EvidenceType.LEGAL_DEMAND_NOTICE, "is_delivered"): "LDN-5",
             (EvidenceType.LEGAL_DEMAND_NOTICE, "delivery_date"): "LDN-6",
             (EvidenceType.LEGAL_DEMAND_NOTICE, "return_date"): "LDN-7",
             (EvidenceType.LEGAL_DEMAND_NOTICE, "non_delivery_reason"): "LDN-8",
+            (EvidenceType.LEGAL_DEMAND_NOTICE, "accused_replied"): "LDN-9",
+            (EvidenceType.LEGAL_DEMAND_NOTICE, "payment_status"): "LDN-10",
+            (EvidenceType.LEGAL_DEMAND_NOTICE, "part_payment_amount"): "LDN-11",
+            ("jurisdiction_limitation", "cheque_deposited_by_payee"): "JUR-1",
+            ("jurisdiction_limitation", "payee_ifsc_code"): "JUR-2",
+            ("jurisdiction_limitation", "payee_bank_name"): "JUR-3",
+            ("jurisdiction_limitation", "payee_bank_branch"): "JUR-4",
+            ("jurisdiction_limitation", "payee_bank_police_station"): "JUR-5",
+            ("jurisdiction_limitation", "drawer_bank_police_station"): "JUR-6a",
+            ("jurisdiction_limitation", "other_complaints_pending"): "JUR-6b",
+            # Each pending complaint's court (JUR-7) and case number (JUR-8),
+            # written as one list: each is the list of its values.
+            ("jurisdiction_limitation", "other_complaints.court"): "JUR-7",
+            ("jurisdiction_limitation", "other_complaints.case_number"): "JUR-8",
             ("jurisdiction_limitation", "cause_of_action_date"): "JUR-9",
             ("jurisdiction_limitation", "condonation_reason"): "JUR-12",
             ("adr_other_prayer", "adr_preference"): "PRY-5",
@@ -756,9 +775,22 @@ CASE_TYPES = {
             ("adr_other_prayer", "final_relief"): "PRY-3",
             (AFFIDAVIT_PART, "affidavit"): "PRY-4",
         },
-        # How a notice was served: correcting its delivery or return date may
-        # mean it was in fact returned, or delivered, and why.
-        correction_groups=(("LDN-5", "LDN-6", "LDN-7", "LDN-8"),),
+        # Fields that are only filled, or only cleared, together: a flag on
+        # one opens the others of its record.
+        correction_groups=(
+            # The nature of the debt, and what it is when "Other liability".
+            ("LDN-1", "LDN-1a"),
+            # How a notice was served: correcting its delivery or return date
+            # may mean it was in fact returned, or delivered, and why.
+            ("LDN-5", "LDN-6", "LDN-7", "LDN-8"),
+            # Whether the drawer paid, and how much when in part.
+            ("LDN-10", "LDN-11"),
+            # The s.142(2) basis: the payee's branch (from its IFSC) when the
+            # payee deposited the cheque, otherwise the drawer's police station.
+            ("JUR-1", "JUR-2", "JUR-3", "JUR-4", "JUR-5", "JUR-6a"),
+            # Whether another complaint is pending, and each one's court and number.
+            ("JUR-6b", "JUR-7", "JUR-8"),
+        ),
     ),
 }
 

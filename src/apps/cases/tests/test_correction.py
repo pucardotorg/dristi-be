@@ -385,6 +385,156 @@ class TestDemandNoticeService:
         assert codes and all(found == ["E07029"] for found in codes.values())
 
 
+class TestNoticeValues:
+    """Each value of a notice the officer can flag is one the filer can then correct."""
+
+    @pytest.mark.parametrize(
+        ("ref", "changes", "answered"),
+        [
+            ("LDN-1[0]", {"nature_of_debt": "GOODS_SUPPLIED"}, {"LDN-1[0]"}),
+            # "Other liability" needs what it is (LDN-1a), opened with it.
+            (
+                "LDN-1[0]",
+                {"nature_of_debt": "OTHER_LIABILITY", "nature_of_debt_other": "Rent arrears"},
+                {"LDN-1[0]", "LDN-1a[0]"},
+            ),
+            ("LDN-3[0]", {"mode_of_service": "SPEED_POST"}, {"LDN-3[0]"}),
+            ("LDN-4[0]", {"tracking_number": "RR000000000IN"}, {"LDN-4[0]"}),
+            ("LDN-9[0]", {"accused_replied": True}, {"LDN-9[0]"}),
+            # Part payment needs how much (LDN-11), opened with it.
+            (
+                "LDN-10[0]",
+                {"payment_status": "PART_PAYMENT", "part_payment_amount": 1000},
+                {"LDN-10[0]", "LDN-11[0]"},
+            ),
+        ],
+    )
+    def test_a_flagged_value_is_corrected(self, client, filing, sent, ref, changes, answered):
+        notice = add_notice(client, filing["case"])
+        send_back(filing["case"], fields=[ref])
+
+        response = client.patch(
+            notice, {"evidence_info": {**DEMAND_NOTICE_INFO, **changes}}, format="json"
+        )
+
+        assert response.status_code == 200, response.json()
+        assert {kwargs["field_ref"] for _, kwargs in sent} == answered
+
+    def test_another_value_stays_closed(self, client, filing):
+        notice = add_notice(client, filing["case"])
+        send_back(filing["case"], fields=["LDN-4[0]"])
+
+        response = client.patch(
+            notice,
+            {"evidence_info": {**DEMAND_NOTICE_INFO, "mode_of_service": "SPEED_POST"}},
+            format="json",
+        )
+
+        assert error_codes(response) == {"evidence_info.mode_of_service": ["E07029"]}
+
+
+class TestJurisdictionValues:
+    """Each jurisdiction value the officer can flag is one the filer can then correct."""
+
+    def put(self, client, filing, **changes):
+        return client.put(
+            details_url(filing["case"], "jurisdiction_limitation"),
+            {**JURISDICTION, **changes},
+            format="json",
+        )
+
+    def test_a_flagged_police_station_is_corrected(self, client, filing, sent):
+        send_back(filing["case"], fields=["JUR-6a"])
+
+        response = self.put(client, filing, drawer_bank_police_station="Kochi South")
+
+        assert response.status_code == 200, response.json()
+        assert [kwargs["field_ref"] for _, kwargs in sent] == ["JUR-6a"]
+
+    def test_a_flagged_basis_opens_switching_to_the_payee_branch(self, client, filing, sent):
+        send_back(filing["case"], fields=["JUR-1"])
+        payee_branch = {
+            "cheque_deposited_by_payee": True,
+            "payee_ifsc_code": "SBIN0001234",
+            "payee_bank_name": "State Bank of India",
+            "payee_bank_branch": "Kochi",
+            "payee_bank_police_station": "Kochi South",
+        }
+        data = {k: v for k, v in JURISDICTION.items() if k != "drawer_bank_police_station"}
+
+        response = client.put(
+            details_url(filing["case"], "jurisdiction_limitation"),
+            {**data, **payee_branch},
+            format="json",
+        )
+
+        assert response.status_code == 200, response.json()
+        assert {kwargs["field_ref"] for _, kwargs in sent} == {
+            "JUR-1",
+            "JUR-2",
+            "JUR-3",
+            "JUR-4",
+            "JUR-5",
+            "JUR-6a",
+        }
+
+    def test_a_flagged_case_number_opens_the_pending_complaints(self, client, filing, sent):
+        send_back(filing["case"], fields=["JUR-8"])
+
+        response = self.put(
+            client,
+            filing,
+            other_complaints_pending=True,
+            other_complaints=[{"court": "JMFC Kochi", "case_number": "CC/12/2024"}],
+        )
+
+        assert response.status_code == 200, response.json()
+        assert {kwargs["field_ref"] for _, kwargs in sent} == {"JUR-6b", "JUR-7", "JUR-8"}
+
+    @pytest.mark.parametrize(
+        ("flagged", "changed", "announced"),
+        [
+            (
+                "JUR-8",
+                {"case_number": "CC/4/2025"},
+                ("JUR-8", ["CC/12/2024", "CC/3/2025"], ["CC/12/2024", "CC/4/2025"]),
+            ),
+            (
+                "JUR-7",
+                {"court": "JMFC Aluva"},
+                ("JUR-7", ["JMFC Kochi", "JMFC Ernakulam"], ["JMFC Kochi", "JMFC Aluva"]),
+            ),
+        ],
+    )
+    def test_a_pending_complaint_value_answers_its_own_flag(
+        self, client, filing, sent, flagged, changed, announced
+    ):
+        complaints = [
+            {"court": "JMFC Kochi", "case_number": "CC/12/2024"},
+            {"court": "JMFC Ernakulam", "case_number": "CC/3/2025"},
+        ]
+        self.put(client, filing, other_complaints_pending=True, other_complaints=complaints)
+        send_back(filing["case"], fields=[flagged])
+
+        complaints[1] = {**complaints[1], **changed}
+        response = self.put(
+            client, filing, other_complaints_pending=True, other_complaints=complaints
+        )
+
+        # The other value of each complaint is unchanged, so not announced.
+        assert response.status_code == 200, response.json()
+        assert [(kwargs["field_ref"], kwargs["old"], kwargs["new"]) for _, kwargs in sent] == [
+            announced
+        ]
+
+    def test_another_value_stays_closed(self, client, filing):
+        send_back(filing["case"], fields=["JUR-8"])
+
+        response = self.put(client, filing, drawer_bank_police_station="Kochi South")
+
+        assert error_codes(response) == {"data.drawer_bank_police_station": ["E07029"]}
+
+
 class TestCauseOfAction:
     """The cause of action (JUR-9) follows the notice's service; the filer never writes it."""
 
