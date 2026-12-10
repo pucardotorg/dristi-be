@@ -166,7 +166,7 @@ copy of "who is on the case". The filing PR adds the first two.
 | **New** `visible_case_ids(user)` | Lazy queryset: the user's own cases (`case_ids_visible_to`, including drafts where they are on the filing side), the cases of every court where they are a court reader, nothing more. Every list endpoint that lists case-owned rows filters by it. | — |
 
 Changes:
-- **C-1:** `case_ids_visible_to` applies A-4 (end and to dates). Any module that needs "the user is on this case" calls it instead of its own query.
+- **C-1:** `case_ids_visible_to` applies A-4 (end and to dates), and so does `filing_side` (and through it `require_case_editor`): today neither does. Any module that needs "the user is on this case" calls them instead of its own query (payments: 0017 Access PY-5).
 - **C-2:** an identity-proof document (`IDENTITY_PROOF`) is visible to the filing side and court readers only, never to the accused side (`DCM-9`, `DCM-10`). Every module that serves case documents, bundles or pre-join downloads applies it.
 
 ### 5. The access section every module spec has
@@ -286,6 +286,7 @@ catalogue a module spec's #5.1 table draws its PRD role column from.
 | Evidence marker | C | `documents.mark_evidence` | document submission |
 | A-Diary editor | C | `a_diary.edit_entry` | A-Diary |
 | A-Diary signer | C | `a_diary.sign` | A-Diary |
+| Fee collector *(proposed, not in `court-roles.md`; 0032 Q-2)* | E | `payments.view_collections`, `payments.record_collection`, `payments.record_late_collection`, `payments.cancel_collection` | `payments` (0017 Access) |
 
 Scoped actions (`RLE-09`) carry a scope of process types × channels,
 stored on the role-action row (spec 0029 #5.5). An unscoped grant covers
@@ -338,6 +339,10 @@ Files:
 
 To answer "what can a Typist do in orders", read the module's #5.1 PRD role
 column against this table. Module specs never repeat it.
+
+**No state's title holds Fee collector** yet: the PRD has no such role
+(0032 Q-2). A deployment that offers offline payment grants its actions to a
+title in admin (0017 Access, PY-8).
 
 **Kerala has no Account approver holder** in the PRD (`court-roles.md`
 v9.3). As seeded, nobody in Kerala can approve advocates (Q-2). The system
