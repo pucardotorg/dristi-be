@@ -161,8 +161,9 @@ class TestMarkedScope:
         assert sent == []
 
     def test_a_required_field_is_open(self, client, filing, sent):
-        send_back(filing["case"], required=["JUR-9"])
-        changed = {**JURISDICTION, "cause_of_action_date": "2024-03-02"}
+        # The delay prayer, required once delay arises (REF-05, REF-06).
+        send_back(filing["case"], required=["JUR-11", "JUR-12"])
+        changed = {**JURISDICTION, "condonation_reason": "The notice was served late."}
 
         response = client.put(
             details_url(filing["case"], "jurisdiction_limitation"), changed, format="json"
@@ -170,7 +171,7 @@ class TestMarkedScope:
 
         assert response.status_code == 200
         assert [(kwargs["field_ref"], kwargs["section"]) for _, kwargs in sent] == [
-            ("JUR-9", "JUR")
+            ("JUR-12", "JUR")
         ]
 
     def test_a_details_value_outside_the_scope_is_refused(self, client, filing):

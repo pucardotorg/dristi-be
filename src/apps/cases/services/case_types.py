@@ -713,6 +713,7 @@ CASE_TYPES = {
             (EvidenceType.LEGAL_DEMAND_NOTICE, "dispatch_date"): "LDN-2",
             (EvidenceType.LEGAL_DEMAND_NOTICE, "delivery_date"): "LDN-6",
             ("jurisdiction_limitation", "cause_of_action_date"): "JUR-9",
+            ("jurisdiction_limitation", "condonation_reason"): "JUR-12",
             ("adr_other_prayer", "adr_preference"): "PRY-5",
             ("adr_other_prayer", "other_details"): "PRY-1",
             ("adr_other_prayer", "interim_relief"): "PRY-2",
