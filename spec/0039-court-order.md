@@ -255,6 +255,8 @@ class ItemContext:
     target_type: str  # "" or "APPLICATION"
     target_id: UUID | None
     listed_hearing_id: UUID | None  # the hearing the order lists; set for execute only
+    order_date: date | None  # the order's date once signed; None before (the business date applies)
+    moves_hearing_id: UUID | None  # the scheduled hearing the order's next hearing moves, if any
 
 
 @dataclass(frozen=True)
@@ -274,14 +276,17 @@ class RunResult:
 class OrderItemHandler(ABC):
     item_codes: ClassVar[tuple[str, ...]]
 
-    def unavailable_reason(self, ctx: ItemContext) -> str | None:
-        return None  # ITM-03
+    def unavailable_reason(self, ctx: ItemContext) -> tuple[str, str] | None:
+        return None  # ITM-03: (code, message)
 
     def validate_target(self, ctx: ItemContext) -> list[Problem]:
         return []  # ITM-04
 
     def defaults(self, ctx: ItemContext) -> dict:
         return {}  # VAR-02, VAR-03
+
+    def asked(self, ctx: ItemContext, values: dict) -> set[str] | None:
+        return None  # VAR-05: the keys asked for these answers; None = every field
 
     def validate(self, ctx: ItemContext, values: dict, *, complete: bool) -> list[Problem]:
         return []
@@ -613,9 +618,14 @@ The seed (`data/seed/core/orders/order_item_types.toml`), from the catalogue:
 *Application action* is catalogue #27 (rev 22): the one item through which an
 order acts on an application, whatever its type and outcome. It replaces
 *Accept application* (#5), *Reject application* (#6), *Acceptance of bail* (#13)
-and *Dismiss application* (#26), which are withdrawn and not seeded. Its
-questions are the applications handler's ([`0033`](0033-applications.md) #8.2),
-not fields here. The *Long pending register* items carry `states = ["KL"]`.
+and *Dismiss application* (#26), which are withdrawn and not seeded. Its fields
+are `ALC-38`'s questions ([`0033`](0033-applications.md) #8.2): `onboard`,
+`decides`, `outcome`, `cis_outcome`, `bring_back_on`, `respond`, `respond_by`, each
+`mandatory: false` and asked as the applications handler's `asked` says. A
+database seeded with the four withdrawn items keeps them until they are set
+`is_active = False` in admin (`orders.W002`); a database seeded before the
+questions were added needs them added to the item's `field_schema` in admin. The
+*Long pending register* items carry `states = ["KL"]`.
 
 `suggested_for_purposes` is seeded from the catalogue's *Hearing purpose → actions*
 table. The section workflows (⚙) are not order items and are not seeded.
@@ -989,8 +999,7 @@ Availability reasons owned by built-in rules:
 | --- | --- | --- |
 | Scheduling of hearing date | in a hearing (`ORD-09`) | `IN_HEARING` |
 | Rescheduling of hearing date | in a hearing, or the case has no scheduled hearing | `IN_HEARING`, `NO_HEARING_SCHEDULED` |
-| Accept · Reject · Acceptance of bail | the application is not onboarded | `APPLICATION_NOT_ONBOARDED` (from the applications handler) |
-| Dismiss application | the application is onboarded | `APPLICATION_ONBOARDED` |
+| Application action | the case has no application pending (catalogue #27, `APL-01`); with a target, the application is not open | `NO_PENDING_APPLICATION`, `APPLICATION_NOT_OPEN` (from the applications handler) |
 | Cognizance | cognizance already taken | `COGNIZANCE_TAKEN` |
 | Moving out of LPR | the case's workflow stage is not `long_pending_register` | `NOT_IN_LPR` |
 
@@ -1056,6 +1065,7 @@ order item*:
 | `input` | Value | Source |
 | --- | --- | --- |
 | `TEXT`, `DATE`, `AMOUNT`, `ENUM` | string, ISO date, decimal string, option | typed |
+| `BOOLEAN` | a JSON `true` or `false` — not a string or a number | typed, e.g. *Application action*'s *Onboard the application?* |
 | `INTEGER` | a JSON whole number from 1 to 9999 — not a boolean, a decimal or a string | typed, e.g. a bailable warrant's number of sureties |
 | `MASTER` | a master-data code (`master` names the list) | dropdown |
 | `PARTY`, `PARTIES` | participant id(s), filtered by `party_types` | the case's people |
@@ -1070,6 +1080,7 @@ Rules:
 * A party is defaulted only where the case has exactly one candidate of that kind; an application only where the item was reached from it (`VAR-03`, `AUT-05`, `AUT-06`).
 * `mandatory` fields are checked at *Mark complete*, not on save (`VAR-05`, `VAR-06`, `CMP-02`).
 * `mandatory` is true or false. A field mandatory only on a condition — a bailable warrant's bond amount — is `mandatory: false`, and the condition is the handler's to check in `validate(complete=True)`; the processes handler does so with `E12020` ([`0028`](0028-warrant-and-summons.md) #5.2). The schema has no conditional rule, so the same missing value is never reported twice.
+* A field asked only on a condition (`ALC-38`) carries `asked_when: {"field": <an earlier key>, "equals": <a value>}`, a hint for the screen to show it. The handler's `asked(ctx, values)` decides: a field it does not return is neither checked nor mandatory, and a value given for it is kept but ignored. `None` (the default) asks every field.
 * A mandatory field the handler also reports on is reported once, with the handler's problem and code: this module's `REQUIRED` for that field is dropped. A warrant with no `warrant_type` is reported as the processes handler's `E12020` ([`0028`](0028-warrant-and-summons.md) #5.2), not also as `REQUIRED`; the field stays `mandatory: true`, so the screen still marks it. Until `apps.processes` registers, the placeholder leaves a missing warrant type to this module's check, which reports it as `REQUIRED` (`E14012`).
 
 **Process items.** Every item of the Process category — *Issue of summons*,
@@ -1339,7 +1350,7 @@ Advance / Prepone or Postpone application, else `JUDICIAL_DIRECTION` and
 | --- | --- | --- |
 | Scheduling · Rescheduling of hearing date | here | done by the `HEARING` step; the item step is a no-op |
 | Issue of summons · warrants · notice · proclamation · attachment · miscellaneous process | `apps.processes` | starts one process per recipient, channel and destination, with each recipient's party taking steps and the item's other fields, e.g. a warrant's type, bond amount and sureties (`PRC-01`, `PRC-02`, `TPL-03`); its hearing is `ctx.listed_hearing_id`, never `ctx.hearing_id` (`PRC-06`, #1.2) — [`0028`](0028-warrant-and-summons.md) #5.3 |
-| Accept · Reject · Dismiss application · Acceptance of bail | `apps.applications` | records the decision and the linked order; on acceptance, triggers the application type's workflow (`ALC-16`, `ALC-19`); bail bond where the terms say so |
+| Application action | `apps.applications` | applies the `ALC-38` answers: onboard, defer review, set or move the decision date, dismiss, accept or reject, with the linked order; on acceptance, triggers the application type's workflow (`ALC-16`, `ALC-19`) — [`0033`](0033-applications.md) #8.3 |
 | Bail | `apps.applications` | the bail workflow (catalogue #17) |
 | Mandatory submissions and responses | here | opens *Mandatory submission* for the directed party's side, due on the deadline, `reference = ("ORDER_ITEM", item_id)`; the submissions module completes it with `complete_for` |
 | Cost | here | raises a `COST` demand on the case, `reference_type = ORDER`, `user_id` the paying side, and opens *Pay cost* ([`0017`](0017-orders-management.md) #6.1) |
@@ -1864,6 +1875,7 @@ above is unchanged where the build follows it.
 * **Shortcuts are templates** (#3.6, order-generation v8.16 §5.1, `templates.md`): `OrderShortcut` is `TextTemplate`, its `scope` is `screens`, set by the server; `case_type` is added; `/shortcuts/` is `/templates/`; `E14018` is `TEMPLATE_NAME_TAKEN` (unreleased, same number). Blanks (`SHC-03`) are gone. The order detail's `case` carries `case_type`.
 * **Court roles per courtroom through [`0029`](0029-court-roles.md)** (#2.1, `RLE-02b`): orders declares its court actions (`apps/orders/court_actions.py`) and `hearings.set_next` is declared by hearings; access is read with `apps.organizations.selectors` at the order's courtroom, and reading is the courtroom's list (`is_court_reader`). The Django-group placeholder, which made a role holder act in every courtroom of the establishment, and the `ORDER_DRAFTER` / `ORDER_SIGNER` groups are gone. The order tasks name the court action whose holders get them.
 * **Application action** (#3.3, #3.4, #5.2; catalogue rev 22, order-generation v8.8 `ITM-04`): one `APPLICATION_ACTION` item replaces the four withdrawn application items, rule 4 is one per application, and the `APPLICATION` preset takes no action ([`0033`](0033-applications.md) #8.1).
+* **Application action wired** (#1.2, #3.3, #6.1, #6.3, #9.3; issue #366): `apps.applications` registers its handler, replacing the placeholder; the item's fields are `ALC-38`'s questions, with input `BOOLEAN` and the `asked_when` hint; handlers gain `asked`, and `ItemContext` gains `order_date` and `moves_hearing_id`; `unavailable_reason` is `NO_PENDING_APPLICATION` with no application pending; `selectors.live_items_targeting` feeds 0033's `pending_order`, counting a triggered order whose item step has yet to run; `orders.W002` warns while a withdrawn application item is still active.
 * **States** (#3.3, #6.1; catalogue rev 25): `OrderItemType.states`; the *Long pending register* items are Kerala's only.
 * **Editor markup** (#5.3, `ORD-13`): `b`, `i` and `div` are rewritten to `strong`, `em` and `p` before sanitising.
 * **Live view** (#5.4): `If-None-Match`, order data only when it changed, a body built for the poll, per-user throttles.
@@ -1885,7 +1897,7 @@ Every model, the lifecycle table, drafting with presets, text sanitising (`nh3`)
 | `apps.cases` contracts | `order_context`, `case_documents`, `state_code`, `delay_applicable`, `record_outcome` | first four added as selectors; `order_context` has no *joined* or *examined* flags, so a process item's default recipient follows `AUT-05` only (the accused, where there is exactly one) and never `AUT-06` (the one unexamined witness once the accused has joined); `state_code` is `tenant.state_code`; `delay_applicable` reads the filing's `condonation_reason`; `record_outcome` is a stand-in | not modelled yet |
 | Court roles | `apps.organizations.selectors.court_roles` returning roles | court actions through `apps.organizations.selectors.actions_of` ([`0029`](0029-court-roles.md)); `hearings.set_next` declared in `apps/hearings/court_actions.py`, whose own endpoints still read the placeholder groups | 0029 checks actions, never roles; hearings has not moved to it yet |
 | Pending tasks, stage events | `apps.workflows` | `ports.py`: logged only; stage events also sent as `case_stage_event` | `apps.workflows` does not exist |
-| Process, application, bail, withdrawal-from-application handlers | registered by their modules | placeholders that fail with `HANDLER_MODULE_NOT_AVAILABLE` and warn with `orders.W001`; a real handler replaces a placeholder | those modules are not built |
+| Process, bail, withdrawal-from-application handlers | registered by their modules | placeholders that fail with `HANDLER_MODULE_NOT_AVAILABLE` and warn with `orders.W001`; a real handler replaces a placeholder | those modules are not built |
 | Move reason at confirm | `PARTY_APPLICATION` when the order accepts an Advance / Postpone application | always `JUDICIAL_DIRECTION` / `COURT` | needs the applications module |
 | `apps.hearings` | `listing.hold ...` only | adds `listing.detach_order`, `selectors.scheduled_hearing`, `get_hearings`, `attendance_lines`, and `started_at` / `order_id` on `HearingRef` | a discarded order must free its hearing; list rows are batched |
 | Cause-list column | 0023's `has_order` filter takes the stages | the selector exists; the filter is not wired | `apps.hearings` may not import `apps.orders` |
@@ -1896,7 +1908,7 @@ Every model, the lifecycle table, drafting with presets, text sanitising (`nh3`)
 
 ### Open follow-ups
 
-* **PRDs ahead of this spec.** The repo's `PRDs/` are v8.3; this spec cites v8.6, and v8.16 for §5.1 *Templates*; `origin/prds` is v8.16, with catalogue version 32. Not yet reflected: v8.11's `ORD-09`, which leaves when each item is offered to the catalogue's new *Logic* column (catalogue 26); catalogue 28–32's evidence-marking and witness-number items #28–#31; and the rest of v8.7–v8.15. v8.8's *Application action* (catalogue #27) and catalogue 25's *States* are seeded; the applications handler that answers #27's questions is [`0033`](0033-applications.md)'s. v8.7 and v8.9 (cause-list latency, load counts by purpose) belong to hearings.
+* **PRDs ahead of this spec.** The repo's `PRDs/` are v8.3; this spec cites v8.6, and v8.16 for §5.1 *Templates*; `origin/prds` is v8.16, with catalogue version 32. Not yet reflected: v8.11's `ORD-09`, which leaves when each item is offered to the catalogue's new *Logic* column (catalogue 26); catalogue 28–32's evidence-marking and witness-number items #28–#31; and the rest of v8.7–v8.15. v8.8's *Application action* (catalogue #27) and catalogue 25's *States* are seeded, and [`0033`](0033-applications.md)'s handler answers #27's questions. v8.7 and v8.9 (cause-list latency, load counts by purpose) belong to hearings.
 * **Hearings on [`0029`](0029-court-roles.md).** Hearings still reads the `HEARING_CONTROLLER`, `NEXT_HEARING_SETTER` and `ORDER_DATA_FILLER` groups (`apps/hearings/ports.py`) for starting hearings, marking attendance and rescheduling, while orders reads court actions. Until hearings moves, a person needs both: the court role at the courtroom for orders, and the group for hearings — an order data filler without the group cannot mark the attendance an order needs to be sent for signing (`ATT-04`).
 * Replace each stand-in in `ports.py` when its module lands, and register the real handlers from `AppConfig.ready()`.
 * **The processes handler** ([`0028`](0028-warrant-and-summons.md)), when it registers: pass `ctx.listed_hearing_id` to `start_from_order_item` as the round's hearing and drop its fallback to `next_hearing(case)`, which returns a hearing still in progress; return its refusals from `validate()` as `Problem`s with its own codes instead of raising on the first one; agree the notice type code `DELAY_CONDONATION`.

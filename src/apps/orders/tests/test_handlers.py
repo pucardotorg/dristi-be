@@ -72,6 +72,22 @@ def test_the_check_warns_about_placeholders_until_the_owning_modules_register(re
     assert "BAIL" not in listed.split(", ")
 
 
+def test_the_check_warns_while_a_withdrawn_application_item_is_offered(registry):
+    def ids():
+        return [
+            r.id for r in checks.check_workflow_items_have_handlers(None, databases=["default"])
+        ]
+
+    assert "orders.W002" not in ids()
+    withdrawn = OrderItemType.objects.create(
+        code="ACCEPT_APPLICATION", label="Accept application", availability="CONTEXTUAL"
+    )
+    assert "orders.W002" in ids()
+    withdrawn.is_active = False
+    withdrawn.save(update_fields=["is_active"])
+    assert "orders.W002" not in ids()
+
+
 def test_a_retired_workflow_item_needs_no_handler(registry):
     base.unregister("COST")
     OrderItemType.objects.filter(code="COST").update(is_active=False)

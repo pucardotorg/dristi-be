@@ -132,6 +132,13 @@ seeded instead of shipped as data migrations:
   `has_workflow = true` needs a handler in `apps/orders/handlers`; a test checks
   every seeded one has one. Items cite hearing purposes by code in
   `suggested_for_purposes`, so they load after `core/hearings/`.
+  *Application action* (catalogue #27) replaces Accept application, Reject
+  application, Acceptance of bail and Dismiss application. Seeding is
+  insert-only and order items protect their type, so on an environment seeded
+  earlier, set those four to `is_active = False` in admin
+  (`manage.py check --database default` warns with `orders.W002` until then),
+  and add the `ALC-38` question fields to `APPLICATION_ACTION`'s `field_schema`
+  from this file.
 - `core/scrutiny/` — the national `SCRUTINY_CHECKS_DEFAULT` rule and its
   binding.
 
