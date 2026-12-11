@@ -19,6 +19,10 @@ FLAG_DUPLICATE = define("E09009", "This target already has a live flag in this r
 GENERATED_DOCUMENT_NOT_FLAGGABLE = define(
     "E09013", "A generated document cannot be flagged; flag its fields instead."
 )
+# A date worked out from others is marked through the chain only (#3.3).
+COMPUTED_FIELD_NOT_FLAGGABLE = define(
+    "E09024", "This date is worked out from the filing; flag the date it comes from instead."
+)
 OATH_NOT_REQUIRED = define("E09016", "This state does not require an oath.")
 # Raise again takes a raised or answered flag of the previous round, sent back
 # at Scrutiny (#4.5).
