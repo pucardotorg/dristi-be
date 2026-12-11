@@ -371,12 +371,13 @@ code), then `pincodes.toml` (whose `parent` is a district code).
 ## Loading banks
 
 Bank branches (issue #249, spec 0007 section 8) are `bank` locations keyed by
-IFSC, each under its district. Only Kerala is seeded for now:
-`banks_kerala.toml` is generated from
-[razorpay/ifsc](https://github.com/razorpay/ifsc) by `ifsc_to_toml.py` (in
-`dristi-be-experiments`, next to the pincode converter) and loaded after
-`core/additional_attributes.toml` (which defines `address`) and the Kerala
-districts:
+IFSC, each under its district. `banks_kerala.toml` and
+`banks/punjab_haryana.toml` (Punjab, Haryana and Chandigarh) are generated
+from [razorpay/ifsc](https://github.com/razorpay/ifsc) by `ifsc_to_toml.py`
+(in `dristi-be-experiments`, next to the pincode converter) and loaded after
+`core/additional_attributes.toml` (which defines `address`) and the state's
+districts. Keep bank files out of the state folders: those load whole with
+`--strict`, and a bank whose district is not loaded yet is skipped.
 
 ```toml
 [[rows]]
@@ -392,9 +393,11 @@ additional_attributes = { address = "BUILDING DOOR NOS. 62/5202 ..., MG ROAD, KO
 python manage.py seed data/seed/core/
 python manage.py seed states.toml districts.toml
 python manage.py seed banks_kerala.toml
+python manage.py seed data/seed/banks/punjab_haryana.toml
 ```
 
-Locations load in batches, so the ~9,000 Kerala banks take about 10 seconds.
+Locations load in batches, so the ~9,000 Kerala banks take about 10 seconds
+and the ~13,000 Punjab & Haryana banks a little longer.
 
 ## Loading police stations
 
