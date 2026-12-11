@@ -117,7 +117,14 @@ seeded instead of shipped as data migrations:
   clerk registration) and their approval steps. Registrations are decided by a
   court action, the bar update by the `BAR_ID_APPROVER` group.
 - `core/hearings/hearing_purposes.toml` — the hearing purposes.
-- `core/messaging/` — the SMS templates (account, case filing, hearings).
+- `core/applications/` — the application types offered in every state (spec
+  0033 #3.1). Types offered in only some states, and each state's numbers, fee
+  and CIS outcomes, are in that state's folder (see *Applications, one state per
+  deployment* below).
+- `core/messaging/` — the SMS templates (account, case filing, hearings,
+  applications).
+- `core/pdf/` — the PDF templates: the complaint (`case-complaint`) and the
+  application (`application-default`), the same layout in every state.
 - `core/orders/` — the order types each state offers (`order_types.toml`:
   Kerala, Gujarat, Punjab & Haryana), the order item catalogue
   (`order_item_types.toml`, from `PRDs/order-template-catalogue.md`) and its
@@ -134,6 +141,28 @@ reference data here, not in a migration.
 ```sh
 python manage.py seed data/seed/core/
 ```
+
+## Applications, one state per deployment
+
+What differs between states for applications (`PRDs/state-configuration.md`
+§1.6, `application-lifecycle.md` "Application types" and "Number formats by
+state", `payment-logic.md` §4) is seeded from the state's own folder:
+
+- `applications/application_types.toml` — the types only some states offer:
+  Case Transfer (Kerala, Gujarat), Interim Compensation (Gujarat, Punjab &
+  Haryana). The common types are in `core/applications/`.
+- `applications/configurations.toml` — the application number formats and
+  scopes, the application fee (Gujarat ₹3, Punjab & Haryana ₹20; Kerala's is not
+  known, so none is charged), and the CIS outcome list (Punjab & Haryana only).
+
+```sh
+python manage.py seed data/seed/kerala/applications/          # Kerala
+python manage.py seed data/seed/gujarat/applications/         # Gujarat
+python manage.py seed data/seed/punjab_haryana/applications/  # Punjab & Haryana
+```
+
+Every value is provisional in the PRD (`Q-5`, `Q-13`, `Q-15`). Seeding is
+insert-only: change a value in admin afterwards.
 
 ## Filing fees, one state per deployment
 

@@ -1,0 +1,58 @@
+# Punjab & Haryana's application settings (spec 0033 #7, #16.5;
+# PRDs/application-lifecycle.md v50 "Number formats by state", ALC-36;
+# payment-logic.md v2.12 §4).
+# Seed into the Punjab & Haryana deployment only: each deployment serves one state,
+# so these are read from config set "applications". All values are provisional:
+# whether the number is replaced after onboarding, and whether it comes from CIS,
+# are open (Q-5); the CIS outcome list is the values written so far (Q-15).
+
+[seed]
+model = "core.Configuration"
+
+[[rows]]
+config_set = "applications"
+config_key = "submission_number_format"
+config_value = "CRM/{n}/{year}"
+description = "Number at submission, e.g. CRM/11289/2025."
+
+[[rows]]
+config_set = "applications"
+config_key = "submission_number_scope"
+config_value = "COURT"
+description = "What the submission series counts within: CASE or COURT (Q-13)."
+
+[[rows]]
+config_set = "applications"
+config_key = "submission_number_yearly"
+config_value = "true"
+description = "Whether the submission series restarts each year."
+
+[[rows]]
+config_set = "applications"
+config_key = "replace_on_onboarding"
+config_value = "false"
+description = "Not known (Q-5): off until confirmed. The replacement format is seeded for when it is switched on."
+
+[[rows]]
+config_set = "applications"
+config_key = "replacement_number_format"
+config_value = "CRM-{n}-{year}"
+description = "Number given at onboarding where replace_on_onboarding is true, e.g. CRM-1953-2025."
+
+[[rows]]
+config_set = "applications"
+config_key = "replacement_number_scope"
+config_value = "COURT"
+description = "What the replacement series counts within: CASE or COURT (Q-13)."
+
+[[rows]]
+config_set = "applications"
+config_key = "fee"
+config_value = "20"
+description = "Application fee in rupees, the same for every type (payment-logic PMT-03, §4)."
+
+[[rows]]
+config_set = "applications"
+config_key = "cis_outcomes"
+config_value = '''[{"code": "ALLOWED", "label": "Allowed"}, {"code": "ALLOWED_SUBJECT_TO_COST", "label": "Allowed subject to cost"}, {"code": "PARTLY_ALLOWED", "label": "Partly allowed"}, {"code": "DISALLOWED", "label": "Disallowed"}, {"code": "DISALLOWED_WITH_COST", "label": "Disallowed with cost"}]'''
+description = "The CIS outcome list asked when an order decides an application (ALC-36; the values written so far, Q-15)."

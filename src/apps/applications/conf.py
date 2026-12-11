@@ -16,6 +16,9 @@ from apps.core import services as config
 logger = logging.getLogger(__name__)
 
 CONFIG_SET = "applications"
+# Each state is its own deployment and seeds its own values into CONFIG_SET from
+# data/seed/<state>/applications/. ``applications.<state code>`` overrides a key
+# where one environment serves more than one state.
 WEEKDAY_CODES = ("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN")
 
 DEFAULT_RESCHEDULE_REASONS = [
@@ -59,8 +62,14 @@ def _bool(raw, default):
 
 
 def fee(state_code, type_code) -> Decimal:
-    """The fee for a type in a state; ``0`` skips Pending Payment (``ALC-01``)."""
+    """The fee for a type in a state; ``0`` skips Pending Payment (``ALC-01``).
+
+    One fee applies to every type (``fee``, payment-logic ``PMT-03``); a type can
+    have its own (``fee.<type>``, ``PMT-03a``).
+    """
     raw = _state_raw(state_code, f"fee.{type_code.lower()}")
+    if raw in (None, ""):
+        raw = _state_raw(state_code, "fee")
     try:
         amount = Decimal(str(raw)) if raw not in (None, "") else Decimal("0")
         if not amount.is_finite():
@@ -104,10 +113,6 @@ def non_working_weekdays(state_code) -> frozenset[int]:
     raw = _state_raw(state_code, "non_working_weekdays") or "SUN"
     codes = {code.strip().upper() for code in raw.split(",") if code.strip()}
     return frozenset(WEEKDAY_CODES.index(code) for code in codes if code in WEEKDAY_CODES)
-
-
-def default_state_code() -> str:
-    return config.get(CONFIG_SET, "default_state_code", "") or ""
 
 
 def edit_litigant_details() -> dict:

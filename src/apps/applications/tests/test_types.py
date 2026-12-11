@@ -338,19 +338,10 @@ class TestOtherTypes:
 
 
 class TestPorts:
-    def test_state_code_from_a_district_jurisdiction(self, world):
-        from apps.locations.models import Location
-
-        state = Location.objects.create(code="IN_PB", name="Punjab", location_type="state")
-        district = Location.objects.create(
-            code="IN_PB_LDH", name="Ludhiana", location_type="district", parent=state
-        )
-        world.court.jurisdictions.add(district)
-        assert ports.state_code(world.case) == "IN_PB"
-
-    def test_state_code_default(self, world):
-        set_config("applications", "default_state_code", "IN_GJ")
-        assert ports.state_code(world.case) == "IN_GJ"
+    def test_state_code_is_the_deployments(self, world):
+        """One state per deployment: ``tenant.state_code``, as orders read it."""
+        set_config("tenant", "state_code", "ph")
+        assert ports.state_code(world.case) == "PH"
 
     def test_access_of_a_stranger_and_an_anonymous_user(self, world):
         from django.contrib.auth.models import AnonymousUser

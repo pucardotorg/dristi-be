@@ -1,11 +1,16 @@
-# Application types (spec 0033 #3.1, #4.1), in the type picker's order.
+# Application types offered in every state (spec 0033 #3.1, #4.1;
+# PRDs/application-lifecycle.md v50 "Application types", States column).
 #
 # A type's behaviour is its code spec (apps.applications.types); this row only
 # labels, orders and switches it on. A blank template_code renders the
-# application with the application-default template (#6.5); a type gets its
-# own template by seeding one and setting the key here in admin.
+# application with the application-default template (#6.5).
 #
-# PoA Change stays inactive until Q-16 decides who raises and signs it (#6.1).
+# Types offered in only some states are seeded from those states' folders:
+# Case Transfer (Kerala, Gujarat) and Interim Compensation (Gujarat, Punjab &
+# Haryana). Bail is one type everywhere; Bail (1) and Bail (2) differ in fields only.
+# Edit Litigant Details and PoA Change are offered after launch, so they are
+# seeded inactive; switch them on in admin (PoA Change also waits on Q-16).
+# "Absent Application" is called Exemption Application (v46); its code is kept.
 
 [seed]
 model = "applications.ApplicationType"
@@ -18,13 +23,13 @@ sequence = 1
 
 [[rows]]
 code = "POSTPONE_HEARING"
-label = "Postpone"
+label = "Postpone Hearing"
 description = "Ask for the next hearing to be moved to a later date."
 sequence = 2
 
 [[rows]]
 code = "ADVANCE_HEARING"
-label = "Advance / Prepone"
+label = "Advance (Prepone) Hearing"
 description = "Ask for the next hearing to be moved to an earlier date."
 sequence = 3
 
@@ -33,6 +38,7 @@ code = "EDIT_LITIGANT_DETAILS"
 label = "Edit Litigant Details"
 description = "Correct or update a litigant's details on the case."
 sequence = 4
+is_active = false
 
 [[rows]]
 code = "ADDITION_OF_WITNESS"
@@ -64,11 +70,6 @@ label = "Case Withdrawal"
 description = "Ask to withdraw the case."
 sequence = 9
 
-[[rows]]
-code = "CASE_TRANSFER"
-label = "Case Transfer"
-description = "Ask for the case to be transferred to another court."
-sequence = 10
 
 [[rows]]
 code = "WARRANT_BY_HAND"
@@ -78,8 +79,8 @@ sequence = 11
 
 [[rows]]
 code = "ABSENT_APPLICATION"
-label = "Absent Application"
-description = "Explain a party's absence."
+label = "Exemption Application"
+description = "Notify the court of a party's absence and seek related directions."
 sequence = 12
 
 [[rows]]

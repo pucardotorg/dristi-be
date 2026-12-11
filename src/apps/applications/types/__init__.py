@@ -12,6 +12,7 @@ from .simple import (
     CaseWithdrawal,
     DelayCondonation,
     Generic,
+    InterimCompensation,
     Objection,
     ReopenEvidence,
 )
@@ -32,6 +33,7 @@ ALL_TYPES = (
     WarrantByHand,
     AbsentApplication,
     ReopenEvidence,
+    InterimCompensation,
     Objection,
 )
 

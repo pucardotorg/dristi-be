@@ -32,19 +32,20 @@ def numbering_configured(app_configs=None, databases=None, **kwargs):
     """``applications.W001``: the deployment's state has no submission number format (#7)."""
     if not databases:
         return []
+    from apps.cases.selectors import state_code
+
     from . import conf
 
     try:
-        state = conf.default_state_code()
+        state = state_code(None)
         if conf.numbering(state)["submission_number_format"]:
             return []
     except DatabaseError:
         return []
     return [
         Warning(
-            "No application submission_number_format is configured"
-            + (f" for {state}." if state else "."),
-            hint="Set it in the configuration store (set applications.<state>); "
+            f"No application submission_number_format is configured for {state}.",
+            hint="Seed data/seed/<state>/applications/ (config set applications); "
             "until then applications cannot be submitted (E13028).",
             id="applications.W001",
         )

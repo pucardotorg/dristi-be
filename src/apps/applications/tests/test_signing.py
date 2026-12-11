@@ -313,14 +313,20 @@ class TestPayment:
         set_config("applications", "fee.generic", "75")
         assert str(Demand.objects.get(pk=application.demand_id).total_amount) == "50.00"
 
-    def test_state_specific_fee(self, world):
-        from apps.locations.models import Location
-
-        kerala = Location.objects.create(code="IN_KL", name="Kerala", location_type="state")
-        world.court.parent.jurisdictions.add(kerala)
-        set_config("applications.in_kl", "fee.generic", "20")
+    def test_one_fee_for_every_type_and_a_per_type_override(self, world):
+        set_config("applications", "fee", "20")
         application = sign(world, ready_to_sign(world))
         assert str(Demand.objects.get(pk=application.demand_id).total_amount) == "20.00"
+        set_config("applications", "fee.generic", "7")
+        application = sign(world, ready_to_sign(world))
+        assert str(Demand.objects.get(pk=application.demand_id).total_amount) == "7.00"
+
+    def test_a_state_set_overrides_the_shared_one(self, world):
+        set_config("tenant", "state_code", "GJ")
+        set_config("applications", "fee", "20")
+        set_config("applications.gj", "fee", "3")
+        application = sign(world, ready_to_sign(world))
+        assert str(Demand.objects.get(pk=application.demand_id).total_amount) == "3.00"
 
     def test_t53_three_paid_each_get_their_own_number(self, world):
         set_config("applications", "fee.generic", "10")

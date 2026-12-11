@@ -1,0 +1,13 @@
+# Application types Punjab & Haryana offers beyond the common set in
+# core/applications/ (PRDs/application-lifecycle.md v50 "Application types",
+# States column). Case Transfer is not offered here (v45).
+# Seed into the Punjab & Haryana deployment only.
+
+[seed]
+model = "applications.ApplicationType"
+
+[[rows]]
+code = "INTERIM_COMPENSATION"
+label = "Interim Compensation"
+description = "Request interim compensation in the case."
+sequence = 17

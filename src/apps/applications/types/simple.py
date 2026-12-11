@@ -36,8 +36,17 @@ class CaseWithdrawal(SimpleType):
 
 
 class AbsentApplication(SimpleType):
+    """Called Exemption Application since PRD v46; the code stays."""
+
     code = "ABSENT_APPLICATION"
-    label = "Absent Application"
+    label = "Exemption Application"
+
+
+class InterimCompensation(SimpleType):
+    """Offered in Gujarat and Punjab & Haryana (PRD v47); seeded from those states' folders."""
+
+    code = "INTERIM_COMPENSATION"
+    label = "Interim Compensation"
 
 
 class ReopenEvidence(SimpleType):

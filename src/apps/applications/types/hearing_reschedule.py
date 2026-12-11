@@ -109,13 +109,13 @@ class HearingReschedule(ApplicationTypeSpec):
 
 class AdvanceHearing(HearingReschedule):
     code = "ADVANCE_HEARING"
-    label = "Advance / Prepone"
+    label = "Advance (Prepone) Hearing"
     earlier = True
 
 
 class PostponeHearing(HearingReschedule):
     code = "POSTPONE_HEARING"
-    label = "Postpone"
+    label = "Postpone Hearing"
     earlier = False
 
 

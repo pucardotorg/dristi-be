@@ -567,11 +567,11 @@ class TestCoreSeed:
     REST = {
         Language: 3,
         AdditionalAttribute: 2,
-        Configuration: 6,
+        Configuration: 1,
         PublicConfiguration: 7,
         PDFTemplate: 2,
         PDFTemplateVersion: 2,
-        ApplicationType: 16,
+        ApplicationType: 15,
     }
 
     def test_session_seed_loaded_the_migrated_data(self):
@@ -589,11 +589,11 @@ class TestCoreSeed:
         assert not any(model.objects.exists() for model in self.REST)
 
         output = run(str(CORE_DIR), "--strict")
-        assert "created 38, unchanged 88, skipped 0" in output
+        assert "created 32, unchanged 88, skipped 0" in output
         expected = {**self.SESSION, **self.REST}
         assert {m: m.objects.count() for m in expected} == expected
 
-        assert "created 0, unchanged 126, skipped 0" in run(str(CORE_DIR), "--strict")
+        assert "created 0, unchanged 120, skipped 0" in run(str(CORE_DIR), "--strict")
 
 
 def test_migrations_carry_no_data():

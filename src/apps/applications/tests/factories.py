@@ -57,14 +57,22 @@ JPEG_BYTES = b"\xff\xd8\xff" + b"0" * 64
 
 
 def seed_applications():
-    """The types, the default template and the message templates, as every environment seeds them."""
+    """Core's types, template and messages, plus every state-only type, for the shared world.
+
+    Each deployment seeds only its own state's types; the tests exercise every type,
+    so they seed every state's (insert-only: one row per code). Edit Litigant Details
+    is post-launch, seeded inactive; the tests switch it on. ``test_state_seeds``
+    checks the real per-state result.
+    """
     paths = [
         SEED / "applications",
+        SEED.parent / "gujarat" / "applications" / "application_types.toml",
         SEED / "pdf" / "application_default_template.toml",
         SEED / "pdf" / "application_default_template_v1.toml",
         SEED / "messaging" / "application_templates.toml",
     ]
     call_command("seed", *map(str, paths), "--strict", stdout=StringIO())
+    ApplicationType.objects.filter(code="EDIT_LITIGANT_DETAILS").update(is_active=True)
 
 
 def make_user(*groups, name="User", role=None):

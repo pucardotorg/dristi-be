@@ -6,36 +6,3 @@ config_set = "tenant"
 config_key = "state_code"
 config_value = "KL"
 description = "Two- or three-letter state code that prefixes human-readable numbers, e.g. KL-REQ-00001. Changing it starts a new number series; existing numbers keep the old code."
-
-# Application numbers (spec 0033 #7): the provisional Kerala series as the shared
-# default (set "applications"); a state overrides any key in set
-# "applications.<state code, lowercased>". All values are provisional (Q-5, Q-13).
-[[rows]]
-config_set = "applications"
-config_key = "submission_number_format"
-config_value = "{filing_number}-AP{n}"
-description = "Application number given at submission. Placeholders: {n}, {year}, {filing_number}, {case_number}."
-
-[[rows]]
-config_set = "applications"
-config_key = "submission_number_scope"
-config_value = "CASE"
-description = "What the submission series counts within: CASE or COURT."
-
-[[rows]]
-config_set = "applications"
-config_key = "replace_on_onboarding"
-config_value = "true"
-description = "Whether onboarding replaces the submission number (the earlier one is kept)."
-
-[[rows]]
-config_set = "applications"
-config_key = "replacement_number_format"
-config_value = "CMP/{n}/{year}"
-description = "Application number given at onboarding where replace_on_onboarding is true."
-
-[[rows]]
-config_set = "applications"
-config_key = "replacement_number_scope"
-config_value = "CASE"
-description = "What the replacement series counts within: CASE or COURT. Restarts yearly."

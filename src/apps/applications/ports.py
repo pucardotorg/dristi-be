@@ -35,11 +35,9 @@ from apps.cases.models import (
     PoaMandate,
     Representation,
 )
-from apps.locations.models import Location
 from apps.organizations.models import Organization
 from apps.users.models import Role
 
-from . import conf
 from .enums import Side
 
 logger = logging.getLogger(__name__)
@@ -303,31 +301,14 @@ def is_on_file(case) -> bool:
 
 
 def state_code(case) -> str:
-    """The state the case's court sits in, as a location code (``IN_KL``), else the default.
+    """The deployment's state, e.g. ``KL`` (``tenant.state_code``).
 
-    Read from the court's (or its parent establishment's) jurisdictions: a
-    ``state`` location, or the state above a ``district`` one.
+    Each state is its own deployment, so every case has it; the same reading as
+    ``apps.cases.selectors.state_code``, which orders use.
     """
-    court = case.court if case is not None else None
-    seen = 0
-    while court is not None and seen < 3:
-        for location in court.jurisdictions.all():
-            found = _state_of(location)
-            if found:
-                return found
-        court = court.parent
-        seen += 1
-    return conf.default_state_code()
+    from apps.cases.selectors import state_code as case_state_code
 
-
-def _state_of(location):
-    hops = 0
-    while location is not None and hops < 4:
-        if location.location_type == Location.LocationType.STATE:
-            return location.code
-        location = location.parent
-        hops += 1
-    return ""
+    return case_state_code(case.pk if case is not None else None)
 
 
 # Court reading (0029) ---------------------------------------------------------------
