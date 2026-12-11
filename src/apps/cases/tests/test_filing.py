@@ -2413,6 +2413,52 @@ class TestSign:
 
         assert response.status_code == 200
 
+    def test_a_party_without_an_account_records_their_own_signature(
+        self, client_for, make_user, draft, pending
+    ):
+        """They are not on the filing side, yet record what their own e-sign made."""
+        Person.objects.filter(pk=pending["person_id"]).update(user=None)
+        party = make_user()
+        party.mobile_number = MOBILE  # the complainant's number on the case
+        party.save(update_fields=["mobile_number"])
+
+        response = sign(
+            client_for(party), draft, pending["case_participant_id"], signed_document(party, draft)
+        )
+
+        assert response.status_code == 200
+        assert CaseParticipant.objects.get(pk=pending["case_participant_id"]).has_signed is True
+
+    def test_a_party_without_an_account_records_no_one_elses_signature(
+        self, client_for, make_user, draft, pending
+    ):
+        """Matched by mobile to one complainant, they cannot record another signer's signature."""
+        Person.objects.filter(pk=pending["person_id"]).update(user=None)
+        other = CaseParticipant.objects.create(
+            case_id=draft,
+            person=Person.objects.create(name="Meena Rao"),
+            role=ParticipantRole.COMPLAINANT,
+            ordinal=2,
+            name_at_filing="Meena Rao",
+        )
+        party = make_user()
+        party.mobile_number = MOBILE
+        party.save(update_fields=["mobile_number"])
+
+        response = sign(client_for(party), draft, other.pk, signed_document(party, draft))
+
+        assert response.status_code == 404
+
+    def test_an_unrelated_user_records_nothing(self, client_for, other_user, draft, pending):
+        response = sign(
+            client_for(other_user),
+            draft,
+            pending["case_participant_id"],
+            signed_document(other_user, draft),
+        )
+
+        assert response.status_code == 404
+
     def test_nobody_signs_for_a_party_without_an_account(self, client, user, draft, pending):
         """The filer's own account cannot sign for a complainant who has none."""
         Person.objects.filter(pk=pending["person_id"]).update(user=None)

@@ -109,7 +109,13 @@ Query Parameters:
       "created_at": "2024-03-10T14:22:00Z",
       "updated_at": "2024-03-12T09:15:00Z",
       "party_title": "Rajesh Kumar vs ABC Pvt Ltd",
-      "cause_of_action_date": "2024-02-21"
+      "cause_of_action_date": "2024-02-21",
+      "my_role": "FILER",
+      "filing_side": true,
+      "signatures_done": null,
+      "signatures_total": null,
+      "my_signature_owed": false,
+      "amount_due": null
     }
   ],
   "meta": {
@@ -136,6 +142,26 @@ Two fields serve the Drafts list, and appear only here, not in
 
 Both are read with subqueries in the list query, so a page costs a fixed
 number of queries however many cases it holds.
+
+The rest of a row is the caller's own view of the case, so the frontend routes
+each row and offers its actions without opening every case
+(`services.listing.list_rows`, read for the whole page at once, again in a
+fixed number of queries):
+- `my_role`: the caller's part on the case, the first of `FILER` (they
+  created it), `ADVOCATE` (they represent a complainant), `POA_HOLDER`,
+  `COMPLAINANT`.
+- `filing_side`: whether they may change the filing and move it on (§9.6).
+  `false` for a complainant or POA holder matched only by the number entered
+  for them: they read the case and sign, nothing else.
+- `signatures_done` / `signatures_total`: signatures made and needed this
+  round, by the same rule as the fully-signed check (§8): every active
+  complainant and POA holder; on paper, each one's confirmation. `null` while
+  the case is a draft.
+- `my_signature_owed`: the case is `PENDING_SIGN` and one of the signatures
+  still missing is the caller's.
+- `amount_due`: what is still to pay on the case's open filing bill while it
+  is `PENDING_PAYMENT`, as a decimal string; `null` otherwise, or before the
+  bill is raised.
 
 **Note:**
 This endpoint lists only cases that have been created in the database (i.e., have at least one saved data entry). Draft sessions (created via `POST /cases` but not yet populated with data) are not included in this listing because they exist only in cache, not in the `cases` table.
@@ -2255,7 +2281,7 @@ their own actions (spec 0024, `scrutiny.*`, `registration.*`).
 | Open the copy being signed | `GET cases/{id}/complaint-pdf/signing/` | ✓; also a signatory with no account yet, matched by the number entered for them (`signing.signer_q`, efiling §18) | ✓ | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105` | `SIG-03` |
 | Sign on paper | `POST cases/{id}/signing-option/physical/`, `complaint-pdf/physical-upload/`, `physical-sign/resend/` | ✓ | ✓ | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E07004`, `E07044`, `E07045`, `E07047`, `E07050`; `400 E07046`; `429 E01005` | `SIG-01/02`, `SIG-05`, `SIG-10` |
 | Confirm a paper signature | `POST cases/{id}/physical-sign/send-otp/`, `physical-sign/confirm/` | open, no login: the signatory's link `token` and phone code (`SIG-05`) | — | — | — | — | — | `400 E07046`; `409 E07044`, `E07045`, `E07047`; `429 E01005` | `SIG-05` |
-| Record a signature | `POST cases/{id}/participants/{id}/sign/` | ✓ for a complainant or PoA holder, whose own e-sign made the signature (the e-sign authorizer lets only them sign) | ✓ records it; never signs for the client (§8) | ✗ | ✗ | ✗ (never signs, `ROLE-08`) | ✗ | `404 E00105`; `409 E07004`; `400 E07008`, `E07027`; `409 E07007` | `SIG-03`, `ROLE-08` |
+| Record a signature | `POST cases/{id}/participants/{id}/sign/` | ✓ for a complainant or PoA holder, whose own e-sign made the signature (the e-sign authorizer lets only them sign); also the signer themselves with no account yet, matched by the number entered for them (`signing.signer_q`), for their own participant only | ✓ records it; never signs for the client (§8) | ✗ | ✗ | ✗ (never signs, `ROLE-08`) | ✗ | `404 E00105`; `409 E07004`; `400 E07008`, `E07027`; `409 E07007` | `SIG-03`, `ROLE-08` |
 | Read the corrections and timeline | `GET cases/{id}/corrections/`, `scrutiny-history/` (spec 0024 #7.5, #7.6) | ✓ | ✓ | ✗ | ✗ | ✗ (as advocate) | R | `404 E00105` | `SCR-*`, 0024 §8.4 |
 | Answer the corrections | `POST cases/{id}/corrections/flags/{flag_id}/explain/`, `corrections/submit/` | ✓ in `PENDING_CORRECTION` | ✓ in `PENDING_CORRECTION` | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E09001`; `409 E09012` | `SCR-*` |
 

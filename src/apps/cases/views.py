@@ -90,6 +90,7 @@ from .services import (
     complaint_pdf,
     fees,
     filing,
+    listing,
     participants,
     physical_sign,
     services,
@@ -210,6 +211,17 @@ class CaseListView(generics.ListAPIView):
                 )
             queryset = queryset.filter(status__in=statuses)
         return services.with_list_fields(queryset)
+
+    def list(self, request, *args, **kwargs):
+        """List a page of the caller's cases, each with the caller's view of it (``listing``)."""
+        queryset = self.filter_queryset(self.get_queryset())
+        page = self.paginate_queryset(queryset)
+        cases = page if page is not None else list(queryset)
+        context = {**self.get_serializer_context(), "rows": listing.list_rows(cases, request.user)}
+        data = self.get_serializer(cases, many=True, context=context).data
+        if page is not None:
+            return self.get_paginated_response(data)
+        return Response(data)
 
     @extend_schema(
         tags=TAGS,
@@ -1149,7 +1161,11 @@ class CaseUpfrontProcessesView(APIView):
 
 @extend_schema(tags=TAGS)
 class ParticipantSignView(APIView):
-    """POST /cases/{case_id}/participants/{case_participant_id}/sign — record a signature."""
+    """POST /cases/{case_id}/participants/{case_participant_id}/sign — record a signature.
+
+    The filing side records any signer's signature; a signer with no account
+    yet, matched by the mobile number entered for them, records their own.
+    """
 
     @extend_schema(
         tags=TAGS,
