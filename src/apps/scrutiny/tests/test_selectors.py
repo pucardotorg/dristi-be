@@ -180,6 +180,9 @@ def test_detail_marks_flagged_fields_and_actions(case, officer, officer_register
         5205000,
         flag.pk,
     )
+    jurisdiction = next(section for section in detail["sections"] if section["id"] == "JUR")
+    flaggable = {field["ref"]: field["flaggable"] for field in jurisdiction["groups"][0]["fields"]}
+    assert (amount["flaggable"], flaggable["JUR-9"], flaggable["JUR-12"]) == (True, False, True)
     assert document.pk in {item["document_id"] for item in detail["bundle"]}
     assert [item["id"] for item in detail["flags"]["draft"]] == [flag.pk]
     assert isinstance(detail["alerts"], list)
@@ -357,13 +360,13 @@ def test_corrections_group_items_and_say_what_is_open(case, officer, filer, docu
         target_ref=str(document.pk),
         reason_code="BLURRY_UNREADABLE",
     )
-    draft_field(case, officer, "JUR-10")
+    draft_field(case, officer, "JUR-12")
     assert selectors.corrections(case)["open"] is False
     rounds.send_back(case.pk, officer)
     case.refresh_from_db()
     view = selectors.corrections(case)
     assert (view["open"], view["mode"], view["round"]) == (True, "MARKED", 1)
-    assert [item["target_ref"] for item in view["flags"]] == ["JUR-10"]
+    assert [item["target_ref"] for item in view["flags"]] == ["JUR-12"]
     assert view["flags"][0]["open"] is True
     assert view["document_issues"][0]["target_ref"] == str(document.pk)
 
@@ -554,7 +557,7 @@ def test_history_through_registration(case, officer, registerer, filer, establis
 def test_corrections_show_only_items_sent_to_the_filer(case, officer):
     withdrawn = draft_field(case, officer, "CHQ-3[0]")[0]
     flags.withdraw(case.pk, withdrawn.pk, officer)
-    draft_field(case, officer, "JUR-10")
+    draft_field(case, officer, "JUR-12")
     round_ = rounds.send_back(case.pk, officer)
     # Send back raises every draft; one can only be added after it by hand, in the admin.
     ScrutinyFlag.objects.create(
@@ -567,7 +570,7 @@ def test_corrections_show_only_items_sent_to_the_filer(case, officer):
         status=FlagStatus.DRAFT,
     )
     case.refresh_from_db()
-    assert [item["target_ref"] for item in selectors.corrections(case)["flags"]] == ["JUR-10"]
+    assert [item["target_ref"] for item in selectors.corrections(case)["flags"]] == ["JUR-12"]
 
 
 def test_anonymous_holds_no_court_action(case, establishment):

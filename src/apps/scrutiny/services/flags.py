@@ -90,6 +90,8 @@ def _resolve_target(case, target_type, target_ref, catalogue, ref_field):
     if target_type == FlagTarget.FIELD:
         field = catalogue.get(target_ref)
         if field is not None:
+            if not ports.flaggable(field.ref):
+                raise BusinessError(errors.COMPUTED_FIELD_NOT_FLAGGABLE, field=ref_field)
             return field.ref, field.label, field.section, field.value
     elif target_type == FlagTarget.SECTION:
         if target_ref in ports.SECTIONS:
@@ -173,15 +175,16 @@ def withdraw(case_id, flag_id, actor):
 
     A date the officer edited stays as a flag of its own: it no longer points
     at the withdrawn source, so it counts as an item and needs its own answer.
-    A linked field flag or document issue stays (*"Flag removed. The document
-    issue … stays."*).
+    A computed date never stays: it cannot be flagged on its own. A linked
+    field flag or document issue stays (*"Flag removed. The document issue …
+    stays."*).
     """
     with transaction.atomic():
         flag = _draft_for_update(case_id, flag_id, actor)
         flag.status = FlagStatus.WITHDRAWN
         flag.save()
         for child in flag.auto_marked_flags.filter(status=FlagStatus.DRAFT):
-            if child.note == auto_note(flag):
+            if child.note == auto_note(flag) or not ports.flaggable(child.target_ref):
                 child.status = FlagStatus.WITHDRAWN
             else:
                 child.auto_marked_by = None

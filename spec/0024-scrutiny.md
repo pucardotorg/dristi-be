@@ -559,6 +559,13 @@ node that applies to the case (`LDN-6` or `LDN-7`, not both), with
 Cheque dates follow their own cheque: flagging `CHQ-8[1]` marks `CHQ-9[1]`, then
 the notice dates that cheque's notice covers.
 
+`JUR-9`, `JUR-10` and `JUR-11` are worked out from other dates and the filer
+cannot edit them (PRD: auto, uneditable). They are marked only through the
+chain: flagging one directly is refused (`400 E09024`), and so is raising one
+again. The officer flags the date it comes from instead. Withdrawing the source
+withdraws them even when the officer edited their note. The detail sends
+`flaggable: false` on them so the workbench offers no flag action.
+
 Withdrawing the source withdraws its auto-marked children, except any the
 officer edited (gave its own note). Auto-marked flags exist so that the filer
 can edit the dependent dates without failing the ordering validations
@@ -920,7 +927,7 @@ then filing number. Case columns come from one batched
         { "ref": "CHQ-3[0]", "label": "Amount", "value": "₹ 52,05,000",
           "source_document_id": "…", "source_note": "Cheque (front)",
           "reading": { "status": "MISMATCH", "value": "₹ 50,25,000" },
-          "flag_id": null }
+          "flaggable": true, "flag_id": null }
       ] }
     ] }
   ],
@@ -950,6 +957,7 @@ then filing number. Case columns come from one batched
 ```
 
 * `sections` follow the filing form — `LIT`, `ADV`, `ACC`, `CHQ`, `LDN`, `JUR`, `PRY`, `WIT`, `AFF` — and a section the case has nothing in is left out (no `ADV` when every complainant is a party-in-person). Values are what the filer entered, as printed in the complaint (`DOC-01`): a contact is the primary one, an address an object (`line1`, `city`, `district`, `state`, `pincode`, `police_station`), an accused's or witness's addresses a list, rich text as stored. Each record is a group: *Complainant 1*, *Advocate 1*, *Accused 2*, *Witness 1*, *Cheque 1*, *Notice 1*; a section without records is one group named after it. A party's name, age and address carry their identity proof as `source_document_id`; an advocate's fields, the vakalatnama.
+* `flaggable` is false for a computed date (`JUR-9…11`), marked only through the date chain (#3.3).
 * The four Fields tabs group the sections: *Parties* `LIT`, `ADV`, `ACC`, `WIT`; *Case details* `JUR`, `PRY`; *Evidence* `CHQ`, `LDN`; *Affidavit* `AFF`.
 * `reading` is present only when a reading module has supplied one: `MATCH`, `MISMATCH`, `UNREADABLE`, `NOT_IN_DOCUMENT`. It is advisory and never gates an action.
 * Notes for missing proof (*No postal receipt uploaded*, *No delivery proof uploaded*) come from the plugin, from the filing's own data.
@@ -1121,6 +1129,7 @@ Domain prefix `09` in `apps.api.errors.DOMAINS`, recorded in
 | `E09021` | `FLAG_NOT_RAISABLE` | 409 | raising again a flag that is not a `RAISED` or `RESPONDED` flag of the previous round sent back at Scrutiny |
 | `E09022` | `FLAGS_UNANSWERED` | 409 | resubmission with a flag sent back and not answered; carries the flag ids |
 | `E09023` | `RERECORD_NOT_FOR_TARGET` | 400 | choosing to record again on a flag that is not on an oath |
+| `E09024` | `COMPUTED_FIELD_NOT_FLAGGABLE` | 400 | flagging or raising again a computed date (`JUR-9…11`) directly; `field = target_ref` or `flag_id` |
 
 Workflow errors (`E08xxx`) from [`0011`](0011-case-workflows.md) pass through
 unchanged — a stale version is `412 E08005`.
@@ -1179,7 +1188,7 @@ change.
 * **Routing:** a paid case goes to the establishment with no courtroom; *Scrutinise case* opens for every `SCRUTINY_OFFICER` holder there; Forward and Register require a courtroom of the establishment with none pre-filled at a first scrutiny, and need none when it has one courtroom; Send back sets no courtroom and clears none.
 * **Courtroom (`SCR-16`):** Register at Registration with no `courtroom_id` keeps Forward's courtroom, and with another active one moves the case there, needing only `registration.register`; an inactive courtroom or one of another establishment is `E09017`, and so is Forward's choice deactivated since Forward when no other is sent. After a send back at Registration and resubmission, the scrutiny detail pre-fills Forward's choice, Forward or Register without `courtroom_id` uses it, and with another changes it; a further scrutiny send back keeps it pre-filled; a scrutiny send back before any Forward pre-fills nothing.
 * **Rounds:** opened on entry to scrutiny and registration, numbered by visit, idempotent on `visit_id`; one open round per case; no flag copied into a new round.
-* **Flags:** validation per target type, record index range, generated documents refused; note rules; date-chain auto-marking per cheque and per delivered/undelivered branch; withdrawal of the source removes unedited children; linked field and document flags saved together and removed independently.
+* **Flags:** validation per target type, record index range, generated documents and computed dates refused; note rules; date-chain auto-marking per cheque and per delivered/undelivered branch; withdrawal of the source removes unedited children; linked field and document flags saved together and removed independently.
 * **Delay alert:** evaluated against today; absent when a condonation prayer exists; adds the delay fields to the scope on send back.
 * **Roles:** Scrutiny officer only → Forward and Send back, no Register; Scrutiny officer and Case registerer → Register and Send back, no Forward; Case registerer only → Registration actions only; no role → `403 E09008`; the wrong one of Forward / Register → `409 E09007`; a role change applies at once.
 * **Registration type:** one type → no choice, that type used; several → required at Forward with none pre-selected, shown pre-selected and changeable at Register, final there; Register at Scrutiny chooses it once; the case number comes from the chosen type's series.
