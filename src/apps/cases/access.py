@@ -22,7 +22,10 @@ Every case view and service goes through one of two checks.
 (signing, payment, submission, return to draft, correction): **the filing
 side**, whoever created the case (efiling ``ROLE-06``, ``ROLE-07``). That is
 the filer, an active complainant or POA holder who is the user, and an active
-advocate of a complainant. Reading a case gives no right to change it.
+advocate of a complainant. A complainant or POA holder whose person has no
+account yet is the user whose mobile number is their primary mobile on the
+case (``signing.signer_q``, efiling §18), until logging in with an OTP links
+the account. Reading a case gives no right to change it.
 
 Anyone not allowed is told the case does not exist (``404``), so its
 existence is not disclosed.
@@ -35,7 +38,7 @@ from apps.api.errors import BusinessError
 from apps.organizations import selectors as court
 
 from . import errors
-from .models import FILING_SIDE_ROLES, JOINABLE_STATUSES, Case, CaseStatus
+from .models import FILING_SIDE_ROLES, JOINABLE_STATUSES, Case, CaseParticipant, CaseStatus
 
 # Statuses in which every party, not only the filing side, reads the case:
 # from registration, when it can first be joined (``JOIN-08a``, View Case §1).
@@ -58,21 +61,39 @@ def filing_side(user):
     """Match the cases ``user`` is on the filing side of.
 
     The filer, an active complainant or POA holder who is the user, or an
-    active advocate of a complainant.
+    active advocate of a complainant. A complainant or POA holder whose person
+    has no account yet counts as the user whose mobile number is their primary
+    mobile on the case (``signing.signer_q``, efiling §18): the number the
+    filer entered and the party logs in with.
     """
+    # Imported here: the services import this module.
+    from .services.signing import signer_q
+
+    as_complainant_or_poa = (
+        CaseParticipant.objects.active()
+        .filter(role__in=FILING_SIDE_ROLES)
+        .filter(signer_q(user))
+        .values("case_id")
+    )
     return (
         Q(created_by=user)
-        | Q(
-            participants__person__user=user,
-            participants__is_active=True,
-            participants__role__in=FILING_SIDE_ROLES,
-        )
+        | Q(pk__in=as_complainant_or_poa)
         | Q(
             representations__advocate__user=user,
             representations__is_active=True,
             representations__case_participant__role__in=FILING_SIDE_ROLES,
         )
     )
+
+
+def involved_case_ids(user):
+    """Ids of the cases ``user`` is on the filing side of (``GET /cases``).
+
+    Each is a case ``require_case_viewer`` lets the user open.
+    """
+    if user is None or not user.is_authenticated:
+        return Case.objects.none().values("pk")
+    return Case.objects.filter(filing_side(user)).values("pk")
 
 
 def ensure_editable(case):

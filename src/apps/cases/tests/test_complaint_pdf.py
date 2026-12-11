@@ -357,6 +357,7 @@ class TestSigningPackageContents:
             client, draft, [complainant["case_participant_id"]], mobile_numbers=[POA_MOBILE]
         )
         assert holder.status_code == 201, holder.json()
+        upload_identity_proof(client, draft, pdf, holder.json())
         document = upload(
             client,
             draft,
@@ -1045,6 +1046,7 @@ class TestIsMe:
         holder = add_poa_holder(
             client, draft, [complainant["case_participant_id"]], mobile_numbers=[POA_MOBILE]
         ).json()
+        upload_identity_proof(client, draft, pdf, holder)
         upload(
             client,
             draft,

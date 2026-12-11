@@ -71,9 +71,20 @@ POST /cases
 
 **GET /cases (List User's Filings):**
 
+Lists every case the caller is involved in on the complainant's side, not only
+the ones they created:
+- the cases they filed;
+- the cases they are an active complainant or POA holder on, by their account
+  (`person.user`), or, while their person has no account yet, by the mobile
+  number the filer entered for them (`signing.signer_q`, efiling §18);
+- the cases they actively represent a complainant on, as an advocate.
+
+Each is a case they can open (§9.6). A case is listed once however the caller
+is on it; `DELETED` cases are never listed.
+
 Query Parameters:
 - `status` (comma-separated): Filter by case status
-- `created_by=me`: Show only cases I created
+- `created_by=me`: Show only cases I created (the Drafts list)
 - `page`: Page number (spec 0000 §11). The project's default page-number
   pagination applies: 20 items per page, not configurable per request.
 
@@ -97,7 +108,13 @@ Query Parameters:
       "created_at": "2024-03-10T14:22:00Z",
       "updated_at": "2024-03-12T09:15:00Z",
       "party_title": "Rajesh Kumar vs ABC Pvt Ltd",
-      "cause_of_action_date": "2024-02-21"
+      "cause_of_action_date": "2024-02-21",
+      "my_role": "FILER",
+      "filing_side": true,
+      "signatures_done": null,
+      "signatures_total": null,
+      "my_signature_owed": false,
+      "amount_due": null
     }
   ],
   "meta": {
@@ -124,6 +141,26 @@ Two fields serve the Drafts list, and appear only here, not in
 
 Both are read with subqueries in the list query, so a page costs a fixed
 number of queries however many cases it holds.
+
+The rest of a row is the caller's own view of the case, so the frontend routes
+each row and offers its actions without opening every case
+(`services.listing.list_rows`, read for the whole page at once, again in a
+fixed number of queries):
+- `my_role`: the caller's part on the case, the first of `FILER` (they
+  created it), `ADVOCATE` (they represent a complainant), `POA_HOLDER`,
+  `COMPLAINANT`.
+- `filing_side`: whether they may change the filing and move it on (§9.6),
+  `true` for every caller listed here; `false` only for a case the caller
+  reads without being on its filing side.
+- `signatures_done` / `signatures_total`: signatures made and needed this
+  round, by the same rule as the fully-signed check (§8): every active
+  complainant and POA holder; on paper, each one's confirmation. `null` while
+  the case is a draft.
+- `my_signature_owed`: the case is `PENDING_SIGN` and one of the signatures
+  still missing is the caller's.
+- `amount_due`: what is still to pay on the case's open filing bill while it
+  is `PENDING_PAYMENT`, as a decimal string; `null` otherwise, or before the
+  bill is raised.
 
 **Note:**
 This endpoint lists only cases that have been created in the database (i.e., have at least one saved data entry). Draft sessions (created via `POST /cases` but not yet populated with data) are not included in this listing because they exist only in cache, not in the `cases` table.
@@ -1498,7 +1535,8 @@ POST /cases/{case_id}/validate
 
 3. **POA Mandates:**
    - Each party represented by an active `poa_mandate` has an active `POA_DOCUMENT` linked to them.
-   - Each complainant with `poa_given = true` (PRD LIT-10) has an active `poa_mandate` held by an active POA holder ("Complainant #1 has given a power of attorney but has no POA holder.", on `participants.<id>`), an active `POA_DOCUMENT` linked to them ("Complainant #1 has given a power of attorney but has no POA document.", on `documents.POA_DOCUMENT`), and each such holder has an active `IDENTITY_PROOF` linked to them (PRD DCM-10; "POA holder #1 has no identity proof.", once per holder, on `documents.IDENTITY_PROOF`). A complainant with `poa_given` false or not answered is asked for none of these, and a holder acting for one is not asked for an identity proof.
+   - Each complainant with `poa_given = true` (PRD LIT-10) has an active `poa_mandate` held by an active POA holder ("Complainant #1 has given a power of attorney but has no POA holder.", on `participants.<id>`), and an active `POA_DOCUMENT` linked to them ("Complainant #1 has given a power of attorney but has no POA document.", on `documents.POA_DOCUMENT`). A complainant with `poa_given` false or not answered is asked for neither.
+   - Each active POA holder who holds at least one active `poa_mandate` has an active `IDENTITY_PROOF` linked to them (PRD DCM-10; "POA holder #1 has no identity proof.", once per holder, on `documents.IDENTITY_PROOF`), whatever the complainant's `poa_given` says: a holder added without it, or acting for a complainant institution (which has no `poa_given`), signs too. A holder whose every mandate is revoked acts for no one and is not asked.
 
 4. **Evidence (cheque bounce specific):**
    - At least one `CHEQUE`, one `RETURN_MEMO` and one `LEGAL_DEMAND_NOTICE` evidence row
@@ -1513,7 +1551,7 @@ POST /cases/{case_id}/validate
      - `BOUNCED_CHEQUE`
      - `RETURN_MEMO`
      - `LEGAL_DEMAND_NOTICE`
-   - Each active complainant has an active `IDENTITY_PROOF` linked to them; so does each POA holder of a complainant with `poa_given = true` (§6.3, 3).
+   - Each active complainant has an active `IDENTITY_PROOF` linked to them; so does each active POA holder with an active mandate (§6.3, 3).
    - Each active `LEGAL_DEMAND_NOTICE` evidence has an active `PROOF_OF_DISPATCH` linked to it (`case_evidence_id`, PRD DCM-4): "Demand notice #2 has no proof of dispatch.", on `documents.PROOF_OF_DISPATCH`. An unlinked one, or one linked to another notice, does not count.
    - A `PROOF_OF_DELIVERY_OF_DEMAND_NOTICE` is optional (PRD DCM-5), delivered or not.
    - Per-party and per-notice errors are on `documents.<TYPE>`, with a message naming the party or notice, e.g. "Complainant #2 has no identity proof."
@@ -1979,6 +2017,10 @@ complaint PDF)?
 - The creator (`created_by`)
 - Active participants on the filing side, complainants and POA holders (`case_participant.person_id → person.user_id`)
 - Active advocates of a complainant (`representation.advocate → advocate_profile.user_id`)
+- An active complainant or POA holder whose person has no account yet, from
+  the account whose mobile number is their primary mobile on the case
+  (`signing.signer_q`, efiling §18: each party logs in with the number entered
+  for them), from the first draft. They are on the filing side (below).
 - Once the case is `REGISTERED`: every party on either side, an active
   complainant, accused or POA holder who is the user, and an active advocate
   of any party (`cases.selectors.case_ids_visible_to`, as hearings use).
@@ -2000,7 +2042,10 @@ case on (validate, submit-for-signing, signing, submit-for-payment,
 submit-for-scrutiny, return to draft, correction), is open to the **filing
 side**, whoever created the case (efiling `ROLE-06`, `ROLE-07`): the creator,
 an active complainant or POA holder who is the user, and an active advocate of
-a complainant. Writes also need the case to be editable (§7). The accused,
+a complainant (`access.filing_side`). A complainant or POA holder whose person
+has no account yet is the user whose mobile number is their primary mobile on
+the case (`signing.signer_q`, efiling §18), until logging in with an OTP links
+the account (spec 0041 #7). Writes also need the case to be editable (§7). The accused,
 their advocates, witnesses and court staff never change it: reading a case
 grants no write. A draft session, before its first save creates the case, is
 its creator's alone. A clerk acts through the advocate they work for
@@ -2240,17 +2285,17 @@ their own actions (spec 0024, `scrutiny.*`, `registration.*`).
 | --- | --- | :-: | :-: | :-: | :-: | :-: | --- | --- | --- |
 | Look up | `GET case-types/`, `case-types/{case_type}/`, `advocates/?search=` | any user | any user | any user | any user | any user | any user | — | — |
 | Find a case to join | `GET cases/by-number/{case_number}/` (metadata only) | any user, registered cases only | any user | any user | any user | any user | any user | `404 E00105` before registration | `JOIN-08a`, `JOIN-10`, `JOIN-11` |
-| List my filings | `GET cases/` | ✓ creator only | ✗ (empty list) | ✗ (empty list) | ✗ (empty list) | ✗ | ✗ | — | `LIFE-14` |
+| List my filings | `GET cases/` | ✓ the cases they filed or are a complainant or POA holder on; also those whose number the filer entered for them (`signing.signer_q`); `created_by=me` keeps the ones they filed | ✓ the cases they represent a complainant on | ✗ (empty list) | ✗ (empty list) | ✗ | ✗ | — | `LIFE-14`, efiling §18 |
 | Start a filing | `POST cases/` (draft session; the case is created on first save, §9.1) | any user | any user | any user | any user | ✗ (until office access, 0040 #3.1) | ✗ | — | `FIL-06` |
-| Read the filing | `GET cases/{id}/`, `details/`, `details/{section}/`, `case-documents/`, `case-documents/{id}/`, `case-documents/{id}/stream/`, `evidence/`, `affidavit/`, `participants/`, `representations/`, `poa-mandates/`, `complaint-pdf/` | ✓ | ✓ | ✓ once registered | ✓ once registered | ✗ (as advocate) | R | `404 E00105` | `ROLE-01`–`ROLE-07`, `JOIN-28`, `ASM-02`, `DET-12` |
+| Read the filing | `GET cases/{id}/`, `details/`, `details/{section}/`, `case-documents/`, `case-documents/{id}/`, `case-documents/{id}/stream/`, `evidence/`, `affidavit/`, `participants/`, `representations/`, `poa-mandates/`, `complaint-pdf/` | ✓; also a complainant or POA holder with no account yet, matched by the number entered for them (`signing.signer_q`) | ✓ | ✓ once registered | ✓ once registered | ✗ (as advocate) | R | `404 E00105` | `ROLE-01`–`ROLE-07`, `JOIN-28`, `ASM-02`, `DET-12` |
 | Edit the filing | `POST cases/{id}/case-documents/`, `complainants/`, `accused/`, `witnesses/`, `advocates/`, `poa-holders/`, `evidence/`; `PUT details/{section}/`, `affidavit/`; `PATCH`/`DELETE case-participants/{id}/`, `case-documents/{id}/`, `case-evidence/{id}/`; `POST case-documents/{id}/replace/`; `DELETE representations/{id}/`, `poa-mandates/{id}/` | ✓ while editable | ✓ while editable | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E07001`; `409 E07029` outside the correction scope | `ROLE-06`, `ROLE-07`, `LIFE-13` |
 | Delete the filing | `DELETE cases/{id}/` | ✓ creator only, until paid | `403 E07049` | ✗ | ✗ | ✗ | ✗ | `404 E00105`; `403 E07049`; `409 E07004`, `E07039`, `E06021` | `LIFE-14` |
-| Check and move on | `POST cases/{id}/validate/`, `submit-for-signing/`, `submit-for-payment/`, `submit-for-scrutiny/`, `return-to-draft/` | ✓ | ✓ | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E07004`; `400 E07005`, `E07006`; `409 E07039` | `LIFE-13`, `SIG-07`, §4 |
+| Check and move on | `POST cases/{id}/validate/`, `submit-for-signing/`, `submit-for-payment/`, `submit-for-scrutiny/`, `return-to-draft/` | ✓ (as for every write: also a complainant or POA holder matched by the number entered for them) | ✓ | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E07004`; `400 E07005`, `E07006`; `409 E07039` | `LIFE-13`, `SIG-07`, §4 |
 | Prepare the copy to sign | `POST cases/{id}/complaint-pdf/` | ✓ | ✓ | ✗ | ✗ | ✗ | ✗ | `404 E00105`; `409 E07004` | `SIG-03` |
 | Open the copy being signed | `GET cases/{id}/complaint-pdf/signing/` | ✓; also a signatory with no account yet, matched by the number entered for them (`signing.signer_q`, efiling §18) | ✓ | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105` | `SIG-03` |
 | Sign on paper | `POST cases/{id}/signing-option/physical/`, `complaint-pdf/physical-upload/`, `physical-sign/resend/` | ✓ | ✓ | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E07004`, `E07044`, `E07045`, `E07047`, `E07050`; `400 E07046`; `429 E01005` | `SIG-01/02`, `SIG-05`, `SIG-10` |
 | Confirm a paper signature | `POST cases/{id}/physical-sign/send-otp/`, `physical-sign/confirm/` | open, no login: the signatory's link `token` and phone code (`SIG-05`) | — | — | — | — | — | `400 E07046`; `409 E07044`, `E07045`, `E07047`; `429 E01005` | `SIG-05` |
-| Record a signature | `POST cases/{id}/participants/{id}/sign/` | ✓ for a complainant or PoA holder, whose own e-sign made the signature (the e-sign authorizer lets only them sign) | ✓ records it; never signs for the client (§8) | ✗ | ✗ | ✗ (never signs, `ROLE-08`) | ✗ | `404 E00105`; `409 E07004`; `400 E07008`, `E07027`; `409 E07007` | `SIG-03`, `ROLE-08` |
+| Record a signature | `POST cases/{id}/participants/{id}/sign/` | ✓ for a complainant or PoA holder, whose own e-sign made the signature (the e-sign authorizer lets only them sign); also a complainant or PoA holder with no account yet, matched by the number entered for them (`signing.signer_q`), as filing side | ✓ records it; never signs for the client (§8) | ✗ | ✗ | ✗ (never signs, `ROLE-08`) | ✗ | `404 E00105`; `409 E07004`; `400 E07008`, `E07027`; `409 E07007` | `SIG-03`, `ROLE-08` |
 | Read the corrections and timeline | `GET cases/{id}/corrections/`, `scrutiny-history/` (spec 0024 #7.5, #7.6) | ✓ | ✓ | ✗ | ✗ | ✗ (as advocate) | R | `404 E00105` | `SCR-*`, 0024 §8.4 |
 | Answer the corrections | `POST cases/{id}/corrections/flags/{flag_id}/explain/`, `corrections/submit/` | ✓ in `PENDING_CORRECTION` | ✓ in `PENDING_CORRECTION` | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E09001`; `409 E09012` | `SCR-*` |
 
@@ -2259,9 +2304,17 @@ row.
 
 ### 13.3 Visibility notes
 
-- **Lists:** `GET cases/` lists the cases the caller created (`created_by=me`
-  is the only filter). Widening it to every case the caller may read
-  (`visible_case_ids`, 0040 #4) is open.
+- **Lists:** `GET cases/` lists the cases the caller is involved in on the
+  complainant's side (`access.involved_case_ids`, §2.2); `created_by=me`
+  keeps the ones they created. Registered cases a caller reads only as a
+  party on the accused side are not listed here. Widening it to every case
+  the caller may read (`visible_case_ids`, 0040 #4) is open.
+- **Matched by mobile:** a complainant or POA holder the filer entered by
+  name and number, with no account linked yet, is on the filing side from
+  the account of that number, from the first draft (efiling §18): they read,
+  edit, sign, return to draft, submit and pay like a complainant with an
+  account, and see the case's demands (spec 0017 #13). Linking the account
+  on OTP login (spec 0041 #7) makes the match by account instead.
 - **Before registration:** the case is the filing side's and its court
   staff's alone. An accused who claimed their record (spec 0020 scenario 2),
   and any advocate of an accused, gets `404` on every endpoint above, as on

@@ -15,7 +15,15 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.api import errors as api_errors
-from apps.cases.models import Case, CaseStatus, ParticipantRole, Representation
+from apps.cases.models import (
+    Case,
+    CaseContact,
+    CaseStatus,
+    ContactType,
+    ParticipantRole,
+    Representation,
+)
+from apps.parties.models import Person
 from apps.payments import access
 from apps.users.models import AdvocateProfile, ApprovalStatus
 
@@ -97,6 +105,41 @@ class TestWhoIsInvolved:
         party = make_user("Party")
         involve(party, demand.case_id, role)
         assert sees(party, demand)
+
+    @pytest.mark.parametrize("role", [ParticipantRole.COMPLAINANT, ParticipantRole.POA_HOLDER])
+    def test_a_party_without_an_account_by_the_mobile_entered_for_them(
+        self, raise_demand, make_user, involve, role
+    ):
+        """Before registration too: they are on the filing side (efiling §18)."""
+        demand = raise_demand()
+        party = make_user("Party")
+        participant = involve(party, demand.case_id, role)
+        Person.objects.filter(pk=participant.person_id).update(user=None)
+        CaseContact.objects.create(
+            case_id=demand.case_id,
+            case_participant=participant,
+            contact_type=ContactType.MOBILE_NUMBER,
+            value=party.mobile_number,
+            ordinal=1,
+        )
+        assert sees(party, demand)
+
+    def test_an_accused_without_an_account_is_not_matched_by_mobile(
+        self, raise_demand, make_user, involve
+    ):
+        demand = raise_demand()
+        register(demand.case_id)
+        party = make_user("Accused")
+        participant = involve(party, demand.case_id, ParticipantRole.ACCUSED)
+        Person.objects.filter(pk=participant.person_id).update(user=None)
+        CaseContact.objects.create(
+            case_id=demand.case_id,
+            case_participant=participant,
+            contact_type=ContactType.MOBILE_NUMBER,
+            value=party.mobile_number,
+            ordinal=1,
+        )
+        assert not sees(party, demand)
 
     def test_an_advocate_on_the_case(self, raise_demand, advocate_on):
         demand = raise_demand()

@@ -198,15 +198,36 @@ class CaseListItemSerializer(CaseSerializer):
     until both have been added.
     ``cause_of_action_date`` is ``null`` until the details section holding it
     is saved.
+
+    The rest is the caller's view of the case, from ``rows`` in the context
+    (``services.listing.list_rows``, see ``ListRow``): ``my_role``,
+    ``filing_side``, ``signatures_done``, ``signatures_total``,
+    ``my_signature_owed`` and ``amount_due``.
     """
 
     party_title = serializers.SerializerMethodField()
     cause_of_action_date = serializers.DateField(read_only=True, allow_null=True)
+    my_role = serializers.SerializerMethodField()
+    filing_side = serializers.SerializerMethodField()
+    signatures_done = serializers.SerializerMethodField()
+    signatures_total = serializers.SerializerMethodField()
+    my_signature_owed = serializers.SerializerMethodField()
+    amount_due = serializers.SerializerMethodField()
 
     class Meta(CaseSerializer.Meta):
         """Meta options."""
 
-        fields = [*CaseSerializer.Meta.fields, "party_title", "cause_of_action_date"]
+        fields = [
+            *CaseSerializer.Meta.fields,
+            "party_title",
+            "cause_of_action_date",
+            "my_role",
+            "filing_side",
+            "signatures_done",
+            "signatures_total",
+            "my_signature_owed",
+            "amount_due",
+        ]
         read_only_fields = fields
 
     def get_party_title(self, case) -> str | None:
@@ -214,6 +235,47 @@ class CaseListItemSerializer(CaseSerializer):
         if case.first_complainant_name and case.first_accused_name:
             return f"{case.first_complainant_name} vs {case.first_accused_name}"
         return None
+
+    def _row(self, case):
+        return self.context.get("rows", {}).get(case.pk)
+
+    @extend_schema_field(
+        serializers.ChoiceField(
+            choices=["FILER", "ADVOCATE", "POA_HOLDER", "COMPLAINANT"], allow_null=True
+        )
+    )
+    def get_my_role(self, case):
+        """The caller's part on the case: the first of filer, advocate, PoA holder, complainant."""
+        row = self._row(case)
+        return row.my_role if row else None
+
+    def get_filing_side(self, case) -> bool:
+        """Whether the caller may change the filing and move it on; false when they only read it."""
+        row = self._row(case)
+        return bool(row and row.filing_side)
+
+    def get_signatures_done(self, case) -> int | None:
+        """Signatures made so far this round; null while the case is a draft."""
+        row = self._row(case)
+        return row.signatures_done if row else None
+
+    def get_signatures_total(self, case) -> int | None:
+        """Signatures the round needs; null while the case is a draft."""
+        row = self._row(case)
+        return row.signatures_total if row else None
+
+    def get_my_signature_owed(self, case) -> bool:
+        """Whether the case is waiting for the caller's own signature."""
+        row = self._row(case)
+        return bool(row and row.my_signature_owed)
+
+    @extend_schema_field(serializers.DecimalField(max_digits=18, decimal_places=2, allow_null=True))
+    def get_amount_due(self, case):
+        """Still to pay on the filing bill while pending payment; null otherwise."""
+        row = self._row(case)
+        if row is None or row.amount_due is None:
+            return None
+        return f"{row.amount_due:.2f}"
 
 
 class CaseDocumentUploadSerializer(serializers.Serializer):

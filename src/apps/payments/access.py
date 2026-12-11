@@ -11,7 +11,9 @@ and pay its demands, whatever ``Demand.user_id`` says; everyone else gets
 
 Until the case is registered only its **filing side** is involved: the
 filer, complainants and their POA holders, and complainants' advocates
-(``apps.cases.access.filing_side``). The accused side reaches a case from
+(``apps.cases.access.filing_side``), which also counts a complainant or POA
+holder with no account yet as the user of the mobile number entered for them.
+The accused side reaches a case from
 registration, as it does the case itself (``JOIN-08a``, View Case §1;
 ``cases.access.PARTY_READABLE_STATUSES``), so an accused who claimed their
 record does not see the filing fee of a case still being filed.
@@ -30,7 +32,14 @@ from django.db.models import Q, QuerySet
 from django.utils import timezone
 
 from apps.cases.access import PARTY_READABLE_STATUSES, filing_side
-from apps.cases.models import Case, CaseParticipant, ParticipantRole, Representation
+from apps.cases.models import (
+    FILING_SIDE_ROLES,
+    Case,
+    CaseParticipant,
+    ParticipantRole,
+    Representation,
+)
+from apps.cases.services.signing import signer_q
 
 from .models import Demand, Payment
 
@@ -48,7 +57,11 @@ def involved_case_ids(user) -> QuerySet:
     now = timezone.now()
     as_participant = (
         CaseParticipant.objects.active()
-        .filter(person__user=user, role__in=INVOLVED_ROLES)
+        .filter(
+            Q(person__user=user, role__in=INVOLVED_ROLES)
+            # A complainant or POA holder with no account yet, by mobile.
+            | (signer_q(user) & Q(role__in=FILING_SIDE_ROLES))
+        )
         .filter(Q(end_date__isnull=True) | Q(end_date__gt=now))
         .values("case_id")
     )
