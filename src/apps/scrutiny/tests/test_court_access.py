@@ -16,6 +16,7 @@ from apps.api.errors import BusinessError
 from apps.cases.models import CaseStatus
 from apps.cases.services import filing
 from apps.organizations.models import Organization, OrganizationType
+from apps.organizations.tests.court_factories import make_employee
 from apps.scrutiny import court_actions as actions
 from apps.scrutiny import permissions, selectors
 from apps.scrutiny.enums import RoundDecision, RoundStage
@@ -262,9 +263,10 @@ def test_registration_steps_need_their_own_actions(case, officer, establishment)
 
 
 def test_groups_and_superusers_allow_nothing(case):
-    grouped = make_user()
+    # Employees, so the list gets past the employee gate to the court-role check.
+    grouped = make_employee(make_user())
     grouped.groups.add(Group.objects.create(name="SCRUTINY_OFFICER"))
-    superuser = make_user()
+    superuser = make_employee(make_user())
     superuser.is_superuser = superuser.is_staff = True
     superuser.save()
     for user in (grouped, superuser):
@@ -406,7 +408,7 @@ def routing_checks():
     return [message.id for message in check_routing(None, databases=["default"])]
 
 
-def test_check_accepts_a_working_rule_matching_hearings(establishment):
+def test_check_accepts_a_working_rule(establishment):
     assert routing_checks() == []
 
 
@@ -418,16 +420,6 @@ def test_check_warns_when_nothing_routes(establishment):
 def test_check_refuses_a_rule_that_cannot_place_a_case(establishment):
     unroutable("unknown code", establishment)
     assert routing_checks() == ["scrutiny.E003"]
-
-
-@pytest.mark.parametrize("hearings", ["", "other"])
-def test_check_warns_when_hearings_looks_elsewhere(
-    establishment, other_establishment, settings, hearings
-):
-    settings.SCRUTINY_ESTABLISHMENT_ID = (
-        str(other_establishment.pk) if hearings == "other" else hearings
-    )
-    assert routing_checks() == ["scrutiny.W003"]
 
 
 def test_database_check_runs_only_with_a_database(establishment):

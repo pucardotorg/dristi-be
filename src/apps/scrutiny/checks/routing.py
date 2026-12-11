@@ -1,6 +1,7 @@
 """Which court establishment a filed case goes to: the ROUTING business rule (spec 0024 #2.5).
 
-The rule is bound like the checks (``ScrutinyRuleBinding``, decision
+Advocate and clerk registrations are approved at the same court
+(``registration_establishment``, spec 0029 #10.2). The rule is bound like the checks (``ScrutinyRuleBinding``, decision
 ``ROUTING``) and returns an establishment's **code**, which is the same in every
 environment, rather than its id. Unlike the checks, routing fails closed: a
 case is never placed when the rule cannot name an active court establishment.
@@ -11,6 +12,7 @@ import logging
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 
+from apps.cases.services.case_types import CaseType
 from apps.core.rules.exceptions import RuleError, RuleNotFound
 from apps.core.rules.services import BusinessRuleService
 from apps.organizations import selectors as court
@@ -76,6 +78,25 @@ def establishment_for(case):
         logger.error(
             "event=SCRUTINY_ROUTING_FAILED case=%s reason=%s", getattr(case, "pk", None), exc
         )
+        return None
+
+
+def registration_establishment():
+    """Return the active court establishment advocate and clerk registrations go to, or None.
+
+    The court where cases go (account creation PRD ``REG-23b``; spec 0029
+    #10.2): the bound rule's answer for a cheque bounce case filed today, so one
+    rule names the deployment's court for both. None, with the reason logged at
+    error, as for ``establishment_for``; the caller refuses to route (``E02003``).
+    """
+    payload = {
+        "case_type": CaseType.CHEQUE_BOUNCE.value,
+        "filed_on": timezone.localdate().isoformat(),
+    }
+    try:
+        return _evaluate(BusinessRuleService.evaluate, _bound_rule_code(), payload)
+    except (RoutingNotBoundError, RuleNotFound, RuleError, ContractError) as exc:
+        logger.error("event=REGISTRATION_ROUTING_FAILED reason=%s", exc)
         return None
 
 

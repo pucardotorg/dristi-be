@@ -43,7 +43,12 @@ A Django-based API project template using:
    docker compose --env-file .env -f docker/docker-compose.yml exec web python manage.py createsuperuser
    ```
 
-   To let advocate and clerk registration requests be approved, create the superuser with
+   Advocate and clerk registrations are approved by court staff allowed
+   `requests.approve_registration` at the court establishment: give that action (and
+   `requests.reject_registration`) to a role, and the role to an employee account, in
+   admin (see `data/seed/README.md`, *Registration approvers*).
+
+   To let bar-ID update requests be approved, create the superuser with
    mobile number `+919999999999` and add it to the `BAR_ID_APPROVER` group:
    ```bash
    docker compose --env-file .env -f docker/docker-compose.yml exec web python manage.py seed /data/seed/local/
@@ -281,7 +286,6 @@ Copy `.env.example` to `.env` for local development. See `.env.prod.example` for
 | `ORDERS_CHANGES_THROTTLE_RATE` | Per-user rate of `GET /orders/{id}/changes/`, the live view each open draft polls every 2 seconds; blank disables it | `120/min` |
 | `ORDERS_TEXT_THROTTLE_RATE` | Per-user rate of `PATCH /orders/{id}/text/`, the order text's autosave; blank disables it | `120/min` |
 | `PASSWORD_RESET_WINDOW_SECONDS` | How long a verified password-reset code allows the new password to be set, in seconds | `600` |
-| `SCRUTINY_ESTABLISHMENT_ID` | Organization id of the court establishment whose courts hearings serve, until hearings move to court roles. Scrutiny no longer reads it: the establishment filed cases go to is named by the `ROUTING` business rule and its binding (spec 0024 §2.5, seeded per state, editable in admin); with none, every submission for scrutiny is refused (`503 E09019`). `check --database` warns when no routing rule is bound (`scrutiny.W002`), refuses one that names no active court establishment (`scrutiny.E003`), and warns when this setting names a different establishment (`scrutiny.W003`). Unset or not a UUID, no hearing role counts anywhere (`hearings.W001`, every `check`). | `3f2b…-uuid` |
 | `CDAC_SMS_URL` | CDAC gateway endpoint (required when the CDAC backend is active) | `https://msdgweb.mgov.gov.in/esms/sendsmsrequestDLT` |
 | `CDAC_SMS_USERNAME` | CDAC username | `dristi` |
 | `CDAC_SMS_PASSWORD` | CDAC password; hashed (SHA-1) before transmission, never sent in plaintext | secret |

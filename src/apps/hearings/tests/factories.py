@@ -10,7 +10,6 @@ import uuid
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.contrib.auth.models import Group
 from django.utils import timezone
 
 from apps.cases.models import (
@@ -24,9 +23,12 @@ from apps.cases.models import (
 )
 from apps.cases.services.case_types import CaseType
 from apps.core.models import Configuration
+from apps.hearings import court_actions as hearing_actions
 from apps.hearings.services import calendar, listing
+from apps.organizations import services as court_services
 from apps.organizations.enums import CourtLevel
 from apps.organizations.models import Organization, OrganizationType
+from apps.organizations.tests.court_factories import assign, make_employee, make_role
 from apps.parties.models import Person
 from apps.parties.tests.factories import make_address
 from apps.users.models import AdvocateProfile, ApprovalStatus, RegistrationStatus
@@ -43,16 +45,44 @@ TODAY_NOON = datetime.datetime.combine(TODAY, datetime.time(12), tzinfo=calendar
 MON, TUE, WED, THU, FRI, SAT, SUN = (datetime.date(2026, 11, day) for day in range(16, 23))
 
 
-def make_user(*roles, name="User"):
-    """Return a registered account holding the hearing ``roles`` (placeholder groups)."""
-    user = User.objects.create_user(
+# The PRD roles hearings tests give people, each as the court actions it bundles (spec 0029 #4).
+CONTROLLER = "HEARING_CONTROLLER"
+SETTER = "NEXT_HEARING_SETTER"
+FILLER = "ORDER_DATA_FILLER"
+HEARING_ROLE_ACTIONS = {
+    CONTROLLER: hearing_actions.CONTROLLER,
+    SETTER: (hearing_actions.SET_NEXT,),
+    FILLER: (hearing_actions.MARK_ATTENDANCE,),
+}
+_roles = itertools.count(1)
+
+
+def make_user(name="User"):
+    """Return a registered citizen account, holding nothing at any court."""
+    return User.objects.create_user(
         mobile_number=f"+91920000{next(_numbers):04d}",
         name=name,
         registration_status=RegistrationStatus.COMPLETE,
         terms_version_accepted=settings.CURRENT_TERMS_VERSION,
     )
-    for role in roles:
-        user.groups.add(Group.objects.get_or_create(name=role)[0])
+
+
+def make_staff(*roles, court, name="User", role_actions=HEARING_ROLE_ACTIONS):
+    """Return an employee on ``court``'s list holding ``roles`` there and nowhere else.
+
+    ``court`` may be a tuple of courtrooms, for someone on several lists. Each
+    role is the court actions ``role_actions`` gives it, held through one court
+    role assigned at each courtroom (spec 0029). With no roles, the employee is
+    only on the list: staff who read everything and may do nothing.
+    """
+    user = make_employee(make_user(name=name))
+    actions = list(dict.fromkeys(action for role in roles for action in role_actions[role]))
+    role = make_role(f"HEARINGS_TEST_{next(_roles)}", actions) if actions else None
+    for courtroom in court if isinstance(court, tuple) else (court,):
+        if role is None:
+            court_services.assign_courtroom(user, courtroom, actor=None)
+        else:
+            assign(user, courtroom, role)
     return user
 
 

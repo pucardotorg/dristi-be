@@ -3,7 +3,6 @@
 from unittest.mock import patch
 
 import dramatiq
-from django.contrib.auth.models import Group
 from django.test import override_settings
 from django.urls import reverse
 from rest_framework import status
@@ -11,6 +10,7 @@ from rest_framework import status
 from apps.core.models import Configuration
 from apps.dristi_requests.models import Request, RequestApproval
 from apps.dristi_requests.services import decide
+from apps.dristi_requests.tests.court import make_registration_approver
 from apps.files.models import File
 from apps.users import errors
 from apps.users.models import AdvocateProfile, ApprovalStatus, ClerkProfile, Role, User
@@ -30,10 +30,11 @@ class RejectionTestCase(OTPTestCase):
     """Registers an advocate, raises their verification request, and rejects it."""
 
     def setUp(self):
-        """Give the approver group a member and start from an empty broker."""
+        """Give the court an Account approver and start from an empty broker."""
         super().setUp()
-        self.approver = User.objects.create_user(mobile_number=APPROVER_MOBILE)
-        Group.objects.get(name="BAR_ID_APPROVER").user_set.add(self.approver)
+        # Registrations are decided by court staff allowed the Account approver
+        # actions at the establishment (spec 0029 #10.2).
+        self.approver = make_registration_approver(APPROVER_MOBILE)
         Configuration.objects.create(
             config_set="tenant", config_key="state_code", config_value="KL"
         )
@@ -250,7 +251,9 @@ class ResubmissionTests(RejectionTestCase):
         self.assertEqual(
             request.data, {"name": "Sreelakshmi Menon", "bar_registration_id": "K/1742/2019"}
         )
-        self.assertEqual(request.current_approval.approver, self.approver)
+        # The new round waits at the establishment for any Account approver again.
+        self.assertIsNone(request.current_approval.approver)
+        self.assertEqual(request.current_approval.court_action, "requests.approve_registration")
         self.assertEqual(request.current_approval.version, 2)
 
     def test_applies_the_corrections_and_waits_for_approval(self):

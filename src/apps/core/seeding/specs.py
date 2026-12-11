@@ -183,7 +183,7 @@ register(
     SeedSpec(
         model_label="dristi_requests.ApprovalStep",
         key=("request_type", "order"),
-        fields=("order", "approver_role", "condition"),
+        fields=("order", "approver_role", "court_action", "condition"),
         fk_by_code={
             "request_type": FkRef("dristi_requests.RequestType", "code"),
             "approver_group": FkRef("auth.Group", "name"),

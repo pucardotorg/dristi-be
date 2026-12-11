@@ -1,6 +1,7 @@
 """API views for the generic request and approval workflow."""
 
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db.models import Q
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
@@ -123,7 +124,11 @@ class RequestViewSet(
     unpaginated_actions = {"approvals"}
 
     def get_queryset(self):
-        """Return the caller's own requests (staff see every request)."""
+        """Return the caller's own requests.
+
+        Admin flags grant nothing here (issue #346): staff read requests in the
+        Django admin, and approvers through ``approvals/``.
+        """
         queryset = (
             Request.objects.select_related("request_type", "requester")
             .prefetch_related("documents__file__user", "approvals__approver")
@@ -135,8 +140,6 @@ class RequestViewSet(
         request_number = self.request.query_params.get("request_number")
         if self.action == "list" and request_number:
             queryset = queryset.filter(request_number__iexact=request_number.strip())
-        if user.is_staff or user.is_superuser:
-            return queryset
         return queryset.filter(requester=user)
 
     def get_serializer_class(self):
@@ -188,8 +191,7 @@ class RequestViewSet(
     def _get_own_request(self):
         """Return the request being acted on, restricted to its requester."""
         instance = self.get_object()
-        user = self.request.user
-        if instance.requester_id != user.pk and not (user.is_staff or user.is_superuser):
+        if instance.requester_id != self.request.user.pk:
             raise Http404
         return instance
 
@@ -222,6 +224,7 @@ class RequestViewSet(
                     "The request is cancelled and is no longer awaiting approval."
                 ),
                 errors.NOT_THE_ASSIGNED_APPROVER,
+                errors.COURT_ACTION_REQUIRED,
                 errors.APPROVAL_ROUTING.example(
                     "No eligible approver found for step 2 of LEAVE_REQUEST."
                 ),
@@ -239,7 +242,12 @@ class RequestApprovalViewSet(
     lookup_value_regex = UUID_REGEX
 
     def get_queryset(self):
-        """Return approvals assigned to the caller, filtered by status."""
+        """Return the caller's approvals, filtered by status.
+
+        Those assigned to the caller or decided by them, and those waiting at
+        a court establishment where the caller may decide them (spec 0029
+        #10.2).
+        """
         user = getattr(self.request, "user", None)
         base = RequestApproval.objects.select_related(
             "request", "request__request_type", "request__requester", "approver"
@@ -247,7 +255,7 @@ class RequestApprovalViewSet(
         if user is None or not user.is_authenticated:
             return base.none()
 
-        queryset = base.filter(approver=user)
+        queryset = base.filter(Q(approver=user) | services.court_approvals_for(user))
         statuses = self.request.query_params.getlist("status")
         if statuses:
             queryset = queryset.filter(status__in=statuses)

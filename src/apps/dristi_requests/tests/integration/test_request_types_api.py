@@ -37,13 +37,14 @@ def test_list_serves_the_seeded_types_verbatim(auth_client, requester):
         assert row["min_documents"] == seeded["min_documents"]
         assert row["schema"] == seeded["schema"]
 
-    # The seeded steps resolve their group reference to the BAR_ID_APPROVER group.
+    # A seeded step resolves its group reference to the BAR_ID_APPROVER group,
+    # or names a court action instead (spec 0029 #10.2).
     assert Group.objects.filter(name="BAR_ID_APPROVER").exists()
     for row in body["results"]:
         seeded_steps = [s for s in SEEDED_STEPS if s["request_type"] == row["code"]]
         assert len(row["approval_steps"]) == len(seeded_steps)
-        assert [s["approver_group"] for s in row["approval_steps"]] == [
-            s["approver_group"] for s in seeded_steps
+        assert [(s["approver_group"], s["court_action"]) for s in row["approval_steps"]] == [
+            (s.get("approver_group"), s.get("court_action", "")) for s in seeded_steps
         ]
 
 

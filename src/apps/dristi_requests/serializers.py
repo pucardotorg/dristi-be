@@ -29,7 +29,7 @@ class ApprovalStepSerializer(serializers.ModelSerializer):
         """Meta options."""
 
         model = ApprovalStep
-        fields = ["id", "order", "approver_role", "approver_group", "condition"]
+        fields = ["id", "order", "approver_role", "approver_group", "court_action", "condition"]
 
 
 class RequestTypeSerializer(serializers.ModelSerializer):
@@ -104,9 +104,13 @@ class RequestDocumentSerializer(serializers.ModelSerializer):
 
 
 class RequestApprovalSerializer(serializers.ModelSerializer):
-    """Serializer for a single approval entry in a request's trail."""
+    """Serializer for a single approval entry in a request's trail.
 
-    approver = ApproverSerializer(read_only=True)
+    On a step routed by a court action, ``approver`` is null until someone
+    decides, and ``court_action`` and ``establishment_id`` say who may.
+    """
+
+    approver = ApproverSerializer(read_only=True, allow_null=True)
 
     class Meta:
         """Meta options."""
@@ -118,6 +122,8 @@ class RequestApprovalSerializer(serializers.ModelSerializer):
             "step_order",
             "version",
             "approver",
+            "court_action",
+            "establishment_id",
             "status",
             "comments",
             "decided_at",

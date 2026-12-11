@@ -19,8 +19,8 @@ from apps.cases.models import (
     Witness,
     WitnessSide,
 )
-from apps.hearings import ports, queries, selectors
-from apps.hearings.enums import HearingRole
+from apps.hearings import court_actions, permissions, queries, selectors
+from apps.hearings.permissions import PARTY, CourtAccess
 from apps.hearings.services import courtroom as court_service
 from apps.hearings.services import listing
 from apps.parties.models import Person
@@ -35,11 +35,20 @@ from .factories import (
     add_address,
     hold,
     make_case,
+    make_staff,
     schedule,
     set_config,
 )
 
 pytestmark = pytest.mark.django_db
+
+
+def held(*actions):
+    """Court staff holding ``actions`` (court action constants)."""
+    return CourtAccess(is_staff=True, held=frozenset(action.code for action in actions))
+
+
+CONTROLLING = held(*court_actions.CONTROLLER)
 
 
 class TestSelectors:
@@ -113,18 +122,20 @@ class TestHearingViews:
             lambda ids: calls.append("a") or real_advocates(ids),
         )
         with CaptureQueriesContext(connection) as captured:
-            views = queries.hearing_views(hearings, roles={HearingRole.HEARING_CONTROLLER})
+            views = queries.hearing_views(hearings, access=CONTROLLING)
         assert sorted(calls) == ["a", "s"]
         assert len(views) == 5
         assert len(captured) <= 8
 
     def test_allowed_actions_follow_roles(self, case):
         hearing = schedule(case, TODAY)
-        controller = queries.hearing_view(hearing, {HearingRole.HEARING_CONTROLLER})
-        setter = queries.hearing_view(hearing, {HearingRole.NEXT_HEARING_SETTER})
-        party = queries.hearing_view(hearing, frozenset())
+        controller = queries.hearing_view(hearing, CONTROLLING)
+        setter = queries.hearing_view(hearing, held(court_actions.SET_NEXT))
+        list_only = queries.hearing_view(hearing, CourtAccess(is_staff=True))
+        party = queries.hearing_view(hearing, PARTY)
         assert controller["allowed_actions"] == ["start", "pass_over"]
         assert setter["allowed_actions"] == ["reschedule", "cancel"]
+        assert list_only["allowed_actions"] == []
         assert "allowed_actions" not in party
 
     def test_trial_target(self, courtroom):
@@ -132,12 +143,12 @@ class TestHearingViews:
         new = make_case(courtroom, filed_days_ago=5)
         views = {
             v["case"]["id"]: v["case"]
-            for v in queries.hearing_views([schedule(old, MON), schedule(new, MON)], roles=set())
+            for v in queries.hearing_views([schedule(old, MON), schedule(new, MON)], access=PARTY)
         }
         assert views[old.pk]["beyond_trial_target"] is True
         assert views[new.pk]["beyond_trial_target"] is False
         set_config("trial_target_days", "3")
-        assert queries.hearing_view(schedule(make_case(courtroom), MON), set())["case"][
+        assert queries.hearing_view(schedule(make_case(courtroom), MON), PARTY)["case"][
             "beyond_trial_target"
         ]
 
@@ -371,14 +382,23 @@ class TestCasesContract:
         assert list(cases.case_ids_filed_before(cutoff)) == [old.pk]
 
 
-class TestCourtRoles:
-    """The placeholder roles count at the configured establishment only (``ports``)."""
+class TestCourtAccess:
+    """Hearing actions are court actions held per courtroom (spec 0029, ``RLE-02b``)."""
 
-    def test_establishment_itself_and_its_courtrooms(self, establishment, courtroom, controller):
-        assert ports.court_roles(controller, establishment.pk) == {HearingRole.HEARING_CONTROLLER}
-        assert ports.court_roles(controller, courtroom.pk) == {HearingRole.HEARING_CONTROLLER}
+    def test_held_in_its_courtroom_only(
+        self, establishment, courtroom, sibling_courtroom, controller
+    ):
+        access = permissions.court_access(controller, courtroom.pk)
+        assert access.is_staff
+        assert access.held == {action.code for action in court_actions.CONTROLLER}
+        assert permissions.court_access(controller, sibling_courtroom.pk) == PARTY
+        assert permissions.court_access(controller, establishment.pk) == PARTY
 
-    def test_misconfigured_establishment_grants_nothing(self, courtroom, controller, settings):
-        settings.SCRUTINY_ESTABLISHMENT_ID = "not-a-uuid"
-        assert ports.configured_establishment() is None
-        assert ports.court_roles(controller, courtroom.pk) == frozenset()
+    def test_on_the_list_without_a_role_reads_but_holds_nothing(self, courtroom):
+        access = permissions.court_access(make_staff(court=courtroom), courtroom.pk)
+        assert access and access.held == frozenset()
+        assert permissions.allowed_for_roles(["start", "reschedule"], access) == []
+
+    def test_citizens_are_never_staff(self, courtroom, complainant_user):
+        assert permissions.court_access(complainant_user, courtroom.pk) == PARTY
+        assert permissions.court_access(complainant_user, None) == PARTY

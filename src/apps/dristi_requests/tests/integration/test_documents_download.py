@@ -68,12 +68,14 @@ def test_an_outsider_gets_a_404_even_with_the_file_id(auth_client, outsider, sub
 
 
 @pytest.mark.scenario("REQ-DOCS-4")
-def test_staff_download(auth_client, staff_user, submitted):
-    """Staff are authorized without being on the trail."""
+def test_staff_download(auth_client, staff_user, make_user, submitted):
+    """Staff and superusers off the trail are told nothing (issue #346)."""
     document = submitted["documents"][0]
-    response = auth_client(staff_user).get(download_url(submitted["id"], document["id"]))
+    superuser = make_user("root@example.com", is_staff=True, is_superuser=True)
 
-    assert response.status_code == 200
+    for user in (staff_user, superuser):
+        response = auth_client(user).get(download_url(submitted["id"], document["id"]))
+        assert response.status_code == 404, user.email
 
 
 @pytest.mark.scenario("REQ-DOCS-5")

@@ -1,5 +1,6 @@
 """SMS senders and the dummy HTTP backend."""
 
+import json
 import uuid
 
 import requests
@@ -38,12 +39,17 @@ class DummySMSBackend(SMSSender):
 
         provider_message_id = str(uuid.uuid4())
         payload = {
-            "phone_number": phone_number,
-            "message": rendered_message.body,
-            "message_key": rendered_message.message_key,
-            "category": rendered_message.category,
-            "provider_message_id": provider_message_id,
+            "text": json.dumps(
+                {
+                    "phone_number": phone_number,
+                    "message": rendered_message.body,
+                    "message_key": rendered_message.message_key,
+                    "category": rendered_message.category,
+                    "provider_message_id": provider_message_id,
+                }
+            )
         }
+
         try:
             response = requests.post(
                 endpoint,
@@ -51,6 +57,14 @@ class DummySMSBackend(SMSSender):
                 timeout=getattr(settings, "MESSAGING_DUMMY_SMS_TIMEOUT", 30),
             )
             response.raise_for_status()
+        except requests.HTTPError as exc:
+            # str(exc) embeds the endpoint URL, which can carry credentials
+            # (e.g. a Google Chat webhook's key/token); report the status only.
+            raise MessageSendError(
+                f"SMS delivery failed: HTTP {exc.response.status_code}"
+                if exc.response is not None
+                else "SMS delivery failed: HTTP error"
+            ) from exc
         except requests.RequestException as exc:
-            raise MessageSendError(f"SMS delivery failed: {exc}") from exc
+            raise MessageSendError(f"SMS delivery failed: {type(exc).__name__}") from exc
         return provider_message_id

@@ -175,16 +175,19 @@ class TestRequestReadAPI:
         assert body["count"] == 1
         assert body["results"][0]["id"] == str(mine.pk)
 
-    def test_staff_sees_all_requests(
-        self, auth_client, simple_type, requester, staff_user, approver_one
+    def test_staff_see_only_their_own_requests(
+        self, auth_client, simple_type, requester, staff_user, make_user, approver_one
     ):
-        services.create_request(
+        """Admin flags grant nothing over the API (issue #346)."""
+        request = services.create_request(
             request_type=simple_type, requester=requester, data={"reason": "mine"}
         )
+        superuser = make_user("root@example.com", is_staff=True, is_superuser=True)
 
-        response = auth_client(staff_user).get(create_url())
-
-        assert response.json()["count"] == 1
+        for user in (staff_user, superuser):
+            client = auth_client(user)
+            assert client.get(create_url()).json()["count"] == 0
+            assert client.get(detail_url(request.pk)).status_code == 404
 
     def test_retrieve_own_request(self, auth_client, simple_type, requester, approver_one):
         request = services.create_request(
@@ -574,12 +577,12 @@ class TestDocumentDownloadAPI:
 
         assert response.status_code == 200
 
-    def test_staff_can_download(self, auth_client, request_with_document, staff_user):
+    def test_staff_cannot_download(self, auth_client, request_with_document, staff_user):
         document = request_with_document.documents.first()
 
         response = auth_client(staff_user).get(self._url(request_with_document, document))
 
-        assert response.status_code == 200
+        assert response.status_code == 404
 
     def test_unauthorized_user_gets_404(self, auth_client, request_with_document, outsider):
         document = request_with_document.documents.first()

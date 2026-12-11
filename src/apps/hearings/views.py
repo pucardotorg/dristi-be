@@ -29,6 +29,7 @@ from apps.api.errors import BusinessError
 from apps.api.schema import error_responses
 from apps.cases.selectors import get_listability
 from apps.organizations.models import Organization
+from apps.users.services.permissions import EmployeeOnlyMixin
 
 from . import conf, errors, permissions, queries
 from .models import BulkRescheduleJob, HearingPurpose
@@ -62,6 +63,8 @@ from .services import calendar, courtroom, listing, reschedule
 
 UUID_PATTERN = "[0-9a-fA-F-]{36}"
 CALENDAR_DEFAULT_DAYS = 30
+# The step each bulk action is checked as: ending a scheduled hearing starts it too, as one end.
+BULK_STEPS = {courtroom.BULK_END: "end", courtroom.BULK_PASS_OVER: "pass_over"}
 
 IF_UNMODIFIED_SINCE = OpenApiParameter(
     "If-Unmodified-Since",
@@ -139,8 +142,13 @@ class HearingsViewMixin:
         return super().handle_exception(exc)
 
 
-class HearingViewSet(HearingsViewMixin, viewsets.GenericViewSet):
-    """The board, one hearing, and running the courtroom (#5, #6, #8.2, #10)."""
+class HearingViewSet(EmployeeOnlyMixin, HearingsViewMixin, viewsets.GenericViewSet):
+    """The board, one hearing, and running the courtroom (#5, #6, #8.2, #10).
+
+    The board and other collections are for court staff only. One hearing's
+    routes are not gated: a party reads its own, and anyone who cannot see the
+    hearing is told it does not exist.
+    """
 
     lookup_value_regex = UUID_PATTERN
     pagination_class = HearingPagination
@@ -159,8 +167,8 @@ class HearingViewSet(HearingsViewMixin, viewsets.GenericViewSet):
     def get_serializer_class(self):
         return self.SERIALIZERS.get(self.action, HearingSerializer)
 
-    def _hearing(self, hearing, roles, serializer_class=HearingSerializer, **extra):
-        return Response(serializer_class({**queries.hearing_view(hearing, roles), **extra}).data)
+    def _hearing(self, hearing, access, serializer_class=HearingSerializer, **extra):
+        return Response(serializer_class({**queries.hearing_view(hearing, access), **extra}).data)
 
     @extend_schema(
         parameters=[BoardQuerySerializer],
@@ -173,12 +181,12 @@ class HearingViewSet(HearingsViewMixin, viewsets.GenericViewSet):
         up to ``board_max_hearings`` per page.
         """
         query = _valid(BoardQuerySerializer, request.query_params)
-        roles = permissions.require_staff(request.user, query["court"])
+        access = permissions.require_staff(request.user, query["court"])
         if queries.is_one_day(query):
             self.paginator.max_page_size = conf.board_max_hearings()
         page = self.paginate_queryset(queries.board(query["court"], query))
         return self.get_paginated_response(
-            HearingSerializer(queries.hearing_views(page, roles=roles), many=True).data
+            HearingSerializer(queries.hearing_views(page, access=access), many=True).data
         )
 
     def retrieve(self, request, pk=None):
@@ -187,11 +195,11 @@ class HearingViewSet(HearingsViewMixin, viewsets.GenericViewSet):
         Court staff of its court, or a party of its case (never a provisional
         or released hearing). Anyone else: not found.
         """
-        hearing, roles = permissions.visible_hearing(request.user, pk)
-        return Response(HearingDetailSerializer(queries.hearing_detail(hearing, roles)).data)
+        hearing, access = permissions.visible_hearing(request.user, pk)
+        return Response(HearingDetailSerializer(queries.hearing_detail(hearing, access)).data)
 
     def _act(self, request, pk, action_name, service, **kwargs):
-        hearing, roles = permissions.actionable_hearing(request.user, pk, action_name)
+        hearing, access = permissions.actionable_hearing(request.user, pk, action_name)
         hearing = service(
             hearing_id=hearing.pk,
             actor=request.user,
@@ -199,7 +207,7 @@ class HearingViewSet(HearingsViewMixin, viewsets.GenericViewSet):
             if_unmodified_since=if_unmodified_since(request),
             **kwargs,
         )
-        return self._hearing(hearing, roles)
+        return self._hearing(hearing, access)
 
     @extend_schema(
         request=None,
@@ -258,7 +266,7 @@ class HearingViewSet(HearingsViewMixin, viewsets.GenericViewSet):
         A full day (warn mode) and a party at the adjournment limit come back
         in ``warnings``.
         """
-        hearing, roles = permissions.actionable_hearing(request.user, pk, "reschedule")
+        hearing, access = permissions.actionable_hearing(request.user, pk, "reschedule")
         data = _valid(RescheduleSerializer, request.data)
         result = reschedule.reschedule(
             hearing_id=hearing.pk,
@@ -271,7 +279,7 @@ class HearingViewSet(HearingsViewMixin, viewsets.GenericViewSet):
             if_unmodified_since=if_unmodified_since(request),
         )
         return self._hearing(
-            result.hearing, roles, HearingMovedSerializer, warnings=result.warnings
+            result.hearing, access, HearingMovedSerializer, warnings=result.warnings
         )
 
     @extend_schema(
@@ -294,11 +302,11 @@ class HearingViewSet(HearingsViewMixin, viewsets.GenericViewSet):
     @action(detail=True, methods=["put"])
     def attendance(self, request, pk=None):
         """Replace the hearing's attendance roll (#6.5); anyone left out is unmarked."""
-        hearing, roles = permissions.actionable_hearing(request.user, pk, "mark_attendance")
+        hearing, access = permissions.actionable_hearing(request.user, pk, "mark_attendance")
         data = _valid(AttendanceInputSerializer, request.data)
         courtroom.set_attendance(hearing_id=hearing.pk, marks=data["marks"], actor=request.user)
         hearing.refresh_from_db()
-        return Response(HearingDetailSerializer(queries.hearing_detail(hearing, roles)).data)
+        return Response(HearingDetailSerializer(queries.hearing_detail(hearing, access)).data)
 
     @extend_schema(
         parameters=[CourtQuerySerializer, IF_NONE_MATCH],
@@ -315,11 +323,11 @@ class HearingViewSet(HearingsViewMixin, viewsets.GenericViewSet):
         Poll with ``If-None-Match``: an unchanged board returns ``304``.
         """
         court_id = _valid(CourtQuerySerializer, request.query_params)["court"]
-        roles = permissions.require_staff(request.user, court_id)
+        access = permissions.require_staff(request.user, court_id)
         etag = courtroom.board_etag(court_id)
         if _etag_matches(request, etag):
             return Response(status=status.HTTP_304_NOT_MODIFIED, headers={"ETag": etag})
-        views = queries.hearing_views(courtroom.current(court_id), roles=roles)
+        views = queries.hearing_views(courtroom.current(court_id), access=access)
         return Response(HearingSerializer(views, many=True).data, headers={"ETag": etag})
 
     @extend_schema(
@@ -355,17 +363,17 @@ class HearingViewSet(HearingsViewMixin, viewsets.GenericViewSet):
         cannot take the action is left as it is, under ``skipped``.
         """
         data = _valid(BulkActionSerializer, request.data)
-        roles = permissions.require_action(request.user, data["court"], "bulk_action")
+        access = permissions.require_action(request.user, data["court"], BULK_STEPS[data["action"]])
         result = courtroom.bulk_action(
             court_id=data["court"],
             hearing_ids=data["hearing_ids"],
             action=data["action"],
             actor=request.user,
         )
-        # Offer only what the caller's roles allow, as every hearing response does (#10.2).
+        # Offer only what the caller's court actions allow, as every hearing response does (#10.2).
         for skipped in result.skipped:
             skipped["allowed_actions"] = permissions.allowed_for_roles(
-                skipped["allowed_actions"], roles
+                skipped["allowed_actions"], access
             )
         return Response(BulkActionResultSerializer(result).data)
 
@@ -381,7 +389,7 @@ class HearingViewSet(HearingsViewMixin, viewsets.GenericViewSet):
     def reorder(self, request):
         """Put the day's waiting hearings in a new order; returns that day's board (#5)."""
         data = _valid(ReorderSerializer, request.data)
-        roles = permissions.require_action(request.user, data["court"], "reorder")
+        access = permissions.require_action(request.user, data["court"], "reorder")
         courtroom.reorder_board(
             court_id=data["court"],
             hearing_date=data["hearing_date"],
@@ -390,11 +398,11 @@ class HearingViewSet(HearingsViewMixin, viewsets.GenericViewSet):
         )
         board = courtroom.board(data["court"], data["hearing_date"])
         return Response(
-            HearingSerializer(queries.hearing_views(board, roles=roles), many=True).data
+            HearingSerializer(queries.hearing_views(board, access=access), many=True).data
         )
 
 
-class BulkRescheduleViewSet(HearingsViewMixin, viewsets.GenericViewSet):
+class BulkRescheduleViewSet(EmployeeOnlyMixin, HearingsViewMixin, viewsets.GenericViewSet):
     """Court-side moves of many hearings: preview, confirm, follow (#8.3)."""
 
     lookup_value_regex = UUID_PATTERN
@@ -403,10 +411,10 @@ class BulkRescheduleViewSet(HearingsViewMixin, viewsets.GenericViewSet):
     def _job(self, user, pk):
         """The job, for court staff of its court; anyone else is told it does not exist."""
         job = get_object_or_404(BulkRescheduleJob.objects.select_related("court"), pk=pk)
-        roles = permissions.court_roles(user, job.court_id)
-        if not roles:
+        access = permissions.court_access(user, job.court_id)
+        if not access:
             raise NotFound("Bulk move not found.")
-        return job, roles
+        return job, access
 
     @extend_schema(
         request=BulkPreviewSerializer,
@@ -454,14 +462,14 @@ class BulkRescheduleViewSet(HearingsViewMixin, viewsets.GenericViewSet):
     @action(detail=True, methods=["post"])
     def confirm(self, request, pk=None):
         """Confirm the preview; the move runs in the background (#8.3). Poll the job for progress."""
-        job, roles = self._job(request.user, pk)
-        permissions.require_role(roles, "bulk_reschedule")
+        job, access = self._job(request.user, pk)
+        permissions.require_role(access, "bulk_reschedule")
         job = reschedule.confirm_bulk(job_id=job.pk, actor=request.user)
         return Response(BulkConfirmedSerializer(job).data, status=status.HTTP_202_ACCEPTED)
 
     def retrieve(self, request, pk=None):
         """The bulk move and what became of each hearing in it (#8.3)."""
-        job, _roles = self._job(request.user, pk)
+        job, _access = self._job(request.user, pk)
         return Response(BulkJobSerializer(job).data)
 
 
@@ -477,8 +485,13 @@ class HearingPurposeViewSet(viewsets.GenericViewSet):
         return Response(PurposeSerializer(self.get_queryset(), many=True).data)
 
 
-class CourtHearingsViewSet(HearingsViewMixin, viewsets.GenericViewSet):
-    """A court's calendar, calendar entries and business date (#9)."""
+class CourtHearingsViewSet(EmployeeOnlyMixin, HearingsViewMixin, viewsets.GenericViewSet):
+    """A court's calendar, calendar entries and business date (#9).
+
+    Court staff only, but for the business date: parties read when to report.
+    """
+
+    employee_actions = frozenset({"calendar", "entries", "delete_entry"})
 
     lookup_field = "court_id"
     lookup_value_regex = UUID_PATTERN
@@ -576,22 +589,22 @@ class CaseHearingsViewSet(HearingsViewMixin, viewsets.GenericViewSet):
     def get_serializer_class(self):
         return NextHearingSerializer if self.action == "next" else HearingSerializer
 
-    def _roles(self, request, case_id):
+    def _access(self, request, case_id):
         listability = get_listability(case_id)
         return permissions.case_access(request.user, case_id, listability.court_id)
 
     def list(self, request, case_id=None):
         """The case's hearings, newest first (``HRG-01``); parties never see provisional ones."""
-        roles = self._roles(request, case_id)
-        page = self.paginate_queryset(queries.case_hearings(case_id, roles))
+        access = self._access(request, case_id)
+        page = self.paginate_queryset(queries.case_hearings(case_id, access))
         return self.get_paginated_response(
-            HearingSerializer(queries.hearing_views(page, roles=roles), many=True).data
+            HearingSerializer(queries.hearing_views(page, access=access), many=True).data
         )
 
     @action(detail=False, methods=["get"])
     def next(self, request, case_id=None):
         """The next hearing tile: in progress, else scheduled, else null (``OVW-01``-``OVW-04``)."""
-        roles = self._roles(request, case_id)
+        access = self._access(request, case_id)
         hearing = queries.case_next_hearing(case_id)
-        view = queries.hearing_view(hearing, roles) if hearing else None
+        view = queries.hearing_view(hearing, access) if hearing else None
         return Response(NextHearingSerializer({"hearing": view}).data)

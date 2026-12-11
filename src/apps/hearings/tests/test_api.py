@@ -11,20 +11,23 @@ from django.urls import reverse
 from rest_framework.test import APIClient
 
 from apps.cases.selectors import get_attendance_roll
-from apps.hearings.enums import HearingRole
 from apps.hearings.models import BulkRescheduleJob, CourtCalendarEntry
 from apps.hearings.services import courtroom as court_service
 from apps.hearings.services import listing
+from apps.organizations.tests.court_factories import make_employee
 
 from .factories import (
     FRI,
+    HEARING_ROLE_ACTIONS,
     MON,
+    SETTER,
     SUN,
     TODAY,
     TUE,
     WED,
     hold,
     make_case,
+    make_staff,
     make_user,
     schedule,
     set_config,
@@ -135,15 +138,14 @@ class TestDetail:
             client_for(controller).get(reverse("hearing-detail", args=[held.pk])).status_code == 200
         )
 
-    @pytest.mark.parametrize("who", ["stranger", "scrutiny_officer", "other_court_staff"])
-    def test_others_get_not_found(self, hearing, stranger, who, foreign_court):
+    @pytest.mark.parametrize("who", ["stranger", "employee_off_the_list", "other_court_staff"])
+    def test_others_get_not_found(self, hearing, stranger, who, sibling_courtroom):
         user = {
             "stranger": stranger,
-            "scrutiny_officer": make_user("SCRUTINY_OFFICER"),
-            "other_court_staff": make_user(*HearingRole.values),
+            "employee_off_the_list": make_employee(make_user()),
+            # Every hearing action, but in another courtroom (RLE-02b).
+            "other_court_staff": make_staff(*HEARING_ROLE_ACTIONS, court=sibling_courtroom),
         }[who]
-        if who == "other_court_staff":
-            hearing = schedule(make_case(foreign_court), TODAY)
         response = client_for(user).get(reverse("hearing-detail", args=[hearing.pk]))
         assert (response.status_code, errors_of(response)) == (404, [("E00105", None)])
 
@@ -176,15 +178,10 @@ class TestBoard:
         assert body["count"] == 1 and "meta" in body
         assert body["results"][0]["hearing_date"] == TODAY.isoformat()
 
-    def test_court_required_and_staff_only(
-        self, complainant_user, controller, courtroom, foreign_court
-    ):
+    def test_court_required_and_staff_only(self, controller, foreign_court):
         assert errors_of(client_for(controller).get(reverse("hearing-list"))) == [
             ("E00002", "court")
         ]
-        assert errors_of(
-            client_for(complainant_user).get(reverse("hearing-list"), {"court": courtroom.pk})
-        ) == [("E10018", None)]
         assert errors_of(
             client_for(controller).get(reverse("hearing-list"), {"court": foreign_court.pk})
         ) == [("E10018", None)]
@@ -308,11 +305,15 @@ class TestCountsQueueCalendarCase:
 
 
 class TestCourtroomActions:
-    def test_tiers(self, hearing, filler, complainant_user, stranger):
+    def test_tiers(self, hearing, filler, complainant_user, stranger, sibling_courtroom):
         url = reverse("hearing-start", args=[hearing.pk])
         assert errors_of(client_for(filler).post(url)) == [("E10025", None)]
+        # One hearing's routes are not employee-gated: a party sees the hearing
+        # but is not court staff; anyone else is told it does not exist (0040 A-1).
         assert errors_of(client_for(complainant_user).post(url)) == [("E10018", None)]
         assert errors_of(client_for(stranger).post(url)) == [("E00105", None)]
+        elsewhere = make_staff(*HEARING_ROLE_ACTIONS, court=sibling_courtroom)
+        assert errors_of(client_for(elsewhere).post(url)) == [("E00105", None)]
 
     def test_start_pass_over_end(self, hearing, controller):
         client = client_for(controller)
@@ -574,6 +575,7 @@ class TestMoves:
         controller,
         stranger,
         courtroom,
+        sibling_courtroom,
         django_capture_on_commit_callbacks,
     ):
         hearings = [schedule(case, MON), schedule(other_case, MON)]
@@ -594,6 +596,8 @@ class TestMoves:
         job_url = reverse("hearing-bulk-reschedule-detail", args=[preview["job_id"]])
         assert client_for(controller).get(job_url).status_code == 200
         assert client_for(stranger).get(job_url).status_code == 404
+        elsewhere = make_staff(SETTER, court=sibling_courtroom)
+        assert client_for(elsewhere).get(job_url).status_code == 404
         confirm_url = reverse("hearing-bulk-reschedule-confirm", args=[preview["job_id"]])
         with django_capture_on_commit_callbacks(execute=False):
             confirmed = client_for(setter).post(confirm_url)

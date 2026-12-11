@@ -5,6 +5,7 @@ from django.contrib.admin.sites import site
 from django.db import IntegrityError, transaction
 from django.test import RequestFactory
 from django.urls import reverse
+from rest_framework.test import APIClient
 
 from apps.users.models import Employee, RegistrationStatus, Role, User
 from apps.users.services.terms import accept_current_terms
@@ -333,3 +334,38 @@ class TestTermsGate:
             CITIZEN_MOBILE, password=PASSWORD, registration_status=RegistrationStatus.COMPLETE
         )
         assert self.login(client, CITIZEN_MOBILE)["next"] == "terms"
+
+
+COURT = "00000000-0000-0000-0000-000000000009"
+
+
+class TestCourtEmployeeGate:
+    """Court-only endpoints refuse a citizen as one, before any court lookup (``IsCourtEmployee``)."""
+
+    @pytest.fixture
+    def citizen(self, db):
+        user = User.objects.create_user(
+            CITIZEN_MOBILE, role=Role.LITIGANT, registration_status=RegistrationStatus.COMPLETE
+        )
+        accept_current_terms(user)
+        return user
+
+    def codes(self, user, name, *args, **query):
+        client = APIClient()
+        client.force_authenticate(user)
+        response = client.get(reverse(name, args=args), query)
+        return response.status_code, [error["code"] for error in response.json()["errors"]]
+
+    # What an employee gets past the gate, and the 404 of one object's routes,
+    # are each module's own tests (scrutiny and hearings test_api).
+    @pytest.mark.parametrize(
+        ("name", "args", "query"),
+        [
+            ("scrutiny-list", (), {}),
+            ("registration-list", (), {}),
+            ("hearing-list", (), {"court": COURT}),
+            ("court-hearings-calendar", (COURT,), {}),
+        ],
+    )
+    def test_court_collections_refuse_a_citizen(self, citizen, name, args, query):
+        assert self.codes(citizen, name, *args, **query) == (403, ["E01016"])
