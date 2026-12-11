@@ -1004,7 +1004,7 @@ then filing number. Case columns come from one batched
 | Filed · {filer} | first `submit_for_signing` log |
 | Routed to scrutiny · {routing reason} | round 1 created |
 | Scrutiny started · {officer} | `started_at` |
-| Sent back with N items · round R | decision; each item with `target_label`, what was wrong (`note` or `value_at_flag`) and the filer's answer in that round |
+| Sent back with N items · round R | decision; each item with `target_ref` (to go to it), `target_label`, what was wrong (`note` or `value_at_flag`) and the filer's answer in that round |
 | Resubmitted · {filer} · N items answered | `submit_correction` log; response counts |
 | Returned to scrutiny · K items contested | next round created; `EXPLAINED` count |
 | Forwarded · {courtroom} · Registered · {case number} · {courtroom} · Sent back at registration | decisions |

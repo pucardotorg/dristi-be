@@ -289,6 +289,8 @@ def test_history_tells_the_rounds(case, officer, filer):
     ]
     sent_back = next(entry for entry in found["entries"] if entry["kind"] == "SENT_BACK")
     [item] = sent_back["items"]
+    # The workbench scrolls to the item by its ref, as on the flag.
+    assert item["target_ref"] == "CHQ-3[0]"
     assert item["note"] == "Amount reads ₹50,25,000."
     assert item["value_at_flag"] == 5205000
     assert (item["answer"]["kind"], item["answer"]["note"]) == (

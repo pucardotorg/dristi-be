@@ -608,6 +608,7 @@ def _history_item(flag):
     return {
         "flag_id": flag.pk,
         "target_type": flag.target_type,
+        "target_ref": flag.target_ref,
         "target_label": flag.target_label,
         "reason_code": flag.reason_code,
         "note": flag.note,

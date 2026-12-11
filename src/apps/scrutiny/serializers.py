@@ -442,6 +442,7 @@ class HistoryItemSerializer(serializers.Serializer):
 
     flag_id = serializers.UUIDField()
     target_type = serializers.ChoiceField(choices=FlagTarget.choices)
+    target_ref = serializers.CharField(help_text="As on the flag: the field ref, section or id.")
     target_label = serializers.CharField()
     reason_code = serializers.CharField(allow_blank=True)
     note = serializers.CharField(allow_blank=True)
