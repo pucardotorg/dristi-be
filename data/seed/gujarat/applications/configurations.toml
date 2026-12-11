@@ -1,0 +1,40 @@
+# Gujarat's application settings (spec 0033 #7, #16.5; PRDs/application-lifecycle.md
+# v50 "Number formats by state", ALC-36; payment-logic.md v2.12 §4).
+# Seed into the Gujarat deployment only: each deployment serves one state, so these
+# are read from config set "applications". All values are provisional (Q-5, Q-13).
+#
+# The number format is [SUGGESTED] in the PRD, not decided (Q-5). Not seeded: a CIS
+# outcome list (whether Gujarat records one is open, Q-15).
+
+[seed]
+model = "core.Configuration"
+
+[[rows]]
+config_set = "applications"
+config_key = "submission_number_format"
+config_value = "APP/{n}/{year}"
+description = "Number at submission, e.g. APP/124/2026 ([SUGGESTED], Q-5)."
+
+[[rows]]
+config_set = "applications"
+config_key = "submission_number_scope"
+config_value = "COURT"
+description = "What the submission series counts within: CASE or COURT (Q-13)."
+
+[[rows]]
+config_set = "applications"
+config_key = "submission_number_yearly"
+config_value = "true"
+description = "Whether the submission series restarts each year."
+
+[[rows]]
+config_set = "applications"
+config_key = "replace_on_onboarding"
+config_value = "false"
+description = "Gujarat keeps the submission number after onboarding (ALC-02)."
+
+[[rows]]
+config_set = "applications"
+config_key = "fee"
+config_value = "3"
+description = "Application fee in rupees, the same for every type (payment-logic PMT-03, §4)."

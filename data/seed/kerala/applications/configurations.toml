@@ -1,0 +1,41 @@
+# Kerala's application settings (spec 0033 #7, #16.5; PRDs/application-lifecycle.md
+# v50 "Number formats by state", ALC-36; payment-logic.md v2.12 §4).
+# Seed into the Kerala deployment only: each deployment serves one state, so these
+# are read from config set "applications". All values are provisional (Q-5, Q-13).
+#
+# Not seeded: the application fee (payment-logic Q-3: not known; with none set, no
+# fee is charged and Pending Payment is skipped, ALC-01) and a CIS outcome (Kerala
+# records none, ALC-36).
+
+[seed]
+model = "core.Configuration"
+
+[[rows]]
+config_set = "applications"
+config_key = "submission_number_format"
+config_value = "{filing_number}-AP{n}"
+description = "Number at submission, e.g. KL-000123-2024-AP1. Placeholders: {n}, {year}, {filing_number}, {case_number}."
+
+[[rows]]
+config_set = "applications"
+config_key = "submission_number_scope"
+config_value = "CASE"
+description = "What the submission series counts within: CASE or COURT (Q-13)."
+
+[[rows]]
+config_set = "applications"
+config_key = "replace_on_onboarding"
+config_value = "true"
+description = "Whether onboarding replaces the submission number; the earlier one is kept (ALC-02)."
+
+[[rows]]
+config_set = "applications"
+config_key = "replacement_number_format"
+config_value = "CMP/{n}/{year}"
+description = "Number given at onboarding, e.g. CMP/2/2024."
+
+[[rows]]
+config_set = "applications"
+config_key = "replacement_number_scope"
+config_value = "CASE"
+description = "What the replacement series counts within: CASE or COURT. Restarts yearly (Q-13)."

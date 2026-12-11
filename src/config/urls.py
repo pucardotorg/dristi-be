@@ -23,10 +23,11 @@ urlpatterns = [
     path("api/v1/", include("apps.scrutiny.urls")),
 ]
 
-# This is a startup switch: omitting both URLconfs makes their endpoints
+# This is a startup switch: omitting these URLconfs makes their endpoints
 # return 404 and removes their operations from the generated OpenAPI schema.
 if settings.FF_ALPHA_RELEASE:
     urlpatterns.append(path("api/v1/", include("apps.hearings.urls")))
+    urlpatterns.append(path("api/v1/", include("apps.applications.urls")))
     urlpatterns.append(path("api/v1/", include("apps.orders.urls")))
 
 urlpatterns += [
