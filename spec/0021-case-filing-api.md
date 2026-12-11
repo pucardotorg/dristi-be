@@ -71,9 +71,21 @@ POST /cases
 
 **GET /cases (List User's Filings):**
 
+Lists every case the caller is involved in on the complainant's side, not only
+the ones they created:
+- the cases they filed;
+- the cases they are an active complainant or POA holder on, by their account
+  (`person.user`), or, while their person has no account yet, by the mobile
+  number the filer entered for them (`signing.signer_q`, efiling §18), once
+  the case has left `DRAFT_IN_PROGRESS`;
+- the cases they actively represent a complainant on, as an advocate.
+
+Each is a case they can open (§9.6). A case is listed once however the caller
+is on it; `DELETED` cases are never listed.
+
 Query Parameters:
 - `status` (comma-separated): Filter by case status
-- `created_by=me`: Show only cases I created
+- `created_by=me`: Show only cases I created (the Drafts list)
 - `page`: Page number (spec 0000 §11). The project's default page-number
   pagination applies: 20 items per page, not configurable per request.
 
@@ -1966,6 +1978,12 @@ complaint PDF)?
 - The creator (`created_by`)
 - Active participants on the filing side, complainants and POA holders (`case_participant.person_id → person.user_id`)
 - Active advocates of a complainant (`representation.advocate → advocate_profile.user_id`)
+- An active complainant or POA holder whose person has no account yet, from
+  the account whose mobile number is their primary mobile on the case
+  (`signing.signer_q`, efiling §18: each party logs in with the number entered
+  for them), once the case has left `DRAFT_IN_PROGRESS`
+  (`access.signer_case_ids`). Reading only: they are not on the filing side,
+  so they change nothing (below).
 - Once the case is `REGISTERED`: every party on either side, an active
   complainant, accused or POA holder who is the user, and an active advocate
   of any party (`cases.selectors.case_ids_visible_to`, as hearings use).
@@ -2227,9 +2245,9 @@ their own actions (spec 0024, `scrutiny.*`, `registration.*`).
 | --- | --- | :-: | :-: | :-: | :-: | :-: | --- | --- | --- |
 | Look up | `GET case-types/`, `case-types/{case_type}/`, `advocates/?search=` | any user | any user | any user | any user | any user | any user | — | — |
 | Find a case to join | `GET cases/by-number/{case_number}/` (metadata only) | any user, registered cases only | any user | any user | any user | any user | any user | `404 E00105` before registration | `JOIN-08a`, `JOIN-10`, `JOIN-11` |
-| List my filings | `GET cases/` | ✓ creator only | ✗ (empty list) | ✗ (empty list) | ✗ (empty list) | ✗ | ✗ | — | `LIFE-14` |
+| List my filings | `GET cases/` | ✓ the cases they filed or are a complainant or POA holder on; also, out of draft, those whose number the filer entered for them (`signing.signer_q`); `created_by=me` keeps the ones they filed | ✓ the cases they represent a complainant on | ✗ (empty list) | ✗ (empty list) | ✗ | ✗ | — | `LIFE-14`, efiling §18 |
 | Start a filing | `POST cases/` (draft session; the case is created on first save, §9.1) | any user | any user | any user | any user | ✗ (until office access, 0040 #3.1) | ✗ | — | `FIL-06` |
-| Read the filing | `GET cases/{id}/`, `details/`, `details/{section}/`, `case-documents/`, `case-documents/{id}/`, `case-documents/{id}/stream/`, `evidence/`, `affidavit/`, `participants/`, `representations/`, `poa-mandates/`, `complaint-pdf/` | ✓ | ✓ | ✓ once registered | ✓ once registered | ✗ (as advocate) | R | `404 E00105` | `ROLE-01`–`ROLE-07`, `JOIN-28`, `ASM-02`, `DET-12` |
+| Read the filing | `GET cases/{id}/`, `details/`, `details/{section}/`, `case-documents/`, `case-documents/{id}/`, `case-documents/{id}/stream/`, `evidence/`, `affidavit/`, `participants/`, `representations/`, `poa-mandates/`, `complaint-pdf/` | ✓; also, out of draft, a complainant or POA holder with no account yet, matched by the number entered for them (`access.signer_case_ids`), reading only | ✓ | ✓ once registered | ✓ once registered | ✗ (as advocate) | R | `404 E00105` | `ROLE-01`–`ROLE-07`, `JOIN-28`, `ASM-02`, `DET-12` |
 | Edit the filing | `POST cases/{id}/case-documents/`, `complainants/`, `accused/`, `witnesses/`, `advocates/`, `poa-holders/`, `evidence/`; `PUT details/{section}/`, `affidavit/`; `PATCH`/`DELETE case-participants/{id}/`, `case-documents/{id}/`, `case-evidence/{id}/`; `POST case-documents/{id}/replace/`; `DELETE representations/{id}/`, `poa-mandates/{id}/` | ✓ while editable | ✓ while editable | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E07001`; `409 E07029` outside the correction scope | `ROLE-06`, `ROLE-07`, `LIFE-13` |
 | Delete the filing | `DELETE cases/{id}/` | ✓ creator only, until paid | `403 E07049` | ✗ | ✗ | ✗ | ✗ | `404 E00105`; `403 E07049`; `409 E07004`, `E07039`, `E06021` | `LIFE-14` |
 | Check and move on | `POST cases/{id}/validate/`, `submit-for-signing/`, `submit-for-payment/`, `submit-for-scrutiny/`, `return-to-draft/` | ✓ | ✓ | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E07004`; `400 E07005`, `E07006`; `409 E07039` | `LIFE-13`, `SIG-07`, §4 |
@@ -2246,9 +2264,16 @@ row.
 
 ### 13.3 Visibility notes
 
-- **Lists:** `GET cases/` lists the cases the caller created (`created_by=me`
-  is the only filter). Widening it to every case the caller may read
-  (`visible_case_ids`, 0040 #4) is open.
+- **Lists:** `GET cases/` lists the cases the caller is involved in on the
+  complainant's side (`access.involved_case_ids`, §2.2); `created_by=me`
+  keeps the ones they created. Registered cases a caller reads only as a
+  party on the accused side are not listed here. Widening it to every case
+  the caller may read (`visible_case_ids`, 0040 #4) is open.
+- **Matched by mobile:** a complainant or POA holder the filer entered by
+  name and number, with no account linked yet, reads the case from the
+  account of that number once it has left its draft (efiling §18). They read
+  only; they are not on the filing side. Linking the account on OTP login
+  (spec 0041 #7) puts them on the filing side.
 - **Before registration:** the case is the filing side's and its court
   staff's alone. An accused who claimed their record (spec 0020 scenario 2),
   and any advocate of an accused, gets `404` on every endpoint above, as on

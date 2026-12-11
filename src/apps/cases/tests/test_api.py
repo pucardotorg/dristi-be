@@ -12,12 +12,15 @@ from django.urls import reverse
 from apps.cases.models import (
     JOINABLE_STATUSES,
     Case,
+    CaseContact,
     CaseDocument,
     CaseParticipant,
     CaseStatus,
     CaseType,
     ChequeBounceCase,
+    ContactType,
     ParticipantRole,
+    Representation,
 )
 from apps.cases.services import case_types
 from apps.cases.services.case_types import DocumentType
@@ -26,6 +29,7 @@ from apps.organizations.models import OrganizationType
 from apps.organizations.tests.factories import make_organization
 from apps.parties.models import Person
 from apps.parties.tests.factories import make_institution
+from apps.users.models import AdvocateProfile, ApprovalStatus
 
 from .conftest import (
     CHEQUE_INFO,
@@ -285,6 +289,161 @@ class TestDraftsAndListing:
         from rest_framework.test import APIClient
 
         assert APIClient().get(reverse("case-list")).status_code in (401, 403)
+
+
+def add_mobile(participant, number):
+    """Give ``participant`` a primary mobile on its case, as the filer enters it."""
+    CaseContact.objects.create(
+        case=participant.case,
+        case_participant=participant,
+        contact_type=ContactType.MOBILE_NUMBER,
+        value=number,
+        ordinal=1,
+    )
+
+
+def represent(make_user, participant, user=None):
+    """Make an approved advocate (``user``, else a new account) represent ``participant``."""
+    advocate = AdvocateProfile.objects.create(
+        user=user or make_user(),
+        name="Adv. Sharma",
+        bar_registration_id=f"KA/{uuid.uuid4().hex[:8]}/2020",
+        approval_status=ApprovalStatus.ACCEPTED,
+    )
+    Representation.objects.create(
+        case=participant.case, advocate=advocate, case_participant=participant
+    )
+    return advocate.user
+
+
+def listed_ids(client, **params):
+    response = client.get(reverse("case-list"), params)
+    assert response.status_code == 200
+    return [case["case_id"] for case in response.json()["results"]]
+
+
+class TestCasesTheCallerIsInvolvedIn:
+    """``GET /cases`` lists every case the caller is on the complainant's side of.
+
+    Not only the ones they created: a complainant, POA holder or advocate added
+    by the filer sees the case too, and can open it.
+    """
+
+    @pytest.fixture
+    def case(self, other_user):
+        """A case someone else filed, waiting for signatures."""
+        return Case.objects.create(
+            case_type=CaseType.CHEQUE_BOUNCE,
+            created_by=other_user,
+            status=CaseStatus.PENDING_SIGN,
+        )
+
+    @pytest.mark.parametrize("role", [ParticipantRole.COMPLAINANT, ParticipantRole.POA_HOLDER])
+    def test_a_complainant_or_poa_holder_with_an_account_sees_it(self, client, user, case, role):
+        participant = add_party(case, role, "Rajesh Kumar")
+        participant.person.user = user
+        participant.person.save()
+
+        assert listed_ids(client) == [str(case.pk)]
+
+    def test_an_advocate_of_a_complainant_sees_it(self, client_for, make_user, case):
+        advocate = represent(make_user, add_party(case, ParticipantRole.COMPLAINANT, "Rajesh"))
+
+        assert listed_ids(client_for(advocate)) == [str(case.pk)]
+
+    def test_an_advocate_of_the_accused_does_not(self, client_for, make_user, case):
+        advocate = represent(make_user, add_party(case, ParticipantRole.ACCUSED, "Suresh"))
+
+        assert listed_ids(client_for(advocate)) == []
+
+    @pytest.mark.parametrize("role", [ParticipantRole.COMPLAINANT, ParticipantRole.POA_HOLDER])
+    def test_one_entered_by_mobile_sees_it_with_no_linked_account(self, client, user, case, role):
+        add_mobile(add_party(case, role, "Rajesh Kumar"), user.mobile_number)
+
+        assert listed_ids(client) == [str(case.pk)]
+
+    def test_one_entered_by_mobile_does_not_see_a_draft(self, client, user, case):
+        case.status = CaseStatus.DRAFT_IN_PROGRESS
+        case.save()
+        add_mobile(add_party(case, ParticipantRole.COMPLAINANT, "Rajesh"), user.mobile_number)
+
+        assert listed_ids(client) == []
+        assert client.get(reverse("case-detail", args=[case.pk])).status_code == 404
+
+    def test_an_accused_entered_by_mobile_does_not(self, client, user, case):
+        add_mobile(add_party(case, ParticipantRole.ACCUSED, "Suresh"), user.mobile_number)
+
+        assert listed_ids(client) == []
+
+    def test_a_participant_whose_person_has_another_account_is_not_matched_by_mobile(
+        self, client, user, make_user, case
+    ):
+        participant = add_party(case, ParticipantRole.COMPLAINANT, "Rajesh")
+        participant.person.user = make_user()
+        participant.person.save()
+        add_mobile(participant, user.mobile_number)
+
+        assert listed_ids(client) == []
+
+    def test_an_unrelated_user_sees_nothing(self, client, case):
+        add_party(case, ParticipantRole.COMPLAINANT, "Rajesh")
+
+        assert listed_ids(client) == []
+
+    def test_a_case_is_listed_once_however_the_caller_is_on_it(self, client, user, make_user):
+        case = Case.objects.create(case_type=CaseType.CHEQUE_BOUNCE, created_by=user)
+        first = add_party(case, ParticipantRole.COMPLAINANT, "Rajesh")
+        first.person.user = user
+        first.person.save()
+        add_mobile(
+            add_party(case, ParticipantRole.COMPLAINANT, "Meena", ordinal=2), "+919999999999"
+        )
+        represent(make_user, first, user=user)
+
+        assert listed_ids(client) == [str(case.pk)]
+
+    def test_created_by_me_keeps_only_the_callers_own(self, client, user, case):
+        own = Case.objects.create(case_type=CaseType.CHEQUE_BOUNCE, created_by=user)
+        add_mobile(add_party(case, ParticipantRole.COMPLAINANT, "Rajesh"), user.mobile_number)
+
+        assert set(listed_ids(client)) == {str(own.pk), str(case.pk)}
+        assert listed_ids(client, created_by="me") == [str(own.pk)]
+
+    def test_status_filter_applies(self, client, user, case):
+        add_mobile(add_party(case, ParticipantRole.COMPLAINANT, "Rajesh"), user.mobile_number)
+
+        assert listed_ids(client, status="PENDING_SIGN") == [str(case.pk)]
+        assert listed_ids(client, status="PENDING_PAYMENT") == []
+
+    def test_one_entered_by_mobile_can_open_it_but_not_change_it(self, client, user, case):
+        add_mobile(add_party(case, ParticipantRole.COMPLAINANT, "Rajesh"), user.mobile_number)
+
+        assert client.get(reverse("case-detail", args=[case.pk])).status_code == 200
+        response = client.post(
+            reverse("case-return-to-draft", args=[case.pk]), {"reason": "x"}, format="json"
+        )
+        assert response.status_code == 404
+
+    def test_list_query_count_does_not_grow_with_cases(
+        self, client, user, other_user, django_assert_max_num_queries
+    ):
+        def add_case():
+            case = Case.objects.create(
+                case_type=CaseType.CHEQUE_BOUNCE,
+                created_by=other_user,
+                status=CaseStatus.PENDING_SIGN,
+            )
+            add_mobile(add_party(case, ParticipantRole.COMPLAINANT, "Rajesh"), user.mobile_number)
+            add_party(case, ParticipantRole.ACCUSED, "ABC Pvt Ltd")
+
+        add_case()
+        with CaptureQueriesContext(connection) as one:
+            listed_ids(client)
+        for _ in range(5):
+            add_case()
+
+        with django_assert_max_num_queries(len(one.captured_queries)):
+            assert len(listed_ids(client)) == 6
 
 
 @pytest.mark.usefixtures("case_routing")

@@ -5,6 +5,10 @@ Every case view and service goes through one of two checks.
 ``require_case_viewer`` — reading a filing:
 
 * **The filing side** (below), from the first draft.
+* **A complainant or POA holder matched by mobile** — whose person has no
+  account yet, read from the account of the mobile number the filer entered
+  for them (``signer_case_ids``, efiling §18), once the case has left its
+  draft. Reading only.
 * **Every party, once registered** — an active party on either side who is
   the user and an active advocate of any party (``selectors.case_ids_visible_to``;
   ``JOIN-28``, View Case ``ASM-02``, ``DET-12``). Not before: registration is
@@ -35,7 +39,7 @@ from apps.api.errors import BusinessError
 from apps.organizations import selectors as court
 
 from . import errors
-from .models import FILING_SIDE_ROLES, JOINABLE_STATUSES, Case, CaseStatus
+from .models import FILING_SIDE_ROLES, JOINABLE_STATUSES, Case, CaseParticipant, CaseStatus
 
 # Statuses in which every party, not only the filing side, reads the case:
 # from registration, when it can first be joined (``JOIN-08a``, View Case §1).
@@ -47,6 +51,11 @@ PARTY_READABLE_STATUSES = JOINABLE_STATUSES
 # §4: the courtroom takes over from Cognisance onward), so its Case registerer
 # keeps reading a case waiting to be registered.
 COURTROOM_CHOSEN_STATUSES = (CaseStatus.REGISTERED,)
+
+# Statuses in which a complainant or POA holder matched only by mobile does not
+# read the case (``signer_case_ids``): a draft the filer is still writing, and
+# a deleted case, which no one reads.
+SIGNER_HIDDEN_STATUSES = (CaseStatus.DRAFT_IN_PROGRESS, CaseStatus.DELETED)
 
 # Editable: a draft, and a case sent back for correction (writes in scope only).
 # Waiting for signatures or payment it is not: the filer returns it to draft
@@ -73,6 +82,45 @@ def filing_side(user):
             representations__case_participant__role__in=FILING_SIDE_ROLES,
         )
     )
+
+
+def signer_case_ids(user):
+    """Ids of the cases ``user`` reads as a complainant or POA holder matched by mobile.
+
+    The participant's person has no account yet, and the user's mobile number
+    is the participant's primary mobile on the case (``signing.signer_q``,
+    efiling §18): the number the filer entered and the party logs in with.
+    Only once the case has left its draft: the filer is still writing it.
+    Reading only; changing the filing stays with the filing side.
+    """
+    # Imported here: the services import this module.
+    from .services.signing import signer_q
+
+    if user is None or not user.is_authenticated:
+        return CaseParticipant.objects.none().values("case_id")
+    return (
+        CaseParticipant.objects.active()
+        .filter(role__in=FILING_SIDE_ROLES)
+        .filter(signer_q(user))
+        .exclude(case__status__in=SIGNER_HIDDEN_STATUSES)
+        .values("case_id")
+    )
+
+
+def involved_case_ids(user):
+    """Ids of the cases ``user`` is involved in on the complainant's side (``GET /cases``).
+
+    The filing side (``filing_side``): the filer, an active complainant or POA
+    holder who is the user, an active advocate of a complainant; and a
+    complainant or POA holder matched by mobile (``signer_case_ids``). Each
+    is a case ``require_case_viewer`` lets the user open.
+    """
+    if user is None or not user.is_authenticated:
+        return Case.objects.none().values("pk")
+    return Case.objects.filter(
+        Q(pk__in=Case.objects.filter(filing_side(user)).values("pk"))
+        | Q(pk__in=signer_case_ids(user))
+    ).values("pk")
 
 
 def ensure_editable(case):
@@ -136,6 +184,11 @@ def is_party_reader(user, case):
     return case_ids_visible_to(user).filter(pk=case.pk).exists()
 
 
+def is_signer_reader(user, case):
+    """Whether ``user`` reads ``case`` as a complainant or POA holder matched by mobile."""
+    return signer_case_ids(user).filter(case=case).exists()
+
+
 def _require_reader(case_id, user, *, parties):
     try:
         return require_case_editor(case_id, user, editable=False)
@@ -143,7 +196,9 @@ def _require_reader(case_id, user, *, parties):
         pass
     case = Case.objects.filter(pk=case_id).exclude(status=CaseStatus.DELETED).first()
     if case is None or not (
-        (parties and is_party_reader(user, case)) or is_court_reader(user, case)
+        (parties and is_party_reader(user, case))
+        or (parties and is_signer_reader(user, case))
+        or is_court_reader(user, case)
     ):
         raise NotFound("Case not found.")
     return case
