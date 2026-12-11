@@ -20,6 +20,7 @@ from apps.core.models import (
     Language,
     PublicConfiguration,
 )
+from apps.dristi_requests import numbering
 from apps.dristi_requests.models import ApprovalStep, RequestType
 from apps.hearings.models import HearingPurpose
 from apps.locations.models import Location
@@ -31,6 +32,7 @@ from apps.scrutiny.checks import routing
 from apps.scrutiny.models import ScrutinyRuleBinding
 
 EXAMPLE_DIR = settings.BASE_DIR.parent / "data" / "seed" / "example"
+PUNJAB_HARYANA_DIR = settings.BASE_DIR.parent / "data" / "seed" / "punjab_haryana"
 LOCAL_DIR = settings.BASE_DIR.parent / "data" / "seed" / "local"
 ATTRIBUTES_FILE = settings.BASE_DIR.parent / "data" / "seed" / "core" / "additional_attributes.toml"
 
@@ -699,6 +701,61 @@ parent = "NOPE"
     def test_no_paths_errors(self):
         with pytest.raises(CommandError, match="at least one"):
             run()
+
+
+@pytest.mark.django_db
+class TestPunjabHaryanaSeed:
+    """data/seed/punjab_haryana sets up a Punjab & Haryana deployment."""
+
+    def test_state_then_core_loads_whole_then_is_a_noop(self):
+        # The state folder goes first: its tenant.state_code must win over core's KL.
+        output = run(str(PUNJAB_HARYANA_DIR), "--strict")
+        run(str(CORE_DIR), "--strict")
+
+        assert numbering.state_code() == "PH"
+        assert OrderType.objects.filter(state_code="PH").exists()
+        # Every filed case goes to the one establishment (RLE-00, spec 0024 #2.5).
+        establishment = routing.routed_establishment()
+        assert establishment.code == "PKL_NI_COURT"
+        assert establishment.parent.parent.code == "PH_HC"
+        assert Organization.objects.get(code="PKL_NI_COURT_CR1").parent == establishment
+        assert set(establishment.jurisdictions.values_list("code", flat=True)) == {
+            "IN_HARYANA_PANCHKULA"
+        }
+        # The staff titles are deployment-wide roles (court-roles.md §3.3, spec 0040 #6.1).
+        roles = {
+            role.code: set(role.actions.values_list("action", flat=True))
+            for role in CourtRole.objects.filter(establishment__isnull=True)
+        }
+        assert set(roles) == {
+            "MAGISTRATE",
+            "SCRUTINY_OFFICER",
+            "BENCH_CLERK",
+            "TYPIST",
+            "STENO",
+            "AHLMAD",
+        }
+        assert roles["SCRUTINY_OFFICER"] == {
+            "scrutiny.flag",
+            "scrutiny.send_back",
+            "scrutiny.forward",
+        }
+        assert {"registration.register", "registration.send_back"} <= roles["MAGISTRATE"]
+        assert {
+            "requests.approve_registration",
+            "requests.reject_registration",
+        } <= roles["AHLMAD"]
+        # The state's fee rules come with the folder.
+        assert (
+            BusinessRule.objects.filter(
+                code__in=["FILING_FEES", "FILING_UPFRONT_PROCESSES"]
+            ).count()
+            == 2
+        )
+        assert "skipped 0" in output
+
+        again = run(str(PUNJAB_HARYANA_DIR), "--strict")
+        assert "created 0" in again and "skipped 0" in again
 
 
 MEMBERSHIP = """

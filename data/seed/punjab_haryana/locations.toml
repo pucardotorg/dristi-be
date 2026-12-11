@@ -1,0 +1,36 @@
+# The locations the Punjab & Haryana courts below cite as jurisdictions. Codes
+# and names match states.toml and districts.toml in dristi-be-experiments, so
+# loading the full pincode set later leaves these rows unchanged.
+
+[seed]
+model = "locations.Location"
+
+[[rows]]
+code = "IN"
+name = "India"
+short_name = "IN"
+location_type = "country"
+
+[[rows]]
+code = "IN_PUNJAB"
+name = "Punjab"
+location_type = "state"
+parent = "IN"
+
+[[rows]]
+code = "IN_HARYANA"
+name = "Haryana"
+location_type = "state"
+parent = "IN"
+
+[[rows]]
+code = "IN_CHANDIGARH"
+name = "Chandigarh"
+location_type = "state"
+parent = "IN"
+
+[[rows]]
+code = "IN_HARYANA_PANCHKULA"
+name = "Panchkula"
+location_type = "district"
+parent = "IN_HARYANA"

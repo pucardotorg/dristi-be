@@ -1,0 +1,16 @@
+# The state code for a Punjab & Haryana deployment (spec 0010): it prefixes
+# request numbers (PH-REQ-00001) and picks the state's order types
+# (core/orders/order_types.toml, state_code = "PH").
+#
+# core/configurations.toml seeds the same key as KL, and seeding is
+# insert-only, so seed this folder BEFORE core/ (see data/seed/README.md). On a
+# database already seeded with KL, change the row in admin instead.
+
+[seed]
+model = "core.Configuration"
+
+[[rows]]
+config_set = "tenant"
+config_key = "state_code"
+config_value = "PH"
+description = "Two- or three-letter state code that prefixes human-readable numbers, e.g. PH-REQ-00001. Changing it starts a new number series; existing numbers keep the old code."

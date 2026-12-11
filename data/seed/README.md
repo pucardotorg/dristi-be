@@ -135,6 +135,45 @@ reference data here, not in a migration.
 python manage.py seed data/seed/core/
 ```
 
+## A Punjab & Haryana deployment
+
+`punjab_haryana/` holds what a Punjab & Haryana deployment needs for advocate
+registration, court roles, scrutiny and case registration, on top of `core/`.
+Seed it **before** `core/`:
+
+```sh
+python manage.py seed data/seed/punjab_haryana/
+python manage.py seed data/seed/core/
+```
+
+- `configurations.toml` — `tenant.state_code = "PH"`, so requests are
+  numbered `PH-REQ-00001` and the state's order types (`state_code = "PH"` in
+  `core/orders/order_types.toml`) are offered. `core/configurations.toml`
+  seeds the same key as `KL`, and seeding is insert-only, so whichever loads
+  first wins: on a database already seeded with `KL`, change the row in admin.
+- `locations.toml` — India, Punjab, Haryana, Chandigarh and the Panchkula
+  district, under the same codes as the pincode `states.toml` and
+  `districts.toml`, which therefore load on top unchanged.
+- `organizations.toml` — the High Court of Punjab and Haryana (`PH_HC`), the
+  District Court, Panchkula (`PKL_DC`), the one court establishment
+  (`RLE-00`), the **Special NI Act Court, Panchkula** (`PKL_NI_COURT`,
+  `case-numbers.md` §3), and its first courtroom (`PKL_NI_COURT_CR1`). Add
+  more courtrooms under `PKL_NI_COURT` in admin.
+- `scrutiny_routing_rules.toml` and `scrutiny_routing_bindings.toml` — every
+  filed case goes to `PKL_NI_COURT` (see "Where filed cases go").
+- `court_roles.toml` and `court_role_actions.toml` — the state's staff titles
+  (`court-roles.md` §3.3) as deployment-wide roles, with their actions (see
+  "Court levels, roles and assignments"). Assign the Scrutiny officer at
+  `PKL_NI_COURT` and every other title at `PKL_NI_COURT_CR1` (or another of its
+  courtrooms) on the person's list. The **Ahlmad** holds
+  `requests.approve_registration` and `requests.reject_registration`, so it
+  decides advocate and clerk registrations at `PKL_NI_COURT` (see "Registration
+  approvers").
+- `payments/` — the filing fee rules (below).
+
+Registration types (`SCR-13`) are set in code (`apps/scrutiny/ports.py`), not
+seeded; Punjab & Haryana's one type, NACT, is not there yet.
+
 ## Filing fees, one state per deployment
 
 Each state is its own deployment, and each seeds **only its own** filing fee
