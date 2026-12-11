@@ -44,11 +44,14 @@ it is insert-only, so re-running is safe:
 
 ```bash
 docker compose -f docker/docker-compose.yml exec web python manage.py seed /data/seed/core/
+docker compose -f docker/docker-compose.yml exec web python manage.py seed /data/seed/kerala/configurations.toml
 ```
 
 See [data/seed/README.md](../data/seed/README.md) for what `core/` contains.
 OTP login, registration approval, scrutiny checks and hearing notifications
-all need it.
+all need it. The second command seeds the state code (`KL`) that request
+numbers need; a Gujarat or Punjab & Haryana stack seeds its own folder's
+`configurations.toml` instead.
 
 ### Resetting the database after the migration reset (spec 0036)
 
@@ -61,10 +64,11 @@ including admin users):
 docker compose -f docker/docker-compose.yml down -v   # drops the postgres_data volume
 docker compose -f docker/docker-compose.yml up -d --build
 docker compose -f docker/docker-compose.yml exec web python manage.py seed /data/seed/core/
+docker compose -f docker/docker-compose.yml exec web python manage.py seed /data/seed/kerala/configurations.toml
 ```
 
 Without Docker, drop and recreate the database, then run `python manage.py migrate`
-and `python manage.py seed ../data/seed/core/`. Reload any other data you use
+and `python manage.py seed ../data/seed/core/ ../data/seed/kerala/configurations.toml`. Reload any other data you use
 (locations, `example/`) afterwards.
 
 On a local or test stack, also make your superuser a bar-ID approver so advocate
@@ -126,7 +130,7 @@ Once the stack is running:
    ```bash
    cd src
    python manage.py migrate
-   python manage.py seed ../data/seed/core/
+   python manage.py seed ../data/seed/core/ ../data/seed/kerala/configurations.toml
    python manage.py runserver
    ```
 

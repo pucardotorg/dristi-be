@@ -1,10 +1,10 @@
-# The state code for a Punjab & Haryana deployment (spec 0010): it prefixes
-# request numbers (PH-REQ-00001) and picks the state's order types
+# The state code for a Punjab & Haryana deployment (spec 0010): it prefixes request
+# numbers (PH-REQ-00001) and picks the state's order types
 # (core/orders/order_types.toml, state_code = "PH").
 #
-# core/configurations.toml seeds the same key as KL, and seeding is
-# insert-only, so seed this folder BEFORE core/ (see data/seed/README.md). On a
-# database already seeded with KL, change the row in admin instead.
+# Each state seeds its own code; core/ seeds none, so a deployment that has not
+# seeded its state folder refuses to create requests (E02008). Seeding is
+# insert-only: change the code in admin afterwards.
 
 [seed]
 model = "core.Configuration"

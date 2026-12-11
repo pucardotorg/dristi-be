@@ -568,7 +568,6 @@ class TestCoreSeed:
     REST = {
         Language: 3,
         AdditionalAttribute: 2,
-        Configuration: 1,
         PublicConfiguration: 7,
         PDFTemplate: 1,
         PDFTemplateVersion: 1,
@@ -589,11 +588,13 @@ class TestCoreSeed:
         assert not any(model.objects.exists() for model in self.REST)
 
         output = run(str(CORE_DIR), "--strict")
-        assert "created 15, unchanged 80, skipped 0" in output
+        assert "created 14, unchanged 80, skipped 0" in output
         expected = {**self.SESSION, **self.REST}
         assert {m: m.objects.count() for m in expected} == expected
+        # The state code is each state's, seeded from its own folder.
+        assert not Configuration.objects.exists()
 
-        assert "created 0, unchanged 95, skipped 0" in run(str(CORE_DIR), "--strict")
+        assert "created 0, unchanged 94, skipped 0" in run(str(CORE_DIR), "--strict")
 
 
 def test_migrations_carry_no_data():
@@ -707,10 +708,10 @@ parent = "NOPE"
 class TestPunjabHaryanaSeed:
     """data/seed/punjab_haryana sets up a Punjab & Haryana deployment."""
 
-    def test_state_then_core_loads_whole_then_is_a_noop(self):
-        # The state folder goes first: its tenant.state_code must win over core's KL.
-        output = run(str(PUNJAB_HARYANA_DIR), "--strict")
+    def test_core_then_state_loads_whole_then_is_a_noop(self):
+        # Core seeds no state code, so the folders load in either order.
         run(str(CORE_DIR), "--strict")
+        output = run(str(PUNJAB_HARYANA_DIR), "--strict")
 
         assert numbering.state_code() == "PH"
         assert OrderType.objects.filter(state_code="PH").exists()
@@ -756,6 +757,18 @@ class TestPunjabHaryanaSeed:
 
         again = run(str(PUNJAB_HARYANA_DIR), "--strict")
         assert "created 0" in again and "skipped 0" in again
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("state", "code"), [("kerala", "KL"), ("gujarat", "GJ"), ("punjab_haryana", "PH")]
+)
+def test_each_state_seeds_its_own_state_code(state, code):
+    """tenant.state_code comes from the state's folder, not core/ (spec 0010 §1.1)."""
+    path = settings.BASE_DIR.parent / "data" / "seed" / state / "configurations.toml"
+    run(str(path), "--strict")
+    assert numbering.state_code() == code
+    assert OrderType.objects.filter(state_code=code).exists()
 
 
 MEMBERSHIP = """

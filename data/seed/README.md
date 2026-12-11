@@ -101,9 +101,6 @@ seeded instead of shipped as data migrations:
   (`apps/cases/tests/test_drop_down_seed.py` checks they match). Seeding is
   insert-only, so an environment that already has a row needs the change made
   in admin as well.
-- `core/configurations.toml` — `tenant.state_code`, the state code that
-  prefixes request numbers (`KL-REQ-00001`, spec 0010). Creating a request
-  fails until it is loaded.
 - `core/additional_attributes.toml` — the additional attributes each model
   accepts, e.g. a bank location's `address` (issue #249) and a police
   station's `police_district` (issue #250). A row's
@@ -135,22 +132,36 @@ reference data here, not in a migration.
 python manage.py seed data/seed/core/
 ```
 
+## The state code, one state per deployment
+
+`tenant.state_code` prefixes request numbers (`KL-REQ-00001`, spec 0010) and
+picks the state's order types (`state_code` in `core/orders/order_types.toml`).
+It differs by state, so `core/` does not seed it: each state's folder does, in
+its `configurations.toml` (`KL`, `GJ`, `PH`). Creating a request fails
+(`E02008`) until it is loaded:
+
+```sh
+python manage.py seed data/seed/kerala/configurations.toml          # Kerala
+python manage.py seed data/seed/gujarat/configurations.toml         # Gujarat
+python manage.py seed data/seed/punjab_haryana/configurations.toml  # Punjab & Haryana
+```
+
+Seeding is insert-only: an environment that already has the row keeps it, so
+change the code in admin (Configurations, `tenant` / `state_code`). A changed
+code starts a new number series; existing numbers keep the old one.
+
 ## A Punjab & Haryana deployment
 
 `punjab_haryana/` holds what a Punjab & Haryana deployment needs for advocate
 registration, court roles, scrutiny and case registration, on top of `core/`.
-Seed it **before** `core/`:
+The two load in either order:
 
 ```sh
-python manage.py seed data/seed/punjab_haryana/
 python manage.py seed data/seed/core/
+python manage.py seed data/seed/punjab_haryana/
 ```
 
-- `configurations.toml` — `tenant.state_code = "PH"`, so requests are
-  numbered `PH-REQ-00001` and the state's order types (`state_code = "PH"` in
-  `core/orders/order_types.toml`) are offered. `core/configurations.toml`
-  seeds the same key as `KL`, and seeding is insert-only, so whichever loads
-  first wins: on a database already seeded with `KL`, change the row in admin.
+- `configurations.toml` — `tenant.state_code = "PH"` (see "The state code").
 - `locations.toml` — India, Punjab, Haryana, Chandigarh and the Panchkula
   district, under the same codes as the pincode `states.toml` and
   `districts.toml`, which therefore load on top unchanged.
@@ -308,12 +319,12 @@ python manage.py seed data/seed/kerala/court_roles.toml data/seed/kerala/court_r
 Then assign the titles to staff in admin: the Scrutiny officer at the
 establishment, every other title at a courtroom on the person's list.
 
-The roles are deployment-wide, so a local stack seeds Kerala's next to
-`example/`, whose `ERN_NI_COURT` establishment and courtrooms they are then
-assigned at:
+The roles are deployment-wide, so a local stack seeds Kerala's, with its state
+code, next to `example/`, whose `ERN_NI_COURT` establishment and courtrooms
+the roles are then assigned at:
 
 ```sh
-python manage.py seed data/seed/example/ data/seed/kerala/court_roles.toml data/seed/kerala/court_role_actions.toml
+python manage.py seed data/seed/example/ data/seed/kerala/configurations.toml data/seed/kerala/court_roles.toml data/seed/kerala/court_role_actions.toml
 ```
 
 ### Where filed cases go

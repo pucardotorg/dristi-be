@@ -184,7 +184,7 @@ Endpoints: `GET /api/v1/dristi-requests/?request_number=...` · `GET /api/v1/dri
 
 | # | Given | When | Then |
 |---|-------|------|------|
-| 1 | `tenant.state_code` = `KL` seeded from `data/seed/core/configurations.toml` | the first request is created | 201 with `request_number` = `KL-REQ-00001`; the row is also searchable in `RequestAdmin` |
+| 1 | `tenant.state_code` = `KL` seeded from `data/seed/kerala/configurations.toml` | the first request is created | 201 with `request_number` = `KL-REQ-00001`; the row is also searchable in `RequestAdmin` |
 | 2 | a request rejected and resubmitted | re-read it | the number is unchanged across versions — only `version` moves |
 | 3 | two requests numbered `KL-REQ-00001/2` | a superuser edits `tenant.state_code` to `BR` in the configuration admin, then a third request is created | 201 with `BR-REQ-00001` — a changed code starts a new series under the new prefix; the existing `KL-REQ-*` numbers are untouched |
 | 4 | the requests from row 3 | `GET /dristi-requests/?request_number=kl-req-00001` as the requester | 200 with exactly that request — the filter is exact and case-insensitive, still scoped to the caller's own requests |
