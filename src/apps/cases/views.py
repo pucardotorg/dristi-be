@@ -187,7 +187,7 @@ class CaseListView(generics.ListAPIView):
         The cases the caller is involved in on the complainant's side
         (``access.involved_case_ids``): the ones they filed, the ones they are a
         complainant or POA holder on (by account, or by the mobile number the
-        filer entered for them once out of draft), and the ones they represent a
+        filer entered for them), and the ones they represent a
         complainant on. ``created_by=me`` keeps only the ones they filed.
         """
         params = self.request.query_params

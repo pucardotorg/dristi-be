@@ -37,8 +37,8 @@ class ListRow:
     ``my_role``: ``FILER``, ``ADVOCATE``, ``POA_HOLDER`` or ``COMPLAINANT``,
     the first that applies; ``None`` when none does.
     ``filing_side``: whether the caller may change the filing and move it on
-    (``access.filing_side``); false for a complainant or POA holder matched
-    only by the mobile number entered for them, who reads it.
+    (``access.filing_side``), which includes a complainant or POA holder
+    matched by the mobile number entered for them.
     ``signatures_done`` / ``signatures_total``: ``None`` while the case is a
     draft, before anyone is asked to sign.
     ``my_signature_owed``: the case is waiting for signatures and one of them

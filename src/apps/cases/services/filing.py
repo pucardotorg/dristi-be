@@ -85,7 +85,7 @@ from .services import (
     lock_case,
     touch,
 )
-from .signing import is_signer, signer_q
+from .signing import is_signer
 
 logger = logging.getLogger(__name__)
 
@@ -581,7 +581,6 @@ def validation_errors(case):
         holders_of.setdefault(mandate.represented_participant_id, []).append(
             mandate.poa_participant
         )
-    without_identity = set()
     for complainant in complainants:
         if not complainant.poa_given:
             continue
@@ -596,14 +595,17 @@ def validation_errors(case):
                 "documents.POA_DOCUMENT",
                 f"{label} has given a power of attorney but has no POA document.",
             )
-        # A holder acting for several complainants is reported once.
-        for holder in holders_of.get(complainant.id, []):
-            if holder.id not in with_identity and holder.id not in without_identity:
-                without_identity.add(holder.id)
-                error(
-                    "documents.IDENTITY_PROOF",
-                    f"POA holder #{holder.ordinal} has no identity proof.",
-                )
+    # Every active POA holder who acts for someone through an active mandate
+    # needs their ID card (DCM-10), whatever ``poa_given`` says: a holder added
+    # without it, or acting for an institution (which has none), signs too. A
+    # holder acting for several parties is reported once, in participant order.
+    holders = {holder.id: holder for party in holders_of.values() for holder in party}
+    for holder in sorted(holders.values(), key=lambda h: (h.ordinal, str(h.id))):
+        if holder.id not in with_identity:
+            error(
+                "documents.IDENTITY_PROOF",
+                f"POA holder #{holder.ordinal} has no identity proof.",
+            )
     scan_types = set(EVIDENCE_SCAN_TYPES.values())
     for document_type in config.required_document_types:
         # An evidence item's scan is asked for on the item, below.
@@ -832,11 +834,12 @@ def record_signature(case_id, case_participant_id, user, signature_document_id):
     Every signer signs the same complaint PDF, each on top of the previous
     signer's copy: the transaction must have signed the open signing package's
     current file, which then becomes the newly signed one. The last signature
-    completes the package. Anyone on the filing side may record it, and so
-    may the signer themselves (``_case_to_record_on``).
+    completes the package. Anyone on the filing side may record it, the
+    signer among them (``access.filing_side``); whose e-sign made it is
+    checked (``_check_signature``).
     """
     with transaction.atomic():
-        case = lock_case(_case_to_record_on(case_id, case_participant_id, user))
+        case = lock_case(require_case_editor(case_id, user, editable=False))
         participant = (
             CaseParticipant.objects.active().filter(pk=case_participant_id, case=case).first()
         )
@@ -907,31 +910,6 @@ def record_signature(case_id, case_participant_id, user, signature_document_id):
             enter_payment(case, user)
     participant.signed_at = esign.completed_at
     return participant
-
-
-def _case_to_record_on(case_id, case_participant_id, user):
-    """Return the case ``user`` may record ``case_participant_id``'s signature on, or raise ``NotFound``.
-
-    The filing side records any signer's signature. A signer not on it -- a
-    complainant or POA holder with no account yet, signing from the account of
-    the mobile number entered for them (``signing.signer_q``, efiling §18) --
-    records only their own: the participant must be one they sign as. Whose
-    e-sign made the signature is still checked (``_check_signature``), so
-    either way only the participant's own signature is accepted.
-    """
-    try:
-        return require_case_editor(case_id, user, editable=False)
-    except NotFound:
-        pass
-    own = (
-        CaseParticipant.objects.active()
-        .filter(pk=case_participant_id, case_id=case_id, role__in=SIGNING_ROLES)
-        .filter(signer_q(user))
-    )
-    case = Case.objects.filter(pk=case_id).exclude(status=CaseStatus.DELETED).first()
-    if case is None or not own.exists():
-        raise NotFound("Case not found.")
-    return case
 
 
 def return_to_draft(case_id, user, reason):

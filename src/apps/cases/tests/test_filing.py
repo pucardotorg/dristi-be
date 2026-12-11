@@ -939,6 +939,7 @@ class TestValidate:
             format="json",
         )
         assert response.status_code == 201, response.json()
+        upload_identity_proof(client, draft, pdf, response.json())
 
         assert fields_of(validate(client, draft)) == {"documents.POA_DOCUMENT"}
 
@@ -1734,8 +1735,11 @@ class TestInstitutionsAndAccusedContacts:
 class TestPoaHoldersAndNumbers:
     """A POA holder's own details (PRD LIT-11, LIT-13), and a complainant's own number (LIT-3)."""
 
-    def add_poa_holder(self, client, draft, pdf, complainant, **body):
-        """Add a POA holder for ``complainant``, with the POA document filed; return the holder."""
+    def add_poa_holder(self, client, draft, pdf, complainant, identity=True, **body):
+        """Add a POA holder for ``complainant``, with the POA document filed; return the holder.
+
+        With ``identity``, the holder's ID card is filed too.
+        """
         response = add_poa_holder(client, draft, [complainant["case_participant_id"]], **body)
         assert response.status_code == 201, response.json()
         document = upload(
@@ -1746,6 +1750,8 @@ class TestPoaHoldersAndNumbers:
             case_participant_id=complainant["case_participant_id"],
         )
         assert document.status_code == 201, document.json()
+        if identity:
+            upload_identity_proof(client, draft, pdf, response.json())
         return response.json()
 
     def add_second_complainant(self, client, draft, pdf, mobile_number, **body):
@@ -1834,7 +1840,9 @@ class TestPoaHoldersAndNumbers:
     def test_an_id_card_of_another_party_is_not_the_holders(self, client, draft, pdf):
         complainant = make_complete_case(client, draft, pdf)
         self.answer_poa(client, complainant)
-        self.add_poa_holder(client, draft, pdf, complainant, mobile_numbers=[POA_MOBILE])
+        self.add_poa_holder(
+            client, draft, pdf, complainant, identity=False, mobile_numbers=[POA_MOBILE]
+        )
 
         # The complainant's own ID card is already filed.
         assert validate(client, draft)["errors"] == [
@@ -1874,18 +1882,50 @@ class TestPoaHoldersAndNumbers:
             }
         ]
 
-    def test_a_holder_with_no_answer_given_is_not_asked_for_an_id_card(self, client, draft, pdf):
+    @pytest.mark.parametrize("given", [None, False], ids=["not answered", "not given"])
+    def test_a_holder_is_asked_for_an_id_card_whatever_the_answer(self, client, draft, pdf, given):
         complainant = make_complete_case(client, draft, pdf)
+        if given is not None:
+            self.answer_poa(client, complainant, given=given)
 
-        self.add_poa_holder(client, draft, pdf, complainant, mobile_numbers=[POA_MOBILE])
+        holder = self.add_poa_holder(
+            client, draft, pdf, complainant, identity=False, mobile_numbers=[POA_MOBILE]
+        )
 
+        assert validate(client, draft)["errors"] == [
+            {
+                "field": "documents.IDENTITY_PROOF",
+                "message": "POA holder #1 has no identity proof.",
+            }
+        ]
+        upload_identity_proof(client, draft, pdf, holder)
         assert validate(client, draft)["is_valid"] is True
+
+    def test_a_holder_who_acts_for_no_one_is_not_asked_for_an_id_card(self, client, draft, pdf):
+        complainant = make_complete_case(client, draft, pdf)
+        holder = self.add_poa_holder(
+            client, draft, pdf, complainant, identity=False, mobile_numbers=[POA_MOBILE]
+        )
+
+        for mandate_id in holder["poa_mandate_ids"]:
+            assert client.delete(item_url("poa-mandate-detail", mandate_id)).status_code == 204
+
+        assert "documents.IDENTITY_PROOF" not in fields_of(validate(client, draft))
+
+    def test_a_removed_holder_is_not_asked_for_an_id_card(self, client, draft, pdf):
+        complainant = make_complete_case(client, draft, pdf)
+        holder = self.add_poa_holder(
+            client, draft, pdf, complainant, identity=False, mobile_numbers=[POA_MOBILE]
+        )
+
+        CaseParticipant.objects.filter(pk=holder["case_participant_id"]).update(is_active=False)
+
+        assert "documents.IDENTITY_PROOF" not in fields_of(validate(client, draft))
 
     def test_a_revoked_poa_leaves_the_answer_unmet(self, client, draft, pdf):
         complainant = make_complete_case(client, draft, pdf)
         self.answer_poa(client, complainant)
         holder = self.add_poa_holder(client, draft, pdf, complainant, mobile_numbers=[POA_MOBILE])
-        upload_identity_proof(client, draft, pdf, holder)
         assert validate(client, draft)["is_valid"] is True
 
         for mandate_id in holder["poa_mandate_ids"]:
@@ -2042,6 +2082,8 @@ class TestPoaHoldersAndNumbers:
         holder = add_poa_holder(client, draft, [first["case_participant_id"]], person=None, **filer)
         assert holder.status_code == 201, holder.json()
         upload(client, draft, pdf, "POA_DOCUMENT", case_participant_id=first["case_participant_id"])
+        # Each role files its own ID card, as each complainant does.
+        upload_identity_proof(client, draft, pdf, holder.json())
 
         assert holder.json()["person_id"] == second.json()["person_id"]
         # The filer's account holds no age; each role states it.
@@ -2294,6 +2336,34 @@ class TestEditingBeforeFiling:
         assert response.status_code == 404
         assert Case.objects.get(pk=draft).status == CaseStatus.PENDING_SIGN
 
+    def test_a_party_without_an_account_returns_it_to_draft_and_edits_it(
+        self, client_for, make_user, draft, signed
+    ):
+        """Matched by the number entered for them, until OTP links their account."""
+        Person.objects.filter(pk=signed["person_id"]).update(user=None)
+        party = make_user()
+        party.mobile_number = MOBILE  # the complainant's number on the case
+        party.save(update_fields=["mobile_number"])
+        as_party = client_for(party)
+
+        to_draft = reverse("case-return-to-draft", args=[draft])
+        assert as_party.post(to_draft, {"reason": "Fix it."}, format="json").status_code == 200
+
+        assert Case.objects.get(pk=draft).status == CaseStatus.DRAFT_IN_PROGRESS
+        assert as_party.get(reverse("case-detail", args=[draft])).status_code == 200
+        assert put_affidavit(as_party, draft, "<p>Changed.</p>").status_code == 200
+        assert submit(as_party, draft, "signing").status_code == 200
+
+    def test_an_unrelated_user_does_not_return_it_to_draft(
+        self, client_for, other_user, draft, signed
+    ):
+        to_draft = reverse("case-return-to-draft", args=[draft])
+
+        response = client_for(other_user).post(to_draft, {"reason": "No."}, format="json")
+
+        assert response.status_code == 404
+        assert Case.objects.get(pk=draft).status == CaseStatus.PENDING_SIGN
+
 
 class TestSign:
     @pytest.fixture
@@ -2432,7 +2502,7 @@ class TestSign:
     def test_a_party_without_an_account_records_no_one_elses_signature(
         self, client_for, make_user, draft, pending
     ):
-        """Matched by mobile to one complainant, they cannot record another signer's signature."""
+        """Matched by mobile to one complainant, their own e-sign is not another signer's."""
         Person.objects.filter(pk=pending["person_id"]).update(user=None)
         other = CaseParticipant.objects.create(
             case_id=draft,
@@ -2447,7 +2517,9 @@ class TestSign:
 
         response = sign(client_for(party), draft, other.pk, signed_document(party, draft))
 
-        assert response.status_code == 404
+        assert response.status_code == 400
+        assert error_codes(response) == {"signature_document_id": ["E07027"]}
+        assert CaseParticipant.objects.get(pk=other.pk).has_signed is False
 
     def test_an_unrelated_user_records_nothing(self, client_for, other_user, draft, pending):
         response = sign(

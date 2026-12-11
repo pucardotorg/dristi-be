@@ -369,10 +369,17 @@ class TestCasesTheCallerIsInvolvedIn:
 
         assert listed_ids(client) == [str(case.pk)]
 
-    def test_one_entered_by_mobile_does_not_see_a_draft(self, client, user, case):
+    def test_one_entered_by_mobile_sees_a_draft(self, client, user, case):
         case.status = CaseStatus.DRAFT_IN_PROGRESS
         case.save()
         add_mobile(add_party(case, ParticipantRole.COMPLAINANT, "Rajesh"), user.mobile_number)
+
+        assert listed_ids(client) == [str(case.pk)]
+        assert client.get(reverse("case-detail", args=[case.pk])).status_code == 200
+
+    def test_one_entered_by_mobile_does_not_see_a_deleted_case(self, client, user, case):
+        add_mobile(add_party(case, ParticipantRole.COMPLAINANT, "Rajesh"), user.mobile_number)
+        Case.objects.filter(pk=case.pk).update(status=CaseStatus.DELETED)
 
         assert listed_ids(client) == []
         assert client.get(reverse("case-detail", args=[case.pk])).status_code == 404
@@ -422,14 +429,24 @@ class TestCasesTheCallerIsInvolvedIn:
         assert listed_ids(client, status="PENDING_SIGN") == [str(case.pk)]
         assert listed_ids(client, status="PENDING_PAYMENT") == []
 
-    def test_one_entered_by_mobile_can_open_it_but_not_change_it(self, client, user, case):
+    def test_one_entered_by_mobile_opens_and_changes_it(self, client, user, case):
         add_mobile(add_party(case, ParticipantRole.COMPLAINANT, "Rajesh"), user.mobile_number)
 
         assert client.get(reverse("case-detail", args=[case.pk])).status_code == 200
-        response = client.post(
-            reverse("case-return-to-draft", args=[case.pk]), {"reason": "x"}, format="json"
+        to_draft = reverse("case-return-to-draft", args=[case.pk])
+        assert client.post(to_draft, {"reason": "x"}, format="json").status_code == 200
+        response = client.put(
+            reverse("case-affidavit", args=[case.pk]),
+            {"affidavit": "<p>Changed.</p>"},
+            format="json",
         )
-        assert response.status_code == 404
+        assert response.status_code == 200
+
+    def test_an_accused_entered_by_mobile_changes_nothing(self, client, user, case):
+        add_mobile(add_party(case, ParticipantRole.ACCUSED, "Suresh"), user.mobile_number)
+
+        to_draft = reverse("case-return-to-draft", args=[case.pk])
+        assert client.post(to_draft, {"reason": "x"}, format="json").status_code == 404
 
     def test_list_query_count_does_not_grow_with_cases(
         self, client, user, other_user, django_assert_max_num_queries
@@ -516,12 +533,12 @@ class TestListRowsSayWhereTheCallerStands:
         assert (row["my_role"], row["filing_side"]) == (role.value, True)
         assert row["my_signature_owed"] is True
 
-    def test_a_party_matched_by_mobile_only_reads(self, client, user, case):
+    def test_a_party_matched_by_mobile_is_on_the_filing_side(self, client, user, case):
         add_mobile(add_party(case, ParticipantRole.COMPLAINANT, "Rajesh"), user.mobile_number)
 
         row = listed(client, case)
 
-        assert (row["my_role"], row["filing_side"]) == ("COMPLAINANT", False)
+        assert (row["my_role"], row["filing_side"]) == ("COMPLAINANT", True)
         assert row["my_signature_owed"] is True
 
     def test_a_poa_holder_who_is_also_a_complainant_is_listed_as_poa_holder(
