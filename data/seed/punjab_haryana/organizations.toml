@@ -1,0 +1,40 @@
+# The Punjab & Haryana court hierarchy (court-roles.md RLE-00, spec 0029 #2).
+# One court establishment per state deployment in this version: the Special
+# NI Act Court, Panchkula (case-numbers.md §3, CNR prefix HRPK03). Add more
+# courtrooms under PKL_NI_COURT in admin.
+
+[seed]
+model = "organizations.Organization"
+
+[[rows]]
+code = "PH_HC"
+organization_type = "high_court"
+name = "High Court of Punjab and Haryana"
+short_name = "P&H HC"
+jurisdictions = ["IN_PUNJAB", "IN_HARYANA", "IN_CHANDIGARH"]
+
+[[rows]]
+code = "PKL_DC"
+organization_type = "district_court"
+name = "District Court, Panchkula"
+short_name = "DC Panchkula"
+parent = "PH_HC"
+jurisdictions = ["IN_HARYANA_PANCHKULA"]
+
+[[rows]]
+code = "PKL_NI_COURT"
+organization_type = "magistrate_court"
+name = "Special NI Act Court, Panchkula"
+short_name = "NI Court PKL"
+parent = "PKL_DC"
+court_level = "ESTABLISHMENT"
+jurisdictions = ["IN_HARYANA_PANCHKULA"]
+
+[[rows]]
+code = "PKL_NI_COURT_CR1"
+organization_type = "magistrate_court"
+name = "Courtroom 1, Special NI Act Court, Panchkula"
+short_name = "NI Court PKL CR1"
+parent = "PKL_NI_COURT"
+court_level = "COURTROOM"
+jurisdictions = ["IN_HARYANA_PANCHKULA"]

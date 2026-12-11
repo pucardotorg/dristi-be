@@ -1,0 +1,31 @@
+# Where filed cases go (spec 0024 #2.5): every Punjab & Haryana case goes to
+# the one establishment, the Special NI Act Court, Panchkula (RLE-00). It names
+# the establishment by code, which is the same in every environment, and reads
+# no input.
+
+[seed]
+model = "core.BusinessRule"
+
+[[rows]]
+code = "SCRUTINY_ROUTING_PUNJAB_HARYANA"
+name = "Scrutiny routing (Punjab & Haryana)"
+description = "Names the court establishment every filed case goes to for scrutiny (spec 0024 #2.5)."
+engine = "rule_engine"
+rule_expression = '{"establishment": "PKL_NI_COURT"}'
+
+[rows.rule_input_schema]
+type = "object"
+required = ["case_type", "filed_on"]
+additionalProperties = false
+
+[rows.rule_input_schema.properties]
+case_type = { type = "string", minLength = 1 }
+filed_on = { type = "string", format = "date" }
+
+[rows.rule_output_schema]
+type = "object"
+required = ["establishment"]
+additionalProperties = false
+
+[rows.rule_output_schema.properties]
+establishment = { type = "string", minLength = 1 }

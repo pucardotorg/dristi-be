@@ -1,0 +1,16 @@
+# The state code for a Gujarat deployment (spec 0010): it prefixes request
+# numbers (GJ-REQ-00001) and picks the state's order types
+# (core/orders/order_types.toml, state_code = "GJ").
+#
+# Each state seeds its own code; core/ seeds none, so a deployment that has not
+# seeded its state folder refuses to create requests (E02008). Seeding is
+# insert-only: change the code in admin afterwards.
+
+[seed]
+model = "core.Configuration"
+
+[[rows]]
+config_set = "tenant"
+config_key = "state_code"
+config_value = "GJ"
+description = "Two- or three-letter state code that prefixes human-readable numbers, e.g. GJ-REQ-00001. Changing it starts a new number series; existing numbers keep the old code."

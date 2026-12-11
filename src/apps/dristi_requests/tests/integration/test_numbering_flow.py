@@ -1,6 +1,6 @@
 """Request numbers follow the seeded tenant.state_code (spec 0010 §1.1).
 
-The module seeds ``data/seed/core/configurations.toml`` once (the production
+The module seeds ``data/seed/kerala/configurations.toml`` once (the production
 TOML must parse and resolve), so the app-wide ``state_code`` fixture is
 shadowed here: the seeded row is committed, and a per-test row would clash
 on the unique ``(config_set, config_key)``.
@@ -12,11 +12,11 @@ from django.urls import reverse
 from apps.core.models import Configuration
 from apps.dristi_requests.models import Request
 
-from .conftest import CORE_SEED, read_seed_rows, submit
+from .conftest import KERALA_SEED, read_seed_rows, submit
 
 pytestmark = pytest.mark.django_db
 
-SEEDED = read_seed_rows("core.Configuration", CORE_SEED)
+SEEDED = read_seed_rows("core.Configuration", KERALA_SEED)
 STATE_CODE_ROW = next(
     row for row in SEEDED if row["config_set"] == "tenant" and row["config_key"] == "state_code"
 )
@@ -32,7 +32,7 @@ def state_code():
 def test_the_seeded_configuration_prefixes_the_first_request(
     auth_client, requester, approver_one, simple_type, admin_client, seeded_configuration
 ):
-    """The production TOML seeds tenant.state_code=KL; the first request is KL-REQ-00001."""
+    """Kerala's TOML seeds tenant.state_code=KL; the first request is KL-REQ-00001."""
     configured = Configuration.objects.get(config_set="tenant", config_key="state_code")
     assert configured.config_value == STATE_CODE_ROW["config_value"] == "KL"
 
