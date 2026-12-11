@@ -475,6 +475,13 @@ NATURE_OF_DEBT_OTHER_ERROR = errors.FIELD_NOT_APPLICABLE.example(
     field="evidence_info.nature_of_debt_other",
     message="Only when the nature of debt is Other liability.",
 )
+# A demand notice whose service date moves the derived cause of action past the
+# complaint filing date.
+DERIVED_DETAILS_ERROR = errors.DERIVED_DETAILS_CONFLICT.example(
+    "With this change, cause_of_action_date would be 2024-03-12: "
+    "The complaint filing date cannot be before the cause of action date.",
+    field="evidence_info",
+)
 
 
 @extend_schema_view(
@@ -514,6 +521,7 @@ class CaseEvidenceListView(generics.ListAPIView):
                 *SCAN_LINK_ERRORS,
                 errors.CASE_NOT_EDITABLE,
                 errors.FIELD_NOT_OPEN_FOR_CORRECTION,
+                DERIVED_DETAILS_ERROR,
             ),
         },
     )
@@ -541,6 +549,7 @@ class CaseEvidenceDetailView(APIView):
                 *SCAN_LINK_ERRORS,
                 errors.CASE_NOT_EDITABLE,
                 errors.FIELD_NOT_OPEN_FOR_CORRECTION,
+                DERIVED_DETAILS_ERROR,
             ),
         },
     )
@@ -556,7 +565,14 @@ class CaseEvidenceDetailView(APIView):
         tags=TAGS,
         responses={
             204: None,
-            **error_responses(errors.CASE_NOT_EDITABLE, errors.FIELD_NOT_OPEN_FOR_CORRECTION),
+            **error_responses(
+                errors.CASE_NOT_EDITABLE,
+                errors.FIELD_NOT_OPEN_FOR_CORRECTION,
+                errors.DERIVED_DETAILS_CONFLICT.example(
+                    "With this change, cause_of_action_date would be 2024-03-12: "
+                    "The complaint filing date cannot be before the cause of action date."
+                ),
+            ),
         },
     )
     def delete(self, request, case_id, case_evidence_id):

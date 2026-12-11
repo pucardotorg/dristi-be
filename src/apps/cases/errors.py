@@ -87,6 +87,12 @@ SIGNED_BEFORE_SUBMISSION = define(
 FIELD_NOT_OPEN_FOR_CORRECTION = define(
     "E07029", "This part of the filing is not open for correction.", status=409
 )
+# An evidence write whose derived details (the cause of action, from the demand
+# notices) the details section would refuse, such as a cause of action after
+# the complaint filing date. The message names the derived value and the rule.
+DERIVED_DETAILS_CONFLICT = define(
+    "E07051", "This change would make the case details contradict each other.", status=409
+)
 
 # Document links (spec 0021 §3, §5)
 # A cheque's scan must be a bounced cheque, a proof of dispatch must belong to

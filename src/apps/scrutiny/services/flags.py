@@ -171,6 +171,8 @@ def edit(case_id, flag_id, actor, *, note=None, reason_code=None):
 def withdraw(case_id, flag_id, actor):
     """Withdraw a draft, with the dates it marked that the officer did not edit (#3.3).
 
+    A date the officer edited stays as a flag of its own: it no longer points
+    at the withdrawn source, so it counts as an item and needs its own answer.
     A linked field flag or document issue stays (*"Flag removed. The document
     issue … stays."*).
     """
@@ -178,8 +180,11 @@ def withdraw(case_id, flag_id, actor):
         flag = _draft_for_update(case_id, flag_id, actor)
         flag.status = FlagStatus.WITHDRAWN
         flag.save()
-        for child in flag.auto_marked_flags.filter(status=FlagStatus.DRAFT, note=auto_note(flag)):
-            child.status = FlagStatus.WITHDRAWN
+        for child in flag.auto_marked_flags.filter(status=FlagStatus.DRAFT):
+            if child.note == auto_note(flag):
+                child.status = FlagStatus.WITHDRAWN
+            else:
+                child.auto_marked_by = None
             child.save()
     return flag
 

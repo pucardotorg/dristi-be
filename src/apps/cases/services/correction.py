@@ -57,6 +57,21 @@ def mark_changed(case):
         row.save(update_fields=["additional_details", "updated_at"])
 
 
+def require(case, refs):
+    """Add ``refs`` to the fields the filer must answer, and so may write, in this correction."""
+    if case.status != CaseStatus.PENDING_CORRECTION or not refs:
+        return
+    row = _detail_row(case)
+    scope = row.additional_details.get(SCOPE_KEY)
+    if scope is None:
+        return
+    required = scope.setdefault("required", [])
+    missing = [ref for ref in refs if ref not in required]
+    if missing:
+        required.extend(missing)
+        row.save(update_fields=["additional_details", "updated_at"])
+
+
 def _open_document(case, document_id):
     """Add ``document_id`` to the documents the scope opens."""
     row = _detail_row(case)
@@ -96,9 +111,27 @@ def changes(case, part, old, new, *, index=None, field=""):
     for key in sorted(old.keys() | new.keys()):
         if old.get(key) == new.get(key):
             continue
+        name = f"{field}.{key}" if field else key
+        # A list of records whose values are fields of their own
+        # (``other_complaints.court``): each changes as the list of its values.
+        columns = {
+            mapped[len(key) + 1 :]: field_id
+            for (mapped_part, mapped), field_id in field_ids.items()
+            if mapped_part == part and mapped.startswith(f"{key}.")
+        }
+        if columns:
+            was, now = old.get(key) or [], new.get(key) or []
+            split = [
+                Change(field_id, name, column_was, column_now)
+                for column, field_id in sorted(columns.items())
+                if (column_was := [item.get(column) for item in was])
+                != (column_now := [item.get(column) for item in now])
+            ]
+            found.extend(split or [Change(None, name, old.get(key), new.get(key))])
+            continue
         field_id = field_ids.get((part, key))
         ref = field_id if field_id is None or index is None else f"{field_id}[{index}]"
-        found.append(Change(ref, f"{field}.{key}" if field else key, old.get(key), new.get(key)))
+        found.append(Change(ref, name, old.get(key), new.get(key)))
     return found
 
 
@@ -118,9 +151,10 @@ def check_write(case, actor, part, changed=(), *, whole=False, field=None, recor
     if case.status != CaseStatus.PENDING_CORRECTION or not (whole or changed):
         return
     scope = get_scope(case) or {}
-    section = get_config(case.case_type).correction_sections.get(part)
+    config = get_config(case.case_type)
+    section = config.correction_sections.get(part)
     if scope.get("mode") != ALL and section not in scope.get("sections", ()):
-        open_refs = {*scope.get("fields", ()), *scope.get("required", ())}
+        open_refs = _open_refs(config, scope)
         open_records = set(scope.get("records", ()))
         if whole:
             if not (
@@ -147,6 +181,38 @@ def check_write(case, actor, part, changed=(), *, whole=False, field=None, recor
             new=change.new,
             actor=actor,
             records=tuple(records),
+        )
+
+
+def _open_refs(config, scope):
+    """Return the field refs ``scope`` opens, with the rest of each one's group (``correction_groups``)."""
+    refs = {*scope.get("fields", ()), *scope.get("required", ())}
+    for group in config.correction_groups:
+        for ref in list(refs):
+            field_id, bracket, index = ref.partition("[")
+            if field_id in group:
+                refs.update(f"{member}{bracket}{index}" for member in group)
+    return refs
+
+
+def record_derived(case, actor, changed):
+    """Announce values the case derived from the filer's write, such as the cause of action.
+
+    The filer did not write them, so the scope does not limit them; each is
+    announced on its own field only, never answering a section flag.
+    """
+    if case.status != CaseStatus.PENDING_CORRECTION:
+        return
+    for change in changed:
+        signals.case_field_changed.send(
+            sender=Case,
+            case_id=case.pk,
+            field_ref=change.ref,
+            section=None,
+            old=change.old,
+            new=change.new,
+            actor=actor,
+            records=(),
         )
 
 

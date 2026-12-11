@@ -451,13 +451,18 @@ JURISDICTION = {
     "payee_bank_branch": "Kochi",
     "payee_bank_police_station": "Ernakulam Central",
     "other_complaints_pending": False,
-    "cause_of_action_date": "2024-02-21",
     "complaint_filing_date": "2024-03-05",
 }
 
 
 def put_section(client, case_id, section, data):
     return client.put(reverse("case-details-section", args=[case_id, section]), data, format="json")
+
+
+def serve_notice(client, case_id):
+    """Add a demand notice delivered on 2024-02-05, so the cause of action is 2024-02-21."""
+    info = {**DEMAND_NOTICE_INFO, "delivery_date": "2024-02-05"}
+    assert add_evidence(client, case_id, "LEGAL_DEMAND_NOTICE", info).status_code == 201
 
 
 def validation_messages(client, case_id, field):
@@ -521,7 +526,6 @@ class TestDetails:
                 {
                     "cheque_deposited_by_payee": True,
                     "payee_bank_police_station": "Ernakulam Central",
-                    "cause_of_action_date": "2024-02-21",
                     "complaint_filing_date": "2024-03-05",
                 },
                 ["payee_ifsc_code", "payee_bank_name", "payee_bank_branch"],
@@ -541,7 +545,6 @@ class TestDetails:
                 "jurisdiction_limitation",
                 {
                     "cheque_deposited_by_payee": False,
-                    "cause_of_action_date": "2024-02-21",
                     "complaint_filing_date": "2024-03-05",
                 },
                 ["drawer_bank_police_station"],
@@ -558,7 +561,7 @@ class TestDetails:
             (
                 "jurisdiction_limitation",
                 {},
-                ["cheque_deposited_by_payee", "other_complaints_pending", "cause_of_action_date"],
+                ["cheque_deposited_by_payee", "other_complaints_pending", "complaint_filing_date"],
             ),
             ("adr_other_prayer", {"final_relief": "Convict"}, ["adr_preference", "interim_relief"]),
             ("adr_other_prayer", {"adr_preference": "YES"}, ["interim_relief", "final_relief"]),
@@ -579,7 +582,6 @@ class TestDetails:
         data = {
             "cheque_deposited_by_payee": False,
             "drawer_bank_police_station": "Ernakulam Central",
-            "cause_of_action_date": "2024-02-21",
             "complaint_filing_date": "2024-03-05",
         }
 
@@ -628,6 +630,7 @@ class TestDetails:
         assert message in validation_messages(client, draft, "details.jurisdiction_limitation")
 
     def test_condonation_reason_required_when_filed_past_the_limitation_period(self, client, draft):
+        serve_notice(client, draft)
         # A day past one month after the cause of action (2024-02-21).
         data = {**JURISDICTION, "complaint_filing_date": "2024-03-22"}
 
@@ -653,13 +656,53 @@ class TestDetails:
         assert Case.objects.count() == 0
 
     def test_complaint_cannot_be_filed_before_the_cause_of_action(self, client, draft):
+        serve_notice(client, draft)
         data = {**JURISDICTION, "complaint_filing_date": "2024-02-20"}
 
         response = put_section(client, draft, "jurisdiction_limitation", data)
 
         assert response.status_code == 400
         assert error_codes(response) == {"data.complaint_filing_date": ["E00001"]}
-        assert Case.objects.count() == 0
+        assert ChequeBounceCase.objects.get(case_id=draft).jurisdiction_limitation == {}
+
+    def test_the_cause_of_action_is_set_from_the_notice(self, client, draft):
+        serve_notice(client, draft)
+        # Whatever the filer sends for it is replaced (PRD JUR-9: auto, uneditable).
+        data = {**JURISDICTION, "cause_of_action_date": "2030-01-01"}
+
+        response = put_section(client, draft, "jurisdiction_limitation", data)
+
+        assert response.status_code == 200
+        assert response.json()["data"] == {**JURISDICTION, "cause_of_action_date": "2024-02-21"}
+
+    def test_the_cause_of_action_follows_the_notice(self, client, draft):
+        put_section(client, draft, "jurisdiction_limitation", JURISDICTION)
+        info = {**DEMAND_NOTICE_INFO, "delivery_date": "2024-02-05"}
+        notice = item_url(
+            "case-evidence-detail",
+            add_evidence(client, draft, "LEGAL_DEMAND_NOTICE", info).json()["case_evidence_id"],
+        )
+
+        def cause_of_action():
+            section = ChequeBounceCase.objects.get(case_id=draft).jurisdiction_limitation
+            return section.get("cause_of_action_date")
+
+        assert cause_of_action() == "2024-02-21"
+        info["delivery_date"] = "2024-02-09"
+        client.patch(notice, {"evidence_info": info}, format="json")
+        assert cause_of_action() == "2024-02-25"
+        # Returned undelivered: served on its return date.
+        del info["delivery_date"]
+        info.update(is_delivered=False, return_date="2024-02-07", non_delivery_reason="REFUSED")
+        client.patch(notice, {"evidence_info": info}, format="json")
+        assert cause_of_action() == "2024-02-23"
+        client.delete(notice)
+        assert cause_of_action() is None
+
+    def test_a_section_not_yet_saved_gets_no_cause_of_action(self, client, draft):
+        serve_notice(client, draft)
+
+        assert ChequeBounceCase.objects.get(case_id=draft).jurisdiction_limitation == {}
 
     @pytest.mark.parametrize(
         "complaint_filing_date",
@@ -671,9 +714,11 @@ class TestDetails:
     def test_condonation_reason_not_needed_within_the_limitation_period(
         self, client, draft, complaint_filing_date
     ):
+        serve_notice(client, draft)
         data = {**JURISDICTION, "complaint_filing_date": complaint_filing_date}
 
         assert put_section(client, draft, "jurisdiction_limitation", data).status_code == 200
+        assert validation_messages(client, draft, "details.jurisdiction_limitation") == []
 
     @pytest.mark.parametrize("adr_preference", ["YES", "NO", "MAYBE"])
     def test_adr_other_prayer_round_trip(self, client, draft, adr_preference):
@@ -695,17 +740,13 @@ class TestDetails:
             "payee_ifsc_code": "",
             "payee_bank_name": "",
             "other_complaints": [{"court": "", "case_number": "CC/1/2024"}],
-            "cause_of_action_date": "2024-02-20",
             "complaint_filing_date": "",
         }
 
         response = put_section(client, draft, "jurisdiction_limitation", data)
 
         assert response.status_code == 200, response.json()
-        saved = {
-            "other_complaints": [{"case_number": "CC/1/2024"}],
-            "cause_of_action_date": "2024-02-20",
-        }
+        saved = {"other_complaints": [{"case_number": "CC/1/2024"}]}
         assert response.json()["data"] == saved
         details = client.get(reverse("case-details", args=[draft])).json()
         assert details["jurisdiction_limitation"] == saved
@@ -713,6 +754,7 @@ class TestDetails:
         assert any("'complaint_filing_date' is a required property" in m for m in messages)
 
     def test_an_empty_condonation_reason_is_asked_for_by_validate(self, client, draft):
+        serve_notice(client, draft)
         data = {**JURISDICTION, "complaint_filing_date": "2024-03-22", "condonation_reason": ""}
 
         assert put_section(client, draft, "jurisdiction_limitation", data).status_code == 200
