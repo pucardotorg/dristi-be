@@ -1198,6 +1198,17 @@ later, is reported by the completeness check only, on
 this section: "cause_of_action_date: The cause of action date must be 16 days
 after the service of demand notice #1 on 2024-02-05: 2024-02-21."
 
+Once the section is saved, the server derives `cause_of_action_date` from the
+notices and stores it again on every evidence write that can change it. An
+evidence write (add, change or remove) whose derived date the section would
+refuse is refused with `409 Conflict` and `E07051`, on `evidence_info`, and
+nothing is saved. For example, a later delivery date that puts the cause of
+action after `complaint_filing_date` is refused: "With this change,
+cause_of_action_date would be 2024-03-12: The complaint filing date cannot be
+before the cause of action date." In correction, a derived date that makes the
+filing late adds the delay fields (`JUR-11`, `JUR-12`) to the scope's
+`required`, so the filer can write `condonation_reason` (§7).
+
 `other_complaints_pending` records whether another Section 138 complaint is
 pending between the same parties.
 
@@ -1579,7 +1590,7 @@ Draft creation sets `status = 'DRAFT_IN_PROGRESS'`. Moving through the lifecycle
 
 **Correction.** A case the court sent back (`PENDING_CORRECTION`, spec 0024 #5) also takes writes, but only inside the correction scope stored on it by `services.correction.open_for_correction`. The case type maps each part of the filing to the court's section code (`correction_sections`: evidence type, details section, participant role, documents, advocates, the affidavit) and each value the court flags on its own to its field id (`correction_fields`: `CHEQUE.amount` → `CHQ-3`, indexed by record as `CHQ-3[0]`; `adr_other_prayer.interim_relief` → `PRY-2`; the affidavit, `PUT /cases/{id}/affidavit`, → `PRY-4` in section `AFF`). With `mode = ALL` everything is open. With `mode = MARKED`:
 
-- a value may change when its ref is in `fields` or `required`, or its section is in `sections`;
+- a value may change when its ref is in `fields` or `required`, or its section is in `sections`; a derived value that makes the filing late adds the delay fields to `required` (§5.3);
 - adding or removing an item, changing a party, or changing a value with no field id needs its whole section in `sections`; an item may also be added when one of its own values is in `fields` (a return memo the court flagged as missing, `CHQ-8[0]`);
 - a document may be replaced (§3.3a) when it is in `documents` or the documents section is open.
 
@@ -1618,6 +1629,7 @@ Anything else is refused with `409 Conflict` and `E07029`, on the request field 
 | `E07027` | 400 | The e-sign transaction's signer is not the participant's user account (§8). |
 | `E07028` | 400 | The e-signature was completed before the case last entered `PENDING_SIGN` (§8). |
 | `E07029` | 409 | The case is in correction and this write is outside the scope the court opened (§7). `field` names the part of the request outside it. |
+| `E07051` | 409 | An evidence write would make a derived detail break the section's rules, such as a cause of action after the complaint filing date (§5.3). Nothing is saved. |
 | `E07030` | 400 | A document's type does not fit what it is linked to: an evidence scan of another type (a proof of dispatch as a cheque's scan), or a document linked to evidence of the wrong type (§3, §5). |
 | `E07031` | 400 | This document type cannot be linked there (a cheque scan to a participant or to evidence: a scan is linked from its evidence; an "other document" to evidence). |
 | `E07032` | 400 | The linked evidence is not an active evidence item of this case. |

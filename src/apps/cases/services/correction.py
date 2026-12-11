@@ -57,6 +57,21 @@ def mark_changed(case):
         row.save(update_fields=["additional_details", "updated_at"])
 
 
+def require(case, refs):
+    """Add ``refs`` to the fields the filer must answer, and so may write, in this correction."""
+    if case.status != CaseStatus.PENDING_CORRECTION or not refs:
+        return
+    row = _detail_row(case)
+    scope = row.additional_details.get(SCOPE_KEY)
+    if scope is None:
+        return
+    required = scope.setdefault("required", [])
+    missing = [ref for ref in refs if ref not in required]
+    if missing:
+        required.extend(missing)
+        row.save(update_fields=["additional_details", "updated_at"])
+
+
 def _open_document(case, document_id):
     """Add ``document_id`` to the documents the scope opens."""
     row = _detail_row(case)

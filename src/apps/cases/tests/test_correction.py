@@ -576,6 +576,54 @@ class TestCauseOfAction:
         assert cause_of_action(filing["case"]) == "2024-02-21"
         assert [(kwargs["field_ref"], kwargs["section"]) for _, kwargs in sent] == [("JUR-9", None)]
 
+    def test_a_delivery_date_moving_it_past_the_filing_date_is_refused(self, client, filing):
+        notice = add_notice(client, filing["case"])
+        send_back(filing["case"], fields=["LDN-6[0]"])
+
+        # Served 2024-02-25: the cause of action would be 2024-03-12, after
+        # the filing on 2024-03-05, which the filer cannot correct here.
+        response = client.patch(
+            notice,
+            {"evidence_info": {**DEMAND_NOTICE_INFO, "delivery_date": "2024-02-25"}},
+            format="json",
+        )
+
+        assert (response.status_code, error_codes(response)) == (
+            409,
+            {"evidence_info": ["E07051"]},
+        )
+        assert "cause_of_action_date would be 2024-03-12" in response.json()["errors"][0]["message"]
+        # Nothing is saved: the write's transaction, and what scrutiny recorded in it, rolls back.
+        assert cause_of_action(filing["case"]) == "2024-02-21"
+        notice_info = CaseEvidence.objects.get(evidence_type="LEGAL_DEMAND_NOTICE").evidence_info
+        assert notice_info["delivery_date"] == "2024-02-05"
+        assert not scope_of(filing["case"]).get("changed")
+
+    def test_a_filing_made_late_opens_the_delay_prayer(self, client, filing, sent):
+        notice = add_notice(client, filing["case"])
+        send_back(filing["case"], fields=["LDN-2[0]", "LDN-6[0]"])
+        assert "required" not in scope_of(filing["case"])
+
+        # Served 2024-01-15: the cause of action is 2024-01-31, so the filing
+        # on 2024-03-05 is past the month and needs the delay prayer.
+        earlier = {
+            **DEMAND_NOTICE_INFO,
+            "dispatch_date": "2024-01-10",
+            "delivery_date": "2024-01-15",
+        }
+        response = client.patch(notice, {"evidence_info": earlier}, format="json")
+
+        assert response.status_code == 200, response.json()
+        assert scope_of(filing["case"])["required"] == ["JUR-11", "JUR-12"]
+        sent.clear()
+        response = client.put(
+            details_url(filing["case"], "jurisdiction_limitation"),
+            {**JURISDICTION, "condonation_reason": "The complainant was hospitalised."},
+            format="json",
+        )
+        assert response.status_code == 200, response.json()
+        assert [kwargs["field_ref"] for _, kwargs in sent] == ["JUR-12"]
+
 
 class TestOtherStates:
     def test_all_opens_everything(self, client, filing):

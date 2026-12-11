@@ -637,7 +637,7 @@ def add_evidence(case_or_draft_id, user, *, evidence_type, evidence_info, case_d
             updated_by=user,
         )
         validated_save(evidence, renamed=EVIDENCE_FIELD_NAMES)
-        _refresh_derived_details(case, user)
+        _refresh_derived_details(case, user, field="evidence_info")
     return evidence
 
 
@@ -690,7 +690,7 @@ def update_evidence(evidence, user, *, evidence_info=_UNSET, case_document_id=_U
         correction.check_write(case, user, evidence.evidence_type, changed)
         evidence.updated_by = user
         validated_save(evidence, update_fields=fields, renamed=EVIDENCE_FIELD_NAMES)
-        _refresh_derived_details(case, user)
+        _refresh_derived_details(case, user, field="evidence_info")
     return evidence
 
 
@@ -789,16 +789,22 @@ def save_details_section(case_or_draft_id, user, section, data):
     return case
 
 
-def _refresh_derived_details(case, user):
+def _refresh_derived_details(case, user, field=None):
     """Store the details the case derives from its evidence, such as the cause of action.
 
     Called in every evidence write's transaction, so a derived value is never
     stale. A section not saved yet stays empty: saving it sets the values.
-    A change in correction is announced (``correction.record_derived``).
+
+    A derived value the section's rules refuse, such as a cause of action after
+    the complaint filing date, refuses the evidence write with
+    ``DERIVED_DETAILS_CONFLICT`` on ``field``, as saving the section would.
+    A change in correction is announced (``correction.record_derived``), and
+    opens the values it makes the filing need (``correction_required``).
     """
     derived = _derived_details(case)
     if not derived:
         return
+    config = get_config(case.case_type)
     detail = _get_or_create_detail_row(case, user)
     fields = []
     for section, values in derived.items():
@@ -806,14 +812,37 @@ def _refresh_derived_details(case, user):
         new = _with_values(old, values)
         if not old or new == old:
             continue
+        _raise_derived_conflict(config, section, values, new, field)
         correction.record_derived(
             case, user, correction.changes(case, section, old, new, field="data")
         )
+        require = config.correction_required.get(section)
+        if require:
+            correction.require(case, require(new))
         setattr(detail, section, new)
         fields.append(section)
     if fields:
         detail.updated_by = user
         detail.save(update_fields=[*fields, "updated_by", "updated_at"])
+
+
+def _raise_derived_conflict(config, section, values, data, field):
+    """Refuse an evidence write whose derived ``values`` make ``section``'s ``data`` break its rules.
+
+    The message names each derived value and the rule, such as "With this
+    change, cause_of_action_date would be 2024-03-12: The complaint filing date
+    cannot be before the cause of action date."
+    """
+    problems = section_errors(config, section, data, complete=False)
+    if not problems:
+        return
+    derived = ", ".join(
+        f"{key} would be {'removed' if value is None else value}" for key, value in values.items()
+    )
+    reasons = " ".join(problem.message for problem in problems)
+    raise BusinessError(
+        errors.DERIVED_DETAILS_CONFLICT, f"With this change, {derived}: {reasons}", field=field
+    )
 
 
 def _derived_details(case):

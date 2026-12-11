@@ -219,6 +219,11 @@ class CaseTypeConfig:
     # be derived. It is stored on every write that can change it, and whatever
     # the filer sends for it is replaced.
     derived_details: dict[tuple[str, str], Callable[[list], object]] = field(default_factory=dict)
+    # Details section -> the field ids the filer must be able to write in
+    # correction, given the section's data: called when a derived value changes
+    # there, as that can make the filing need a value the court did not open
+    # (a filing now late needs the delay prayer). Added to the scope's ``required``.
+    correction_required: dict[str, Callable[[dict], tuple[str, ...]]] = field(default_factory=dict)
 
     @property
     def sections(self):
@@ -307,6 +312,11 @@ def _filing_dates(data):
         return None
 
 
+def _delay_fields(data):
+    """Return the delay fields (JUR-11, JUR-12) a late filing needs answered (PRD REF-05, REF-06)."""
+    return ("JUR-11", "JUR-12") if _filed_late(data) else ()
+
+
 def _filing_date_errors(data):
     """Refuse a complaint filing date before the cause of action: the two contradict each other."""
     dates = _filing_dates(data)
@@ -321,13 +331,15 @@ def _filing_date_errors(data):
     return []
 
 
+def _filed_late(data):
+    """Whether ``data`` gives a complaint filing date after the limitation period."""
+    dates = _filing_dates(data)
+    return dates is not None and dates[1] > limitation_deadline(dates[0])
+
+
 def _condonation_errors(data):
     """Require a ``condonation_reason`` for a complaint filed after the limitation period."""
-    dates = _filing_dates(data)
-    if dates is None or dates[1] < dates[0]:
-        return []
-    arose, filed = dates
-    if filed <= limitation_deadline(arose) or "condonation_reason" in data:
+    if not _filed_late(data) or "condonation_reason" in data:
         return []
     return [
         SchemaError(
@@ -615,6 +627,7 @@ CASE_TYPES = {
         derived_details={
             ("jurisdiction_limitation", "cause_of_action_date"): _cause_of_action_date,
         },
+        correction_required={"jurisdiction_limitation": _delay_fields},
         document_types=(
             DocumentType.BOUNCED_CHEQUE,
             DocumentType.RETURN_MEMO,
