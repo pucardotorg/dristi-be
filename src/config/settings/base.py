@@ -64,6 +64,7 @@ INSTALLED_APPS = [
     "apps.scrutiny",
     "apps.payments",
     "apps.hearings",
+    "apps.applications",
     "apps.orders",
     "apps.notifications",
     # Addons

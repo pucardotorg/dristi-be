@@ -216,8 +216,8 @@ def cause_of_action():
 
 
 def notice_served():
-    """When the demand notice was served: 15 days before the cause of action (PRD JUR-9)."""
-    return (cause_of_action() - datetime.timedelta(days=15)).isoformat()
+    """When the demand notice was served: 16 days before the cause of action (PRD JUR-9)."""
+    return (cause_of_action() - datetime.timedelta(days=16)).isoformat()
 
 
 def set_cause_of_action(case, day):

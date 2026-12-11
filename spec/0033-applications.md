@@ -1897,13 +1897,17 @@ Receivers read the application back through `apps.applications.selectors`.
 #### 16.5 Configuration
 
 Configuration store ([`0018`](0018-configuration-store.md)), coerced at the
-read boundary:
+read boundary. Each state is its own deployment (`tenant.state_code`) and seeds
+its own per-state values into `applications` from `data/seed/<state>/applications/`;
+`applications.<STATE_CODE>` overrides a key where one environment serves more
+than one state. The types offered in only some states are seeded there too
+(`state-configuration.md` §1.6).
 
 | `config_set` | `config_key` | Default | Notes |
 | --- | --- | --- | --- |
-| `applications.<STATE_CODE>` | `fee.<TYPE_CODE>` | `0` | amounts not yet known; `0` skips Pending Payment (`ALC-01`) |
+| `applications.<STATE_CODE>` | `fee`, `fee.<TYPE_CODE>` | `0` | one fee for every type (`PMT-03`): Gujarat ₹3, Punjab & Haryana ₹20, Kerala not known; `fee.<TYPE_CODE>` overrides it for a type (`PMT-03a`); `0` skips Pending Payment (`ALC-01`) |
 | `applications.<STATE_CODE>` | `submission_number_format`, `submission_number_scope`, `replace_on_onboarding`, `replacement_number_format`, `replacement_number_scope`, `numbers_from_cis` | as #7 (provisional) | #7, `Q-5`, `Q-13` |
-| `applications.<STATE_CODE>` | `cis_outcomes` | unset (Kerala); Punjab & Haryana: Allowed, Partly allowed, Disallowed, Disallowed with cost, pending `Q-15` | JSON list of `{code, label}`; unset means the CIS outcome question is not asked (#8.2, `ALC-36`) |
+| `applications.<STATE_CODE>` | `cis_outcomes` | unset (Kerala, Gujarat); Punjab & Haryana: Allowed, Allowed subject to cost, Partly allowed, Disallowed, Disallowed with cost, pending `Q-15` | JSON list of `{code, label}`; unset means the CIS outcome question is not asked (#8.2, `ALC-36`) |
 | `applications.<STATE_CODE>` | `non_working_weekdays` | `SUN` | the working-day calendar of #6.9, until `apps.core.services.calendar` lands |
 | `applications` | `edit_litigant_details` | #3.5 | JSON |
 | `applications` | `suggested_by_stage` | `{}` | JSON, `{stage_key: [type codes]}`; orders the type picker only (#6.2) |

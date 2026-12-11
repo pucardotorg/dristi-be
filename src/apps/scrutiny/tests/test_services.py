@@ -169,6 +169,9 @@ def test_withdraw_keeps_edited_auto_marked_dates(case, officer):
     statuses = {flag.target_ref: flag.status for flag in open_round(case).flags.all()}
     assert statuses["CHQ-8[0]"] == FlagStatus.DRAFT
     assert {statuses[flag.target_ref] for flag in rest} == {FlagStatus.WITHDRAWN}
+    # It stands on its own: no longer marked by the withdrawn source.
+    presented.refresh_from_db()
+    assert presented.auto_marked_by is None
 
 
 # Send back, correction and re-scrutiny (#4.3, #5, #4.5)
@@ -285,8 +288,72 @@ def test_field_catalogue_matches_the_case_type():
     for field_id, (_label, evidence_type, key) in ports._EVIDENCE_FIELDS.items():
         if key is not None:
             assert config.correction_fields[(evidence_type, key)] == field_id
+    for field_id, (_label, key, _shown_when) in ports._JURISDICTION_FIELDS.items():
+        assert config.correction_fields[("jurisdiction_limitation", key)] == field_id
+    jurisdiction = "jurisdiction_limitation"
+    assert config.correction_fields[(jurisdiction, "other_complaints.court")] == "JUR-7"
+    assert config.correction_fields[(jurisdiction, "other_complaints.case_number")] == "JUR-8"
     assert config.correction_fields[("jurisdiction_limitation", "cause_of_action_date")] == "JUR-9"
     assert set(config.correction_sections.values()) == set(ports.SECTIONS)
+
+
+def notice_of(case):
+    return CaseEvidence.objects.get(case=case, evidence_type=EvidenceType.LEGAL_DEMAND_NOTICE)
+
+
+def test_a_notice_shows_the_values_its_answers_call_for(case):
+    shown = {ref for ref in ports.fields(case) if ref.startswith("LDN-")}
+    assert shown == {f"LDN-{n}[0]" for n in (1, 2, 3, 4, 5, 6, 9, 10)}
+
+    notice = notice_of(case)
+    info = {k: v for k, v in notice.evidence_info.items() if k != "delivery_date"}
+    notice.evidence_info = {
+        **info,
+        "nature_of_debt": "OTHER_LIABILITY",
+        "nature_of_debt_other": "Rent arrears",
+        "is_delivered": False,
+        "return_date": info["dispatch_date"],
+        "non_delivery_reason": "UNCLAIMED",
+        "payment_status": "PART_PAYMENT",
+        "part_payment_amount": 1000,
+    }
+    notice.save()
+
+    catalogue = ports.fields(case)
+    shown = {ref for ref in catalogue if ref.startswith("LDN-")}
+    assert shown == {f"LDN-{n}[0]" for n in ("1", "1a", 2, 3, 4, 5, 7, 8, 9, 10, 11)}
+    assert catalogue["LDN-1a[0]"].value == "Rent arrears"
+    assert catalogue["LDN-11[0]"].value == 1000
+    assert catalogue["LDN-8[0]"].document_id == notice.case_document_id
+
+
+def test_jurisdiction_shows_the_values_its_answers_call_for(case):
+    set_cause_of_action(case, timezone.localdate().isoformat())
+    shown = {ref for ref in ports.fields(case) if ref.startswith("JUR-")}
+    assert shown == {"JUR-1", "JUR-6a", "JUR-6b", "JUR-9", "JUR-10", "JUR-12"}
+
+    row = ports.detail(case)
+    row.jurisdiction_limitation = {
+        **row.jurisdiction_limitation,
+        "cheque_deposited_by_payee": True,
+        "payee_ifsc_code": "SBIN0001234",
+        "payee_bank_name": "State Bank of India",
+        "payee_bank_branch": "Kochi",
+        "payee_bank_police_station": "Kochi South",
+        "other_complaints_pending": True,
+        "other_complaints": [
+            {"court": "JMFC Kochi", "case_number": "CC/12/2024"},
+            {"court": "JMFC Aluva", "case_number": "CC/7/2025"},
+        ],
+    }
+    row.save()
+
+    catalogue = ports.fields(case)
+    shown = {ref for ref in catalogue if ref.startswith("JUR-")}
+    assert shown == {f"JUR-{n}" for n in (1, 2, 3, 4, 5, "6b", 7, 8, 9, 10, 12)}
+    assert catalogue["JUR-2"].value == "SBIN0001234"
+    assert catalogue["JUR-7"].value == ["JMFC Kochi", "JMFC Aluva"]
+    assert catalogue["JUR-8"].value == ["CC/12/2024", "CC/7/2025"]
 
 
 def test_document_replacement_answers_its_flag(case, officer, filer, document):

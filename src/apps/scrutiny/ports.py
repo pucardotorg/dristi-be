@@ -48,7 +48,13 @@ from apps.cases.models import (
     SigningPackageStatus,
 )
 from apps.cases.services import correction, numbering
-from apps.cases.services.case_types import DocumentType, EvidenceType, get_config
+from apps.cases.services.case_types import (
+    DocumentType,
+    EvidenceType,
+    NatureOfDebt,
+    PaymentStatus,
+    get_config,
+)
 from apps.cases.services.contacts import contacts_of, load_contacts
 from apps.cases.services.filing import return_to_signing
 from apps.organizations import selectors as court
@@ -265,11 +271,76 @@ _EVIDENCE_FIELDS = {
     "CHQ-3": ("Cheque amount", EvidenceType.CHEQUE, "amount"),
     "CHQ-8": ("Date of presentation", EvidenceType.RETURN_MEMO, "presentation_date"),
     "CHQ-9": ("Date of return", EvidenceType.RETURN_MEMO, "return_date"),
+    "LDN-1": ("Nature of debt/liability", EvidenceType.LEGAL_DEMAND_NOTICE, "nature_of_debt"),
+    "LDN-1a": (
+        "Nature of debt/liability — other",
+        EvidenceType.LEGAL_DEMAND_NOTICE,
+        "nature_of_debt_other",
+    ),
     "LDN-2": ("Dispatch of demand notice", EvidenceType.LEGAL_DEMAND_NOTICE, "dispatch_date"),
+    "LDN-3": ("Mode of service", EvidenceType.LEGAL_DEMAND_NOTICE, "mode_of_service"),
+    "LDN-4": ("Tracking number", EvidenceType.LEGAL_DEMAND_NOTICE, "tracking_number"),
+    "LDN-5": ("Whether delivered?", EvidenceType.LEGAL_DEMAND_NOTICE, "is_delivered"),
     "LDN-6": ("Delivery of demand notice", EvidenceType.LEGAL_DEMAND_NOTICE, "delivery_date"),
-    "LDN-7": ("Return of demand notice", EvidenceType.LEGAL_DEMAND_NOTICE, None),
+    "LDN-7": ("Return of demand notice", EvidenceType.LEGAL_DEMAND_NOTICE, "return_date"),
+    "LDN-8": ("Reason for non-delivery", EvidenceType.LEGAL_DEMAND_NOTICE, "non_delivery_reason"),
+    "LDN-9": (
+        "Has the accused replied to the demand notice?",
+        EvidenceType.LEGAL_DEMAND_NOTICE,
+        "accused_replied",
+    ),
+    "LDN-10": (
+        "Has the Drawer made full or part payment due under the cheque?",
+        EvidenceType.LEGAL_DEMAND_NOTICE,
+        "payment_status",
+    ),
+    "LDN-11": (
+        "How much payment has already been made?",
+        EvidenceType.LEGAL_DEMAND_NOTICE,
+        "part_payment_amount",
+    ),
+}
+# A field shown only when another of its record has a value (PRD §10), as
+# (field id) -> (that field's key, the value). LDN-6: ``_evidence_field_shown``.
+_EVIDENCE_SHOWN_WHEN = {
+    "LDN-1a": ("nature_of_debt", NatureOfDebt.OTHER_LIABILITY),
+    "LDN-7": ("is_delivered", False),
+    "LDN-8": ("is_delivered", False),
+    "LDN-11": ("payment_status", PaymentStatus.PART_PAYMENT),
 }
 _MEMO_FIELDS = ("CHQ-8", "CHQ-9")
+# Where the cheque bounce case is heard and whether another complaint is
+# pending (PRD §11): field id -> (label, jurisdiction key, the key and value
+# it is shown for, or None when always shown).
+_JURISDICTION_FIELDS = {
+    "JUR-1": (
+        "Did the Payee (Complainant) deposit the cheque in their bank account?",
+        "cheque_deposited_by_payee",
+        None,
+    ),
+    "JUR-2": (
+        "IFSC Code (complainant's branch)",
+        "payee_ifsc_code",
+        ("cheque_deposited_by_payee", True),
+    ),
+    "JUR-3": ("Bank Name", "payee_bank_name", ("cheque_deposited_by_payee", True)),
+    "JUR-4": ("Bank Branch", "payee_bank_branch", ("cheque_deposited_by_payee", True)),
+    "JUR-5": (
+        "Police Station of bank branch",
+        "payee_bank_police_station",
+        ("cheque_deposited_by_payee", True),
+    ),
+    "JUR-6a": (
+        "Police Station of Drawer (Accused) bank branch",
+        "drawer_bank_police_station",
+        ("cheque_deposited_by_payee", False),
+    ),
+    "JUR-6b": (
+        "Is there any other cheque dishonour complaint pending between the same parties?",
+        "other_complaints_pending",
+        None,
+    ),
+}
 DELAY_FIELDS = ("JUR-11", "JUR-12")
 
 # Each date and the dates that must follow it (VAL-01/02). LDN-6 applies to a
@@ -305,6 +376,20 @@ def detail(case):
     return model.objects.get_or_create(case=case)[0]
 
 
+def _evidence_field_shown(field_id, info):
+    """Whether an evidence item shows ``field_id``, given its values ``info``.
+
+    The delivery date stays shown while the notice says neither delivered nor
+    returned, so the officer can flag it as missing.
+    """
+    if field_id == "LDN-6":
+        return info.get("is_delivered") is not False
+    if field_id not in _EVIDENCE_SHOWN_WHEN:
+        return True
+    key, value = _EVIDENCE_SHOWN_WHEN[field_id]
+    return info.get(key) == value
+
+
 def fields(case, today=None):
     """Return every flaggable field of the case that applies to it, by ref."""
     catalogue = {}
@@ -312,12 +397,7 @@ def fields(case, today=None):
     for item in evidence:
         info = item.evidence_info
         for field_id, (label, evidence_type, key) in _EVIDENCE_FIELDS.items():
-            if item.evidence_type != evidence_type:
-                continue
-            delivered = info.get("is_delivered")
-            if (field_id == "LDN-6" and delivered is False) or (
-                field_id == "LDN-7" and delivered is not False
-            ):
+            if item.evidence_type != evidence_type or not _evidence_field_shown(field_id, info):
                 continue
             ref = f"{field_id}[{item.ordinal - 1}]"
             section = field_id[:3]
@@ -334,6 +414,21 @@ def fields(case, today=None):
                 catalogue[ref] = Field(ref, _EVIDENCE_FIELDS[field_id][0], "CHQ")
     row = detail(case)
     jurisdiction = getattr(row, "jurisdiction_limitation", {}) or {}
+    for field_id, (label, key, shown_when) in _JURISDICTION_FIELDS.items():
+        if shown_when is None or jurisdiction.get(shown_when[0]) == shown_when[1]:
+            catalogue[field_id] = Field(field_id, label, "JUR", jurisdiction.get(key))
+    if jurisdiction.get("other_complaints_pending") is True:
+        # Repeatable per pending complaint, and written as one list (JUR-7/8).
+        complaints = jurisdiction.get("other_complaints") or []
+        catalogue["JUR-7"] = Field(
+            "JUR-7", "Court", "JUR", [complaint.get("court") for complaint in complaints]
+        )
+        catalogue["JUR-8"] = Field(
+            "JUR-8",
+            "Case Number",
+            "JUR",
+            [complaint.get("case_number") for complaint in complaints],
+        )
     catalogue["JUR-9"] = Field(
         "JUR-9", "Cause of action", "JUR", jurisdiction.get("cause_of_action_date")
     )
@@ -341,7 +436,9 @@ def fields(case, today=None):
     catalogue["JUR-10"] = Field("JUR-10", "Filing date", "JUR", filed_on)
     if delay_applicable(case, today):
         catalogue["JUR-11"] = Field("JUR-11", "Delay", "JUR")
-    catalogue["JUR-12"] = Field("JUR-12", "Delay condonation prayer", "JUR")
+    catalogue["JUR-12"] = Field(
+        "JUR-12", "Delay condonation prayer", "JUR", jurisdiction.get("condonation_reason")
+    )
     for field in _party_fields(case):
         catalogue[field.ref] = field
     prayer = getattr(row, "adr_other_prayer", {}) or {}
@@ -540,7 +637,6 @@ def _accused(participant):
     if institution is None:
         rows += [
             ("ACC-2", "Full name", participant.name_at_filing, None),
-            ("ACC-3", "Age", participant.age_at_filing, None),
             ("ACC-6", "Mobile number", _contact(own, MOBILE), None),
             ("ACC-7", "Email address", _contact(own, EMAIL), None),
             ("ACC-8", "Addresses", _contacts(own, ADDRESS), None),

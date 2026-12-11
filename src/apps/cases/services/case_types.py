@@ -207,8 +207,23 @@ class CaseTypeConfig:
     # court's section code.
     correction_sections: dict[str, str] = field(default_factory=dict)
     # (part, key) -> the court's field id, for each value it can flag on its own.
-    # An evidence value's ref carries the record index, ``CHQ-3[0]``.
+    # An evidence value's ref carries the record index, ``CHQ-3[0]``. A key of
+    # ``list.column`` names one value of each record in a list.
     correction_fields: dict[tuple[str, str], str] = field(default_factory=dict)
+    # Field ids decided together: a scope opening one of them for a record
+    # opens the others for that record too.
+    correction_groups: tuple[tuple[str, ...], ...] = ()
+    # (details section, key) -> how the case derives that value from its
+    # evidence rather than the filer typing it: called with the case's active
+    # evidence in ordinal order; returns the value, or ``None`` while it cannot
+    # be derived. It is stored on every write that can change it, and whatever
+    # the filer sends for it is replaced.
+    derived_details: dict[tuple[str, str], Callable[[list], object]] = field(default_factory=dict)
+    # Details section -> the field ids the filer must be able to write in
+    # correction, given the section's data: called when a derived value changes
+    # there, as that can make the filing need a value the court did not open
+    # (a filing now late needs the delay prayer). Added to the scope's ``required``.
+    correction_required: dict[str, Callable[[dict], tuple[str, ...]]] = field(default_factory=dict)
 
     @property
     def sections(self):
@@ -297,6 +312,11 @@ def _filing_dates(data):
         return None
 
 
+def _delay_fields(data):
+    """Return the delay fields (JUR-11, JUR-12) a late filing needs answered (PRD REF-05, REF-06)."""
+    return ("JUR-11", "JUR-12") if _filed_late(data) else ()
+
+
 def _filing_date_errors(data):
     """Refuse a complaint filing date before the cause of action: the two contradict each other."""
     dates = _filing_dates(data)
@@ -311,13 +331,15 @@ def _filing_date_errors(data):
     return []
 
 
+def _filed_late(data):
+    """Whether ``data`` gives a complaint filing date after the limitation period."""
+    dates = _filing_dates(data)
+    return dates is not None and dates[1] > limitation_deadline(dates[0])
+
+
 def _condonation_errors(data):
     """Require a ``condonation_reason`` for a complaint filed after the limitation period."""
-    dates = _filing_dates(data)
-    if dates is None or dates[1] < dates[0]:
-        return []
-    arose, filed = dates
-    if filed <= limitation_deadline(arose) or "condonation_reason" in data:
+    if not _filed_late(data) or "condonation_reason" in data:
         return []
     return [
         SchemaError(
@@ -450,8 +472,9 @@ def _evidence_set_errors(evidence):
 
 
 # The drawer has 15 days from service of the demand notice to pay (NI Act
-# s.138(c)); the cause of action arises when they run out (PRD JUR-9).
-PAYMENT_DAYS_AFTER_SERVICE = 15
+# s.138(c)); the cause of action arises the day after they run out: service
+# + 16 days (PRD JUR-9: served 25 Oct, cause of action 10 Nov).
+CAUSE_OF_ACTION_DAYS_AFTER_SERVICE = 16
 
 
 def _service_date(info):
@@ -467,24 +490,41 @@ def _service_date(info):
     return None
 
 
-def _cause_of_action_errors(sections, evidence):
-    """Refuse a cause of action date other than 15 days after the demand notice's service.
+def _earliest_service(evidence):
+    """Return ``(date, ordinal)`` of the earliest served demand notice, or ``None`` if none is.
 
-    The cause of action arises when the drawer's 15 days to pay run out, so it
-    is exactly that day: neither earlier nor later. With several notices, the
-    earliest service counts (PRD JUR-9, JUR-11).
+    With several notices, the earliest service counts (PRD JUR-9, JUR-11).
     """
-    arose = _date_of(sections.get("jurisdiction_limitation") or {}, "cause_of_action_date")
     served = [
         (day, notice.ordinal)
         for notice in evidence
         if notice.evidence_type == EvidenceType.LEGAL_DEMAND_NOTICE
         and (day := _service_date(notice.evidence_info))
     ]
-    if arose is None or not served:
+    return min(served) if served else None
+
+
+def _cause_of_action_date(evidence):
+    """Return the cause of action (JUR-9): the earliest service + 16 days, as stored; or ``None``."""
+    served = _earliest_service(evidence)
+    if served is None:
+        return None
+    return (served[0] + timedelta(days=CAUSE_OF_ACTION_DAYS_AFTER_SERVICE)).isoformat()
+
+
+def _cause_of_action_errors(sections, evidence):
+    """Refuse a cause of action date other than 16 days after the demand notice's service.
+
+    The cause of action arises the day after the drawer's 15 days to pay run
+    out, so it is exactly that day: neither earlier nor later. The server keeps
+    it so (``derived_details``); this reports one written another way.
+    """
+    arose = _date_of(sections.get("jurisdiction_limitation") or {}, "cause_of_action_date")
+    served = _earliest_service(evidence)
+    if arose is None or served is None:
         return []
-    earliest, ordinal = min(served)
-    expected = earliest + timedelta(days=PAYMENT_DAYS_AFTER_SERVICE)
+    earliest, ordinal = served
+    expected = earliest + timedelta(days=CAUSE_OF_ACTION_DAYS_AFTER_SERVICE)
     if arose == expected:
         return []
     return [
@@ -492,7 +532,7 @@ def _cause_of_action_errors(sections, evidence):
             "jurisdiction_limitation",
             SchemaError(
                 "cause_of_action_date",
-                f"The cause of action date must be {PAYMENT_DAYS_AFTER_SERVICE} days after "
+                f"The cause of action date must be {CAUSE_OF_ACTION_DAYS_AFTER_SERVICE} days after "
                 f"the service of demand notice #{ordinal} on {earliest.isoformat()}: "
                 f"{expected.isoformat()}.",
                 "const",
@@ -508,10 +548,11 @@ CASE_TYPES = {
         section_schemas={
             # Which court can hear the case, and whether the complaint is in time.
             "jurisdiction_limitation": _object(
+                # The cause of action date is derived (``derived_details``): a
+                # notice without its service date is reported on the notice.
                 required=[
                     "cheque_deposited_by_payee",
                     "other_complaints_pending",
-                    "cause_of_action_date",
                     "complaint_filing_date",
                 ],
                 properties={
@@ -536,6 +577,8 @@ CASE_TYPES = {
                             properties={"court": _text(), "case_number": _text()},
                         ),
                     },
+                    # Service of the demand notice + 16 days (PRD JUR-9): set
+                    # by the server, never by the filer.
                     "cause_of_action_date": _date(),
                     "complaint_filing_date": _date(),
                     # Why the complaint is late; required when it is filed
@@ -581,6 +624,10 @@ CASE_TYPES = {
         },
         evidence_set_checks=_evidence_set_errors,
         details_evidence_checks=_cause_of_action_errors,
+        derived_details={
+            ("jurisdiction_limitation", "cause_of_action_date"): _cause_of_action_date,
+        },
+        correction_required={"jurisdiction_limitation": _delay_fields},
         document_types=(
             DocumentType.BOUNCED_CHEQUE,
             DocumentType.RETURN_MEMO,
@@ -710,15 +757,53 @@ CASE_TYPES = {
             (EvidenceType.CHEQUE, "amount"): "CHQ-3",
             (EvidenceType.RETURN_MEMO, "presentation_date"): "CHQ-8",
             (EvidenceType.RETURN_MEMO, "return_date"): "CHQ-9",
+            (EvidenceType.LEGAL_DEMAND_NOTICE, "nature_of_debt"): "LDN-1",
+            (EvidenceType.LEGAL_DEMAND_NOTICE, "nature_of_debt_other"): "LDN-1a",
             (EvidenceType.LEGAL_DEMAND_NOTICE, "dispatch_date"): "LDN-2",
+            (EvidenceType.LEGAL_DEMAND_NOTICE, "mode_of_service"): "LDN-3",
+            (EvidenceType.LEGAL_DEMAND_NOTICE, "tracking_number"): "LDN-4",
+            (EvidenceType.LEGAL_DEMAND_NOTICE, "is_delivered"): "LDN-5",
             (EvidenceType.LEGAL_DEMAND_NOTICE, "delivery_date"): "LDN-6",
+            (EvidenceType.LEGAL_DEMAND_NOTICE, "return_date"): "LDN-7",
+            (EvidenceType.LEGAL_DEMAND_NOTICE, "non_delivery_reason"): "LDN-8",
+            (EvidenceType.LEGAL_DEMAND_NOTICE, "accused_replied"): "LDN-9",
+            (EvidenceType.LEGAL_DEMAND_NOTICE, "payment_status"): "LDN-10",
+            (EvidenceType.LEGAL_DEMAND_NOTICE, "part_payment_amount"): "LDN-11",
+            ("jurisdiction_limitation", "cheque_deposited_by_payee"): "JUR-1",
+            ("jurisdiction_limitation", "payee_ifsc_code"): "JUR-2",
+            ("jurisdiction_limitation", "payee_bank_name"): "JUR-3",
+            ("jurisdiction_limitation", "payee_bank_branch"): "JUR-4",
+            ("jurisdiction_limitation", "payee_bank_police_station"): "JUR-5",
+            ("jurisdiction_limitation", "drawer_bank_police_station"): "JUR-6a",
+            ("jurisdiction_limitation", "other_complaints_pending"): "JUR-6b",
+            # Each pending complaint's court (JUR-7) and case number (JUR-8),
+            # written as one list: each is the list of its values.
+            ("jurisdiction_limitation", "other_complaints.court"): "JUR-7",
+            ("jurisdiction_limitation", "other_complaints.case_number"): "JUR-8",
             ("jurisdiction_limitation", "cause_of_action_date"): "JUR-9",
+            ("jurisdiction_limitation", "condonation_reason"): "JUR-12",
             ("adr_other_prayer", "adr_preference"): "PRY-5",
             ("adr_other_prayer", "other_details"): "PRY-1",
             ("adr_other_prayer", "interim_relief"): "PRY-2",
             ("adr_other_prayer", "final_relief"): "PRY-3",
             (AFFIDAVIT_PART, "affidavit"): "PRY-4",
         },
+        # Fields that are only filled, or only cleared, together: a flag on
+        # one opens the others of its record.
+        correction_groups=(
+            # The nature of the debt, and what it is when "Other liability".
+            ("LDN-1", "LDN-1a"),
+            # How a notice was served: correcting its delivery or return date
+            # may mean it was in fact returned, or delivered, and why.
+            ("LDN-5", "LDN-6", "LDN-7", "LDN-8"),
+            # Whether the drawer paid, and how much when in part.
+            ("LDN-10", "LDN-11"),
+            # The s.142(2) basis: the payee's branch (from its IFSC) when the
+            # payee deposited the cheque, otherwise the drawer's police station.
+            ("JUR-1", "JUR-2", "JUR-3", "JUR-4", "JUR-5", "JUR-6a"),
+            # Whether another complaint is pending, and each one's court and number.
+            ("JUR-6b", "JUR-7", "JUR-8"),
+        ),
     ),
 }
 

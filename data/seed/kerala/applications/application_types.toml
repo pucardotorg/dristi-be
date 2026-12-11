@@ -1,0 +1,12 @@
+# Application types Kerala offers beyond the common set in core/applications/
+# (PRDs/application-lifecycle.md v50 "Application types", States column).
+# Seed into the Kerala deployment only.
+
+[seed]
+model = "applications.ApplicationType"
+
+[[rows]]
+code = "CASE_TRANSFER"
+label = "Case Transfer"
+description = "Ask for the case to be transferred to another court."
+sequence = 10
