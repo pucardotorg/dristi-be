@@ -5,6 +5,7 @@ from its ``AppConfig.ready()``. Orders calls the handler and never imports the
 module. A handler receives ids and values only, never an ``Order``.
 """
 
+import datetime
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import ClassVar, Literal
@@ -25,6 +26,10 @@ class ItemContext:
     ``item_id`` is empty while an item is being added; ``source`` is the
     ``ItemSource`` of the person or process adding it, empty when reading an
     item that already exists.
+
+    ``order_date`` is the order's date once signed, else ``None`` (the business
+    date then applies). ``moves_hearing_id`` is the scheduled hearing the order
+    moves through its next hearing, if any.
     """
 
     case_id: UUID
@@ -35,6 +40,8 @@ class ItemContext:
     item_id: UUID | None = None
     source: str = ""
     listed_hearing_id: UUID | None = None
+    order_date: datetime.date | None = None
+    moves_hearing_id: UUID | None = None
 
 
 @dataclass(frozen=True)
@@ -78,6 +85,13 @@ class OrderItemHandler(ABC):
     def defaults(self, ctx: ItemContext) -> dict:
         """Return preselected values, only where nothing has to be guessed (``VAR-02``, ``VAR-03``)."""
         return {}
+
+    def asked(self, ctx: ItemContext, values: dict) -> set[str] | None:
+        """The keys asked for these values (``VAR-05``), or ``None`` when every field is.
+
+        A field not asked is not checked, and is not mandatory.
+        """
+        return None
 
     def validate(self, ctx: ItemContext, values: dict, *, complete: bool) -> list[Problem]:
         """Check the values: shape on every save, completeness at *Mark complete* (``CMP-02``)."""

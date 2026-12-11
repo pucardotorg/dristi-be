@@ -49,6 +49,8 @@ def context_for(
         item_id=item.pk if item else None,
         source=source,
         listed_hearing_id=listed_hearing_id,
+        order_date=order.order_date,
+        moves_hearing_id=order.moves_hearing_id,
     )
 
 
@@ -184,6 +186,10 @@ def values_problems(order, item_type, values, handler, ctx, *, complete=False):
     """Return the problems with ``values`` as ``Problem`` rows (shape on save, more on complete)."""
     fields = field_schema.fields_of(item_type.field_schema)
     editable = field_schema.editable_fields(item_type.field_schema)
+    asked = handler.asked(ctx, values)
+    if asked is not None:
+        # A question not asked for these answers is neither checked nor mandatory (``VAR-05``).
+        editable = {key: field for key, field in editable.items() if key in asked}
     problems = []
     for key in values:
         if key not in fields:
@@ -229,7 +235,7 @@ def values_problems(order, item_type, values, handler, ctx, *, complete=False):
         reported = {problem.field for problem in own}
         problems += [
             problem
-            for problem in mandatory_problems(fields, values)
+            for problem in mandatory_problems(editable, values)
             if problem.field not in reported
         ]
     return problems + own
