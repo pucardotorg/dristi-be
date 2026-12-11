@@ -477,7 +477,7 @@ class TestDocumentAuthorizationHelpers:
 
         assert services.can_access_document(requester, document) is True
         assert services.can_access_document(approver_one, document) is True
-        assert services.can_access_document(staff_user, document) is True
+        assert services.can_access_document(staff_user, document) is False
         assert services.can_access_document(approver_two, document) is False
         assert services.can_access_document(outsider, document) is False
 

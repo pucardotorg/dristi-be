@@ -3,10 +3,20 @@
 import pytest
 from cachalot.api import cachalot_disabled
 
-from apps.hearings.enums import HearingRole
 from apps.scrutiny.tests.factories import route_to
 
-from .factories import TODAY, make_case, make_court, make_user, set_config
+from .factories import (
+    CONTROLLER,
+    FILLER,
+    HEARING_ROLE_ACTIONS,
+    SETTER,
+    TODAY,
+    make_case,
+    make_court,
+    make_staff,
+    make_user,
+    set_config,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -25,10 +35,9 @@ def business_date(db, no_query_cache):
 
 
 @pytest.fixture
-def establishment(settings):
-    """The establishment the deployment serves; placeholder roles count only here."""
+def establishment():
+    """The establishment the deployment serves."""
     court = make_court("NI Act Court")
-    settings.SCRUTINY_ESTABLISHMENT_ID = str(court.pk)
     route_to(court)  # a case entering scrutiny goes here too (spec 0024 #2.5)
     return court
 
@@ -50,24 +59,24 @@ def foreign_court():
 
 
 @pytest.fixture
-def controller():
-    return make_user(HearingRole.HEARING_CONTROLLER, name="Controller")
+def controller(courtroom):
+    return make_staff(CONTROLLER, court=courtroom, name="Controller")
 
 
 @pytest.fixture
-def setter():
-    return make_user(HearingRole.NEXT_HEARING_SETTER, name="Setter")
+def setter(courtroom):
+    return make_staff(SETTER, court=courtroom, name="Setter")
 
 
 @pytest.fixture
-def filler():
-    return make_user(HearingRole.ORDER_DATA_FILLER, name="Filler")
+def filler(courtroom):
+    return make_staff(FILLER, court=courtroom, name="Filler")
 
 
 @pytest.fixture
-def staff():
-    """Court staff holding every hearing role."""
-    return make_user(*HearingRole.values, name="All roles")
+def staff(courtroom):
+    """Court staff of the courtroom holding every hearing role there."""
+    return make_staff(*HEARING_ROLE_ACTIONS, court=courtroom, name="All roles")
 
 
 @pytest.fixture

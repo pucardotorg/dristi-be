@@ -197,10 +197,10 @@ Endpoints: `apps.users.tasks.request_registration_verification` · the 0010 appr
 
 | # | Given | When | Then |
 |---|-------|------|------|
-| 1 | an advocate just registered (multipart, bar ID stored) | the commit fires and the queued actor runs in-process | exactly one message was queued after commit; the actor raises an `ADVOCATE_REGISTRATION` request: requester is the registrant, `data` is `{name, bar_registration_id}`, one approval routed to the seeded `BAR_ID_APPROVER` group, and the request's document is the **same stored file id** — linked, not re-uploaded |
+| 1 | an advocate just registered (multipart, bar ID stored) | the commit fires and the queued actor runs in-process | exactly one message was queued after commit; the actor raises an `ADVOCATE_REGISTRATION` request: requester is the registrant, `data` is `{name, bar_registration_id}`, one approval waiting at the court establishment for anyone allowed `requests.approve_registration` there (no named approver, spec 0029 #10.2), and the request's document is the **same stored file id** — linked, not re-uploaded |
 | 2 | the actor from row 1 already ran | it runs again (a duplicate delivery) | no second request — the actor is idempotent |
 | 3 | a queued message whose user (or profile) is gone; a deactivated request type | the actor runs | the first is logged and dropped; the second raises so Dramatiq retries |
-| 4 | the raised request | the `BAR_ID_APPROVER` approver approves it (0010 `services.decide`) | the profile moves to `ACCEPTED` with `updated_by` the approver; the advocate's next login is 200 with `next: null` and gated endpoints open |
+| 4 | the raised request | an Account approver (an employee allowed the registration actions at the establishment) approves it (0010 `services.decide`) | the profile moves to `ACCEPTED` with `updated_by` the approver; the advocate's next login is 200 with `next: null` and gated endpoints open |
 | 5 | the raised request | the approver rejects it with comments | the profile moves to `REJECTED` with `updated_by` the approver; the reason stays on `RequestApproval.comments` — the profile carries no reason; the advocate's next login is 200 with `next: "resubmit"` |
 | 6 | a clerk just registered | the queued actor runs | a `CLERK_REGISTRATION` request is raised with `{name, clerk_registration_number}` |
 
@@ -210,10 +210,11 @@ Notes:
   (`dramatiq.get_broker()` under `config.settings.test`), the pattern the
   unit suite uses; `captureOnCommitCallbacks(execute=True)` fires the
   scheduling from the registration POST.
-- The `BAR_ID_APPROVER` group, both request types and their approval steps
-  come from the session seed (`data/seed/core/auth`,
-  `data/seed/core/dristi_requests`) — the product's own reference data, not
-  factories; the approver is a user added to that group.
+- Both request types and their approval steps come from the session seed
+  (`data/seed/core/dristi_requests`) — the product's own reference data, not
+  factories; the approver is an employee given a role holding
+  `requests.approve_registration` and `requests.reject_registration` at a
+  court establishment (`apps.dristi_requests.tests.court`).
 - The numbering configuration (`tenant/state_code`) is provided by an autouse
   fixture, as in the dristi_requests suite.
 - Tests: `apps/users/tests/integration/test_verification_flow.py`.

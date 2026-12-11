@@ -18,7 +18,7 @@ class ApprovalStepInline(admin.TabularInline):
 
     model = ApprovalStep
     extra = 1
-    fields = ("order", "approver_role", "approver_group", "condition")
+    fields = ("order", "approver_role", "approver_group", "court_action", "condition")
 
 
 @admin.register(RequestType)
@@ -36,7 +36,7 @@ class RequestTypeAdmin(AuditUserAdminMixin, admin.ModelAdmin):
 class ApprovalStepAdmin(AuditUserAdminMixin, admin.ModelAdmin):
     """Admin configuration for approval step templates."""
 
-    list_display = ("request_type", "order", "approver_role", "approver_group")
+    list_display = ("request_type", "order", "approver_role", "approver_group", "court_action")
     list_filter = ("request_type",)
     readonly_fields = ("id", "created_at", "updated_at")
 
@@ -58,7 +58,15 @@ class RequestApprovalInline(admin.TabularInline):
 
     model = RequestApproval
     extra = 0
-    fields = ("version", "step_order", "approver", "status", "comments", "decided_at")
+    fields = (
+        "version",
+        "step_order",
+        "court_action",
+        "approver",
+        "status",
+        "comments",
+        "decided_at",
+    )
     readonly_fields = ("decided_at",)
 
 

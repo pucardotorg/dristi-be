@@ -1,7 +1,6 @@
 """Registration verification: queued after registration, raised in the background."""
 
 import dramatiq
-from django.contrib.auth.models import Group
 from django.test import override_settings
 from django.urls import reverse
 from rest_framework import status
@@ -10,7 +9,12 @@ from apps.core.models import Configuration
 from apps.dristi_requests.exceptions import ApprovalRoutingError
 from apps.dristi_requests.models import Request, RequestApproval
 from apps.dristi_requests.services import decide
+from apps.dristi_requests.tests.court import (
+    make_registration_approver,
+    registration_establishment,
+)
 from apps.files.models import File
+from apps.organizations.models import RoleAssignment
 from apps.users.models import (
     AdvocateProfile,
     ApprovalStatus,
@@ -30,10 +34,11 @@ class RegistrationVerificationTests(OTPTestCase):
     """POST /advocates and /clerks raise a verification request asynchronously."""
 
     def setUp(self):
-        """Log in an account at PENDING_PROFILE, and give the approver group a member."""
+        """Log in an account at PENDING_PROFILE, and give the court an Account approver."""
         super().setUp()
-        self.approver = User.objects.create_user(mobile_number=APPROVER_MOBILE)
-        Group.objects.get(name="BAR_ID_APPROVER").user_set.add(self.approver)
+        # Registrations are decided by court staff allowed the Account approver
+        # actions at the establishment (spec 0029 #10.2).
+        self.approver = make_registration_approver(APPROVER_MOBILE)
         Configuration.objects.create(
             config_set="tenant", config_key="state_code", config_value="KL"
         )
@@ -99,7 +104,11 @@ class RegistrationVerificationTests(OTPTestCase):
             [File.objects.get().pk],
         )
         self.assertEqual(File.objects.count(), 1)
-        self.assertEqual(request.current_approval.approver, self.approver)
+        # It waits at the establishment for any Account approver (REG-23a).
+        approval = request.current_approval
+        self.assertIsNone(approval.approver)
+        self.assertEqual(approval.court_action, "requests.approve_registration")
+        self.assertEqual(approval.establishment_id, registration_establishment().pk)
 
     def test_actor_is_idempotent(self):
         """A redelivered message does not raise a second request."""
@@ -136,7 +145,7 @@ class RegistrationVerificationTests(OTPTestCase):
         the retry links it again.
         """
         self.register_advocate()
-        self.approver.groups.clear()
+        RoleAssignment.objects.filter(user=self.approver).update(is_active=False)
 
         with self.assertRaises(ApprovalRoutingError):
             self.run_queued_verification()

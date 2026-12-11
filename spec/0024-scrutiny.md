@@ -404,9 +404,9 @@ cases go in admin, without a release.
   failure, or a code that is not an active court establishment refuses the
   submission (`503 E09019`), rolled back, the case left in `PENDING_PAYMENT`.
 * **Startup checks** (`check --database`): `scrutiny.W002` no binding;
-  `E003` the rule names no active establishment; `W003` hearings'
-  `SCRUTINY_ESTABLISHMENT_ID` names another establishment (hearings scopes its
-  roles by it until it moves to court roles).
+  `E003` the rule names no active establishment. `W003` (hearings'
+  `SCRUTINY_ESTABLISHMENT_ID` naming another establishment) is retired: hearings
+  reads court roles per courtroom (#345).
 
 Who may act at the establishment is decided by court roles (spec 0029 #10.1).
 
@@ -1088,6 +1088,7 @@ auto-marked dates.
 * **Reading.** Holders of the establishment's roles see its cases before a courtroom is chosen (`RLE-06`).
 * **Filing side** — the e-filing scope predicates (`ROLE-01`–`ROLE-05`): corrections, explain, rerecord, submit, history. A clerk may do all of these (`ROLE-08` restricts only signing; choosing that an oath is recorded again is not recording it, which stays with the complainant, `OTH-3`). Staff holding `cases.view_case` may read corrections and history, but explain, rerecord and submit are for the filing side only: to anyone else they answer `404 E00105`.
 * Anyone else: `404 E00105`. Staff of another establishment: `404 E00105`. Missing role: `403 E09008`.
+* **Employees only on the lists.** `GET scrutiny/cases/` and `GET registration/cases/` refuse an account that is not an employee's (`User.is_employee`, spec 0042) with `403 E01016` before any court lookup (spec 0040 #2). One case's routes are not gated that way: a citizen gets `404 E00105` there, as any outsider does (A-1).
 
 #### 8.5 Error codes
 

@@ -18,3 +18,6 @@ INVALID_DOCUMENTS = define("E02007", "The attached documents are not acceptable.
 REQUEST_NUMBERING_NOT_CONFIGURED = define(
     "E02008", "Request numbering is not configured.", status=503
 )
+COURT_ACTION_REQUIRED = define(
+    "E02009", "You are not allowed this decision at this court.", status=403
+)

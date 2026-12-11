@@ -65,6 +65,13 @@ class ApprovalStep(BaseModel):
         blank=True,
         related_name="approval_steps",
     )
+    court_action = models.CharField(
+        max_length=100,
+        blank=True,
+        help_text="A court action that decides this step, e.g. requests.approve_registration "
+        "(spec 0029 #10.2). Set it instead of a group: everyone allowed the action at the "
+        "request's court establishment may decide.",
+    )
     condition = models.JSONField(
         default=dict,
         blank=True,
@@ -82,6 +89,27 @@ class ApprovalStep(BaseModel):
     def __str__(self):
         """Return a readable identifier for the step."""
         return f"{self.request_type.code} step {self.order}"
+
+    def clean(self):
+        """Route the step one way: by a court action, or by a group (spec 0029 #10.2)."""
+        from django.core.exceptions import ValidationError
+
+        from .court_actions import DECISION_ACTIONS
+
+        super().clean()
+        if not self.court_action:
+            return
+        if self.court_action not in DECISION_ACTIONS:
+            raise ValidationError(
+                {
+                    "court_action": f"{self.court_action!r} is not an action that decides "
+                    f"requests. Use one of: {', '.join(sorted(DECISION_ACTIONS))}."
+                }
+            )
+        if self.approver_role or self.approver_group_id:
+            raise ValidationError(
+                "A step routed by a court action has no approver role or group: clear them."
+            )
 
 
 class Request(BaseModel):
@@ -232,6 +260,23 @@ class RequestApproval(BaseModel):
         null=True,
         blank=True,
         related_name="request_approvals",
+    )
+    # Set on a step routed by a court action (spec 0029 #10.2): the approval
+    # waits, with no approver, for anyone allowed the action at this
+    # establishment, and ``approver`` records who decided. Both are copied
+    # from the step and the request when the approval opens, so editing the
+    # step later does not change who may decide an approval already waiting.
+    court_action = models.CharField(
+        max_length=100,
+        blank=True,
+        help_text="The step's court action when this approval opened; empty for a named approver.",
+    )
+    establishment_id = models.UUIDField(
+        null=True,
+        blank=True,
+        db_index=True,
+        help_text="The court establishment whose staff decide this approval; "
+        "empty when a named approver does.",
     )
     status = models.CharField(
         max_length=20,

@@ -109,13 +109,13 @@ seeded instead of shipped as data migrations:
   station's `police_district` (issue #250). A row's
   `additional_attributes` are rejected until their keys are defined, so this
   loads before other models whatever order the files are given in.
-- `core/auth/groups.toml` — `BAR_ID_APPROVER` and the placeholder court-role
-  groups hearings still reads (`HEARING_CONTROLLER`, `NEXT_HEARING_SETTER`,
-  `ORDER_DATA_FILLER`). Orders reads court roles assigned per courtroom
-  (spec 0029), not groups.
+- `core/auth/groups.toml` — `BAR_ID_APPROVER` (bar-ID updates). Court access
+  is not groups: scrutiny, orders, hearings and registration approval read
+  court roles assigned per court (spec 0029).
 - `core/cms/` — the default page categories and placeholder pages.
 - `core/dristi_requests/` — the request types (lawyer bar update, advocate and
-  clerk registration) and their approval steps.
+  clerk registration) and their approval steps. Registrations are decided by a
+  court action, the bar update by the `BAR_ID_APPROVER` group.
 - `core/hearings/hearing_purposes.toml` — the hearing purposes.
 - `core/messaging/` — the SMS templates (account, case filing, hearings).
 - `core/orders/` — the order types each state offers (`order_types.toml`:
@@ -167,9 +167,30 @@ rules bill before collecting. Until a deployment
 has its rules, the case stays in Pending Payment and asking for payment is
 refused with `E07040`.
 
+## Registration approvers (spec 0029 #10.2)
+
+Advocate and clerk registrations route their approval step by the court action
+`requests.approve_registration` (`court_action` on the step in
+`core/dristi_requests/approval_steps.toml`). The approval waits at the court
+establishment where cases go: the one the scrutiny `ROUTING` rule names
+(`example/scrutiny_routing_rules.toml` names `ERN_NI_COURT`). Everyone allowed
+`requests.approve_registration` or `requests.reject_registration` there sees it;
+any of them may decide (approving and rejecting are checked separately). Give
+the two actions to any role, then assign that role to employees at the
+establishment or one of its courtrooms (see *Court levels, roles and
+assignments* below). Each state's `court_role_actions.toml` gives them to the
+title its PRD names: `SCRUTINY_OFFICER` in Gujarat, `AHLMAD` in Punjab &
+Haryana. Kerala names no holder yet, so a stack seeded with Kerala's roles (as
+below) gives the two actions to a role in admin first. A request is refused (`E02003`) while the `ROUTING` rule names no
+active court establishment, or no one there is allowed the actions.
+
+Seeding is insert-only: on an environment seeded before this change, edit the
+two steps in admin (Approval steps): set `court_action` to
+`requests.approve_registration` and clear the approver role and group.
+
 ## Bar-ID approvers (local / test)
 
-Registration and bar-ID requests route their approval step to the
+Bar-ID update requests (`LAWYER_BAR_UPDATE`) route their approval step to the
 `BAR_ID_APPROVER` group. The core seed (`core/auth/groups.toml`) creates that
 group empty, so a fresh stack cannot route a request until someone is a member. `local/bar_id_approvers.toml`
 adds the user with mobile number `+919999999999`:
@@ -232,18 +253,29 @@ mobile number, `courtroom` by code), then `organizations.RoleAssignment`
 the user's list first; the files load in that order. Seeding is insert-only:
 change roles and assignments in admin afterwards.
 
-`example/court_roles.toml` and `example/court_role_actions.toml` seed
-deployment-wide roles holding each PRD role's actions: `SCRUTINY_OFFICER` and
-`CASE_REGISTERER` (`apps/scrutiny/court_actions.py`), and `ORDER_DRAFTER`,
-`ORDER_DATA_FILLER`, `ORDER_SIGNER` and `NEXT_HEARING_SETTER`
-(`apps/orders/court_actions.py`, `apps/hearings/court_actions.py`). Assign the
-order roles at a courtroom: they apply there and in no other courtroom. Hearings
-still reads its placeholder groups (`core/auth/groups.toml`), so until it moves
-to court actions, someone who marks attendance or starts hearings needs the
-group too. They are
-examples, not any state's titles: a state's real roles are its staff titles
-(`court-roles.md` §3), which differ by state, so they belong in that state's
-folder (for example `kerala/`), not in `core/`.
+A state's court roles are its staff titles (`court-roles.md` §3), which differ
+by state, so they live in that state's folder, not in `core/` or `example/`.
+`kerala/`, `gujarat/` and `punjab_haryana/` each seed their titles
+(`court_roles.toml`) and each title's actions (`court_role_actions.toml`), from
+that state's §3 table. Only actions some app declares today are listed; a module
+that declares a PRD role's actions (process, evidence, A-Diary, application
+onboarding, account approval) adds them to these files in the same pull request
+(spec 0029 #3.4). Each deployment seeds its own folder:
+
+```sh
+python manage.py seed data/seed/kerala/court_roles.toml data/seed/kerala/court_role_actions.toml
+```
+
+Then assign the titles to staff in admin: the Scrutiny officer at the
+establishment, every other title at a courtroom on the person's list.
+
+The roles are deployment-wide, so a local stack seeds Kerala's next to
+`example/`, whose `ERN_NI_COURT` establishment and courtrooms they are then
+assigned at:
+
+```sh
+python manage.py seed data/seed/example/ data/seed/kerala/court_roles.toml data/seed/kerala/court_role_actions.toml
+```
 
 ### Where filed cases go
 

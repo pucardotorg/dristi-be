@@ -1,5 +1,7 @@
-# One approval step per request type, routed to the BAR_ID_APPROVER group.
-# request_type is the RequestType code; approver_group is the Group name.
+# One approval step per request type.
+# request_type is the RequestType code. A step is routed either by a court
+# action (spec 0029 #10.2), decided by everyone allowed it at the court
+# establishment, or by an auth group (approver_group is the Group name).
 
 [seed]
 model = "dristi_requests.ApprovalStep"
@@ -11,16 +13,19 @@ approver_role = "BAR_ID_APPROVER"
 approver_group = "BAR_ID_APPROVER"
 condition = {}
 
+# Advocate and clerk registrations go to the Account approver actions
+# (account creation PRD REG-23a, REG-23b): a court gives
+# requests.approve_registration and requests.reject_registration to any of its
+# roles in admin.
+
 [[rows]]
 request_type = "ADVOCATE_REGISTRATION"
 order = 0
-approver_role = "BAR_ID_APPROVER"
-approver_group = "BAR_ID_APPROVER"
+court_action = "requests.approve_registration"
 condition = {}
 
 [[rows]]
 request_type = "CLERK_REGISTRATION"
 order = 0
-approver_role = "BAR_ID_APPROVER"
-approver_group = "BAR_ID_APPROVER"
+court_action = "requests.approve_registration"
 condition = {}

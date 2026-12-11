@@ -1,24 +1,11 @@
-# Groups that approval steps and court roles are held as.
+# Groups that approval steps are held as.
 #
 # BAR_ID_APPROVER approves registration and bar-ID update requests
-# (dristi_requests/request_types.toml).
-#
-# HEARING_CONTROLLER, NEXT_HEARING_SETTER and ORDER_DATA_FILLER are the
-# placeholder court roles hearings still reads (spec 0023 #1.2, apps/hearings/ports.py).
-# Remove them with that port once hearings checks court actions (spec 0029). Orders
-# already does: its roles are court roles assigned per courtroom, not groups.
+# (dristi_requests/request_types.toml). Court roles are not groups: they are
+# court roles assigned per court (spec 0029, <state>/court_roles.toml).
 
 [seed]
 model = "auth.Group"
 
 [[rows]]
 name = "BAR_ID_APPROVER"
-
-[[rows]]
-name = "HEARING_CONTROLLER"
-
-[[rows]]
-name = "NEXT_HEARING_SETTER"
-
-[[rows]]
-name = "ORDER_DATA_FILLER"

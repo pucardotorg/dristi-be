@@ -4,7 +4,7 @@ Spec 0039 relies on the 0011 workflow engine with its pending tasks and
 case-stage events, and on a case outcome that ``apps.cases`` does not record.
 Every call orders makes to them goes through this module, so each stand-in
 below is replaced here, and only here, when the real one lands (the same arrangement as
-``apps/hearings/ports.py`` and ``apps/scrutiny/ports.py``):
+``apps/scrutiny/ports.py``):
 
 * Tasks — none yet: the three order tasks are logged, not stored. Pending orders
   never read tasks: its tabs come from the order's own facts (#4, ``PND-02``).

@@ -1,0 +1,38 @@
+# Punjab & Haryana's court roles: its staff titles (PRDs/court-roles.md §3.3, spec 0040 #6.1).
+#
+# Deployment-wide roles (no establishment); their actions are in
+# court_role_actions.toml. Assign the Scrutiny officer at the establishment and
+# every other title at a courtroom (RLE-02c): a courtroom assignment also applies
+# the title's establishment actions, such as the Magistrate's case registration,
+# at the courtroom's establishment (spec 0029 #5.4).
+#
+# Post officer is not seeded yet: all its PRD roles (Process dispatcher and
+# Process reporter for e-Post, Evidence marker) wait for their modules.
+# Seeding is insert-only: edit roles in admin afterwards (RLE-03).
+
+[seed]
+model = "organizations.CourtRole"
+
+[[rows]]
+code = "MAGISTRATE"
+name = "Magistrate"
+
+[[rows]]
+code = "SCRUTINY_OFFICER"
+name = "Scrutiny officer"
+
+[[rows]]
+code = "BENCH_CLERK"
+name = "Bench clerk / Reader"
+
+[[rows]]
+code = "TYPIST"
+name = "Typist"
+
+[[rows]]
+code = "STENO"
+name = "Steno"
+
+[[rows]]
+code = "AHLMAD"
+name = "Ahlmad"
