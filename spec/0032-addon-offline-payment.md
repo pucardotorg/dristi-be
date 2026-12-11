@@ -92,8 +92,9 @@ which moves the case on. No new money path is introduced.
 - Cash book, treasury remittance, day-end cash reconciliation and deposit of
   collected money into a bank — beyond the read-only collection register (#9.3).
 - Refunds, reversals and excess or short collections.
-- A court role for collecting fees; this version uses a Django permission
-  (#4.7, #21 Q-2).
+- Naming the court role that collects fees and the staff titles that hold it
+  (#21 Q-2). The collection desk is checked with court actions (#4.7, 0017
+  Access); which role bundles them is left to Q-2.
 - Models, migrations, URLs, views, admin or `errors.py` in the addon.
 
 ---
@@ -208,7 +209,7 @@ COURT STAFF (Django admin today; counter screen later)
    |       {amount, method: "CASH", receipt_number, collected_at, details, remarks}
    v
 apps.payments                                                                  [#4.4]
-   +-- permission, not-the-payer, receipt unique, request open   (under lock)
+   +-- court action, not-the-payer, receipt unique, request open (under lock)
    +-- provider.attest(Attestation) -> ProviderStatus(SUCCESS)                 [addon, #8]
    +-- PaymentAttestation row (immutable)
    +-- apply_provider_status -> confirm_payment -> items PAID                  [0017 #9.5, #6.4]
@@ -448,7 +449,12 @@ adapter.confirmation != ATTESTED                       -> 404 E00105
 receipt_number = normalise(receipt_number)
 BEGIN
   group = select_for_update(payments with (provider, provider_payment_id)) ordered by pk
-  group empty, or spans more than one batch/single payment       -> 404 E00105 / 409 E00108
+  group empty                                  -> 404 E00105
+  actor lacks payments.view_collections at the court of any payment's case
+                                               -> 404 E00105   [0017 Access, PY-2]
+  actor lacks payments.record_collection there (and payments.record_late_collection
+  with late)                                   -> 403 E06029 COLLECTION_ACTION_REQUIRED
+  group spans more than one batch/single payment -> 409 E00108
   existing = PaymentAttestation for (provider, provider_payment_id)
   if existing:
       same receipt_number, amount, method      -> return existing  (200, replay)
@@ -499,7 +505,8 @@ through `record_collection`, which takes the same row locks. So:
   `409 E06025` for record).
 - The payer (the payment's creator, as today) may cancel, to switch to paying
   online.
-- Staff holding `payments.cancel_payment_collection` may cancel any open
+- Staff holding `payments.cancel_collection` at the request's court
+  ([0017](0017-orders-management.md#access) Access) may cancel any open
   attested request with a reason, through the collection API (#9.2) or the
   admin (#10). The creator check of 0017 #13 does not apply to them.
 - `failure_code = PAYMENT_CANCELLED` and the reason go to `failure_message`, as
@@ -520,10 +527,22 @@ Domain `06`, next free numbers after `E06022`:
 
 Released codes never change meaning (0000 #9.2). A request for a provider that
 is not `ATTESTED`, or a reference that matches nothing, is `404 E00105`, so the
-API does not reveal whether a gateway reference exists. Missing permission is
-the common `403 E00104`.
+API does not reveal whether a gateway reference exists. A request the caller
+cannot see (no `payments.view_collections` at its court) is also `404 E00105`;
+a missing collection action on a request they can see is `403 E06029`
+(`COLLECTION_ACTION_REQUIRED`, 0017 Access PY-3).
 
 ### 4.7 Permissions
+
+> **Superseded** by the Access section of
+> [0017](0017-orders-management.md#access) (PY-1 to PY-4), which follows
+> [0040](0040-access-control.md) A-5, A-6 and A-10. The collection desk is
+> checked with four court actions held at the establishment of the request's
+> case, never with Django permissions: `payments.view_collections`,
+> `payments.record_collection`, `payments.record_late_collection` and
+> `payments.cancel_collection`, in place of the four codenames below. A
+> Django permission holds deployment-wide, names no court and passes every
+> superuser. The text below records the first release.
 
 New `Payment.Meta.permissions`, alongside the three of 0017:
 
@@ -847,7 +866,8 @@ during the day, the payer cancelled it online after paying, or the poller ran
 first. The money is real and must not vanish.
 
 - `record_collection(..., late=True)` — needs
-  `payments.record_late_payment_collection` — accepts a `FAILED` or
+  `payments.record_late_collection` as well as `payments.record_collection`
+  (0017 Access) — accepts a `FAILED` or
   `CANCELLED` request (rule 11 of #8.2 is skipped; rules 8–10 still apply, so
   `collected_at` must fall within the original validity window).
 - It stores the `PaymentAttestation` with `outcome = FLAGGED`, applies the
@@ -980,19 +1000,20 @@ Errors, in addition to 0017 #12.5:
 
 ### 9.2 Staff side (collection desk)
 
-Not case-scoped; permission-scoped (#4.7). `{provider}` must be an `ATTESTED`
+Not case-scoped; scoped by court action at the request's court (#4.7, 0017
+Access). The column below names the action. `{provider}` must be an `ATTESTED`
 provider, else `404 E00105`. `{reference}` is normalised by the provider
 before lookup (#5.2); a reference that fails its check symbol is `400 E00001`
 on `reference`.
 
-| Method | Path | Permission | Purpose |
+| Method | Path | Court action | Purpose |
 | --- | --- | --- | --- |
-| GET | `/api/v1/payments/collections/methods/?provider=offline` | `view_payment_collection` | methods and fields to render the form |
-| GET | `/api/v1/payments/collections/?provider=&status=&search=&initiated_from=&initiated_to=` | `view_payment_collection` | list requests (paginated, `-initiated_at`) |
-| GET | `/api/v1/payments/collections/{provider}/{reference}/` | `view_payment_collection` | one request: amount due, items, case, payer, validity, attestation |
-| POST | `/api/v1/payments/collections/{provider}/{reference}/confirm/` | `record_payment_collection` (+ `record_late_payment_collection` with `late`) | record the collection |
-| POST | `/api/v1/payments/collections/{provider}/{reference}/cancel/` | `cancel_payment_collection` | cancel an open request, with a reason |
-| GET | `/api/v1/payments/collections/register/?provider=&collected_on=&recorded_by=&method=` | `view_payment_collection` | attestations, for the day-end tally (#9.3) |
+| GET | `/api/v1/payments/collections/methods/?provider=offline` | `payments.view_collections` | methods and fields to render the form |
+| GET | `/api/v1/payments/collections/?provider=&status=&search=&initiated_from=&initiated_to=` | `payments.view_collections` | list requests (paginated, `-initiated_at`) |
+| GET | `/api/v1/payments/collections/{provider}/{reference}/` | `payments.view_collections` | one request: amount due, items, case, payer, validity, attestation |
+| POST | `/api/v1/payments/collections/{provider}/{reference}/confirm/` | `payments.view_collections` and `payments.record_collection` (+ `payments.record_late_collection` with `late`) | record the collection |
+| POST | `/api/v1/payments/collections/{provider}/{reference}/cancel/` | `payments.view_collections` and `payments.cancel_collection` | cancel an open request, with a reason |
+| GET | `/api/v1/payments/collections/register/?provider=&collected_on=&recorded_by=&method=` | `payments.view_collections` | attestations, for the day-end tally (#9.3) |
 
 #### 9.2.1 Look up a request
 
@@ -1089,10 +1110,11 @@ Errors declared on the endpoint with `error_responses(...)`:
 | Code | When |
 | --- | --- |
 | `400 E06024` (`amount`, `method`, `receipt_number`, `collected_at`, `details.<key>`, `remarks`) | #8.2 |
-| `403 E00104` | missing permission, or `late` without the late permission |
+| `403 E06029` | the court action is missing, or `late` without `payments.record_late_collection` |
 | `403 E06027` | the recorder created the payment |
-| `404 E00105` | unknown provider, not `ATTESTED`, or no such reference |
+| `404 E00105` | unknown provider, not `ATTESTED`, no such reference, or a request outside the caller's courts (no `payments.view_collections` at its court) |
 | `409 E06025` | not open (and not late), or already recorded differently |
+| `409 E00108` | two payment groups share the reference (#4.4) |
 | `409 E06026` on `receipt_number` | receipt already used |
 | `422 E06028` | the provider refused the record (expired, malformed reference) |
 
@@ -1104,7 +1126,10 @@ POST /api/v1/payments/collections/offline/OFL-261111-7K3QF-9XM2H-V/cancel/
 ```
 
 `200` with the #9.2.1 body, `status = CANCELLED`. `reason` is required (1–255
-characters). A request that is not open is `409 E06011`.
+characters). A request that is not open is `409 E06011`. A caller without
+`payments.view_collections` at the request's court gets `404 E00105`; one who
+can see it but lacks `payments.cancel_collection` there gets `403 E06029`
+(0017 Access, PY-2).
 
 #### 9.2.4 List requests
 
@@ -1148,16 +1173,17 @@ Until the counter screen exists, staff use the admin. Everything goes through
   of `ATTESTED` providers. Search already covers `provider_payment_id`; the
   admin search normalises an offline-looking reference through the provider.
 - **"Record collection" button** on the change page of an open payment of an
-  `ATTESTED` provider, shown to holders of `record_payment_collection`. It opens
+  `ATTESTED` provider, shown to holders of `payments.record_collection` at the
+  request's court (0017 Access PY-4). It opens
   a form (a custom admin view under `get_urls()`) that shows the whole group —
   amount due, payments, items, case, masked payer, `valid_until` — and fields
   built from `attestation_methods()`. Submitting calls `record_collection` and
   shows the business error, if any, against the right form field.
 - **"Record late collection"** — the same form with `late=True`, shown for a
   `FAILED`/`CANCELLED` payment of an `ATTESTED` provider to holders of
-  `record_late_payment_collection`.
+  `payments.record_late_collection`.
 - **"Cancel collection request"** admin action with a reason, for holders of
-  `cancel_payment_collection`.
+  `payments.cancel_collection`.
 - **`PaymentAttestationAdmin`**: read-only list with filters `provider`,
   `method`, `outcome`, `created_by`, date hierarchy on `collected_at`; search by
   receipt number and reference.
@@ -1378,15 +1404,15 @@ to its own codes (0017 #12.5, #4.6).
   a lookup.
 - **Exact amount.** No part payment, no over-collection, no rounding (#8.2
   rule 4).
-- **Server-side permission checks** on every staff endpoint and admin view
-  (`RLE-04`); hiding a button is not the control.
+- **Server-side court-action checks** (0017 Access) on every staff endpoint
+  and admin view (`RLE-04`); hiding a button is not the control.
 - **Minimal payer data to staff.** Name and masked phone only.
 - **Throttling.** Staff endpoints use the default user throttle; the lookup
   endpoint additionally rate-limits failed lookups per user
   (`PAYMENT_COLLECTION_LOOKUP_THROTTLE_RATE`, default `120/min`), so the
   reference space cannot be enumerated even by an authorised account.
 - References are not secrets — knowing one lets nobody pay or see anything
-  without the case access or the staff permission.
+  without the case access or the court action.
 
 ---
 
@@ -1549,14 +1575,14 @@ check `E001`–`E009` failing on its own; `W001`; all checks silent when
 | COL-06 | replay with different receipt / amount / method | `409 E06025` |
 | COL-07 | receipt used by another request | `409 E06026` on `receipt_number`; payment still `PENDING` |
 | COL-08 | receipt differing only in case / surrounding spaces | treated as the same receipt |
-| COL-09 | recorder is the payment creator | `403 E06027`, even with every permission |
+| COL-09 | recorder is the payment creator | `403 E06027`, even with every court action |
 | COL-10 | recorder created another payment in the batch | `403 E06027` |
 | COL-11 | provider is e-GRAS / mock | `404 E00105` |
 | COL-12 | reference with no payments | `404 E00105` |
 | COL-13 | payment `SUCCESS` via another attestation path | `409 E06025` |
 | COL-14 | payment `FAILED` (expired) / `CANCELLED`, not late | `409 E06025` |
-| COL-15 | same, late, with the late permission | attestation `FLAGGED`; no credit; `needs_reconciliation`; `PAYMENT_LATE_SUCCESS` logged; items still `UNPAID` |
-| COL-16 | late without the late permission | `403 E00104` |
+| COL-15 | same, late, with the record and late actions | attestation `FLAGGED`; no credit; `needs_reconciliation`; `PAYMENT_LATE_SUCCESS` logged; items still `UNPAID` |
+| COL-16 | late without the late action | `403 E06029` |
 | COL-17 | late on a `SUCCESS` request | `409 E06025` |
 | COL-18 | provider raises with a field / without | `400 E06024` with that field / `422 E06028`; no attestation row; payment unchanged |
 | COL-19 | provider returns non-`SUCCESS` from `attest` (fake provider) | `422 E06028`, logged at error, nothing written |
@@ -1585,8 +1611,8 @@ check `E001`–`E009` failing on its own; `W001`; all checks silent when
 | LIF-02 | then creates an e-GRAS payment for the same items | `201` |
 | LIF-03 | e-GRAS payment while the offline request is open | `409 E06005` |
 | LIF-04 | non-creator case participant cancels | `403 E06017` |
-| LIF-05 | staff cancel with permission and reason | `CANCELLED`, reason in `failure_message`, `updated_by` = staff |
-| LIF-06 | staff cancel without reason / without permission | `400 E00002` on `reason` / `403 E00104` |
+| LIF-05 | staff cancel with the cancel action and a reason | `CANCELLED`, reason in `failure_message`, `updated_by` = staff |
+| LIF-06 | staff cancel without reason / without the cancel action | `400 E00002` on `reason` / `403 E06029` |
 | LIF-07 | staff cancel a terminal request | `409 E06011` |
 | LIF-08 | poller before `expires_at` | stays `PENDING`, backoff recorded |
 | LIF-09 | poller after `expires_at` | `FAILED OFFLINE_REQUEST_EXPIRED`; items payable again |
@@ -1601,7 +1627,7 @@ check `E001`–`E009` failing on its own; `W001`; all checks silent when
 | ID | Case | Expect |
 | --- | --- | --- |
 | API-01 | every staff endpoint anonymous / registration incomplete | `401 E00102` / `403` registration code |
-| API-02 | every staff endpoint without its permission | `403 E00104` |
+| API-02 | every staff endpoint without its court action | no collection action at all: `403 E06029` on all six; a request at another court: `404 E00105`; a visible request without the record, late or cancel action: `403 E06029` |
 | API-03 | lookup with lower-case, unspaced reference | `200`, canonical reference |
 | API-04 | lookup with a bad check symbol | `400 E00001` on `reference` |
 | API-05 | lookup response | masked phone; no email/address; filing number; items; `valid_until`; `meta` |
@@ -1620,12 +1646,12 @@ check `E001`–`E009` failing on its own; `W001`; all checks silent when
 ### 17.4 Admin (`test_admin_collections.py`)
 
 - "Awaiting collection" filter lists only `PENDING` attested payments.
-- The record button and form appear only with the permission and only for an
-  open attested payment; the late form only for a closed one with the late
-  permission.
+- The record button and form appear only with the court actions (0017
+  Access PY-4) and only for an open attested payment; the late form only for
+  a closed one, with the late action as well.
 - Submitting a valid form credits the payment; a business error is shown on
   the matching form field and nothing is written.
-- Cancel action requires a reason and the permission.
+- Cancel action requires a reason and the cancel action at the request's court.
 - `PaymentAttestationAdmin` is read-only: no add, change or delete.
 
 ### 17.5 Flow and coexistence (`addon/offline_payment/tests/`)
@@ -1707,7 +1733,7 @@ Modified (wiring and docs):
 - [ ] `initiate` makes no I/O and is deterministic; the reference follows #5.2 and rejects every single-character typo and adjacent swap.
 - [ ] Instructions are returned as `SHOW_INSTRUCTIONS` with ordered `details`, and can be fetched again by the payer.
 - [ ] No callback, poll or payer action can credit an offline payment; only `record_collection` can.
-- [ ] Recording requires the permission, refuses the payment's creator, refuses any amount other than the exact amount due, and credits the whole group once.
+- [ ] Recording requires the court actions at the request's court, refuses the payment's creator, refuses any amount other than the exact amount due, and credits the whole group once.
 - [ ] Receipt numbers are unique per provider in the database; identical replays return `200` without a second credit.
 - [ ] Every recording leaves an immutable `PaymentAttestation` naming the recorder.
 - [ ] Requests expire through `fetch_status` → `FAILED`, never through `PAYMENT_STUCK`; items become payable again.
@@ -1726,8 +1752,10 @@ Modified (wiring and docs):
    staff type (this spec), or should Dristi issue the receipt number
    (`RCT-{YYYY}-{seq}`, 0017 #11 numbering) and print the receipt?
 2. **Court role.** Should `court-roles.md` gain a **Fee collector** role, held
-   per establishment, replacing the Django permissions of #4.7? Which staff
-   title holds it in Kerala, Gujarat and Punjab & Haryana?
+   per establishment? The mechanism is settled: court actions replace the
+   Django permissions of #4.7 (0017 Access, 0040 #6.2 lists Fee collector as
+   proposed). Open: the PRD role itself, and which staff title holds it in
+   Kerala, Gujarat and Punjab & Haryana.
 3. **Late collections.** May an operator credit a late collection when every
    item is still unpaid, instead of always refunding (0017 open question 13)?
 4. **Counter binding.** Must a request be paid at the counter the payer chose,

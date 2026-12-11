@@ -5,6 +5,30 @@
 Implemented (`apps.payments`). Where it differs from the text below, and the
 choices it made for open questions, see [Implementation notes](#implementation-notes).
 
+The [Access](#access) section is proposed: the code changes it lists (PY-1 to
+PY-9) are not built yet.
+
+## References
+
+- [0000 — API Coding Spec](0000-api-coding-spec.md) #9 (errors), #10 (Swagger).
+- [0021 — Case Filing API](0021-case-filing-api.md) §8.1, §9.6: raises the
+  filing bill; the filing side and when the other parties read a case.
+- [0029 — Court Roles](0029-court-roles.md) #3, #6, #7: court actions, the
+  selectors that read grants, and how actions are checked.
+- [0032 — Offline Payment Provider Addon](0032-addon-offline-payment.md) #4,
+  #9.2, #10: the collection desk, whose access is stated in this spec's Access
+  section.
+- [0040 — Access Control](0040-access-control.md): the rules (A-1 to A-11),
+  the default gates (#2), case access (#4), system admins (#9) and the format
+  of the Access section (#5).
+- [0041 — Pending Tasks](0041-pending-tasks-and-signing-tasks.md): the pay
+  tasks that send a payer here.
+- PRDs:
+  - `efiling.md`: §3 `ROLE-01`–`ROLE-08` (`ROLE-07`: "Make payment"), §19 (`PAY`).
+  - `join-a-case.md`: `JOIN-08a`, `JOIN-28`, `JOIN-54`, `JOIN-55`.
+  - `process.md`: `FEE-06`, `FEE-08`.
+  - `court-roles.md`: `RLE-00`, `RLE-02a`, `RLE-02c`, `RLE-06`, `RLE-07`.
+
 ## Context
 
 Several Dristi flows charge money:
@@ -115,7 +139,8 @@ apps/payments/
 ├── exceptions.py           # in-process exceptions that never reach a view
 ├── checks.py               # provider configuration system checks (#9.3)
 ├── selectors.py            # read-only queries
-├── access.py               # who may see and pay a case's demands (#13)
+├── access.py               # every access check of the module (#13, Access)
+├── court_actions.py        # the collection desk's court actions (Access)
 ├── conf.py                 # PAYMENT_* settings with defaults
 ├── signals.py              # payment_completed, for raising modules (#14)
 ├── tasks.py                # Dramatiq actors
@@ -1121,6 +1146,10 @@ when this module was implemented.)
 | `E06021` | `DEMAND_NOT_CANCELLABLE` | 409 | cancelling a demand that is paid, partly paid or has a payment in flight (#6.1; a partly paid demand is wound down item by item) |
 | `E06022` | `NOT_DEMAND_CREATOR` | 403 | cancelling a demand or item raised by someone else (#13) |
 
+`E06023`–`E06028` are the codes
+[`0032`](0032-addon-offline-payment.md) #4.6 adds. The Access section adds
+`E06029` (`COLLECTION_ACTION_REQUIRED`, 403, PY-3).
+
 Rules:
 
 * Released codes never change meaning and are never reused.
@@ -1145,10 +1174,14 @@ timestamps are `read_only_fields`.
 
 ### 13. Permissions
 
-* Baseline from [`0000`](0000-api-coding-spec.md) #6: `IsAuthenticatedAndRegistered`. There is no anonymous demand or payment endpoint.
-* **Case scoped.** Access follows `Demand.case`. Anyone involved in the case — a user with an active `CasePersonRelationship` on it ([`0003`](0003-case-relationships.md)): advocate, clerk, litigant, PoA holder, party in person — can list, retrieve and pay its demands, and see their items and payments. Anyone else cannot, including users of the same organization.
+The [Access](#access) section states who may call each endpoint, in the
+format of [`0040`](0040-access-control.md) #5, and is the source of truth
+where it differs from the bullets below.
+
+* Baseline: the default gates of [`0040`](0040-access-control.md) #2. There is no anonymous demand or payment endpoint.
+* **Case scoped.** Access follows `Demand.case`. Anyone involved in the case — the filer, an active party who is the user (complainant, accused, PoA holder, party in person), an active advocate of any party — can list, retrieve and pay its demands, and see their items and payments. Clerks are not involved until office access exists (0040 #3.1). Anyone else cannot, including users of the same organization and court staff.
 * **Until the case is registered, only its filing side is involved**: the filer, complainants and their PoA holders, and complainants' advocates ([`0021`](0021-case-filing-api.md) §9.6, `apps.cases.access.filing_side`). The accused side reaches a case from registration, as it does the case itself (`JOIN-08a`, View Case §1), so an accused who has claimed their record does not see or pay the filing fee of a case still being filed.
-* "Active" uses `CasePersonRelationship.objects.active()`. Someone removed from the case loses access immediately, including to payments they made.
+* "Active" is 0040 A-4: `is_active`, and no end date (participant) or `to_date` (advocate) in the past. Someone removed from the case loses access immediately, including to payments they made.
 * Every queryset is filtered to the cases the caller is involved in, in `selectors.py`, before any lookup. A caller asking for a demand, item or payment on a case they are not involved in gets `404` with the common not-found code `E00105`, not `403`, so the API does not reveal that the record exists.
 * `Demand.user_id` does not limit who pays. Any involved user may pay any demand on the case, and several of them may pay different items of the same demand.
 * Demands are raised **in-process only**, by the raising modules through `DemandService.raise_demand(case=..., user_id=...)`, with amounts from the fee master. There is no REST create (see Implementation notes).
@@ -1267,8 +1300,362 @@ in the addon's own settings block, not here.
 * **Poller:** backoff, `NOT_FOUND` grace, never fails on age, past-horizon flags `needs_reconciliation`.
 * **Cancel:** `NOT_FOUND`/`FAILED` at the provider allows it; `PENDING` → `409 E06012`; `SUCCESS` → confirmed + `409 E06013`; non-creator → `403 E06017`.
 * **Isolation:** no module under `apps.payments` imports `addon.*`.
-* **Case access:** any active participant of the case (advocate, clerk, litigant, PoA holder) can list, retrieve and pay its demands, whatever `user_id` is; two participants pay different items of one demand; a user not on the case gets `404` on retrieve, pay and cancel; a user whose relationship has ended loses access; only the payment's creator can cancel it; REST create without `case_id`, or on a case the caller is not involved in, is rejected; a batch with one demand on a foreign case is rejected.
+* **Case access:** any active participant of the case (advocate, litigant, PoA holder) can list, retrieve and pay its demands, whatever `user_id` is; two participants pay different items of one demand; a user not on the case gets `404` on retrieve, pay and cancel; a user whose relationship has ended loses access; only the payment's creator can cancel it; a batch with one demand on a foreign case is rejected.
 * **API:** success paths, permissions, `meta` envelope, pagination, filters, read-only field enforcement. Error tests assert the `code` (and `field`), never the message ([`0000`](0000-api-coding-spec.md) #13); every code in #12.5 is covered and declared in the endpoint's schema.
+* **Access:** the matrix and rule tests of the Access section (PY-9).
+
+---
+
+## Access
+
+In the format of [0040](0040-access-control.md) #5. The rules there (A-1 to
+A-11) apply; this section says only what is particular to payments. It covers
+every endpoint of `apps.payments`, including those
+[0032](0032-addon-offline-payment.md) adds: the provider list, the re-shown
+instructions and the collection desk (0032 #9.2, #9.3).
+
+The module has two sides, with different rules:
+
+- **The party side: paying.** A demand belongs to its case (`Demand.case`),
+  and access follows the case's parties (#13). A payment is reached through
+  its demand. `Demand.user_id` does not narrow who may pay, and neither does
+  the side (open question 2).
+- **The collection desk: recording money handed over at a counter**
+  (0032 #9.2). Confirming that the court received money is a court act. It is
+  checked with court actions at the court of the case the money is for
+  (A-5, A-6), never with Django permissions, groups or `is_staff` (A-10).
+  Today it uses Django permissions (PY-2).
+
+### Court actions
+
+Declared in `apps/payments/court_actions.py` (spec 0029 #3.1, PY-1).
+
+| Action | Level | Scope | PRD role(s) | Allows |
+| --- | :-: | --- | --- | --- |
+| `payments.view_collections` | E | — | Fee collector (proposed, 0032 Q-2) | Look up and list attested (offline) payment requests, read the collection register and the collection methods. |
+| `payments.record_collection` | E | — | Fee collector (proposed, 0032 Q-2) | Record that the money for an open request was received (0032 #8). |
+| `payments.record_late_collection` | E | — | Fee collector (proposed, 0032 Q-2) | Record money taken against a request that is no longer open. It is flagged, never credited (0032 #8.5). |
+| `payments.cancel_collection` | E | — | Fee collector (proposed, 0032 Q-2) | Cancel an open request on the payer's behalf, with a reason (0032 #4.5). |
+
+- All four are held at the establishment, never per courtroom. The counter
+  serves the whole establishment, and a filing fee is paid before the case has
+  a courtroom, or even an establishment (Visibility notes, "The request's
+  court"). That is the reason `RLE-02c` gives for its establishment roles.
+  `RLE-02c` lists only Account approver, Scrutiny officer and Case registerer,
+  and every other role is per courtroom (`RLE-02a`), so Fee collector joins
+  that list when the PRD adds the role (0032 Q-2).
+- `court-roles.md` has no Fee collector role; 0032 Q-2 asks for one. This spec
+  declares the actions and adds Fee collector to 0040 #6.2 as proposed. Which
+  staff title holds it in each state stays with Q-2 (0040 #6.5). Until a
+  deployment grants the actions, nobody can work the collection desk (A-9,
+  PY-8).
+- **Holders read cases.** Like any establishment role, a holder is a court
+  reader of the establishment's cases that have no courtroom yet: in
+  scrutiny, correction and registration (`RLE-06`, 0040 #6.3,
+  `organizations.selectors.is_court_reader`). They read them through the
+  cases module, not this one. This follows `RLE-06` as written; whether
+  counter staff should is open question 18.
+- They replace the Django permissions `view_payment_collection`,
+  `record_payment_collection`, `record_late_payment_collection` and
+  `cancel_payment_collection` of 0032 #4.7 (PY-2).
+
+### Access table
+
+One endpoint opts out of the default gates: the provider callback (0040 #2,
+"payment and e-sign provider callbacks (signature-verified)").
+
+| Part | Endpoints | Filing side | Complainant's advocate | Accused side | Accused's advocate | Clerk | Court | Refused with | PRD |
+| --- | --- | :-: | :-: | :-: | :-: | :-: | --- | --- | --- |
+| Read payment providers | `GET payments/providers/`, `GET payments/providers/options/` | any user | any user | any user | any user | any user | any user | — | — |
+| Read demands and payments | `GET payments/demands/`, `payments/demands/{id}/`, `payments/demands/{id}/payments/`, `payments/payments/{id}/`, `payments/batches/{batch_id}/` | ✓ | ✓ | ✓ once registered | ✓ once registered | ✗ (as advocate) | ✗ | `404 E00105` | `ROLE-01`, `JOIN-28`, efiling §19 |
+| Pay | `POST payments/demands/{id}/payments/`, `POST payments/batches/` | ✓ | ✓ | ✓ once registered | ✓ once registered | ✗ (as advocate) | ✗ | `404 E00105`; `409 E06001`, `E06002`, `E06005`, `E06009` | `ROLE-07`, efiling §19, `FEE-06` |
+| Follow up own payment | `POST payments/payments/{id}/confirm/`, `POST payments/batches/{batch_id}/confirm/`, `GET payments/payments/{id}/action/`, `POST payments/payments/{id}/cancel/` | ✓ own rows | ✓ own rows | ✓ own rows | ✓ own rows | ✗ (as advocate) | ✗ | `404 E00105`; `403 E06017`; `409 E06011`, `E06012`, `E06013`, `E06025` | — |
+| Cancel a demand or item | `POST payments/demands/{id}/cancel/`, `POST payments/demands/{id}/items/{item_id}/cancel/` | ✓ raiser only | ✓ raiser only | ✓ raiser only | ✓ raiser only | ✗ (as advocate) | ✗ | `404 E00105`; `403 E06022`; `409 E06010`, `E06021` | — |
+| Provider callback. Gate opt-out: `AllowAny`, reached by the payer's browser from the provider, trusted only through provider verification (#9.6) | `POST payments/providers/{provider}/_callback` | — | — | — | — | — | — | a redirect; only an unknown provider is `404 E00105`, and throttling `429 E00110` | — |
+| Open the collection desk | `GET payments/collections/methods/`, `payments/collections/`, `payments/collections/register/` | ✗ | ✗ | ✗ | ✗ | ✗ | `payments.view_collections` at any establishment; rows filtered to the caller's courts | `403 E06029` | — (0032 Q-2) |
+| Look up a request | `GET payments/collections/{provider}/{reference}/` | ✗ | ✗ | ✗ | ✗ | ✗ | `payments.view_collections` at the request's court | `403 E06029`; `404 E00105`; `400 E00001`; `429 E00110` | — (0032 Q-2) |
+| Record a collection | `POST payments/collections/{provider}/{reference}/confirm/` | ✗ | ✗ | ✗ | ✗ | ✗ | `payments.view_collections` and `payments.record_collection` at the request's court; never on own payment | `403 E06029`; `404 E00105`; `403 E06027`; `400 E06024`; `409 E06025`, `E06026`, `E00108`; `422 E06028` | — (0032 Q-2) |
+| Record a late collection | the same, with `"late": true` | ✗ | ✗ | ✗ | ✗ | ✗ | as above, plus `payments.record_late_collection` | as above | — (0032 Q-2, Q-3) |
+| Cancel on the payer's behalf | `POST payments/collections/{provider}/{reference}/cancel/` | ✗ | ✗ | ✗ | ✗ | ✗ | `payments.view_collections` and `payments.cancel_collection` at the request's court | `403 E06029`; `404 E00105`; `409 E06011`, `E00108` | — (0032 Q-2) |
+
+- **Reading comes first.** In the Pay, Follow up and Cancel rows, a caller who
+  cannot read the demand (second row) gets `404 E00105` before any other
+  check. A batch with one demand the caller cannot read is refused whole with
+  `404 E00105` (#13).
+- **Once registered:** the accused side reads and pays a case's demands from
+  registration, when it reads the case itself (`JOIN-08a`, 0021 §9.6,
+  `cases.access.PARTY_READABLE_STATUSES`). An accused who claimed their record
+  never sees the filing bill of a case still being filed. 0040 #4 words the
+  party rule as "once filed"; payments follows whatever `apps.cases` decides,
+  with no rule of its own (PY-5).
+- **Own rows:** the payment's `created_by`. Anyone else on the case reads the
+  payment but may not confirm, cancel or re-show it (`403 E06017`). A batch's
+  payments share one creator.
+- **Raiser only:** the demand's `created_by`, the `actor` its raising module
+  passed to `raise_demand`. Both raising modules today (case filing, 0021
+  §8.1; costs ordered, 0039) pass none, so in practice nobody cancels a demand
+  over REST; the raising module cancels it in-process.
+- **Clerks:** no case access until office access exists (0040 #3.1). `ROLE-07`
+  lets a clerk make payment, and paying is not signing (`ROLE-08`), so an
+  office member will pay as their advocate does.
+- **Joining advocates:** `JOIN-54` and `JOIN-55` have the joining advocate pay
+  the vakalatnama fee *before* they get access to the case. Under the Read row
+  that advocate cannot see the demand. Join a case is not built, and nothing
+  raises a `VAKALATNAMA` demand yet. Its rule is open question 17; no row here
+  covers it.
+- **Order of refusals on the collection desk:** a caller who holds
+  `payments.view_collections` at no establishment gets `403 E06029` on every
+  collection endpoint, before any lookup or lock. A holder gets `404 E00105`
+  for a request outside their courts (A-1, A-5), and `403 E06029` for one they
+  can see when they lack the row's other action (A-2).
+- **Court column on the party side:** court staff are not involved in a case,
+  so they read no demand here (`404 E00105`), whatever they hold. Court readers
+  learn whether a case's fees are paid from the owning module: the case leaves
+  Pending Payment, a process moves to signing (#14). Open question 16.
+- **Collection desk party columns:** a profile gives no collection right.
+  Court roles are held only by employee accounts, never by a citizen account
+  (spec 0042 #5), so no profile in these columns can hold the actions. The
+  separation of duties of 0032 #4.7 stays as a second guard: nobody records a
+  collection on a payment they created (`403 E06027`).
+
+### Visibility notes
+
+- **The request's court.** A collection request is a payment group (0032 #4.3);
+  its court is the establishment of each payment's case
+  (`Case.establishment_id`, set when the case is placed for scrutiny, 0029
+  #10.3). A case not yet placed has no court: its filing fee is paid before it
+  reaches scrutiny. Such a payment passes for a caller who holds the action at
+  any establishment. A deployment has one establishment (`RLE-00`, 0040 #6.1),
+  so this is that establishment (open question 15). Every payment of the group
+  must pass: a batch across cases (#5) is seen and recorded only by someone
+  holding the action at the court of each.
+- **Lists:**
+  - `GET demands/` and the payment lists filter by the cases the caller is
+    involved in (`access.visible_demands`, `visible_payments`), before any
+    other filter. `case_id`, `organization_id` and the other query filters
+    never widen it. This departs from 0040 #4, which filters case-owned lists
+    by `visible_case_ids` and so includes court readers: demands are a party
+    matter here (design decision 30, open question 16).
+  - `GET collections/` and `collections/register/` list only requests (and
+    their attestations) whose every payment passes for
+    `payments.view_collections`. `search`, `provider` and `recorded_by` never
+    widen it.
+- **Hidden fields:**
+  - The party side never sees who recorded or cancelled a collection: the
+    payer's `attestation` has no recorder (0032 #4.8). Today `updated_by` on
+    the demand and the payment names the recorder (PY-6).
+  - `client_request_id` is never returned (Implementation notes).
+  - The collection desk sees the payer's name and a masked phone, never their
+    email or address (0032 #9.2.1), and a case's display number from the cases
+    selector, never other case data.
+- **States:** paying needs a `RAISED` or `PARTIALLY_PAID` demand and `UNPAID`
+  items with no payment in flight (`409 E06001`, `E06002`, `E06005`).
+  Cancelling a payment needs it open (`409 E06011`), and for a gateway the
+  provider's word that it will not complete (`409 E06012`, `E06013`).
+  Recording needs an open request, or a closed one with `late`
+  (`409 E06025`). Re-showing instructions needs `PENDING` (`409 E06025`).
+- **System admins** (0040 #9) work in Django admin only. Re-checking a status
+  and resolving a reconciliation flag are the operator's "payment
+  reconciliation" there, under their own Django admin permissions, and credit
+  nothing. Recording or cancelling a collection is a court act: in the admin
+  it needs the court action too (PY-4).
+- **Confirming a provider-less payment** (Implementation notes) does credit.
+  It stays an operator action because #9.3 gives it to the operator: it
+  applies only to an `INITIATED` payment that no provider was engaged for
+  (`Payment.provider` empty), never to an attested or gateway payment. Such a
+  payment is created only while the deployment has no default provider, when
+  there is no counter and no collection desk to record the money. It remains under
+  `payments.confirm_payment_manually` and is audited (0004). Whether it too
+  should need a court action is open question 19.
+- **In-process callers:** raising modules call `DemandService` and
+  `selectors.paid_total` in-process and check their own access (#13). They are
+  not rows of this table.
+- **Open questions:** 2, 15, 16, 17, 18, 19; 0032 Q-2, Q-4.
+
+### Changes to the code
+
+The table above is the target. Today's code differs as follows. Each change
+lands with this section (0040 #8).
+
+- **PY-1, court actions:** `apps/payments/court_actions.py` declares the four
+  actions with `define(..., CourtLevel.ESTABLISHMENT, ..., group="Fee collector")`.
+  `OrganizationsConfig.ready()` already imports every app's `court_actions`.
+- **PY-2, the collection desk on court actions.** Today the six collection
+  views use `HasPaymentPermission`, which calls `user.has_perm(...)`. That is
+  `True` for every active superuser, so a system admin with no court role can
+  record that a case's fees were paid, which moves the case on (0040 #9: a
+  system admin may not act as a court; A-10). A permission granted through a
+  group holds deployment-wide and names no court (A-5, 0040 Design decisions).
+  The change, in `apps/payments/access.py`:
+  - `can_collect(user, action, payments)`: every payment's case passes
+    `organizations.selectors.can(user, action, case.establishment_id)` when
+    the case is placed, and `establishments_of(user, actions=[action])` is not
+    empty when it is not (Visibility notes, "The request's court").
+  - `require_collection_desk(user, action=VIEW_COLLECTIONS)`:
+    `BusinessError(errors.COLLECTION_ACTION_REQUIRED)` (`403 E06029`) unless
+    the caller holds `action` at some establishment. All six collection views
+    call it first, before any lookup or row lock. Record and cancel ask for
+    their own action, so a caller who could never act is refused without
+    locking anything.
+  - `require_collection(user, action, payments)`:
+    `BusinessError(api_errors.NOT_FOUND)` (`404 E00105`) unless
+    `can_collect(user, VIEW_COLLECTIONS, payments)` (A-1). Then, for record,
+    late record and cancel, `403 E06029` unless `can_collect(user, action,
+    payments)` (A-2). It raises `BusinessError`, never DRF's `NotFound`, which
+    is not one: the admin views and `CollectionDetailView` catch only
+    `BusinessError`, as `_locked_request` assumes.
+  - `collection_payments(user)`: the payments of attested providers whose
+    case passes for `payments.view_collections`. `selectors.collection_requests`
+    and `selectors.collection_register` take the caller and leave out every
+    group with a payment outside it.
+
+  In the views, `HasPaymentPermission` and `staff_permissions` go, and so does
+  the `has_perm("payments.record_late_payment_collection")` check in
+  `CollectionConfirmView`. The views keep the default gates. The lookup calls
+  `require_collection(user, VIEW_COLLECTIONS, group)`; its `404` counts as a
+  failed lookup for `FailedLookupThrottle`, as an unknown reference does. A
+  `403` does not count.
+  `PaymentService.record_collection` and `cancel_collection` call
+  `require_collection` with the actor, on the locked group, so the API and the
+  admin make one check (0032 #10). `_locked_request` runs it between taking the
+  lock and its collision check (`409 E00108`), so a caller who cannot see a
+  request learns nothing about it. Both checks come before the replay and
+  `E06027` checks. With `late` set, `record_collection` asks for
+  `RECORD_LATE_COLLECTION` in addition to `RECORD_COLLECTION`, as the view
+  does today. A late record of a request that is still open is credited like
+  any other (0032 #8.5), so the late action alone must never be enough.
+  A migration drops the four codenames from `Payment.Meta.permissions`
+  (`AlterModelOptions`).
+- **PY-3, errors:** `E06029` `COLLECTION_ACTION_REQUIRED`, 403, "Your court
+  role does not allow this collection action.", in `errors.py`, declared with
+  `error_responses(...)` on the six collection endpoints, which all call
+  `require_collection_desk`. The collection desk no longer returns
+  `403 E00104`. That code is the common one and stays in
+  use elsewhere.
+- **PY-4, Django admin** (0032 #10), in place of `has_perm(...)`:
+  - `collection_buttons` shows "Record collection" when `access.can_collect`
+    allows `VIEW_COLLECTIONS` and `RECORD_COLLECTION` for the payment's group.
+    "Record late collection" also needs `RECORD_LATE_COLLECTION`.
+    `_collection_view_in_court_time` makes the same check and answers
+    `PermissionDenied` otherwise. The service checks again on submit (PY-2).
+  - `has_cancel_collection_permission(request)` receives no payment (Django's
+    action-permission hook), so it only offers the action to a holder of
+    `payments.cancel_collection` at some establishment. Each selected group is
+    then checked by `cancel_collection` (PY-2), and a group outside the
+    holder's courts is reported as a per-row warning, as business errors are
+    today.
+  - Reaching these pages takes `is_staff` (`admin_site.admin_view`, the
+    record views) and the `Payment` admin's view permission (the change list
+    and its action). So a person records or cancels a collection in the admin
+    only if they are an admin user **and** hold the court action at the
+    request's court. A system admin alone cannot. Until a counter screen uses
+    the REST endpoints (there is none yet), a deployment that records
+    collections in the admin gives its counter staff both.
+  - The reconciliation actions keep their Django admin permissions
+    (Visibility notes).
+- **PY-5, one rule for "on the case"** (0040 #4, C-1): `access.involved_case_ids`
+  is this module's own copy of who is on a case, which 0040 #4 rules out. It
+  becomes the cases module's rule: `cases.selectors.case_ids_visible_to(user)`
+  limited to `PARTY_READABLE_STATUSES`, plus the cases matching
+  `cases.access.filing_side(user)`, excluding `DELETED`.
+  - It lands with or after C-1, and C-1 must cover `filing_side` as well as
+    `case_ids_visible_to`. Today neither applies end and to dates (A-4);
+    payments' own query does. Swapping first would let a complainant whose
+    `end_date` has passed read and pay again.
+  - A demand on a `DELETED` case is no longer listed. Today the filer still
+    sees the cancelled bill of a deleted draft, while the case itself is
+    `404` (`require_case_editor`), so its demands should be too (A-1).
+  - Witnesses and clerks stay out, as today.
+- **PY-6, the recorder stays hidden** (0032 #4.8): `DemandSerializer` and
+  `PaymentSerializer` stop returning `updated_by` (`DemandItemSerializer`
+  already leaves it out). `record_collection` passes the staff member as
+  `actor`, which sets `updated_by` on the payments and their demand
+  (`services/payments.py`, `services/balances.py`); `cancel_collection` sets
+  it on the payments. So today every party on the case reads the id and name
+  of the staff member who recorded or cancelled their payment.
+  `created_by` stays: it is the payer, and the client needs it to know
+  whose payment it is. The admin and the collection desk keep showing
+  the recorder (`recorded_by`).
+- **PY-7, `allowed_actions`** (A-8, `RLE-07`), built from the same functions
+  the views and services call:
+  - `DemandSerializer`: `pay` when the demand is `RAISED` or
+    `PARTIALLY_PAID` and has an `UNPAID` item with no payment in flight;
+    `cancel` when the caller is its `created_by` and `E06021` would not apply.
+  - `PaymentSerializer`: `confirm`, `cancel` and `show_action` for the
+    payment's creator, while the payment is open (`show_action`: while
+    `PENDING`).
+  - `CollectionSerializer`: `record`, `record_late` and `cancel`, from
+    `can_collect` and the group's status.
+- **PY-8, rollout and checks:**
+  - A new system check, `payments.W001` (a warning, run with
+    `check --database`): an `ATTESTED` provider is in
+    `PAYMENT_SELECTABLE_PROVIDERS` and no active employee holds
+    `payments.record_collection` at an active establishment
+    (`action_holders`). Payers could then create offline requests that nobody
+    can record; they expire unpaid. A warning, so a deploy is not blocked.
+    0040's `organizations.W005` reports it for every action once built.
+  - A deployment that offers offline payment, right after the migration:
+    in admin, adds the four actions to a court role (an existing title, or a
+    new Fee collector role) and assigns it to its counter staff at the
+    establishment, then removes the old permissions from the group that held
+    them (`FEE_COLLECTOR`, 0032 #4.7). Only employee accounts hold court roles
+    (spec 0042 #5: an assignment refuses a citizen account and any account
+    that is not an employee's), so a counter account that is not an employee
+    is first converted under Employees, or replaced by one. Until then the
+    collection desk refuses everyone (A-9). Open requests stay `PENDING` and
+    can still be recorded within their recording grace (0032 #6.1). The step is recorded in
+    `docs/production.md` and in the offline payment section of `README.md`.
+  - 0040's `organizations.W005`, once built, will also report the four actions
+    in a deployment that never offers offline payment. That warning is
+    expected there; `payments.W001` is the one that matters.
+  - `data/seed/example/court_roles.toml` and `court_role_actions.toml` gain a
+    `FEE_COLLECTOR` example role with the four actions, so local and QA stacks
+    can work the desk. No state seed (0040 #6.5) holds them until 0032 Q-2 is
+    answered.
+- **PY-9, tests:**
+  - `apps/payments/tests/test_access.py` becomes the matrix test of the table
+    (0040 #10): each `✓` passes and each `✗` gets its row's status and code.
+    The Court column uses the scrutiny test factories,
+    `make_user(*duties, at=…)`.
+  - Party rules: the accused side before registration is `404` on read and
+    pay; a participant whose `end_date` has passed and an advocate whose
+    `to_date` has passed are `404` (A-4); a witness, a clerk and court staff
+    holding any action at the case's court are `404`; a deleted case's demands
+    are `404` (PY-5); `updated_by` is absent after a recorded collection
+    (PY-6).
+  - Collection rules: a superuser and an `is_staff` user without the action
+    get `403 E06029` on every collection endpoint (A-10); a holder at
+    another establishment gets `404` on lookup, record and cancel, and does
+    not see the request listed (A-5); a view-only holder gets `403 E06029` on
+    record, late record and cancel; a record holder without the late action
+    gets `403 E06029` with `late`; a holder records the filing fee of a case
+    not yet placed; a batch across two establishments with the action at one
+    is `404` and not listed; a recorder who is the payer still gets
+    `403 E06027`; the admin hides the buttons and refuses the views for staff
+    without the action; `payments.W001`.
+  - Collection refusal order: a caller with no collection action gets
+    `403 E06029` on all six endpoints, takes no lock and counts no failed
+    lookup; a holder of only `payments.record_late_collection` cannot record
+    an open request with `late: true` (`403 E06029`); a request the caller
+    cannot see answers `404 E00105` even when its reference collides
+    (never `409 E00108`); the admin cancel action reports a group outside the
+    holder's courts as a warning and cancels the rest.
+  - Today's tests that grant the Django permissions grant the court actions
+    instead: `apps/payments/tests/conftest.py`, `test_collections_api.py`,
+    `test_collections_service.py`, `test_admin_collections.py`,
+    `test_collections_lifecycle.py`, `test_collections_concurrency.py`, and
+    the addon's `addon/offline_payment/tests/test_flow.py` and
+    `test_coexistence.py`.
+
+Files:
+- `src/apps/payments/court_actions.py` (PY-1)
+- `src/apps/payments/access.py`, `views.py`, `selectors.py`, `services/payments.py`, `models.py` and a migration (PY-2)
+- `src/apps/payments/errors.py`, `views.py` (PY-3)
+- `src/apps/payments/admin.py` (PY-4)
+- `src/apps/payments/access.py` (PY-5)
+- `src/apps/payments/serializers.py` (PY-6, PY-7)
+- `src/apps/payments/checks.py`, `docs/production.md`, `README.md`, `data/seed/example/court_roles.toml`, `court_role_actions.toml` (PY-8)
+- `src/apps/payments/tests/` (`test_access.py`, `conftest.py` and the collection tests) and `src/addon/offline_payment/tests/` (`test_flow.py`, `test_coexistence.py`) (PY-9)
 
 ---
 
@@ -1304,13 +1691,15 @@ in the addon's own settings block, not here.
 | 26 | Stale `PENDING` | Fail after a global timeout / provider-declared horizon, never fail on age | Provider horizon; flag for reconciliation — a local timeout shorter than the gateway's creates paid-but-failed payments |
 | 27 | Late success / amount mismatch | Auto-credit / flag for an operator | Flag; terminal payments never reopen |
 | 28 | API errors | Typed exceptions mapped in views / registered codes ([`0000`](0000-api-coding-spec.md) #9) | Registered `E06…` codes raised from services; provider codes never appear in API responses |
+| 29 | Who works the collection desk | Django permissions through a group ([`0032`](0032-addon-offline-payment.md) #4.7) / court actions | Court actions at the request's court (Access). A Django permission holds deployment-wide, names no court and passes every superuser ([`0040`](0040-access-control.md) A-5, A-6, A-10) |
+| 30 | Court staff on the party side | Court readers read demands (`R`) / no court access | No court access: no PRD asks court staff to read demands, and the owning module shows whether its fees are paid (open question 16). This departs from 0040 #4's list rule. Holding a collection action still makes a person a court reader of cases elsewhere (`RLE-06`; open question 18) |
 
 ---
 
 ## Open questions
 
 1. ~~Who is the first consumer — the case filing bill, or process fees?~~ The case filing bill: `apps.cases` raises it at the last signature and files the case when it is paid ([0021](0021-case-filing-api.md) §8.1).
-2. Should access be narrowed to one side of the case (e.g. only the filer's side pays for an application), or to citizen-side roles only, excluding the judge and witnesses?
+2. Should access be narrowed to one side of the case (e.g. only the filer's side pays for an application)? The pay tasks already go to one side only ([0041](0041-pending-tasks-and-signing-tasks.md): "Same side of case"; costs: the paying party's side), while any party may pay any demand here. (The other half, citizen-side roles only, is settled: the judge, court staff and witnesses have no access, Access section.)
 3. Is `organization_id` sufficient scoping, or does a demand need an explicit court/establishment identifier of its own?
 4. Should demands expire — a `due_date` that auto-cancels unpaid items — or is expiry owned by the raising module?
 5. A payment receipt is needed per case, even when a batch is paid in one transaction. Is generating it (via [`0016`](0016-pdf-services.md)) part of this module's completion flow or the raising module's?
@@ -1323,6 +1712,11 @@ in the addon's own settings block, not here.
 12. Are the process court fee and the e-Post fee for a round paid together or separately? Both work here (two items); the raising module decides whether to raise them on one demand.
 13. Who resolves a payment flagged `needs_reconciliation` — which role, and may they credit a late success when every item is still unpaid, or must it always become a refund?
 14. Whose name goes on the payer snapshot when an advocate pays for a litigant — the payer's or the party's?
+15. A collection request for a case not yet placed at an establishment (the filing fee) is open to a Fee collector at any establishment of the deployment (Access, "The request's court"). That is the one establishment while a deployment has one (`RLE-00`). If 0029 P-1 ever puts several in one deployment, should such a request go to the establishment the scrutiny routing rule names for the case, or to the counter the payer chose ([0032](0032-addon-offline-payment.md) Q-4)?
+16. Should court readers (0040 #6.3) read the demands and payments of their cases (`R`), for example to see a process fee paid before signing? No PRD asks for it; the Access section gives the court no access on the party side.
+17. Join a case: the joining advocate pays the vakalatnama fee before they get access (`JOIN-54`, `JOIN-55`), so the Read and Pay rows would hide the demand from them. Which rule should cover it? For example: a `VAKALATNAMA` demand is readable and payable by its `user_id` while the join is pending, and by nobody else until it is paid. To be settled with the join flow's spec, before anything raises a `VAKALATNAMA` demand.
+18. Fee collector is an establishment role (Access, court actions), so under `RLE-06` its holders read every case at the establishment that has no courtroom yet. Is that intended for counter staff, or should `court-roles.md` exempt it (with 0032 Q-2)?
+19. Confirming a provider-less payment in the admin credits money under a Django permission (Access, Visibility notes). Should it also need `payments.record_collection` at the case's court, or stay an operator repair?
 
 ---
 
@@ -1343,7 +1737,7 @@ open points.
 ### Choices made for open points
 
 * **Notification (open question 7):** `notify_payment_completed` sends the Django signal `apps.payments.signals.payment_completed(payment, demand, items, demand_paid)`. Raising modules connect a receiver; this module imports none of them. A receiver identifies its demand by the id it stored, never by references (#14); with no REST create, every demand is raised in-process.
-* **Case access (#13, open question 2):** `Demand.case` is a foreign key to `cases.Case`. "Involved in the case" is read from the cases module (spec 0020), which has no `CasePersonRelationship`: the filer (`Case.created_by`); an active `CaseParticipant` whose person is the user, in the role complainant, accused or POA holder; and an advocate with an active `Representation` on the case. Witnesses are excluded (#13 does not list them). Clerks are not covered yet: the cases module does not link a clerk to an advocate or a case. Removal (soft delete, or an end date in the past) ends access at once.
+* **Case access (#13, open question 2):** `Demand.case` is a foreign key to `cases.Case`. "Involved in the case" is read from the cases module (spec 0020), which has no `CasePersonRelationship`: the filer (`Case.created_by`); an active `CaseParticipant` whose person is the user, in the role complainant, accused or POA holder; and an advocate with an active `Representation` on the case. Witnesses are excluded (#13 does not list them). Clerks are not covered yet: the cases module does not link a clerk to an advocate or a case. Removal (soft delete, or an end date in the past) ends access at once. The Access section (PY-5) moves this query to the cases module's rule.
 * **Polling schedule:** `poll_pending_payments` is scheduled every minute by the `scheduler` service (`@cron("* * * * *")`, [0026](0026-dramatiq-crontab.md) #7.1). Each payment keeps its own backoff (#9.7), so the tick only bounds the latency. `manage.py payments_poll_pending` (or `--enqueue`) runs one pass on demand.
 * **Reconciliation (open question 13):** the admin offers "re-check with provider" and "mark reconciliation as resolved" (credits nothing), each behind its own permission. No action credits a late success. Each reason is flagged at most once per payment: polling again neither overwrites it nor raises it again after an operator has resolved it. A different reason flags the payment afresh, even while an earlier flag is open (a `PAYMENT_STUCK` payment that later reports a late success is flagged and logged again); the earlier record moves to `metadata.reconciliation_history`. A resolved payment that is still `PENDING` keeps being polled.
 * **Provider-less payments (#9.3):** the admin action "Confirm payment collected outside a provider" confirms an `INITIATED` payment that has no provider.
