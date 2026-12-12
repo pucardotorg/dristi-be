@@ -1,6 +1,6 @@
 # Office Management
 
-**Status:** v5.2 — 2026-12-03; **notifications moved to the master Notifications table**: §6 is now Linked records (live views of the four master tables) in place of the drafted notifications table (`OFC-N1`–`OFC-N3`); `OFC-08` now also says a person on All cases is not notified of each new case, which was a note under that table. v5.1 — 2026-11-03; title no longer ends in "Developer & Agent Handover"; file renamed to `office-management.md`. v5 — 2026-10-21; **access is immediate again** (`OFC-07`): no acceptance step in this version; `OFC-07a`/`OFC-07b` and the accept/decline notifications removed. **Future enhancements** (§7, new) records one-time acceptance and adding people not yet registered. Open questions are now §8. v4 — 2026-10-21; open questions answered: the person is notified **by SMS and in-app** (`OFC-08`, drafted in §6); a clerk or advocate in an office sees **only the cases shared with them** (`OFC-03`); **All cases includes drafts** (`OFC-25`, `OFC-25a`). §7 has no open questions left. v3 — 2026-10-21; **access is one choice per person: All cases or Specific cases** (`OFC-24`, `OFC-25`, `OFC-25a`): All cases is every current and future case, with no per-case removal; Specific cases is only the cases picked, with no future cases. The separate future-cases switch is gone; §3.2, §4, §5 rewritten to match. v2 — 2026-10-21; **a person accepts joining an advocate's office once** (`OFC-07`, `OFC-07a`, `OFC-07b`): until they accept, the cases shared with them wait; after that, further shares from that advocate are immediate. v1 — 2026-10-21; first version: People tab, adding a person (specific cases, all current cases, future cases), removing access, and the two other entry points (end of joining a case, sharing from a case or the cases list)
+**Status:** v5.3 — 2026-12-12; version history moved from here to the change log; no requirement changed. What changed in each version is in the [change log](#change-log) at the end.
 **Date:** 2026-10-21
 **Audience:** developers and agents building office management (front end and backend)
 
@@ -173,3 +173,14 @@ Not in this version. Recorded so they are designed for, not built.
 # 8. Open questions
 
 None currently.
+
+## Change log
+
+- v5.3 — 2026-12-12; version history moved from the Status line to this change log, word for word. No requirement changed.
+- v5.2 — 2026-12-03; **notifications moved to the master Notifications table**: §6 is now Linked records (live views of the four master tables) in place of the drafted notifications table (`OFC-N1`–`OFC-N3`); `OFC-08` now also says a person on All cases is not notified of each new case, which was a note under that table.
+- v5.1 — 2026-11-03; title no longer ends in "Developer & Agent Handover"; file renamed to `office-management.md`.
+- v5 — 2026-10-21; **access is immediate again** (`OFC-07`): no acceptance step in this version; `OFC-07a`/`OFC-07b` and the accept/decline notifications removed. **Future enhancements** (§7, new) records one-time acceptance and adding people not yet registered. Open questions are now §8.
+- v4 — 2026-10-21; open questions answered: the person is notified **by SMS and in-app** (`OFC-08`, drafted in §6); a clerk or advocate in an office sees **only the cases shared with them** (`OFC-03`); **All cases includes drafts** (`OFC-25`, `OFC-25a`). §7 has no open questions left.
+- v3 — 2026-10-21; **access is one choice per person: All cases or Specific cases** (`OFC-24`, `OFC-25`, `OFC-25a`): All cases is every current and future case, with no per-case removal; Specific cases is only the cases picked, with no future cases. The separate future-cases switch is gone; §3.2, §4, §5 rewritten to match.
+- v2 — 2026-10-21; **a person accepts joining an advocate's office once** (`OFC-07`, `OFC-07a`, `OFC-07b`): until they accept, the cases shared with them wait; after that, further shares from that advocate are immediate.
+- v1 — 2026-10-21; first version: People tab, adding a person (specific cases, all current cases, future cases), removing access, and the two other entry points (end of joining a case, sharing from a case or the cases list)

@@ -1,9 +1,6 @@
 # Join a Case
 
-**Status:** v7.4 — 2026-11-17; **the advocate says who else is named on each vakalatnama, and the first advocate pays for it** (§9c): `JOIN-51` asks, for each litigant's vakalatnama, whether other advocates are named on it, replacing the question whether another advocate already paid; `JOIN-52` has the advocate add exactly that many registered advocates, who get an invite; `JOIN-53` says the uploading advocate pays and every other advocate named on the vakalatnama gets access once it is paid; two open questions added (`Q-1`, `Q-2`, §14); "Vakalatnama payment logic" (§9c) now links to [`payment-logic.md`](payment-logic.md) §3 for the fees; `JOIN-50a` now gives the reason for one vakalatnama per litigant. v7.3 — 2026-11-17; **each litigant has a separate vakalatnama**: an advocate representing several litigants uploads one for each (`JOIN-50a`, new, §9c); `JOIN-39` no longer says one vakalatnama covers several litigants. v7.2 — 2026-11-06; **a case can be joined only once it is registered** (`JOIN-08a`, new, §3). v7.1 — 2026-11-03; title no longer ends in "Developer & Agent Handover"; file renamed to `join-a-case.md`. v7 — 2026-10-19; links point at the e-filing handover, after the e-filing, scrutiny and registration handover was split in two. v6 — 2026-10-06; added a placeholder for the vakalatnama payment logic. v5 — 2026-10-06; a mobile number entered for a party is confirmed by that party at their first sign-in before the case links to their account (JOIN-64). v4 — 2026-10-06; PoA holders can join for the complainant side and for several parties at once (one authorization document and one mobile number per party); flow outcome is Success. v3 — 2026-09-17; §12 Linked records now carries live views of all four
-master tables (pending tasks court and citizen side, notifications, events), so anything
-tagged later appears automatically. v2 — §12 Events added; later sections renumbered. v1 — all open questions resolved;
-no approval flows in V1 (replacement deferred, all joins immediate)
+**Status:** v7.5 — 2026-12-12; version history moved from here to the change log; no requirement changed. What changed in each version is in the [change log](#change-log) at the end.
 **Date:** 2026-10-06
 **Audience:** developers and agents building the Join a Case module (front end and backend)
 
@@ -589,3 +586,18 @@ These are deliberate shortcuts. Each must be revisited before V1 exits pilot.
 |---|---|---|
 | `Q-1` | When an advocate uploads vakalatnamas for several litigants, is "is any other advocate named on it?" asked for each vakalatnama, or once for all of them (`JOIN-51`)? | Yes |
 | `Q-2` | An advocate named on only some of the vakalatnamas looks up the case. Do they join only for those litigants, and how do they join for the others (`JOIN-53`)? | Yes |
+
+## Change log
+
+- v7.5 — 2026-12-12; version history moved from the Status line to this change log, word for word. No requirement changed.
+- v7.4 — 2026-11-17; **the advocate says who else is named on each vakalatnama, and the first advocate pays for it** (§9c): `JOIN-51` asks, for each litigant's vakalatnama, whether other advocates are named on it, replacing the question whether another advocate already paid; `JOIN-52` has the advocate add exactly that many registered advocates, who get an invite; `JOIN-53` says the uploading advocate pays and every other advocate named on the vakalatnama gets access once it is paid; two open questions added (`Q-1`, `Q-2`, §14); "Vakalatnama payment logic" (§9c) now links to [`payment-logic.md`](payment-logic.md) §3 for the fees; `JOIN-50a` now gives the reason for one vakalatnama per litigant.
+- v7.3 — 2026-11-17; **each litigant has a separate vakalatnama**: an advocate representing several litigants uploads one for each (`JOIN-50a`, new, §9c); `JOIN-39` no longer says one vakalatnama covers several litigants.
+- v7.2 — 2026-11-06; **a case can be joined only once it is registered** (`JOIN-08a`, new, §3).
+- v7.1 — 2026-11-03; title no longer ends in "Developer & Agent Handover"; file renamed to `join-a-case.md`.
+- v7 — 2026-10-19; links point at the e-filing handover, after the e-filing, scrutiny and registration handover was split in two.
+- v6 — 2026-10-06; added a placeholder for the vakalatnama payment logic.
+- v5 — 2026-10-06; a mobile number entered for a party is confirmed by that party at their first sign-in before the case links to their account (JOIN-64).
+- v4 — 2026-10-06; PoA holders can join for the complainant side and for several parties at once (one authorization document and one mobile number per party); flow outcome is Success.
+- v3 — 2026-09-17; §12 Linked records now carries live views of all four master tables (pending tasks court and citizen side, notifications, events), so anything tagged later appears automatically.
+- v2 — §12 Events added; later sections renumbered.
+- v1 — all open questions resolved; no approval flows in V1 (replacement deferred, all joins immediate)

@@ -1,6 +1,6 @@
 # Scrutiny and Registration
 
-**Status:** v3.14 — 2026-12-09; the stages a case passes through here use the names in [`case-lifecycle.md`](case-lifecycle.md) §3: Pending Registration and Pending Cognizance. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v3.15 — 2026-12-12; the owner decisions log is merged into the change log. What changed in each version is in the [change log](#change-log) at the end.
 **Date:** 2026-10-19
 **Audience:** developers and agents building scrutiny, registration and the correction
 cycle (front end and backend)
@@ -12,7 +12,7 @@ cycle (front end and backend)
 | 1 | [`efiling.md`](efiling.md) | Every field, its ID and its validation; the filing lifecycle; signing and payment |
 | 2 | `efiling-reference/E-filing, Scrutiny and Registration.pdf` | Roles, workflow states, functional requirements |
 | — | [`court-roles.md`](court-roles.md) | What the Scrutiny officer and Case registerer roles allow |
-| — | Owner decisions | Recorded inline as **[OWNER]**; log in §9 |
+| — | Owner decisions | Recorded inline as **[OWNER]**; log in the [change log](#change-log) |
 
 Owner decisions win over everything. Marks are those of the e-filing handover:
 `[DERIVED]` inferred, confirm before building · `[GAP]` not specified, blocks the item ·
@@ -347,7 +347,7 @@ cycle sitting for weeks silently attracts the DCA (and its fee →
 
 ---
 
-# 9. Notifications and events; decisions log
+# 9. Notifications and events
 
 The notifications this module triggers, as a live view of the master Notifications
 table. Do not invent notification copy — the master table is the source of truth and
@@ -369,46 +369,6 @@ filter: PRDs.Contains("scrutiny-registration")
 
 A downloaded copy of this document is a snapshot of both.
 
-**Owner decisions log** — the scrutiny and registration entries, carried over from the
-e-filing handover's log under the same batch numbers.
-(batch 1) — 2026-08-25/26: single scrutiny officer.
-(batch 2): magistrate send-back = one overall comment · no outright rejection before
-registration.
-(batch 3): scrutiny mark-comments deferred to a separate defect-correction design.
-(batch 4): magistrate case-visibility irrelevant to this design.
-(batch 6) — 2026-09-07, scrutiny interface: three-panel scrutiny layout (fields /
-document / document index) · field-level and section-level error marking with per-error
-comments · document flagging for re-upload · interlinked-date auto-marking (marking one
-date auto-marks all transitive downstream dates) · delay-condonation alert to the
-scrutiny officer when delay becomes applicable since filing · registration assigns a case
-number (format in separate document) · supersedes batch 3's deferral of mark-comments to a
-separate design.
-(batch 7) — 2026-09-09: case number format and generation moved to a separate document ·
-case routing added (§4): auto-assignment to courtroom, configurable allocation logic per
-establishment, Gujarat Phase 1 = institution-to-courtroom mapping + fallback.
-(batch 9) — 2026-09-23: registration point made configurable (`SCR-11/12`) — under
-`registrationPoint: scrutiny`, the scrutiny officer's second action is Register (assigns
-case number, → Cognisance) instead of Forward, and the magistrate's Registration
-stage/task is skipped entirely; default `registrationPoint: magistrate` is today's
-behaviour, unchanged.
-(batch 10) — 2026-10-18: the `registrationPoint` config is removed; a person holding both
-the Scrutiny officer and Case registerer roles in the courtroom can register at Scrutiny
-(`SCR-11/12`). Supersedes batch 9.
-(batch 13) — 2026-10-19: registration type per state (`SCR-13`) — Kerala one, Gujarat
-three (eCC, eCR EN, eCR MA), Punjab & Haryana one (NACT); chosen at Forward, editable and
-final at Register; in Gujarat the scrutiny officer and registrar are the same person.
-(batch 14) — 2026-10-19: a court establishment sits above the courtroom; the Scrutiny
-officer and Case registerer roles are held there. A filed case goes to the establishment,
-and the Scrutiny officer chooses its courtroom at Forward or Register (`SCR-16`). One
-establishment per state deployment for now. Automatic courtroom allocation comes later,
-as a suggestion. Supersedes batch 7's auto-assignment to a courtroom.
-2026-12-04: the filer answers every flag after a send-back from Scrutiny — corrects,
-re-uploads or re-records, or keeps as filed with a reason — and cannot resubmit until all
-are answered; the officer sees the answers, raises again or flags anew, and nothing else
-needs a step; no history per flag (Case History is the timeline); no Forward or Register
-while a flag is raised. Multiple rounds are uncommon: keep it simple. Supersedes the same
-day's "no answers" reading of `SCR-17`.
-
 ---
 
 # 10. Glossary
@@ -422,16 +382,16 @@ day's "no answers" reading of `SCR-17`.
 | Registration type | The type a case is registered as, configured per state, each with its own number series (`SCR-13`). |
 | Court establishment | The level above the courtroom; holds one or more courtrooms. Scrutiny and registration happen here (§4). |
 
----
-
 ## Change log
 
+- v3.15 — 2026-12-12; the owner decisions log (was the end of §9) is merged into this change log: each decision is its own entry, by date, with the batch number it had in the e-filing decisions log; batches 2–4 have no date and sit after batch 1. §9 is now Notifications and events. No decision was reworded.
 - v3.14 — 2026-12-09; §3 and the glossary use the stage names in case-lifecycle.md: Registration is now Pending Registration and Cognisance is now Pending Cognizance, as stages. The act of registering is still called Registration. Version history moved from the Status line to this change log.
 - v3.13 — 2026-12-04; a flagged oath the filer keeps as filed is not recorded again (`SCR-14`); in `SCR-18` the filer's answer for a flagged oath is to have it recorded again at signing.
 - v3.12 — 2026-12-04; **the filer answers every flag** after a send-back from Scrutiny, and cannot resubmit until all are answered (`SCR-18`, new, §8); **re-scrutiny** shows each flag with the filer's answer and a corrected field's value before and after, and the officer can raise flags again or flag new ones (`SCR-17`, rewritten); **no Forward or Register while a flag is raised** (`SCR-19`, new); on resubmission the officer sees which fields changed, including dates opened by `SCR-04` (§8); a Registration send-back has no flags to answer (§8).
 - v3.11 — 2026-12-04; §8 date chain: the cause of action (`JUR-9`) is the date of service + 16 days, as in [`efiling.md`](efiling.md) `JUR-9`.
 - v3.10 — 2026-12-04; `SCR-08`: Register gives the case the numbers its state gives at registration, as listed in [`case-numbers.md`](case-numbers.md); `SCR-06` (Register) and `SCR-12` say the same.
 - v3.9 — 2026-12-04; **earlier comments are shown when a case returns to scrutiny** (`SCR-17`, new); there is no step to mark an earlier flag as resolved.
+- 2026-12-04 — owner decision: the filer answers every flag after a send-back from Scrutiny — corrects, re-uploads or re-records, or keeps as filed with a reason — and cannot resubmit until all are answered; the officer sees the answers, raises again or flags anew, and nothing else needs a step; no history per flag (Case History is the timeline); no Forward or Register while a flag is raised. Multiple rounds are uncommon: keep it simple. Supersedes the same day's "no answers" reading of `SCR-17`.
 - v3.8 — 2026-11-30; `SCR-16` restated as one rule: the courtroom is chosen at Register, and also at Forward for registration where the Scrutiny officer is not also the Case registerer; any earlier choice on the case is pre-filled and can be changed, otherwise nothing is pre-filled; send back neither asks for nor clears a courtroom (§4).
 - v3.7 — 2026-11-20; `Q-1` answered: on resubmission after a send-back from Registration, the courtroom chosen earlier is pre-selected at Scrutiny and the Scrutiny officer can change it (`SCR-16`). `Q-2` answered: when a case is forwarded, the **Case registerer** can change the courtroom the Scrutiny officer chose, and the courtroom set at registration is final (`SCR-16`, `SCR-08`).
 - v3.6 — 2026-11-03; title no longer ends in "Developer & Agent Handover"; file renamed to `scrutiny-registration.md`.
@@ -443,3 +403,13 @@ day's "no answers" reading of `SCR-17`.
 - v3 — 2026-10-19; **registration type** (`SCR-13`, new, §6): where a state registers a case as one of several types, the type is chosen at Forward for registration, editable at Register and final there; with one type there is no choice. Kerala and Punjab & Haryana have one type, Gujarat three. Numbers each step issues are in [`case-numbers.md`](case-numbers.md).
 - v2 — 2026-10-19; **`SCR-10` reworded** (§5): the action that changes a case creates and closes its tasks in the same transaction; tasks never move the case.
 - v1 — 2026-10-19; **split out of the e-filing handover** (its §20.1–§20.4, the court-side rows of its role matrix and lifecycle, and the scrutiny and registration entries of its decisions log and glossary). Requirement IDs unchanged. Changes to these sections before this date are in the Status line of [`efiling.md`](efiling.md) (v11, v16, v30–v32, v37, v38).
+- 2026-10-19 — owner decision (batch 14): a court establishment sits above the courtroom; the Scrutiny officer and Case registerer roles are held there. A filed case goes to the establishment, and the Scrutiny officer chooses its courtroom at Forward or Register (`SCR-16`). One establishment per state deployment for now. Automatic courtroom allocation comes later, as a suggestion. Supersedes batch 7's auto-assignment to a courtroom.
+- 2026-10-19 — owner decision (batch 13): registration type per state (`SCR-13`) — Kerala one, Gujarat three (eCC, eCR EN, eCR MA), Punjab & Haryana one (NACT); chosen at Forward, editable and final at Register; in Gujarat the scrutiny officer and registrar are the same person.
+- 2026-10-18 — owner decision (batch 10): the `registrationPoint` config is removed; a person holding both the Scrutiny officer and Case registerer roles in the courtroom can register at Scrutiny (`SCR-11/12`). Supersedes batch 9.
+- 2026-09-23 — owner decision (batch 9): registration point made configurable (`SCR-11/12`) — under `registrationPoint: scrutiny`, the scrutiny officer's second action is Register (assigns case number, → Cognisance) instead of Forward, and the magistrate's Registration stage/task is skipped entirely; default `registrationPoint: magistrate` is today's behaviour, unchanged.
+- 2026-09-09 — owner decision (batch 7): case number format and generation moved to a separate document · case routing added (§4): auto-assignment to courtroom, configurable allocation logic per establishment, Gujarat Phase 1 = institution-to-courtroom mapping + fallback.
+- 2026-09-07 — owner decision (batch 6): scrutiny interface: three-panel scrutiny layout (fields / document / document index) · field-level and section-level error marking with per-error comments · document flagging for re-upload · interlinked-date auto-marking (marking one date auto-marks all transitive downstream dates) · delay-condonation alert to the scrutiny officer when delay becomes applicable since filing · registration assigns a case number (format in separate document) · supersedes batch 3's deferral of mark-comments to a separate design.
+- owner decision (batch 4, undated): magistrate case-visibility irrelevant to this design.
+- owner decision (batch 3, undated): scrutiny mark-comments deferred to a separate defect-correction design.
+- owner decision (batch 2, undated): magistrate send-back = one overall comment · no outright rejection before registration.
+- 2026-08-25/26 — owner decision (batch 1): single scrutiny officer.

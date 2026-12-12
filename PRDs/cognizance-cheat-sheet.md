@@ -1,14 +1,6 @@
 # Cognizance Cheat Sheet
 
-**Status:** v9 — 2026-12-04; §6 Take Cognizance: when the case has a delay condonation application, an Application action (#27, [`order-template-catalogue.md`](order-template-catalogue.md)) on it is added, pre-answered to accept it (`application-lifecycle.md` `ALC-38`); the generic *Accept application* item is no longer named. v8 — 2026-10-24; **tabs follow the registration type** (§2): where the state registers cases as more than one type (`SCR-13`), there is one tab per type, each with its own default positive action, and every type tab offers both positive actions (§6); otherwise the two delay tabs stay. Delay fields show on any case filed late (§4). v7 — 2026-10-19; *Accept application* is an order item, not an order template; links point at the e-filing handover, after the e-filing, scrutiny and registration handover was split in two. v6 — 2026-09-17; the §3 pending-task view now filters on the PRD label
-rather than the task name, so newly tagged tasks appear; §7 Linked records added with
-views of the remaining master tables. v5 — one positive action per tab, swappable per state on either
-tab; both positive actions now schedule a hearing and ask for the date; cognizance
-auto-adds the issue of summons. v4 — the 30-day demand-notice check runs from the date on
-the return memo. v3 — actions restructured as positive/negative, View Case button added,
-days of delay added as a column, pending task details replaced with a live view of the
-Pending Tasks table, Date of Receipt of Information about Return removed. v2 — fresh
-deployment, no data migration. v1 — converted from the `Cognizance Cheat Sheet` PRD.
+**Status:** v10 — 2026-12-12; version history moved from here to the change log; no requirement changed. What changed in each version is in the [change log](#change-log) at the end.
 
 **Product Owner:** Anshumanth Rao · Ayushi Singhal
 **Contributors:** Ayushi Singhal · Anshumanth Rao
@@ -223,3 +215,16 @@ filter: PRDs.Contains("cognizance-cheat-sheet")
 ## 8. Open questions
 
 None currently.
+
+## Change log
+
+- v10 — 2026-12-12; version history moved from the Status line to this change log, word for word. No requirement changed.
+- v9 — 2026-12-04; §6 Take Cognizance: when the case has a delay condonation application, an Application action (#27, [`order-template-catalogue.md`](order-template-catalogue.md)) on it is added, pre-answered to accept it (`application-lifecycle.md` `ALC-38`); the generic *Accept application* item is no longer named.
+- v8 — 2026-10-24; **tabs follow the registration type** (§2): where the state registers cases as more than one type (`SCR-13`), there is one tab per type, each with its own default positive action, and every type tab offers both positive actions (§6); otherwise the two delay tabs stay. Delay fields show on any case filed late (§4).
+- v7 — 2026-10-19; *Accept application* is an order item, not an order template; links point at the e-filing handover, after the e-filing, scrutiny and registration handover was split in two.
+- v6 — 2026-09-17; the §3 pending-task view now filters on the PRD label rather than the task name, so newly tagged tasks appear; §7 Linked records added with views of the remaining master tables.
+- v5 — one positive action per tab, swappable per state on either tab; both positive actions now schedule a hearing and ask for the date; cognizance auto-adds the issue of summons.
+- v4 — the 30-day demand-notice check runs from the date on the return memo.
+- v3 — actions restructured as positive/negative, View Case button added, days of delay added as a column, pending task details replaced with a live view of the Pending Tasks table, Date of Receipt of Information about Return removed.
+- v2 — fresh deployment, no data migration.
+- v1 — converted from the `Cognizance Cheat Sheet` PRD.

@@ -1,6 +1,6 @@
 # Pending Tasks
 
-Status: v1.1 — 2026-11-03; title no longer ends in "Developer Handover"; file renamed to `pending-tasks.md`. v1 — 2026-09-14
+**Status:** v1.2 — 2026-12-12; version history moved from here to the change log; no requirement changed. What changed in each version is in the [change log](#change-log) at the end.
 Audience: developers building the pending tasks module
 
 ---
@@ -60,3 +60,9 @@ None currently.
 > does not need to know it is part of a batch — it is closed when the batch succeeds. If
 > a structured amount field is ever needed on the task (e.g. to sum totals in the batch
 > UI), that is a separate decision.
+
+## Change log
+
+- v1.2 — 2026-12-12; version history moved from the Status line to this change log, word for word. No requirement changed.
+- v1.1 — 2026-11-03; title no longer ends in "Developer Handover"; file renamed to `pending-tasks.md`.
+- v1 — 2026-09-14

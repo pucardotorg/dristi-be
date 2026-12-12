@@ -1,6 +1,6 @@
 # E-Filing
 
-**Status:** v50.60 — 2026-12-10; the case title has a rule for drafts whose party names are not entered yet (§16.5). What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v50.61 — 2026-12-12; the owner decisions log is merged into the change log. What changed in each version is in the [change log](#change-log) at the end.
 
 **Date:** 2026-10-19
 **Audience:** developers and agents building the e-filing module (front end and backend)
@@ -16,7 +16,7 @@
 | 2 | `Templates.pdf` | Complaint PDF — an earlier filled sample |
 | — illustration | `complaint-pdf-worked-example.pdf` | The generated complaint PDF as it comes out, produced from §16; invented data, **not normative** (§16.9) |
 | 3 — interaction reference | Dristi app prototype: `Pucar-Dristi-2.0` @ `feature/e-filing-new`, `apps/dristi-app`, routes `/filings/**` | Screen behaviour: navigation, upload-first intake, OCR provenance, autosave, sign/pay |
-| — | Owner decisions, 2026-08-25/26 | Recorded inline as **[OWNER]**; log in §20.2 |
+| — | Owner decisions, 2026-08-25/26 | Recorded inline as **[OWNER]**; log in the [change log](#change-log) |
 
 Conflicts: xlsx wins over the PDFs, both win over the prototype; owner decisions win
 over everything. Marks: `[DERIVED]` inferred, confirm before building · `[GAP]` not
@@ -1144,7 +1144,7 @@ Payment failure, timeout, reconciliation: left to engineering at integration tim
 
 ---
 
-# 20. Pending tasks, notifications and events; decisions log
+# 20. Pending tasks, notifications and events
 
 ## 20.1 Pending tasks, notifications and events
 
@@ -1181,134 +1181,6 @@ filter: PRDs.Contains("efiling")
 
 All three tables are the single source of truth. A downloaded copy of this document is a
 snapshot of them.
-
-## 20.2 Owner decisions log
-
-The scrutiny and registration entries are in [`scrutiny-registration.md`](scrutiny-registration.md) §9.
-
-2026-08-25/26 (batch 1): s.138 only · profile switcher
-precedes the flow, role predetermined; PoA-holder and PiP can file · clerks' advocates
-auto-added · logged-in litigant = Complainant 1 · drafts
-deletable · refile payment: balance if increased, else skipped · FIL-01 = hard gate ·
-affidavit its own screen; PiP affidavit a Litigant field · OTP cross-user autofill
-removed · "Institution" terminology · one address composite · permanent first, current
-next · PoA email + representative designation added · missing accused contacts recorded
-as backend data only · multiple persons responsible, each later a separate accused ·
-bank account number added as cheque field · IFSC lookup automatic · LDN dispatch: ≥ 1
-cheque returned on/before dispatch · JUR-6a when deposited = No · xlsx comments void.
-(batch 2): police station out of the address composite · 30-day dispatch warnings
-removed · ADR field added (PRY-5) · witness address added, mandatory, repeatable like
-accused · DCM-2 = number of cheques · same-mode signing is a requirement · no signing
-order; parties can't change mid-signing, edits invalidate all signatures · upload-mode
-per-party phone-OTP confirmations in spec · welfare caps per complainant; complaint-fee
-slab on the sum of cheques · complaint PDF always current, preview gated on
-mandatory+validations, no version retention · templates editable, blanks user-filled ·
-upfront model: notice ×1, summons ≤4 rounds per address, warrants ≤4 rounds, court fee
-each, e-post channel fee later, defaults = 1 summons round (all addresses) + 1 warrant
-round · payment/e-sign failure handling left to engineering.
-(batch 3): "one month" = one **calendar month** · account creation for new complainants
-happens at signing (e-sign login / upload OTP) · ACC-24 = information only, magistrate
-decides · synopsis dishonour rows repeat per cheque · jurisdiction bank details repeat
-per cheque as needed · synopsis prayer prints the Final Relief field · one summons round
-mandatory, court **and** channel fee.
-(batch 5) — 2026-09-03, upfront process payment: process court fee = **12.50** for each
-of notice, summons and warrant · the whole upfront choice is **per accused,
-independently**, and the mandatory summons round is **per accused** (three accused = at
-least three rounds) · defaults per accused = 1 summons round (mandatory) + 1 warrant
-round; notice defaults to 1 round **when Delay Condonation applies**, else 0 · filer
-selects which of that accused's addresses summons goes to, and the bill states the
-multiplication (rate × addresses × rounds) on every line · delivery is **e-post only**,
-no channel choice, INR 100/address/round placeholder · e-post is opted in/out
-**separately from the summons court fee**, round by round, floor at the mandatory first
-round (batch 3 stands). Supersedes batch 2's "defaults = 1 summons round (all
-addresses) + 1 warrant round" only in that the choice is now per accused and per
-address. §19.3 rewritten.
-(batch 4): clerk↔advocate mapping
-assumed to exist elsewhere in the system · removal from a case removes access ·
-affidavit variance handled by user editing, no automation · remaining references to be
-supplied later; file closed.
-(batch 8) — 2026-09-18, complaint PDF: `ACC-5` renamed **Institution Name** (from the
-sheet's "Company Name") so the accused and complainant sides name it alike · optional
-personal fields (`LIT-5a/5b`,
-`LIT-24a/24b`, `ACC-24`) **print** — there is no category of field that is collected and
-then held back · persons vicariously liable print **one block per person with every
-field**, the same details appearing again in that person's own accused block · the document is **generated from the case's own
-field set**, not a hardcoded template — fixed section order, every applicable field of
-each section printed in form order, three-column field flow, new fields appear without a
-template change (`DOC-01`) · signature block is placeholders positioned per required
-signatory (`DOC-02`) · court name never hardcoded, case title uses **full names**, cover
-prints whatever case number exists — the system-generated filing number before
-registration (`DOC-03`) · "Institution" terminology applies to the printed document too
-· documents DCM-9/DCM-10 are named **"ID Card"**, not "Aadhaar Card" · Police Station
-(`ACC-13`) prints beneath its address on the accused · the sample's condensed synopsis
-prayer is not a requirement (batch 3 stands: it prints `PRY-3`) · an optional field the
-form **showed** and the filer left blank prints its label with `-`, all 24 of them, not
-only the blanks that are legally material; a field the form never showed prints nothing ·
-**No masking of the ID card at launch** — it is appended as uploaded so the scrutiny
-officer can check it · the print rule is
-**literal**: form-steering fields (party-in-person, same-address, PoA given?, bank
-details same as previous cheque?, number of advocates) print like any other field — not
-worth an exception list, and nobody is to suppress them later.
-(batch 12) — 2026-10-18: proof of debt / liability (`DCM-7`) is optional · natively
-digital is a column config only (`nativelyDigitalColumn`), on for Kerala; off removes the
-column and its text.
-(batch 11) — 2026-10-18: the 30-day dispatch warning is restored on `LDN-2`, counted from
-the date of return (`CHQ-9`), as on the cognizance cheat sheet. Supersedes batch 2's
-removal.
-(batch 13) — 2026-10-19: upfront payment stays as the mechanism; the payment
-calculation is not finalised and differs per state. §19's figures are a Kerala
-illustration, to be built as per-state configuration (`Q-5`). Supersedes the figures
-settled in batches 3 and 5 as requirements.
-(batch 14) — 2026-10-19: the oath is no longer a form section. It is recorded during
-signing — at each complainant's e-sign or OTP confirmation — only in states that require
-it (`oathRequired`, `Q-6`). Shown to the scrutiny officer; not re-recorded on correction
-unless flagged as an error. Supersedes the v17/v18 Oath section. Later the same day: the oath
-is recorded, never uploaded; in upload mode each party confirms the OTP and records the
-oath on their own device (phone or computer with a camera), through a link sent by SMS.
-(batch 16) — 2026-10-19: the oath section moves into Signing (§18.2). The scrutiny officer
-plays and flags each oath separately, and sees the reason for a paper upload.
-(batch 16) — 2026-10-19: where a complainant signs through a PoA holder, the PoA holder
-records the oath. Advocates and clerks never do. Added to the §3 permission matrix.
-(batch 15) — 2026-10-19: two ways of affixing the signature, Simple and Multi-page —
-how the signature appears on the document, not how signing is done. Simple = affixed once
-for the entire case file. Upload of a physically signed copy is a fallback that
-must be justified with a reason. Mobile numbers are verified for every signatory: by the
-SMS link or login in e-sign, by a separate phone OTP in upload mode. Multi-page to follow.
-(batch 17) — 2026-10-24: two notifications to all users on the complainant side — payment pending,
-when the filer exits or the session expires before the filing payment is completed; and
-case filed, when payment completes and the case goes to scrutiny. Channels and wording in
-the master Notifications table (§20.1).
-(batch 18) — 2026-10-24: where the signature is placed follows the signing method enabled
-for the state — on every document if the method allows it, otherwise once on the
-affidavit page. Replaces Simple / Multi-page. The methods are in
-[`signing-methods.md`](signing-methods.md).
-(batch 18) — 2026-10-24: digital signing is the broad term — mobile OTP, DSC and Aadhaar
-e-sign; e-sign means Aadhaar-based e-signing only. The mode is digital signing or upload.
-(batch 19) — 2026-10-30: the jurisdiction bank-details block is asked once for the case
-and does not repeat per cheque. Replaces batch 3's "repeat per cheque as needed".
-(batch 19) — 2026-10-30: the ADR question (`PRY-5`) has a third option, **Maybe**.
-(batch 20) — 2026-11-03: Nature of debt/liability has an Other option, with the filer's
-answer in a separate text field.
-(batch 20) — 2026-11-06: one complainant can be another complainant's PoA holder; the
-PoA holder's details are entered in the PoA fields as for any PoA holder (`LIT-3`).
-(batch 21) — 2026-11-18: an institution accused needs at least one person responsible
-(`ACC-14`). The accused's age is not asked (`ACC-3` dropped). A witness address takes an
-optional police station (`WIT-8`), so a filer who knows it can enter it.
-(batch 22) — 2026-11-18: an accused needs a mobile number or an email, not both; the
-missing-contacts declaration is needed only when the filer has neither (`ACC-6`, `ACC-7`).
-When another complaint is pending between the same parties (`JUR-6b` = Yes), at least one
-must be listed, with its court and case number (`JUR-7`, `JUR-8`). The person responsible's
-designation stays optional (`ACC-15`). For an institution accused, the institution and each
-person responsible need their own mobile or email, or the declaration (`ACC-16`, `ACC-17`),
-since each person responsible is later summoned as a separate accused. The ADR question
-keeps Yes, No and Maybe (`PRY-5`).
-(batch 23) — 2026-11-28: in the complaint PDF, persons responsible print only under their
-institution, not again as their own accused; they become separate accused later in the
-case, for summons and evidence. Supersedes batch 8's duplicate printing.
-2026-12-04: in upload mode each party's OTP is entered on the uploader's screen; the oath
-is still recorded on each person's own device, through the SMS link, before or after
-the OTP. Supersedes batch
-14's OTP on the party's own device.
 
 ---
 
@@ -1408,6 +1280,7 @@ on 2026-09-03 and now matches it.
 
 ## Change log
 
+- v50.61 — 2026-12-12; the owner decisions log (was §20.2) is merged into this change log: each decision is its own entry, by date, with its batch number; batches 2–4 have no date and sit after batch 1. §20 is now Pending tasks, notifications and events. The scrutiny and registration decisions are in the change log of [`scrutiny-registration.md`](scrutiny-registration.md#change-log). No decision was reworded.
 - v50.60 — 2026-12-10; §16.5: the case title reads **Untitled case** while neither side has a name, and a blank line stands in for a side whose name is not entered yet. Version history moved from the Status line to this change log.
 - v50.59 — 2026-12-04; `Q-6` answered: the oath is required in Gujarat only (`OTH-2`).
 - v50.58 — 2026-12-04; the oath counts as part of the signature: going back to edit before filing invalidates oaths as well as signatures (§18), and so does a change in limitation (`SIG-12`); after a send-back, `OTH-5` still applies.
@@ -1421,6 +1294,7 @@ on 2026-09-03 and now matches it.
 - v50.50 — 2026-12-04; `SYN-13`: the complainant's bank branch exists only when `JUR-1` is Yes.
 - v50.49 — 2026-12-04; `Q-7` closed: the cause of action (`JUR-9`) stays the date of service + 16 days.
 - v50.48 — 2026-12-04; `DOC-03` cover page: the case number line prints the case's active number and links [`case-numbers.md`](case-numbers.md) for which number that is per stage and state; it no longer names the filing and registration numbers itself; the cover's variables table says the same.
+- 2026-12-04 — owner decision: in upload mode each party's OTP is entered on the uploader's screen; the oath is still recorded on each person's own device, through the SMS link, before or after the OTP. Supersedes batch 14's OTP on the party's own device.
 - v50.47 — 2026-12-03; **non-delivery reasons listed** (`LDN-8`), copied from the MDMS sheet; `JUR-5` links Kerala's police station codes.
 - v50.46 — 2026-12-03; **police station lists for Gujarat and P&H are an open question** (`Q-8`, new); `JUR-6a`, `ACC-13`, `ACC-23` and `WIT-8` use the same police station list as `JUR-5`; `Q-1` no longer waits on the MDMS sheet, which has been received.
 - v50.45 — 2026-12-03; **modes of service listed** (`LDN-3`): six values.
@@ -1434,6 +1308,7 @@ on 2026-09-03 and now matches it.
 - v50.37 — 2026-11-30; §16.5: the cover's first line is the **court heading**, set per state in state-configuration.md §2, in place of the court name; the §16.8 source table follows.
 - v50.36 — 2026-11-28; **wording only, no change to what prints**: the print notes in §16.4 (rows 1.2, 1.3, 2.1, 2.2, 2.3, 2.4, 3.2) no longer repeat the general print rules of §16.1.
 - v50.35 — 2026-11-28; **each person responsible prints once in the complaint PDF**, in the block under their institution (§16.4, §16.8, §20.2). **The filled sample is regenerated** (§16.9) to the current rules, from a script kept next to it (`efiling-reference/build_sample.py`); the pages it points to are updated.
+- 2026-11-28 — owner decision (batch 23): in the complaint PDF, persons responsible print only under their institution, not again as their own accused; they become separate accused later in the case, for summons and evidence. Supersedes batch 8's duplicate printing.
 - v50.34 — 2026-11-27; **Additional details takes templates** (`PRY-1`, §12): the filer can insert one of their templates from [`templates.md`](templates.md), with its variables filled from this case.
 - v50.33 — 2026-11-23; every synopsis field (§15) names the form field it comes from.
 - v50.32 — 2026-11-23; §14 and §16.1 no longer say what the ID card and Institution used to be called; the field tables already give their names.
@@ -1452,12 +1327,15 @@ on 2026-09-03 and now matches it.
 - v50.19 — 2026-11-18; **an accused needs at least one of mobile or email**, or the missing-contacts declaration (`ACC-6`, `ACC-7`, §8); **when another complaint is pending between the same parties, at least one must be listed, with its court and case number** (`JUR-7`, `JUR-8`, §11); **for an institution accused, the institution and each person responsible each need their own mobile or email, or the declaration** (`ACC-16`, `ACC-17`, §8).
 - v50.18 — 2026-11-18; **Section 25 PSS Act cases use this flow** with the differences in [`payment-settlement-systems-act.md`](payment-settlement-systems-act.md) (§1). **The complainant type starts at the case type's default** (`LIT-2`): Institution for a PSS Act case, none for Section 138; a filing litigant is still pre-filled as an Individual (`FIL-04`). **Institution types listed, with Bank and NBFC added** (`LIT-17`).
 - v50.17 — 2026-11-18; **an institution accused needs at least one person responsible** (`ACC-14`, §8); **the accused's age is no longer asked** (`ACC-3` dropped, see [`dropped-ideas.md`](dropped-ideas.md)); **a witness address takes an optional police station** (`WIT-8`, new, §13; §5).
+- 2026-11-18 — owner decision (batch 22): an accused needs a mobile number or an email, not both; the missing-contacts declaration is needed only when the filer has neither (`ACC-6`, `ACC-7`). When another complaint is pending between the same parties (`JUR-6b` = Yes), at least one must be listed, with its court and case number (`JUR-7`, `JUR-8`). The person responsible's designation stays optional (`ACC-15`). For an institution accused, the institution and each person responsible need their own mobile or email, or the declaration (`ACC-16`, `ACC-17`), since each person responsible is later summoned as a separate accused. The ADR question keeps Yes, No and Maybe (`PRY-5`).
+- 2026-11-18 — owner decision (batch 21): an institution accused needs at least one person responsible (`ACC-14`). The accused's age is not asked (`ACC-3` dropped). A witness address takes an optional police station (`WIT-8`), so a filer who knows it can enter it.
 - v50.16 — 2026-11-17; **one vakalatnama, mandatory, for each complainant who is not a party-in-person** (`DCM-12`, §14).
 - v50.15 — 2026-11-13; **signatures are invalidated if the case's limitation changes while it waits for them** (`SIG-12`, new, §18; low priority).
 - v50.14 — 2026-11-10; **every field is mandatory unless its row says otherwise** (§5); the explicit Mandatory marks on the police station fields `ACC-13`, `JUR-5` and `JUR-6a` are removed, since the default now covers them. **The representative's police station is its own row** (`ACC-23`), split out of the representative's address (now `ACC-18…22`), as §5 keeps the police station out of the address composite.
 - v50.13 — 2026-11-06; `SIG-09`: where the signature is placed follows the signing method **the signatory uses**, no longer the method enabled for the state, since each signatory chooses among the methods available to them ([`signing-methods.md`](signing-methods.md) §3).
 - v50.12 — 2026-11-06; **one complainant can be another complainant's PoA holder** (`LIT-3`, §6): a complainant's phone number may now match the PoA holder of a different complainant, but still not their own PoA holder's. New §24 Enhancements: less re-entry when a complainant is another's PoA holder.
 - v50.11 — 2026-11-06; **Nature of debt/liability has an Other option** (`LDN-1`) with its own text field for what the debt is (`LDN-1a`, new, §10).
+- 2026-11-06 — owner decision (batch 20): one complainant can be another complainant's PoA holder; the PoA holder's details are entered in the PoA fields as for any PoA holder (`LIT-3`).
 - v50.10 — 2026-11-04; `PAY-15` no longer caps channel-fee rounds at the court-fee rounds paid upfront (see [`dropped-ideas.md`](dropped-ideas.md)).
 - v50.9 — 2026-11-04; `PAY-15`: the upfront channel fee's rounds and default are the state's, per process type, in [`payment-logic.md`](payment-logic.md) — expected optional everywhere — no longer a fixed opt-in default.
 - v50.8 — 2026-11-04; **§19.2.3 E-post is now Channel fee**: no channel fee is collected at launch (`PAY-14`); once a channel with a fee is available, paying it upfront is opt-in, per selected address and round, up to the rounds whose court fee is paid upfront, with the amount from the fee service (`PAY-15`, `[OWNER]`). The ₹100 placeholder and "delivery is by e-post" are removed; `Q-1` no longer waits on the e-post charge.
@@ -1468,10 +1346,16 @@ on 2026-09-03 and now matches it.
 - v50.3 — 2026-11-04; **`PAY-10` follows the state's range of rounds payable upfront**: a mandatory summons round applies only where the range's minimum is 1 or more; with a minimum of 0 the filer may opt out entirely.
 - v50.2 — 2026-11-04; **fee figures move to [`payment-logic.md`](payment-logic.md)** (§19): the Kerala case-filing fee table, remittance accounts, process court fee and upfront rounds table are removed and linked; the Parties-in-Person rule is now `PMT-02` there. Upfront process payment may be off in a state, and then §19.2 does not apply (`PMT-06`); `PAY-10` applies where summons is offered upfront. §19.2.1 is now "Rounds". `Q-5` removed — the payment PRD carries those questions.
 - v50.1 — 2026-11-03; title no longer ends in "Developer & Agent Handover"; file renamed to `efiling.md`.
+- 2026-11-03 — owner decision (batch 20): Nature of debt/liability has an Other option, with the filer's answer in a separate text field.
 - v50 — 2026-10-30; **jurisdiction bank details are asked once for the case** (§11, §20.2): the bank block (`JUR-1…5` / `JUR-6a`) no longer repeats per cheque; the complaint PDF prints one block (§16.4, §16.9). The ADR question (`PRY-5`) is now **Yes/No/Maybe** (§12, §20.2).
+- 2026-10-30 — owner decision (batch 19): the jurisdiction bank-details block is asked once for the case and does not repeat per cheque. Replaces batch 3's "repeat per cheque as needed".
+- 2026-10-30 — owner decision (batch 19): the ADR question (`PRY-5`) has a third option, **Maybe**.
 - v49 — 2026-10-24; **digital signing and e-sign are different terms** (§18, §23): digital signing covers every method — mobile OTP, DSC, Aadhaar e-sign; e-sign means Aadhaar-based e-signing only. Mode choice, the upload fallback, clerk rights, mobile verification and the signing SMS now say digital signing. §1, §3, §4, §18, §21, §23.
 - v48 — 2026-10-24; **where the signature is placed follows the signing method** (`SIG-09`, §18.1): on every document — the complaint on its affidavit page, each attached file on its last page — if the method allows it; otherwise once. The methods themselves move to a new PRD, [`signing-methods.md`](signing-methods.md). Replaces Simple / Multi-page. §1, §16.7, §18, §20.2.
 - v47 — 2026-10-24; **two new SMS to all users on the complainant side**: payment pending (the filer exits or the session expires before paying) and case filed (payment completed, case goes to scrutiny); rows added to the master Notifications table, draft. §20.1, §20.2.
+- 2026-10-24 — owner decision (batch 18): where the signature is placed follows the signing method enabled for the state — on every document if the method allows it, otherwise once on the affidavit page. Replaces Simple / Multi-page. The methods are in [`signing-methods.md`](signing-methods.md).
+- 2026-10-24 — owner decision (batch 18): digital signing is the broad term — mobile OTP, DSC and Aadhaar e-sign; e-sign means Aadhaar-based e-signing only. The mode is digital signing or upload.
+- 2026-10-24 — owner decision (batch 17): two notifications to all users on the complainant side — payment pending, when the filer exits or the session expires before the filing payment is completed; and case filed, when payment completes and the case goes to scrutiny. Channels and wording in the master Notifications table (§20.1).
 - v46 — 2026-10-19; **the oath moves into Signing** as §18.2 (was §14a; `OTH` IDs unchanged), signing SMS is now §18.3; the scrutiny officer plays and flags each oath separately (`OTH-4` → `SCR-14`) and sees the reason for a paper upload (`SIG-10` → `SCR-15`). §5, §14b, §16.8, §18, §20.2.
 - v45 — 2026-10-19; **the PoA holder records the oath** for a complainant who signs through them (`OTH-3`, `SIG-08`, `SIG-11`); **Record oath** added to the §3 permission matrix — complainant, PoA holder or Institution representative, never advocate or clerk; a leftover paragraph offering oath upload is removed from §14a (it contradicted `OTH-1`). §3, §14a, §18, §20.2.
 - v44 — 2026-10-19; **the oath is recorded, never uploaded** (§14a, `OTH-1`); **signing SMS** (§18.2, `SIG-11`, new) — e-sign and upload, each with and without the oath, held in the master Notifications table (the two oath rows are new); in upload mode each party confirms the OTP and records the oath **on their own device** (phone or computer with a camera), through the link (`SIG-05`). §14a, §18, §20.2.
@@ -1480,6 +1364,11 @@ on 2026-09-03 and now matches it.
 - v41 — 2026-10-19; **payment calculation is per state and not finalised** (§19): the upfront mechanism stays; every fee head, amount, slab, cap, rate and remittance account in §19 is a Kerala illustration, to be built as per-state configuration (`Q-5`, new). §19, §10 (DCA fee), §20.2, §21, §23.
 - v40 — 2026-10-19; **pending tasks follow actions** (§20.1): the action that changes a case creates and closes its tasks in the same transaction; tasks never move the case.
 - v39 — 2026-10-19; **split into two documents** — scrutiny, registration and editability on send-back (old §20.1–§20.4, the court-side columns of the §3 matrix and rows of the §4 lifecycle, and their decisions-log and glossary entries) move to [`scrutiny-registration.md`](scrutiny-registration.md); requirement IDs unchanged. §20 now holds this module's pending tasks, notifications, events and decisions log. The answered Q-2 to Q-4 rows are removed from §21.
+- 2026-10-19 — owner decision (batch 16): the oath section moves into Signing (§18.2). The scrutiny officer plays and flags each oath separately, and sees the reason for a paper upload.
+- 2026-10-19 — owner decision (batch 16): where a complainant signs through a PoA holder, the PoA holder records the oath. Advocates and clerks never do. Added to the §3 permission matrix.
+- 2026-10-19 — owner decision (batch 15): two ways of affixing the signature, Simple and Multi-page — how the signature appears on the document, not how signing is done. Simple = affixed once for the entire case file. Upload of a physically signed copy is a fallback that must be justified with a reason. Mobile numbers are verified for every signatory: by the SMS link or login in e-sign, by a separate phone OTP in upload mode. Multi-page to follow.
+- 2026-10-19 — owner decision (batch 14): the oath is no longer a form section. It is recorded during signing — at each complainant's e-sign or OTP confirmation — only in states that require it (`oathRequired`, `Q-6`). Shown to the scrutiny officer; not re-recorded on correction unless flagged as an error. Supersedes the v17/v18 Oath section. Later the same day: the oath is recorded, never uploaded; in upload mode each party confirms the OTP and records the oath on their own device (phone or computer with a camera), through a link sent by SMS.
+- 2026-10-19 — owner decision (batch 13): upfront payment stays as the mechanism; the payment calculation is not finalised and differs per state. §19's figures are a Kerala illustration, to be built as per-state configuration (`Q-5`). Supersedes the figures settled in batches 3 and 5 as requirements.
 - v38 — 2026-10-18; **no Forward for someone holding both roles** (`SCR-11`, §20.3a): a person with the Scrutiny officer and Case registerer roles registers or sends back at Scrutiny; Forward for registration is not offered, since it would only reach themselves. §3, §4, §20.2, §20.3a.
 - v37 — 2026-10-18; **join-a-case fees removed** — they belong to joining a case, not e-filing; §19.3 (upfront process payments) is now §19.2. Two leftovers from the role change aligned: the §4 Scrutiny action is "Forward for registration", as in `SCR-06`; Q-3's answer routes to the Scrutiny officer role holders, not a designated officer.
 - v36 — 2026-10-18; **proof of debt / liability is optional** (`DCM-7`, §14); **natively digital is a column config only** — `nativelyDigitalColumn`, on for Kerala; when off, the complaint PDF's list of documents has no Natively Digital column and no text about it (§14, §16.4). §14, §16, §20.
@@ -1491,6 +1380,8 @@ on 2026-09-03 and now matches it.
 - v30 — 2026-10-18; **cheque presented after its 3-month validity is a warning, never a block** (`CHQ-11`, new, §9): shown to the filer under `CHQ-8`, to the scrutiny officer under the presentation date (`SCR-05a`, new), and to the magistrate on the case timeline (`SCR-08a`, new).
 - v29 — 2026-10-18; **the filer is on the form from the start, and must be on it at the end** (§5): a litigant filing is pre-filled as Complainant 1 from their account (`FIL-04`); an advocate filing is pre-added as Advocate 1 (`FIL-05`); one check before Preview requires the filer to be related to the case (`FIL-06`).
 - v28 — 2026-10-18; **every age field is a positive integer, with no other validation** (`LIT-5`, `LIT-13`, `LIT-24`, `ACC-3`, `WIT-2`) — no upper limit, no minimum beyond 1; the authorised representative's age is now a number.
+- 2026-10-18 — owner decision (batch 12): proof of debt / liability (`DCM-7`) is optional · natively digital is a column config only (`nativelyDigitalColumn`), on for Kerala; off removes the column and its text.
+- 2026-10-18 — owner decision (batch 11): the 30-day dispatch warning is restored on `LDN-2`, counted from the date of return (`CHQ-9`), as on the cognizance cheat sheet. Supersedes batch 2's removal.
 - v27 — 2026-10-08; **CIN or PAN for an institutional complainant** (`LIT-18a`, new, §6): mandatory, with a note that it identifies cases belonging to the same complainant; the filer may skip it only after declaring they understand the consequence.
 - v26 — 2026-10-08; **re-signing after a send-back is the e-filing signing step, unchanged** (`SIG-07`, new, §18; `LIFE-13`, §4): after corrections, the case goes back to signing and runs it exactly as at filing — same mode choice, signatories and rules; every party signs again.
 - v25 — 2026-09-28; **§16.10 removed** — everything in it (`ACC-5` renamed, the added fields, "print per `DOC-01`") was already stated in §8's field table, §16.2's terminology note and the batch-8 log (§20); the section restated settled history rather than specifying anything. **§16.9's sample PDF regenerated** against the merged §16.4 print order: same invented case, eight pages instead of nine, case title reads `+1 other`/`+3 others`, and Case details is one section per screen (§2.1–2.4). Link now points at the repo copy (`efiling-reference/complaint-pdf-worked-example.pdf`); the Coda-hosted copy is the stale pre-merge version and needs re-syncing.
@@ -1507,4 +1398,10 @@ on 2026-09-03 and now matches it.
 - v14 — 2026-09-18; owner decisions: `ACC-5` renamed **Institution Name** · no masking of the ID card at launch (not a deferred call) · optional personal fields print · persons vicariously liable print in full, one block per person.
 - v13 — 2026-09-18; `DOC-01` extended: the print rule is **literal** — form-steering fields (`LIT-1`, `LIT-8`, `LIT-10`, `LIT-15`, `CHQ-4`, `ADV-1`) print like any other and no exception list is to be maintained. The template spec now carries a form↔print divergence map (its §8) and a filled worked-example PDF (its §10).
 - v12 — 2026-09-18; §16 rewritten: the complaint PDF is generated from the case's own field set rather than a hardcoded template (`DOC-01`), signature placeholders are positioned per required signatory (`DOC-02`), cover derivations decided — no hardcoded court name, full names in the title, whatever case number exists (`DOC-03`); documents DCM-9/DCM-10 renamed "ID Card"; blank optional fields print `-`; reference-folder paths corrected to `efiling-reference/`; owner decisions batch 8 logged.
+- 2026-09-18 — owner decision (batch 8): complaint PDF: `ACC-5` renamed **Institution Name** (from the sheet's "Company Name") so the accused and complainant sides name it alike · optional personal fields (`LIT-5a/5b`, `LIT-24a/24b`, `ACC-24`) **print** — there is no category of field that is collected and then held back · persons vicariously liable print **one block per person with every field**, the same details appearing again in that person's own accused block · the document is **generated from the case's own field set**, not a hardcoded template — fixed section order, every applicable field of each section printed in form order, three-column field flow, new fields appear without a template change (`DOC-01`) · signature block is placeholders positioned per required signatory (`DOC-02`) · court name never hardcoded, case title uses **full names**, cover prints whatever case number exists — the system-generated filing number before registration (`DOC-03`) · "Institution" terminology applies to the printed document too · documents DCM-9/DCM-10 are named **"ID Card"**, not "Aadhaar Card" · Police Station (`ACC-13`) prints beneath its address on the accused · the sample's condensed synopsis prayer is not a requirement (batch 3 stands: it prints `PRY-3`) · an optional field the form **showed** and the filer left blank prints its label with `-`, all 24 of them, not only the blanks that are legally material; a field the form never showed prints nothing · **No masking of the ID card at launch** — it is appended as uploaded so the scrutiny officer can check it · the print rule is **literal**: form-steering fields (party-in-person, same-address, PoA given?, bank details same as previous cheque?, number of advocates) print like any other field — not worth an exception list, and nobody is to suppress them later.
 - v11 — 2026-09-17; the hand-written pending-task table in §20.2 replaced with live views of the master Pending Tasks tables (court and citizen side); §20.5 now carries live views of the master Notifications and Events tables
+- 2026-09-03 — owner decision (batch 5): upfront process payment: process court fee = **12.50** for each of notice, summons and warrant · the whole upfront choice is **per accused, independently**, and the mandatory summons round is **per accused** (three accused = at least three rounds) · defaults per accused = 1 summons round (mandatory) + 1 warrant round; notice defaults to 1 round **when Delay Condonation applies**, else 0 · filer selects which of that accused's addresses summons goes to, and the bill states the multiplication (rate × addresses × rounds) on every line · delivery is **e-post only**, no channel choice, INR 100/address/round placeholder · e-post is opted in/out **separately from the summons court fee**, round by round, floor at the mandatory first round (batch 3 stands). Supersedes batch 2's "defaults = 1 summons round (all addresses) + 1 warrant round" only in that the choice is now per accused and per address. §19.3 rewritten.
+- owner decision (batch 4, undated): clerk↔advocate mapping assumed to exist elsewhere in the system · removal from a case removes access · affidavit variance handled by user editing, no automation · remaining references to be supplied later; file closed.
+- owner decision (batch 3, undated): "one month" = one **calendar month** · account creation for new complainants happens at signing (e-sign login / upload OTP) · ACC-24 = information only, magistrate decides · synopsis dishonour rows repeat per cheque · jurisdiction bank details repeat per cheque as needed · synopsis prayer prints the Final Relief field · one summons round mandatory, court **and** channel fee.
+- owner decision (batch 2, undated): police station out of the address composite · 30-day dispatch warnings removed · ADR field added (PRY-5) · witness address added, mandatory, repeatable like accused · DCM-2 = number of cheques · same-mode signing is a requirement · no signing order; parties can't change mid-signing, edits invalidate all signatures · upload-mode per-party phone-OTP confirmations in spec · welfare caps per complainant; complaint-fee slab on the sum of cheques · complaint PDF always current, preview gated on mandatory+validations, no version retention · templates editable, blanks user-filled · upfront model: notice ×1, summons ≤4 rounds per address, warrants ≤4 rounds, court fee each, e-post channel fee later, defaults = 1 summons round (all addresses) + 1 warrant round · payment/e-sign failure handling left to engineering.
+- 2026-08-25/26 — owner decision (batch 1): s.138 only · profile switcher precedes the flow, role predetermined; PoA-holder and PiP can file · clerks' advocates auto-added · logged-in litigant = Complainant 1 · drafts deletable · refile payment: balance if increased, else skipped · FIL-01 = hard gate · affidavit its own screen; PiP affidavit a Litigant field · OTP cross-user autofill removed · "Institution" terminology · one address composite · permanent first, current next · PoA email + representative designation added · missing accused contacts recorded as backend data only · multiple persons responsible, each later a separate accused · bank account number added as cheque field · IFSC lookup automatic · LDN dispatch: ≥ 1 cheque returned on/before dispatch · JUR-6a when deposited = No · xlsx comments void.

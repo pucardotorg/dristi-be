@@ -1,31 +1,6 @@
 # Account Creation
 
-**Status:** v19.4 — 2026-12-03; the notes saying notification copy is pending a notifications master file are removed (§10 Notifications, §12): the wording is in the master Notifications table, shown in §10. v19.3 — 2026-11-03; title no longer ends in "Developer & Agent Handover"; file renamed to `account-creation.md`. v19.2 — 2026-10-29; open question `Q-4` added: whether to collect an advocate's ID card and address, and whether the court database holds them (§11). v19.1 — 2026-10-24; wording: "digital signing mode", not "e-sign mode" — e-sign means Aadhaar-based e-signing only (e-filing handover §18). v19 — 2026-10-19; **the Account approver role is held per court establishment** (`REG-23b`), replacing v17's whole state deployment; each state deployment has one establishment in this version, so every Account approver still receives every Approve registration task (`REG-23a`). Employee accounts carry establishment-level roles — Account approver, Scrutiny officer, Case registerer — alongside their courtroom list (`REG-31`, `REG-35`, `REG-36`); §6.1's example no longer has a Scrutiny officer mapped to five courtrooms. v18 — 2026-10-19; links point at the e-filing handover, after the e-filing, scrutiny and registration handover was split in two. v17 — 2026-10-19; **the Account approver role is held for the whole state deployment** (`REG-23b`), replacing v16's court establishment: every Account approver receives every Approve registration task (`REG-23a`). `Q-3` resolved and removed from §11. v16 — 2026-10-19; **the Account approver role is held per court establishment** (`REG-23b`), and the Approve registration task goes to every approver at the registration's establishment (`REG-23a`). How a registration is placed at an establishment is `Q-3`. v15 — 2026-10-19; **the Account approver role is not held per courtroom** (`REG-23b`, §5.3): it is held above courtroom level or independent of courtroom, and the Approve registration task goes to every approver in that scope. Which level is `Q-3`, narrowed. v14 — 2026-10-19; **Approve registration** court-side pending task added (`REG-23a`, §5.3; row in the Court Side master table, shown in §9). Who receives it is open (`Q-3`). v13 — 2026-10-18; the clerk setting is renamed **`clerkApproval`**: **`required`** (default — clerk number, ID card photo, account approver approval) or **`notRequired`** (OTP, name, terms; usable at once) — was `clerkRegistration: advocate | litigant` (`REG-25`–`REG-27`, §2, §5). v12 — 2026-10-18; **a Bar ID conflict blocks registration only when the existing number is verified** (`REG-19`): a backend-created account no one has logged in to does not block a new registration, which goes through approval as usual; what happens to the old account is `Q-2` (new). v11 — 2026-10-18; role names checked against [`court-roles.md`](court-roles.md): §6.1's example now names the **Scrutiny officer** role; no staff title holds a permission. v10 — 2026-10-18; **how a clerk registers is set per state** (§5.4,
-`REG-25`–`REG-28`, new): as an advocate does (registration number, ID card photo,
-account approver approval — the default), or as a litigant does (OTP, name, terms; no
-approval). Either way the result is a clerk account. **Court staff are described by
-roles** from [`court-roles.md`](court-roles.md): approvals are by the **account
-approver** (§2, §5), and employee accounts carry roles per courtroom (`REG-31`, §6.1).
-v9 — 2026-10-13; `REG-13` no Bar Council database lookup of the Bar Registration ID — verified against the card photo only.
-v8 — 2026-09-27; `REG-34`'s unexplained "reasonable — confirm" dropped ·
-§6.1 courtroom mapping generalised (no longer names Gujarat/a specific courtroom count,
-states the 1:1-formally/differs-in-practice pattern for any employee role) · §7 accused
-onboarding trimmed to the account-creation claim only, onboarding-journey detail now
-points to `join-a-case.md` §2c · **OTP rate limiting removed** (`REG-50`,
-old §9) — not the owner's call to make here; later sections renumbered (old §10–13 →
-§9–12).
-v7 — 2026-09-27; §3 entry flow's step table and `REG-55/56/57` table merged
-into one (they duplicated each other and step 3's wording conflicted with `REG-56`) —
-the password option in step 3 is now stated as always offered, never conditional on
-account existence.
-v6 — 2026-09-26; **implicit account creation is not account completion**
-(`REG-62/63`, §4): the first time that person logs in themselves, they still go through
-the registration flow (set a password if they want, accept terms and conditions) —
-their account is not complete until then.
-v5 — 2026-09-17; §10 Linked records now carries live views of all four
-master tables (pending tasks court and citizen side, notifications, events), so anything
-tagged later appears automatically. v4 — §10 Notifications added; later sections renumbered. v3 — entry flow and password reminder
-added
+**Status:** v19.5 — 2026-12-12; the owner decisions log is merged into the change log; Open questions and Not covered are now §10 and §11. What changed in each version is in the [change log](#change-log) at the end.
 **Date:** 2026-09-17
 **Audience:** developers and agents building the registration module
 
@@ -36,8 +11,8 @@ added
 | 1 | `Account Creation.pdf` | User types, flows, requirements, context |
 | 2 — interaction reference | Dristi app prototype: `Pucar-Dristi-2.0`, `apps/dristi-app`, routes `/join`, `/welcome` | Screen behaviour: sign-in, registration, accused onboarding |
 | 3 — cross-reference | `efiling.md` §18 | Account creation at signing (implicit creation path) |
-| — | Owner decisions, 2026-09-03 | Recorded inline as **[OWNER]**; log in §10 |
-| — | Owner decisions, 2026-09-07 | Entry flow, password reminder; log in §10 |
+| — | Owner decisions, 2026-09-03 | Recorded inline as **[OWNER]**; log in the [change log](#change-log) |
+| — | Owner decisions, 2026-09-07 | Entry flow, password reminder; log in the [change log](#change-log) |
 
 Conflicts: the PDF wins over the prototype; owner decisions win over everything.
 Marks: `[DERIVED]` inferred, confirm before building · `[GAP]` not specified, blocks
@@ -364,55 +339,9 @@ filter: PRDs.Contains("account-creation")
 
 ---
 
-# 10. Owner decisions log
-
-**2026-10-19** — A court establishment sits above the courtroom. The Account approver,
-Scrutiny officer and Case registerer roles are held per establishment (`REG-23b`,
-`REG-31`). Each state deployment has one establishment for now; placing registrations
-at one of several is for later.
-
-**2026-10-18** — A Bar ID already in the system with a different mobile number blocks a
-new registration only when that number has been verified by OTP; a backend-created
-account no one has logged in to does not block it (`REG-19`).
-
-**2026-10-13** — No Bar Council check: the Bar Registration ID is not looked up against
-the Bar Council database at registration; the scrutiny officer verifies it against the
-Bar ID card photo (`REG-13`, `REG-14`).
-
-**2026-09-03** — Simplified litigant registration confirmed (phone + OTP + name only) ·
-clerks use clerk registration number + clerk ID card photo · address and ID proof
-dropped for advocate/clerk registration · Bar Council auto-created accounts: first login
-takes the advocate through registration with pre-filled details; edits require
-re-verification · Bar ID already registered with a different mobile → error + help desk
-contact · free text rejection reason from scrutiny officer · no advocate/clerk access
-while pending approval; can switch to litigant account · backend-only for employee
-accounts · PoA Holder presented separately but same registration process and account
-type as litigant · terms and conditions acceptance required · accused onboarding is part
-of this module, same account creation process · password: min 8 chars, not exact
-mobile/name/email, common password blacklist.
-
-**2026-09-09** — Employee accounts mapped to courtrooms (`REG-35…38`) · one account per
-person with a courtroom list, not separate accounts per courtroom; courtroom selector
-after login; can switch without logging out · a scrutiny officer handling multiple
-courtrooms has all of them in their list · scrutiny officer added to employee role list
-(`REG-31`).
-
-**2026-09-07** — OTP is the default authentication method, not password ·
-authenticate first: the system verifies OTP or password before revealing whether an
-account exists; no "account not found" message before successful authentication · after
-successful verification, account exists → logged in, no account → registration flow ·
-password setup during registration can be skipped; if skipped, next login shows a pop-up
-with "Set a password" / "Remind me later" / "Don't remind me again" · "Remind me later"
-re-shows the pop-up on next login · Set Password and Reset Password always available in
-account settings regardless of reminder preference.
-
-**2026-09-26** — An implicitly-created account (`REG-62/63`) is not complete on
-creation: the first time that person logs in themselves, they go through the
-registration flow to set a password if they want and accept terms and conditions.
-
 ---
 
-# 11. Open questions — `Q`
+# 10. Open questions — `Q`
 
 | # | Question | Blocks |
 | --- | --- | --- |
@@ -422,7 +351,7 @@ registration flow to set a password if they want and accept terms and conditions
 
 ---
 
-# 12. Not covered
+# 11. Not covered
 
 Data model; API contracts; OTP rate limiting, expiry, max-attempts and lockout (not the
 owner's call to make in this document); account deactivation/deletion; migration from
@@ -430,3 +359,35 @@ the current system's registration data; Bar Council database sync frequency and
 ownership; common-password blacklist source; terms and conditions content;
 password reset via forgot-password flow and account recovery (the Set Password / Reset
 Password entry points in account settings are covered by `REG-61`).
+
+## Change log
+
+- v19.5 — 2026-12-12; version history moved from the Status line to this change log, and the owner decisions log (was §10) merged into it: each decision is its own entry, by date. Open questions is now §10 and Not covered §11. No requirement or decision was reworded.
+- v19.4 — 2026-12-03; the notes saying notification copy is pending a notifications master file are removed (§10 Notifications, §12): the wording is in the master Notifications table, shown in §10.
+- v19.3 — 2026-11-03; title no longer ends in "Developer & Agent Handover"; file renamed to `account-creation.md`.
+- v19.2 — 2026-10-29; open question `Q-4` added: whether to collect an advocate's ID card and address, and whether the court database holds them (§11).
+- v19.1 — 2026-10-24; wording: "digital signing mode", not "e-sign mode" — e-sign means Aadhaar-based e-signing only (e-filing handover §18).
+- v19 — 2026-10-19; **the Account approver role is held per court establishment** (`REG-23b`), replacing v17's whole state deployment; each state deployment has one establishment in this version, so every Account approver still receives every Approve registration task (`REG-23a`). Employee accounts carry establishment-level roles — Account approver, Scrutiny officer, Case registerer — alongside their courtroom list (`REG-31`, `REG-35`, `REG-36`); §6.1's example no longer has a Scrutiny officer mapped to five courtrooms.
+- v18 — 2026-10-19; links point at the e-filing handover, after the e-filing, scrutiny and registration handover was split in two.
+- v17 — 2026-10-19; **the Account approver role is held for the whole state deployment** (`REG-23b`), replacing v16's court establishment: every Account approver receives every Approve registration task (`REG-23a`). `Q-3` resolved and removed from §11.
+- v16 — 2026-10-19; **the Account approver role is held per court establishment** (`REG-23b`), and the Approve registration task goes to every approver at the registration's establishment (`REG-23a`). How a registration is placed at an establishment is `Q-3`.
+- v15 — 2026-10-19; **the Account approver role is not held per courtroom** (`REG-23b`, §5.3): it is held above courtroom level or independent of courtroom, and the Approve registration task goes to every approver in that scope. Which level is `Q-3`, narrowed.
+- v14 — 2026-10-19; **Approve registration** court-side pending task added (`REG-23a`, §5.3; row in the Court Side master table, shown in §9). Who receives it is open (`Q-3`).
+- 2026-10-19 — owner decision: A court establishment sits above the courtroom. The Account approver, Scrutiny officer and Case registerer roles are held per establishment (`REG-23b`, `REG-31`). Each state deployment has one establishment for now; placing registrations at one of several is for later.
+- v13 — 2026-10-18; the clerk setting is renamed **`clerkApproval`**: **`required`** (default — clerk number, ID card photo, account approver approval) or **`notRequired`** (OTP, name, terms; usable at once) — was `clerkRegistration: advocate | litigant` (`REG-25`–`REG-27`, §2, §5).
+- v12 — 2026-10-18; **a Bar ID conflict blocks registration only when the existing number is verified** (`REG-19`): a backend-created account no one has logged in to does not block a new registration, which goes through approval as usual; what happens to the old account is `Q-2` (new).
+- v11 — 2026-10-18; role names checked against [`court-roles.md`](court-roles.md): §6.1's example now names the **Scrutiny officer** role; no staff title holds a permission.
+- v10 — 2026-10-18; **how a clerk registers is set per state** (§5.4, `REG-25`–`REG-28`, new): as an advocate does (registration number, ID card photo, account approver approval — the default), or as a litigant does (OTP, name, terms; no approval). Either way the result is a clerk account. **Court staff are described by roles** from [`court-roles.md`](court-roles.md): approvals are by the **account approver** (§2, §5), and employee accounts carry roles per courtroom (`REG-31`, §6.1).
+- 2026-10-18 — owner decision: A Bar ID already in the system with a different mobile number blocks a new registration only when that number has been verified by OTP; a backend-created account no one has logged in to does not block it (`REG-19`).
+- v9 — 2026-10-13; `REG-13` no Bar Council database lookup of the Bar Registration ID — verified against the card photo only.
+- 2026-10-13 — owner decision: No Bar Council check: the Bar Registration ID is not looked up against the Bar Council database at registration; the scrutiny officer verifies it against the Bar ID card photo (`REG-13`, `REG-14`).
+- v8 — 2026-09-27; `REG-34`'s unexplained "reasonable — confirm" dropped · §6.1 courtroom mapping generalised (no longer names Gujarat/a specific courtroom count, states the 1:1-formally/differs-in-practice pattern for any employee role) · §7 accused onboarding trimmed to the account-creation claim only, onboarding-journey detail now points to `join-a-case.md` §2c · **OTP rate limiting removed** (`REG-50`, old §9) — not the owner's call to make here; later sections renumbered (old §10–13 → §9–12).
+- v7 — 2026-09-27; §3 entry flow's step table and `REG-55/56/57` table merged into one (they duplicated each other and step 3's wording conflicted with `REG-56`) — the password option in step 3 is now stated as always offered, never conditional on account existence.
+- v6 — 2026-09-26; **implicit account creation is not account completion** (`REG-62/63`, §4): the first time that person logs in themselves, they still go through the registration flow (set a password if they want, accept terms and conditions) — their account is not complete until then.
+- 2026-09-26 — owner decision: An implicitly-created account (`REG-62/63`) is not complete on creation: the first time that person logs in themselves, they go through the registration flow to set a password if they want and accept terms and conditions.
+- v5 — 2026-09-17; §10 Linked records now carries live views of all four master tables (pending tasks court and citizen side, notifications, events), so anything tagged later appears automatically.
+- 2026-09-09 — owner decision: Employee accounts mapped to courtrooms (`REG-35…38`) · one account per person with a courtroom list, not separate accounts per courtroom; courtroom selector after login; can switch without logging out · a scrutiny officer handling multiple courtrooms has all of them in their list · scrutiny officer added to employee role list (`REG-31`).
+- 2026-09-07 — owner decision: OTP is the default authentication method, not password · authenticate first: the system verifies OTP or password before revealing whether an account exists; no "account not found" message before successful authentication · after successful verification, account exists → logged in, no account → registration flow · password setup during registration can be skipped; if skipped, next login shows a pop-up with "Set a password" / "Remind me later" / "Don't remind me again" · "Remind me later" re-shows the pop-up on next login · Set Password and Reset Password always available in account settings regardless of reminder preference.
+- 2026-09-03 — owner decision: Simplified litigant registration confirmed (phone + OTP + name only) · clerks use clerk registration number + clerk ID card photo · address and ID proof dropped for advocate/clerk registration · Bar Council auto-created accounts: first login takes the advocate through registration with pre-filled details; edits require re-verification · Bar ID already registered with a different mobile → error + help desk contact · free text rejection reason from scrutiny officer · no advocate/clerk access while pending approval; can switch to litigant account · backend-only for employee accounts · PoA Holder presented separately but same registration process and account type as litigant · terms and conditions acceptance required · accused onboarding is part of this module, same account creation process · password: min 8 chars, not exact mobile/name/email, common password blacklist.
+- v4 — §10 Notifications added; later sections renumbered.
+- v3 — entry flow and password reminder added
