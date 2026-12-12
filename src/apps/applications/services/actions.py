@@ -5,10 +5,8 @@ response, dismissing, accepting and rejecting are answers to one item's
 questions (#8.2). ``apply`` is the handler's ``execute``: it runs when the order
 is **triggered** (signed and its data complete, #8.4), under the application's
 lock, idempotent on the order. There is no court endpoint of this module that
-changes an application.
-
-Until ``apps.orders`` exists (#1.2), ``apply`` is called by the admin action
-*Record order on application* and by tests, with a stand-in order id.
+changes an application; the admin action *Record order on application* also calls
+``apply``.
 """
 
 import datetime

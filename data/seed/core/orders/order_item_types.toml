@@ -478,8 +478,9 @@ mandatory = true
 # Catalogue #27 (rev 22): the one order item through which an order acts on an
 # application, whatever its type and outcome. It replaces Accept application (#5),
 # Reject application (#6), Acceptance of bail (#13) and Dismiss application (#26),
-# which are withdrawn. Its questions (onboard, decide, outcome, ...) are the
-# applications module's handler's (spec 0033 #8.2, `ALC-38`), not fields here.
+# which are withdrawn. Its questions are `ALC-38`'s (spec 0033 #8.2). Each is
+# mandatory when asked; which are asked is the applications handler's to say
+# (`asked`), so they are `mandatory = false` here and `asked_when` is a hint for screens.
 code = "APPLICATION_ACTION"
 label = "Application action"
 availability = "CONTEXTUAL"
@@ -500,3 +501,52 @@ key = "application_type"
 label = "Application type"
 input = "RECORD"
 mandatory = true
+
+[[rows.field_schema.fields]]
+key = "onboard"
+label = "Onboard the application?"
+input = "BOOLEAN"
+mandatory = false
+
+[[rows.field_schema.fields]]
+key = "decides"
+label = "Does this order decide the application?"
+input = "BOOLEAN"
+mandatory = false
+
+[[rows.field_schema.fields]]
+key = "outcome"
+label = "Outcome"
+input = "ENUM"
+mandatory = false
+options = ["ACCEPTED", "REJECTED", "DISMISSED"]
+asked_when = { field = "decides", equals = true }
+
+[[rows.field_schema.fields]]
+key = "cis_outcome"
+label = "CIS outcome"
+input = "MASTER"
+mandatory = false
+master = "cis_outcomes"
+asked_when = { field = "decides", equals = true }
+
+[[rows.field_schema.fields]]
+key = "bring_back_on"
+label = "Date to bring it back"
+input = "DATE"
+mandatory = false
+asked_when = { field = "decides", equals = false }
+
+[[rows.field_schema.fields]]
+key = "respond"
+label = "Does the other party need to respond?"
+input = "BOOLEAN"
+mandatory = false
+asked_when = { field = "decides", equals = false }
+
+[[rows.field_schema.fields]]
+key = "respond_by"
+label = "Respond by"
+input = "DATE"
+mandatory = false
+asked_when = { field = "respond", equals = true }

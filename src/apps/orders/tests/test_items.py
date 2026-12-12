@@ -545,6 +545,9 @@ def test_the_system_may_add_a_record_key(order, filler):
 
 
 class _NoChecks:
+    def asked(self, ctx, values):
+        return None
+
     def validate(self, ctx, values, complete=False):
         return []
 

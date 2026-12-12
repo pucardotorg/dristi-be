@@ -65,11 +65,27 @@ def test_the_check_warns_about_placeholders_until_the_owning_modules_register(re
     results = checks.check_workflow_items_have_handlers(None, databases=["default"])
     warnings = [r for r in results if isinstance(r, Warning)]
     assert [w.id for w in warnings] == ["orders.W001"]
-    assert "ISSUE_OF_SUMMONS" in warnings[0].msg and "APPLICATION_ACTION" in warnings[0].msg
+    assert "ISSUE_OF_SUMMONS" in warnings[0].msg and "BAIL" in warnings[0].msg
     base.register(Stub())
     results = checks.check_workflow_items_have_handlers(None, databases=["default"])
     listed = results[-1].msg.removeprefix("Order items using a placeholder handler: ").rstrip(".")
     assert "BAIL" not in listed.split(", ")
+
+
+def test_the_check_warns_while_a_withdrawn_application_item_is_offered(registry):
+    def ids():
+        return [
+            r.id for r in checks.check_workflow_items_have_handlers(None, databases=["default"])
+        ]
+
+    assert "orders.W002" not in ids()
+    withdrawn = OrderItemType.objects.create(
+        code="ACCEPT_APPLICATION", label="Accept application", availability="CONTEXTUAL"
+    )
+    assert "orders.W002" in ids()
+    withdrawn.is_active = False
+    withdrawn.save(update_fields=["is_active"])
+    assert "orders.W002" not in ids()
 
 
 def test_a_retired_workflow_item_needs_no_handler(registry):
