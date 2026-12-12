@@ -6,16 +6,16 @@
     "account-creation.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-Ebr9Pgtqan",
       "title": "Account Creation",
-      "contentHash": "337d0e5e4c6e",
-      "pageUpdatedAt": 1796303383.289,
-      "note": "2026-12-03: patched in place to v19.4 (status, callout, §10 pending-master-file sentence deleted, §12 phrase removed). sections not recorded.",
-      "calloutElementId": "cl-023ZWT-x7f"
+      "contentHash": "3e153289a455",
+      "pageUpdatedAt": 1797044838.656,
+      "note": "2026-12-03: patched in place to v19.4 (status, callout, §10 pending-master-file sentence deleted, §12 phrase removed). sections not recorded. 2026-12-12: patched in place (no rebuild, no comments touched): Status line shortened, version history/decisions log moved to a Change log appended at the end, callout updated. Some Status blocks were deleted and re-inserted because replace_element_text misplaces edits in long formatted blocks. `sections` not recomputed; element IDs there may be stale.",
+      "calloutElementId": "cl-u5XcHJLca2"
     },
     "efiling.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-O7TYrxMn-4",
       "title": "E-Filing",
-      "contentHash": "403068711aee",
-      "pageUpdatedAt": 1796911526.747,
+      "contentHash": "3d9f34c7f1ca",
+      "pageUpdatedAt": 1797044575.32,
       "calloutElementId": "cl-ta4Ur_Zfek",
       "sections": [
         {
@@ -218,13 +218,14 @@
           "elementId": "cl-Ic_2oXubPD",
           "hash": "8d13a48b0320"
         }
-      ]
+      ],
+      "note": "2026-12-12: patched in place (no rebuild, no comments touched): Status line shortened, version history/decisions log moved to a Change log appended at the end, callout updated. Some Status blocks were deleted and re-inserted because replace_element_text misplaces edits in long formatted blocks. `sections` not recomputed; element IDs there may be stale."
     },
     "case-numbers.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-w5J9rG6X75",
       "title": "Case Numbers",
-      "contentHash": "7cb044ec3918",
-      "pageUpdatedAt": 1796374787.259,
+      "contentHash": "9e1b4b6b1a9b",
+      "pageUpdatedAt": 1797044507.406,
       "calloutElementId": "cl-mjKD0BDdMG",
       "sections": [
         {
@@ -258,13 +259,13 @@
           "hash": "c97919e49535"
         }
       ],
-      "note": "2026-12-04 v3.12: Status and callout patched; the Gujarat requirements table, both P&H tables (with the new italic note between them) and the Open questions table were replaced as whole markdown tables (new grids) because rows were inserted mid-table. `sections` = one per `## ` heading, elementId = the heading block."
+      "note": "2026-12-04 v3.12: Status and callout patched; the Gujarat requirements table, both P&H tables (with the new italic note between them) and the Open questions table were replaced as whole markdown tables (new grids) because rows were inserted mid-table. `sections` = one per `## ` heading, elementId = the heading block. 2026-12-12: patched in place (no rebuild, no comments touched): Status line shortened, version history/decisions log moved to a Change log appended at the end, callout updated. Some Status blocks were deleted and re-inserted because replace_element_text misplaces edits in long formatted blocks. `sections` not recomputed; element IDs there may be stale."
     },
     "order-template-catalogue.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-kK7FwGLrKj",
       "title": "Order Item Catalogue",
-      "contentHash": "f1df9928de6d",
-      "pageUpdatedAt": 1796912494.813,
+      "contentHash": "0ccbfc148073",
+      "pageUpdatedAt": 1797044822.978,
       "sections": [
         {
           "key": "# Order item catalogue",
@@ -317,15 +318,16 @@
           "hash": "3e1162733c68"
         }
       ],
-      "calloutElementId": "cl--FeemPAxJA"
+      "calloutElementId": "cl--FeemPAxJA",
+      "note": "2026-12-12: patched in place (no rebuild, no comments touched): Status line shortened, version history/decisions log moved to a Change log appended at the end, callout updated. Some Status blocks were deleted and re-inserted because replace_element_text misplaces edits in long formatted blocks. `sections` not recomputed; element IDs there may be stale."
     },
     "join-a-case.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-WxtSmHU5wu",
       "title": "Join a Case",
-      "contentHash": "6a2b42c3ab3c",
-      "pageUpdatedAt": 1794926830.987,
-      "calloutElementId": "cl-_KL_8kabnW",
-      "note": "2026-11-08: '-handover' file names replaced in place on the page (text and table cells), no rebuild. Links on pages with comments (account-creation, efiling, join-a-case, cognizance-cheat-sheet, scrutiny-registration, some status lines) show the new name but still point at the old -handover.md target. sections hashes not recomputed. 2026-11-17: v7.3/v7.4 patched block by block (no rebuild); sections still not recorded."
+      "contentHash": "343e43547da4",
+      "pageUpdatedAt": 1797045053.598,
+      "calloutElementId": "cl-oKT5-1D-jD",
+      "note": "2026-11-08: '-handover' file names replaced in place on the page (text and table cells), no rebuild. Links on pages with comments (account-creation, efiling, join-a-case, cognizance-cheat-sheet, scrutiny-registration, some status lines) show the new name but still point at the old -handover.md target. sections hashes not recomputed. 2026-11-17: v7.3/v7.4 patched block by block (no rebuild); sections still not recorded. 2026-12-12: patched in place (no rebuild, no comments touched): Status line shortened, version history/decisions log moved to a Change log appended at the end, callout updated. Some Status blocks were deleted and re-inserted because replace_element_text misplaces edits in long formatted blocks. `sections` not recomputed; element IDs there may be stale."
     },
     "case-lifecycle.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-oci-tqnIPh",
@@ -434,8 +436,8 @@
     "pending-tasks.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-brLkhW_t8M",
       "title": "Pending Tasks",
-      "contentHash": "de7322b5ecc9",
-      "pageUpdatedAt": 1793681347.377,
+      "contentHash": "4181f9108805",
+      "pageUpdatedAt": 1797044425.584,
       "calloutElementId": "cl-KnBdD20uG4",
       "sections": [
         {
@@ -464,7 +466,7 @@
           "hash": "082fc039d852"
         }
       ],
-      "note": "2026-11-08: '-handover' file names replaced in place on the page (text and table cells), no rebuild. Links on pages with comments (account-creation, efiling, join-a-case, cognizance-cheat-sheet, scrutiny-registration, some status lines) show the new name but still point at the old -handover.md target. sections hashes not recomputed."
+      "note": "2026-11-08: '-handover' file names replaced in place on the page (text and table cells), no rebuild. Links on pages with comments (account-creation, efiling, join-a-case, cognizance-cheat-sheet, scrutiny-registration, some status lines) show the new name but still point at the old -handover.md target. sections hashes not recomputed. 2026-12-12: patched in place (no rebuild, no comments touched): Status line shortened, version history/decisions log moved to a Change log appended at the end, callout updated. Some Status blocks were deleted and re-inserted because replace_element_text misplaces edits in long formatted blocks. `sections` not recomputed; element IDs there may be stale."
     },
     "view-case.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-yjafl-Ocso",
@@ -564,10 +566,10 @@
     "cognizance-cheat-sheet.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-zUmlu_ENev",
       "title": "Cognizance Cheat Sheet",
-      "contentHash": "3920e62eddfb",
-      "pageUpdatedAt": 1796372620.527,
+      "contentHash": "f4ac28abdcfb",
+      "pageUpdatedAt": 1797044616.193,
       "calloutElementId": "cl-i7saWBgj1-",
-      "note": "2026-11-08: '-handover' file names replaced in place on the page (text and table cells), no rebuild. Links on pages with comments (account-creation, efiling, join-a-case, cognizance-cheat-sheet, scrutiny-registration, some status lines) show the new name but still point at the old -handover.md target. sections hashes not recomputed. 2026-12-04: rebuilt (owner approved clearing the page; comments lost). Callout kept (cl-i7saWBgj1-); four live views re-created.",
+      "note": "2026-11-08: '-handover' file names replaced in place on the page (text and table cells), no rebuild. Links on pages with comments (account-creation, efiling, join-a-case, cognizance-cheat-sheet, scrutiny-registration, some status lines) show the new name but still point at the old -handover.md target. sections hashes not recomputed. 2026-12-04: rebuilt (owner approved clearing the page; comments lost). Callout kept (cl-i7saWBgj1-); four live views re-created. 2026-12-12: patched in place (no rebuild, no comments touched): Status line shortened, version history/decisions log moved to a Change log appended at the end, callout updated. Some Status blocks were deleted and re-inserted because replace_element_text misplaces edits in long formatted blocks. `sections` not recomputed; element IDs there may be stale.",
       "sections": [
         {
           "key": "# Cognizance Cheat Sheet",
@@ -659,10 +661,10 @@
     "process.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-7id_OHaaSJ",
       "title": "Process",
-      "contentHash": "364da4375bee",
-      "pageUpdatedAt": 1795693364.278,
+      "contentHash": "4a65296d1349",
+      "pageUpdatedAt": 1797045012.448,
       "calloutElementId": "cl-XtYa7aTzg5",
-      "note": "Rebuilt 2026-11-03 for v14.3 (page had no comments). Markdown chunks split into many blocks on insert; sections record each chunk's first block. Views: Court Side table-uvv-IGiTDG, Citizen-Side table-QdkW0UnZCs, Notifications table-5v-9Iil4il, Events table-aUiExyPtHo. 2026-11-03: master-table PRDs tags renamed from '-handover' names to file stems (process, efiling, account-creation, join-a-case, scrutiny-registration); views on those five pages now filter on the new tags. 2026-11-26: v14.5–v14.10 patched in place (table cells via table_rows_manage, §13.2 and §15 bullet inserted); sections whose hash reads 'patched-2026-11-26' were edited and will be diffed against the page on the next sync. 2026-11-26: v14.11 patched in place (§3.1 row, TPL-01-TPL-04 and Q-16 via table_rows_manage; A2, Status and callout by text replace).",
+      "note": "Rebuilt 2026-11-03 for v14.3 (page had no comments). Markdown chunks split into many blocks on insert; sections record each chunk's first block. Views: Court Side table-uvv-IGiTDG, Citizen-Side table-QdkW0UnZCs, Notifications table-5v-9Iil4il, Events table-aUiExyPtHo. 2026-11-03: master-table PRDs tags renamed from '-handover' names to file stems (process, efiling, account-creation, join-a-case, scrutiny-registration); views on those five pages now filter on the new tags. 2026-11-26: v14.5–v14.10 patched in place (table cells via table_rows_manage, §13.2 and §15 bullet inserted); sections whose hash reads 'patched-2026-11-26' were edited and will be diffed against the page on the next sync. 2026-11-26: v14.11 patched in place (§3.1 row, TPL-01-TPL-04 and Q-16 via table_rows_manage; A2, Status and callout by text replace). 2026-12-12: patched in place (no rebuild, no comments touched): Status line shortened, version history/decisions log moved to a Change log appended at the end, callout updated. Some Status blocks were deleted and re-inserted because replace_element_text misplaces edits in long formatted blocks. `sections` not recomputed; element IDs there may be stale.",
       "sections": [
         {
           "key": "# Process — Notice, Summons, Warrant, Proclamation, Attachment",
@@ -860,9 +862,9 @@
     "application-lifecycle.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-yA8zFlV5mk",
       "title": "Application Lifecycle",
-      "contentHash": "fe2d10ebe088",
-      "pageUpdatedAt": 1796375802.458,
-      "calloutElementId": "cl-lmQAIq6QLc",
+      "contentHash": "7a902e6e1a8d",
+      "pageUpdatedAt": 1797044959.867,
+      "calloutElementId": "cl-iJh3FH3Nwg",
       "sections": [
         {
           "key": "# Application Lifecycle",
@@ -1025,7 +1027,7 @@
           "hash": "d4f50a470c78"
         }
       ],
-      "note": "Force-synced (cleared and rebuilt) 2026-11-10 at v38, with the owner's go-ahead; comments discarded. Diagram is an image block uploaded from application-reference/application-lifecycle-states.png (the relative image link in the markdown is not pushed as text). The Status block is split across three page blocks. `sections` not recorded: the next sync must rebuild or patch by hand. Patched 2026-11-10 later the same day: Status block, Users and actions, step 2, step 4, Application attributes and Enhancements replaced as whole sections (Application action, Outcome). Patched again the same day: Status block, Users and actions, step 2 and step 4 replaced (\"order item linked to the application\" wording restored). Patched 2026-11-11 at v40: ALC-23, ALC-28, status-table row, Q-16 (table cells), Users and actions bullet and new line, PoA Change template line, Status block and callout. `sections` still not recorded. Patched 2026-11-20 at v41: Application onboarder removed — Status block and callout, Users and actions bullet deleted, cells ALC-03, ALC-04, ALC-09, ALC-10, ALC-15, ALC-21, ALC-22, ALC-25, workflow table step 2 and four status-table Actor cells. `sections` still not recorded. Patched 2026-11-29 at v42: Status block and callout; cl-ni9LNzccP0 and Expiry heading text; ALC-16, ALC-30, status-table Expiry row and Signed Application cells (Signed Application ALC-28 now plain text, not monospace); everything from \"## Application types\" through Enhancements deleted and reinserted from the file as three markdown chunks (new grids); Open questions table replaced. Diagram image and live views untouched. `sections` still not recorded. Patched 2026-11-30 at v43: Status and callout; \"Reason for rescheduling — other\" row added to grid-n4xXnEfRU7 (Advance) and grid-hvqTnfvK11 (Postpone) by rewriting the last row and appending the date row. Patched 2026-11-30 at v44: Status and callout; \"Four fields…\" paragraph (cl-nrloNPUX2d) text; Application template section inserted after cl-ZXVix9R3J8 (heading cl-f9_Nr861-6, mock-up as code block ecb-fAGq-UPvoP). Patched 2026-11-30 at v45: Status and callout; Case Transfer States cell (grid--PtHbIhqS5). Patched 2026-12-01 at v48 (v46–v48): Status and callout; Exemption Application heading and type row; Interim Compensation row appended at the END of grid--PtHbIhqS5 (after Objection, unlike the file) and its fields section inserted after Reopen Evidence; ALC-36 and Q-15 cells rewritten; template code block replaced (new block, heading line is [court heading]); [court heading] bullet replaced. Force-synced (cleared and rebuilt) 2026-12-04 at v50, with the owner's go-ahead; every comment on the page discarded. Chunking: split at `## ` headings, at the diagram image line and at each superhuman-view directive; the header (26K chars) is split at version boundaries of the Status paragraph into three blocks (#1, #2 start at v37 and v19), and Fields by application type is split at ### Advance (Prepone) Hearing, to stay under the 10,000-char block limit. Application template is three blocks (markdown, a PlainText code block with the layout, markdown); its section hash covers the whole chunk including the ```text fence. Diagram: the image block from the 2026-11-10 rebuild was kept, not re-uploaded: the tools show it with no element ID, so it could not be deleted (an empty paragraph follows it); application-lifecycle-states.png last changed 2026-11-10 (d43312f), before that upload was recorded. Its `sections` entry has elementId null. Views recreated: table-DnBmdxqiRe, table-3C_URxbA3c, table-kn_NlLBeIc, table-Oz2WbrgN9T."
+      "note": "Force-synced (cleared and rebuilt) 2026-11-10 at v38, with the owner's go-ahead; comments discarded. Diagram is an image block uploaded from application-reference/application-lifecycle-states.png (the relative image link in the markdown is not pushed as text). The Status block is split across three page blocks. `sections` not recorded: the next sync must rebuild or patch by hand. Patched 2026-11-10 later the same day: Status block, Users and actions, step 2, step 4, Application attributes and Enhancements replaced as whole sections (Application action, Outcome). Patched again the same day: Status block, Users and actions, step 2 and step 4 replaced (\"order item linked to the application\" wording restored). Patched 2026-11-11 at v40: ALC-23, ALC-28, status-table row, Q-16 (table cells), Users and actions bullet and new line, PoA Change template line, Status block and callout. `sections` still not recorded. Patched 2026-11-20 at v41: Application onboarder removed — Status block and callout, Users and actions bullet deleted, cells ALC-03, ALC-04, ALC-09, ALC-10, ALC-15, ALC-21, ALC-22, ALC-25, workflow table step 2 and four status-table Actor cells. `sections` still not recorded. Patched 2026-11-29 at v42: Status block and callout; cl-ni9LNzccP0 and Expiry heading text; ALC-16, ALC-30, status-table Expiry row and Signed Application cells (Signed Application ALC-28 now plain text, not monospace); everything from \"## Application types\" through Enhancements deleted and reinserted from the file as three markdown chunks (new grids); Open questions table replaced. Diagram image and live views untouched. `sections` still not recorded. Patched 2026-11-30 at v43: Status and callout; \"Reason for rescheduling — other\" row added to grid-n4xXnEfRU7 (Advance) and grid-hvqTnfvK11 (Postpone) by rewriting the last row and appending the date row. Patched 2026-11-30 at v44: Status and callout; \"Four fields…\" paragraph (cl-nrloNPUX2d) text; Application template section inserted after cl-ZXVix9R3J8 (heading cl-f9_Nr861-6, mock-up as code block ecb-fAGq-UPvoP). Patched 2026-11-30 at v45: Status and callout; Case Transfer States cell (grid--PtHbIhqS5). Patched 2026-12-01 at v48 (v46–v48): Status and callout; Exemption Application heading and type row; Interim Compensation row appended at the END of grid--PtHbIhqS5 (after Objection, unlike the file) and its fields section inserted after Reopen Evidence; ALC-36 and Q-15 cells rewritten; template code block replaced (new block, heading line is [court heading]); [court heading] bullet replaced. Force-synced (cleared and rebuilt) 2026-12-04 at v50, with the owner's go-ahead; every comment on the page discarded. Chunking: split at `## ` headings, at the diagram image line and at each superhuman-view directive; the header (26K chars) is split at version boundaries of the Status paragraph into three blocks (#1, #2 start at v37 and v19), and Fields by application type is split at ### Advance (Prepone) Hearing, to stay under the 10,000-char block limit. Application template is three blocks (markdown, a PlainText code block with the layout, markdown); its section hash covers the whole chunk including the ```text fence. Diagram: the image block from the 2026-11-10 rebuild was kept, not re-uploaded: the tools show it with no element ID, so it could not be deleted (an empty paragraph follows it); application-lifecycle-states.png last changed 2026-11-10 (d43312f), before that upload was recorded. Its `sections` entry has elementId null. Views recreated: table-DnBmdxqiRe, table-3C_URxbA3c, table-kn_NlLBeIc, table-Oz2WbrgN9T. 2026-12-12: patched in place (no rebuild, no comments touched): Status line shortened, version history/decisions log moved to a Change log appended at the end, callout updated. Some Status blocks were deleted and re-inserted because replace_element_text misplaces edits in long formatted blocks. `sections` not recomputed; element IDs there may be stale."
     },
     "court-roles.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-QZMTyidPZD",
@@ -1070,8 +1072,8 @@
     "scrutiny-registration.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-h9S6cM70_A",
       "title": "Scrutiny and Registration",
-      "contentHash": "be1fb0181d66",
-      "pageUpdatedAt": 1796820334.292,
+      "contentHash": "9332682ca6ac",
+      "pageUpdatedAt": 1797044768.376,
       "calloutElementId": "cl-asXIleh1K1",
       "sections": [
         {
@@ -1170,7 +1172,7 @@
           "hash": "b247ddd13107"
         }
       ],
-      "note": "2026-11-08: '-handover' file names replaced in place on the page (text and table cells), no rebuild. Links on pages with comments (account-creation, efiling, join-a-case, cognizance-cheat-sheet, scrutiny-registration, some status lines) show the new name but still point at the old -handover.md target. sections hashes not recomputed. Patched 2026-11-20 at v3.7: Status and callout, SCR-16 paragraph, allocation paragraph, SCR-08 Register bullet; §4 open-questions table deleted (Q-1, Q-2 answered). sections hashes not recomputed. Patched 2026-11-30 at v3.8: Status and callout, SCR-16 paragraph, allocation paragraph. sections hashes not recomputed. 2026-12-04: patched in place; code block replaced (ecb-g9v-Yx1feC). 2026-12-09: patched in place to v3.14 (Status block replaced, callout recreated; Cognisance/Registration stage renames in text blocks, grid-hmMZMn0eL_ and glossary grid-fWXngZBVMA; Change log block appended after the glossary). sections hashes not recomputed."
+      "note": "2026-11-08: '-handover' file names replaced in place on the page (text and table cells), no rebuild. Links on pages with comments (account-creation, efiling, join-a-case, cognizance-cheat-sheet, scrutiny-registration, some status lines) show the new name but still point at the old -handover.md target. sections hashes not recomputed. Patched 2026-11-20 at v3.7: Status and callout, SCR-16 paragraph, allocation paragraph, SCR-08 Register bullet; §4 open-questions table deleted (Q-1, Q-2 answered). sections hashes not recomputed. Patched 2026-11-30 at v3.8: Status and callout, SCR-16 paragraph, allocation paragraph. sections hashes not recomputed. 2026-12-04: patched in place; code block replaced (ecb-g9v-Yx1feC). 2026-12-09: patched in place to v3.14 (Status block replaced, callout recreated; Cognisance/Registration stage renames in text blocks, grid-hmMZMn0eL_ and glossary grid-fWXngZBVMA; Change log block appended after the glossary). sections hashes not recomputed. 2026-12-12: patched in place (no rebuild, no comments touched): Status line shortened, version history/decisions log moved to a Change log appended at the end, callout updated. Some Status blocks were deleted and re-inserted because replace_element_text misplaces edits in long formatted blocks. `sections` not recomputed; element IDs there may be stale."
     },
     "a-diary.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-pKkyj_LFi4",
@@ -1223,9 +1225,9 @@
     "office-management.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-lxUEhfnjuv",
       "title": "Office Management",
-      "contentHash": "6692c737543c",
-      "pageUpdatedAt": 1796303295.577,
-      "calloutElementId": "eca-zJsZcK9_hd",
+      "contentHash": "34c02e521b60",
+      "pageUpdatedAt": 1797044583.194,
+      "calloutElementId": "cl-2H-PvQzOYB",
       "sections": [
         {
           "key": "# Office Management — Developer & Agent Handover",
@@ -1273,7 +1275,7 @@
           "hash": "1bf07ef2f477"
         }
       ],
-      "note": "2026-12-03: patched in place to v5.2 (status, callout, OFC-08 cell, reason line after §1 table, §6 replaced by Linked records with four live views). sections hashes not recomputed."
+      "note": "2026-12-03: patched in place to v5.2 (status, callout, OFC-08 cell, reason line after §1 table, §6 replaced by Linked records with four live views). sections hashes not recomputed. 2026-12-12: patched in place (no rebuild, no comments touched): Status line shortened, version history/decisions log moved to a Change log appended at the end, callout updated. Some Status blocks were deleted and re-inserted because replace_element_text misplaces edits in long formatted blocks. `sections` not recomputed; element IDs there may be stale."
     },
     "document-submission.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-A_B7aTjEeJ",
@@ -1398,8 +1400,8 @@
     "bulk-filing.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-HQEZP10hYG",
       "title": "Bulk Filing",
-      "contentHash": "9c788cee28a6",
-      "pageUpdatedAt": 1796649251.569,
+      "contentHash": "e976ff016a42",
+      "pageUpdatedAt": 1797045108.394,
       "calloutElementId": "cl-Td-uD_VGJm",
       "sections": [
         {
@@ -1468,13 +1470,13 @@
           "hash": "9f6e78de9644"
         }
       ],
-      "note": "2026-12-07: rebuilt from scratch at v8.51 (owner approved; page had no comments). Sections recorded per chunk; the Status line is split into chunks 0-2."
+      "note": "2026-12-07: rebuilt from scratch at v8.51 (owner approved; page had no comments). Sections recorded per chunk; the Status line is split into chunks 0-2. 2026-12-12: patched in place (no rebuild, no comments touched): Status line shortened, version history/decisions log moved to a Change log appended at the end, callout updated. Some Status blocks were deleted and re-inserted because replace_element_text misplaces edits in long formatted blocks. `sections` not recomputed; element IDs there may be stale."
     },
     "evidence-marking.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-uJ7EU__l31",
       "title": "Evidence Marking",
-      "contentHash": "2b765adbd999",
-      "pageUpdatedAt": 1796371828.433,
+      "contentHash": "d6797832cae9",
+      "pageUpdatedAt": 1797044954.801,
       "calloutElementId": "cl-7uRzGyNRi6",
       "sections": [
         {
@@ -1563,13 +1565,13 @@
           "hash": "1dc029c5d0cf"
         }
       ],
-      "note": "Rebuilt 2026-11-27 at v2.18 (no comments on the page): body replaced, callout kept (cl-7uRzGyNRi6); four live views added in §8. Section elementIds are each chunk's first block. 2026-12-04: patched in place."
+      "note": "Rebuilt 2026-11-27 at v2.18 (no comments on the page): body replaced, callout kept (cl-7uRzGyNRi6); four live views added in §8. Section elementIds are each chunk's first block. 2026-12-04: patched in place. 2026-12-12: patched in place (no rebuild, no comments touched): Status line shortened, version history/decisions log moved to a Change log appended at the end, callout updated. Some Status blocks were deleted and re-inserted because replace_element_text misplaces edits in long formatted blocks. `sections` not recomputed; element IDs there may be stale."
     },
     "cause-list-generation.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-1hS7eP_meC",
       "title": "Cause List Generation",
-      "contentHash": "960ef7996219",
-      "pageUpdatedAt": 1796189608.923,
+      "contentHash": "f322059952f8",
+      "pageUpdatedAt": 1797044716.374,
       "calloutElementId": "cl-F3EnmA4_Ed",
       "sections": [
         {
@@ -1653,7 +1655,7 @@
           "hash": "ce1681d713e9"
         }
       ],
-      "note": " 2026-11-27: patched in place for the catalogue's (26)-(27) round (table cells via table_rows_manage, changed blocks replaced, Status and callout by text replace). 2026-12-02: v1.10-v1.11 patched in place (CLG-02 and CLG-03 note cells updated, CLG-17 rows added, ENH-02 row deleted, Status and callout by text replace); `sections` hashes not refreshed. CLG-17 ID cell is plain text, not monospace."
+      "note": "2026-11-27: patched in place for the catalogue's (26)-(27) round (table cells via table_rows_manage, changed blocks replaced, Status and callout by text replace). 2026-12-02: v1.10-v1.11 patched in place (CLG-02 and CLG-03 note cells updated, CLG-17 rows added, ENH-02 row deleted, Status and callout by text replace); `sections` hashes not refreshed. CLG-17 ID cell is plain text, not monospace. 2026-12-12: patched in place (no rebuild, no comments touched): Status line shortened, version history/decisions log moved to a Change log appended at the end, callout updated. Some Status blocks were deleted and re-inserted because replace_element_text misplaces edits in long formatted blocks. `sections` not recomputed; element IDs there may be stale."
     },
     "landing-page.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-t8yAVm_QV-",
@@ -1687,9 +1689,9 @@
     "payment-logic.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-690VkCoSSB",
       "title": "Payment Logic",
-      "contentHash": "7f0af12a316b",
-      "pageUpdatedAt": 1796638204.796,
-      "calloutElementId": "cl-N8Oug4EJ6b",
+      "contentHash": "f6e04dea69f0",
+      "pageUpdatedAt": 1797044873.1,
+      "calloutElementId": "cl-xQLACh0mR1",
       "sections": [
         {
           "key": "# Payment Logic",
@@ -1727,7 +1729,7 @@
           "hash": "1c6ce190318e"
         }
       ],
-      "note": " 2026-11-17 v2.5: page edit by the owner (P&H application fee 20) pulled into the file first; PMT-15, Q-16, Q-3, fee cell, Status and callout patched. 2026-11-17 v2.7: §3.1–§3.3 and §4 rebuilt; <mark>Not known</mark> in the file is written on the page as yellow-highlighted \"Not known\" cell by cell (a <color> tag inside a markdown table insert is dropped; set it through table_rows_manage). `sections` not recomputed. 2026-12-04 v2.8: page-side typo in §2 (\"Each stat§3\") overwritten with the owner's approval: block replaced (new cl-pMIxgL16i1; replace_element_text on the old block hit the wrong offsets). Status, callout, new §3 paragraph (cl-16ptMi5Df1) and Kerala join-a-case cells (grid-kaDGmD6dFw) patched; Anshumanth's comment on P&H **Case filing** (cl-4Do14k0Na6) untouched. `sections` now one per `## ` heading, elementId = the heading block; each chunk spans many page blocks (grids etc.). 2026-12-07 v2.12: §3 fee grids patched in place (column 4 rewritten as Paid to with yellow Not known cells, columns 5–8 deleted); Q-12 and Q-14 rows deleted, Q-1 and Q-15 updated; Status and callout patched; §6 inserted at the end (heading cl-8YOTA4L5dC, grids grid-_ZTxeuGLG9 and grid-yR4kjD0525)."
+      "note": "2026-11-17 v2.5: page edit by the owner (P&H application fee 20) pulled into the file first; PMT-15, Q-16, Q-3, fee cell, Status and callout patched. 2026-11-17 v2.7: §3.1–§3.3 and §4 rebuilt; <mark>Not known</mark> in the file is written on the page as yellow-highlighted \"Not known\" cell by cell (a <color> tag inside a markdown table insert is dropped; set it through table_rows_manage). `sections` not recomputed. 2026-12-04 v2.8: page-side typo in §2 (\"Each stat§3\") overwritten with the owner's approval: block replaced (new cl-pMIxgL16i1; replace_element_text on the old block hit the wrong offsets). Status, callout, new §3 paragraph (cl-16ptMi5Df1) and Kerala join-a-case cells (grid-kaDGmD6dFw) patched; Anshumanth's comment on P&H **Case filing** (cl-4Do14k0Na6) untouched. `sections` now one per `## ` heading, elementId = the heading block; each chunk spans many page blocks (grids etc.). 2026-12-07 v2.12: §3 fee grids patched in place (column 4 rewritten as Paid to with yellow Not known cells, columns 5–8 deleted); Q-12 and Q-14 rows deleted, Q-1 and Q-15 updated; Status and callout patched; §6 inserted at the end (heading cl-8YOTA4L5dC, grids grid-_ZTxeuGLG9 and grid-yR4kjD0525). 2026-12-12: patched in place (no rebuild, no comments touched): Status line shortened, version history/decisions log moved to a Change log appended at the end, callout updated. Some Status blocks were deleted and re-inserted because replace_element_text misplaces edits in long formatted blocks. `sections` not recomputed; element IDs there may be stale."
     },
     "cis-integration.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-eBrQVdOTYN",
@@ -1867,8 +1869,8 @@
     "payment-settlement-systems-act.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-hEU_AKNZ_Z",
       "title": "Payment and Settlement Systems Act Cases",
-      "contentHash": "727d917bd02b",
-      "pageUpdatedAt": 1796372023.815,
+      "contentHash": "a5eac136f8ed",
+      "pageUpdatedAt": 1797044734.879,
       "calloutElementId": "cl-8kTOmx76kL",
       "sections": [
         {
@@ -1972,8 +1974,7 @@
           "hash": null
         }
       ],
-      "note": "2026-12-01: patched in place to v1.48 (status, callout, Court heading row in grid-M5jl7O82lE). `sections` not recorded. 2026-12-03: owner approved overwriting Zara Dias's page edit of 2026-12-03. Patched in place to v1.50 from the committed file, which leaves out the JUR-9 +16 days change (legal basis paragraph, Q-11, Q-8 removal): that stays uncommitted in the working copy, not synced. Cells: DBT-5, LDN-1/1a/3/8, JUR-5, Q-10; rows: SYN-P14, SYN-P13 added (appended), Q-3 and Q-5 deleted; legal-basis paragraphs for DBT-5 and the bank block inserted; status, callout. 2026-12-04: patched in place from the committed file. 2026-12-10: page edited by Nishika Yadav (nishika@pucar.org) at 1796713729.361 (2026-12-08 12:38 IST), after the recorded pageUpdatedAt; local unchanged. Ask the owner whether to pull the edit down or overwrite.",
-      "pageDirty": true
+      "note": "2026-12-12: patched in place (no rebuild, no comments touched): Status line shortened, version history/decisions log moved to a Change log appended at the end, callout updated. Some Status blocks were deleted and re-inserted because replace_element_text misplaces edits in long formatted blocks. `sections` not recomputed; element IDs there may be stale. Owner approved overwriting Nishika Yadav's page edit of 2026-12-08; it could not be identified (all prose and grids matched HEAD~1 except '© Upon trial' in §10, set back to '(c)')."
     },
     "e-post.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-mzCQ8BW4Ux",
@@ -2063,9 +2064,10 @@
     "templates.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-ISt6MTvg0y",
       "title": "Templates",
-      "contentHash": "eed26e240d32",
-      "pageUpdatedAt": 1795776979.89,
-      "note": "2026-11-27: created (callout, two markdown chunks, four live views). The PRDs columns of the master tables have no `templates` option yet, so the views match nothing. `sections` not recorded."
+      "contentHash": "ce0893248a99",
+      "pageUpdatedAt": 1797044509.195,
+      "note": "2026-11-27: created (callout, two markdown chunks, four live views). The PRDs columns of the master tables have no `templates` option yet, so the views match nothing. `sections` not recorded. 2026-12-12: patched in place (no rebuild, no comments touched): Status line shortened, version history/decisions log moved to a Change log appended at the end, callout updated. Some Status blocks were deleted and re-inserted because replace_element_text misplaces edits in long formatted blocks. `sections` not recomputed; element IDs there may be stale.",
+      "calloutElementId": "cl-dAojEGnxi_"
     },
     "state-configuration.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-UzQW1tmB2Z",
