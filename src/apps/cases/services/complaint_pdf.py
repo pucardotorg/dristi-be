@@ -25,6 +25,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen.canvas import Canvas
+from rest_framework.exceptions import NotFound
 
 from apps.api.errors import BusinessError
 from apps.files.services import FileNotFound, get_file, get_file_content
@@ -49,7 +50,7 @@ from ..models import (
     ParticipantRole,
     SigningPackageStatus,
 )
-from . import richtext
+from . import richtext, sign_tasks
 from .case_types import (
     CaseType,
     DocumentType,
@@ -65,7 +66,7 @@ from .filing import (
     validation_errors,
 )
 from .services import lock_case
-from .signing import required_signatories, signer_q, slot_rows
+from .signing import get_signer_case, required_signatories, slot_rows
 
 TEMPLATE_KEY = "case-complaint"
 APPENDIX_HEADING = "Documents uploaded by the Complainant."
@@ -251,8 +252,12 @@ def render_preview(case_id, user):
     complaint with its documents and every signature recorded so far -- so
     what is shown is exactly what was, or is being, signed. A case pending
     signature whose package is not prepared yet is still rendered.
+
+    A signer who is not on the filing side may read the file they are asked to
+    sign, once the case is being signed (spec 0041 §7); the full case, its
+    documents and evidence stay filing-side only (spec 0040 A-1, A-4).
     """
-    case = require_case_viewer(case_id, user)
+    case = _preview_case(case_id, user)
     if case.status != CaseStatus.DRAFT_IN_PROGRESS:
         signed = current_signing_file(case)
         if signed is not None:
@@ -263,6 +268,22 @@ def render_preview(case_id, user):
         return pdf_jobs.render_sync(TEMPLATE_KEY, _tenant_id(), payload, user=user)
     except PDFError as exc:
         raise pdf_errors.api_error(exc) from exc
+
+
+def _preview_case(case_id, user):
+    """The case a preview may be shown for (spec 0041 §7).
+
+    The filing side or a court reader for any case; also a signer once the case
+    is being signed, so a co-signer can read the file. Signers get no access to
+    a draft.
+    """
+    try:
+        return require_case_viewer(case_id, user)
+    except NotFound:
+        case = get_signer_case(case_id, user)
+        if case.status == CaseStatus.DRAFT_IN_PROGRESS:
+            raise NotFound("Case not found.") from None
+        return case
 
 
 def current_signing_file(case):
@@ -291,16 +312,12 @@ def get_signing_package(case_id, user):
     """Return the round's signing package (open or complete), or ``None``.
 
     Readable by the filing side and by anyone who signs as one of the case's
-    signatories (``signing.signer_q``): a complainant with no account yet signs
-    from their own device by the number entered for them (efiling §18), and
-    needs the package -- its file and their placeholder -- to start the e-sign.
+    signatories (``signing.get_signer_case``): a complainant with no account yet
+    signs from their own device by the number entered for them (efiling §18),
+    and needs the package -- its file and their placeholder -- to start the
+    e-sign.
     """
-    signs_here = Case.objects.filter(
-        pk__in=CaseParticipant.objects.active().filter(signer_q(user)).values("case_id")
-    )
-    case = signs_here.filter(pk=case_id).first() or require_case_editor(
-        case_id, user, editable=False
-    )
+    case = get_signer_case(case_id, user)
     return case, current_package(case)
 
 
@@ -420,6 +437,9 @@ def _build_package(case, user):
         # The package row rolls back with the transaction; stored bytes do not.
         delete_documents(stored)
         raise
+    # The package's stored slots are authoritative for the round (spec 0041 #3):
+    # align the Sign tasks to them now that it exists.
+    sign_tasks.reconcile_sign_tasks(case, package)
     return package
 
 

@@ -2711,6 +2711,25 @@ class TestSignTasks:
         references = {str(t.reference_id) for t in self._sign_tasks(draft, "OPEN")}
         assert references == {holder["case_participant_id"]}
 
+    def test_building_the_package_expires_a_task_for_a_dropped_slot(self, client, user, draft, pdf):
+        # The package's stored slots are authoritative (spec 0041 #3): a task
+        # for a slot the round no longer has is expired when the package builds.
+        from apps.cases.models import Case
+        from apps.cases.services import sign_tasks
+
+        make_complete_case(client, draft, pdf)
+        submit(client, draft, "signing")
+        task = self._sign_tasks(draft, "OPEN").get()
+
+        package = open_signing_package(user, draft)
+        package.signatories = []  # an admin edit dropped the slot
+        package.save(update_fields=["signatories"])
+        sign_tasks.reconcile_sign_tasks(Case.objects.get(pk=draft), package)
+
+        task.refresh_from_db()
+        assert task.status == "EXPIRED"
+        assert task.closed_reason == "NO_LONGER_RELEVANT"
+
 
 class TestSigningSms:
     """The pending-signature SMS on ``task_opened`` (spec 0041 #8, #11)."""

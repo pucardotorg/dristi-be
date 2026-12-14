@@ -541,9 +541,11 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(
             model_name="casetask",
             constraint=models.UniqueConstraint(
-                condition=models.Q(("status", "OPEN"), ("reference_id__isnull", False)),
+                condition=models.Q(
+                    ("status__in", ("OPEN", "ARCHIVED")), ("reference_id__isnull", False)
+                ),
                 fields=("case", "task", "reference_type", "reference_id"),
-                name="workflows_case_task_one_open_per_reference",
+                name="workflows_case_task_one_actionable_per_reference",
             ),
         ),
         migrations.AddConstraint(

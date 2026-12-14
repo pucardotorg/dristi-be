@@ -127,6 +127,27 @@ def test_archive_then_restore(case, user, sign_def):
     assert task.status == TaskStatus.OPEN
 
 
+def test_open_reuses_an_archived_task(case, user, sign_def):
+    """Opening again while archived returns the same row, never a duplicate."""
+    task = _open(case, user)
+    TaskService.archive(task, actor=user)
+    again = _open(case, user)
+    assert again.pk == task.pk
+    assert CaseTask.objects.filter(case=case, reference_id=REF[1]).count() == 1
+
+
+def test_complete_closes_the_archived_task(case, user, sign_def):
+    """A slot signed after its task was archived completes that task, not a copy."""
+    task = _open(case, user)
+    TaskService.archive(task, actor=user)
+    completed = TaskService.complete_for(
+        case=case, task_key="sign_complaint", reference=REF, actor=user
+    )
+    assert completed.pk == task.pk
+    assert completed.status == TaskStatus.COMPLETED
+    assert CaseTask.objects.filter(case=case, reference_id=REF[1]).count() == 1
+
+
 def test_archive_non_open_is_refused(case, user, sign_def):
     task = _open(case, user)
     TaskService.complete_for(case=case, task_key="sign_complaint", reference=REF, actor=user)
