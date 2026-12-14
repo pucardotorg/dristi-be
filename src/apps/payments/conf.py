@@ -11,6 +11,7 @@ MOCK_PROVIDER_PATH = "apps.payments.providers.mock.MockPaymentProvider"
 DEFAULT_PROVIDERS = {"mock": MOCK_PROVIDER_PATH}
 DEFAULT_CURRENCY = "INR"
 DEFAULT_CALLBACK_THROTTLE_RATE = "60/min"
+DEFAULT_PUSH_THROTTLE_RATE = "600/min"
 DEFAULT_CALLBACK_MAX_BODY_BYTES = 65536
 DEFAULT_POLL_INTERVAL_SECONDS = 300
 DEFAULT_POLL_MAX_INTERVAL_SECONDS = 21600
@@ -72,6 +73,16 @@ def callback_throttle_rate() -> str:
     """Per-IP rate of the public callback; empty disables throttling."""
 
     return getattr(settings, "PAYMENT_CALLBACK_THROTTLE_RATE", DEFAULT_CALLBACK_THROTTLE_RATE) or ""
+
+
+def push_throttle_rate() -> str:
+    """Rate of the public server-push endpoint; empty disables throttling (spec 0043 #10).
+
+    Pushes come from a few gateway IPs, so the per-IP browser callback rate
+    would throttle a busy morning; this endpoint gets its own, higher rate.
+    """
+
+    return getattr(settings, "PAYMENT_PUSH_THROTTLE_RATE", DEFAULT_PUSH_THROTTLE_RATE) or ""
 
 
 def callback_max_body_bytes() -> int:

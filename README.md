@@ -374,6 +374,7 @@ Copy `.env.example` to `.env` for local development. See `.env.prod.example` for
 | `PAYMENT_DEFAULT_CURRENCY` | Currency a demand is raised in when none is given | `INR` |
 | `PAYMENT_UI_REDIRECT_URL` | Server-side redirect target of the provider callback; `https://` in production | `https://app.example.com/payments/return` |
 | `PAYMENT_CALLBACK_THROTTLE_RATE` | Per-IP throttle for the public callback; blank disables it | `60/min` |
+| `PAYMENT_PUSH_THROTTLE_RATE` | Throttle for the generic server-to-server push endpoint (spec 0043); blank disables it | `600/min` |
 | `PAYMENT_CALLBACK_MAX_BODY_BYTES` | Largest callback body accepted | `65536` |
 | `PAYMENT_STATUS_POLL_INTERVAL_SECONDS` | First status-poll interval for a pending payment; doubles each poll | `300` |
 | `PAYMENT_STATUS_POLL_MAX_INTERVAL_SECONDS` | Cap of the doubling poll interval | `21600` |
@@ -439,6 +440,52 @@ entry removes the integration entirely.
 | `EGRAS_PENDING_HORIZON` | Days a payment may stay pending (≥ 8; e-GRAS fails on the 8th day) | `9` |
 | `EGRAS_NOT_FOUND_GRACE` | Hours a missing GRN stays `NOT_FOUND` before it is final | `2` |
 | `EGRAS_ENABLED` | Kill switch; `False` refuses new payments while verification keeps resolving in-flight ones | `True` |
+
+### SBIePay payment gateway addon (spec 0043)
+
+The SBIePay addon (`addon.sbiepay_payment_gateway`) collects through an SBI
+merchant account using SBIePay's aggregator-hosted page (card data never touches
+Dristi). Enable it from the environment like e-GRAS: set
+`PAYMENT_DEFAULT_PROVIDER=sbiepay` (or add `sbiepay` to
+`PAYMENT_SELECTABLE_PROVIDERS` next to `egras` / `offline`) and the production
+settings register `"sbiepay"` in `PAYMENT_PROVIDERS` for you. The addon's system
+checks require every value below only when `"sbiepay"` is a registered provider,
+so local and CI need no SBIePay credentials.
+
+The outcome is never taken from the browser or the server push: both are
+untrusted hints that only say *which* payment to look up. Authenticity comes
+only from the Double Verification (DV) web service, queried by Dristi's own
+Merchant Order Number, plus the amount check in `apps.payments`. SBIePay also
+posts a server-to-server push to the generic `POST
+/api/v1/payments/providers/sbiepay/_push` endpoint (spec 0043 #10), which runs
+the same verify-then-apply path and answers `200 OK`.
+
+To stop new SBIePay payments, change `PAYMENT_DEFAULT_PROVIDER` but keep
+`PAYMENT_REGISTERED_PROVIDERS=sbiepay` until `python manage.py
+payments_provider_usage sbiepay` shows nothing pending (at most
+`SBIEPAY_PENDING_HORIZON` days). `SBIEPAY_ENABLED=False` is the quicker kill
+switch and keeps callbacks, push and DV resolving in-flight payments. Removing
+the `SBIEPAY_*` block, the `INSTALLED_APPS` entry and the `PAYMENT_PROVIDERS`
+entry removes the integration entirely.
+
+| Variable | Purpose | Example |
+| --- | --- | --- |
+| `SBIEPAY_MERCHANT_ID` | SBI-issued merchant id (≤ 20 characters, no spaces); UAT and production differ | `1000020` |
+| `SBIEPAY_KEY_PATH` | Path to the mounted file holding the Merchant Encryption Key; never in `.env` | `/run/secrets/sbiepay.key` |
+| `SBIEPAY_KEY_FORMAT` | How the key file stores the key — `text` (UTF-8 bytes of the issued string, as the SBI kit does) or `base64` (confirm with SBI, spec 0043 Q-1) | `text` |
+| `SBIEPAY_PAYMENT_URL` | Aggregator-hosted listener the browser posts the form to (UAT: `https://test.epay.sbiuat.bank.in/secure/AggregatorHostedListener`) | `https://epay.sbi.bank.in/secure/AggregatorHostedListener` |
+| `SBIEPAY_VERIFY_URL` | Double Verification / status-query service (`…/payagg/statusQuery/getStatusQuery`) | `https://epay.sbi.bank.in/payagg/statusQuery/getStatusQuery` |
+| `SBIEPAY_RETURN_URL` | Absolute `https://` callback URL (≤ 200 chars); must end `/api/v1/payments/providers/sbiepay/_callback`; sent as both the Success and Fail URL | `https://api.example.com/api/v1/payments/providers/sbiepay/_callback` |
+| `SBIEPAY_PUSH_URL` | Push URL registered with SBI; validated only, never sent; must end `/api/v1/payments/providers/sbiepay/_push` | `https://api.example.com/api/v1/payments/providers/sbiepay/_push` |
+| `SBIEPAY_PAYMODE` | Transaction-packet pay mode; the hosted page still offers every mode SBI enabled | `NB` |
+| `SBIEPAY_ORDER_PREFIX` | ≤ 4 alphanumeric characters prefixing the Merchant Order Number | `DR` |
+| `SBIEPAY_MULTI_ACCOUNT_ENABLED` | Split one transaction across several settlement accounts (spec 0043 #4.5); off by default | `False` |
+| `SBIEPAY_ACCOUNT_MAP` | JSON: `account_head` or `charge_type` → SBIePay settlement-account identifier (≤ 100 chars). No default account | `{"ADVOCATE_WELFARE_FUND": "AWF-SETTLE-01"}` |
+| `SBIEPAY_TIMEOUT` | DV connect/read timeout in seconds | `15` |
+| `SBIEPAY_VERIFY_SSL` | TLS certificate verification for the DV call; rejected as `False` in production | `True` |
+| `SBIEPAY_PENDING_HORIZON` | Days a payment may stay pending (≥ 7; a BOOKED transaction turns EXPIRED on the 7th day) | `8` |
+| `SBIEPAY_NOT_FOUND_GRACE` | Hours a missing / aborted transaction stays `NOT_FOUND` before it is final | `2` |
+| `SBIEPAY_ENABLED` | Kill switch; `False` refuses new payments while callbacks, push and DV keep resolving in-flight ones | `True` |
 
 ### Offline payment addon (spec 0032)
 
