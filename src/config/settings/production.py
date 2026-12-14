@@ -9,6 +9,7 @@ from .base import (  # noqa: F401
     ESIGN_DEFAULT_PROVIDER,
     ESIGN_ENABLED_METHODS,
     ESIGN_REGISTERED_PROVIDERS,
+    OTP_FIXED_CODE_ENABLED,
     PAYMENT_REGISTERED_PROVIDERS,
     PAYMENT_SELECTABLE_PROVIDERS,
     env,
@@ -18,6 +19,8 @@ from .base import (  # noqa: F401
 # Do NOT read .env files by default.
 
 DEBUG = env.bool("DEBUG", default=False)
+# Unset or blank is real production, so a deployment that forgets it fails safe.
+DEPLOYMENT_ENV = env("DEPLOYMENT_ENV", default="").strip() or "production"
 SECRET_KEY = env("SECRET_KEY")
 ALLOWED_HOSTS = env.list("ALLOWED_HOSTS")
 CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=[])
@@ -46,6 +49,15 @@ if CDAC_SMS_USE_DEFAULT_NUMBER:
     raise ImproperlyConfigured("CDAC_SMS_USE_DEFAULT_NUMBER must be disabled in production.")
 if not CDAC_SMS_VERIFY_SSL:
     raise ImproperlyConfigured("CDAC_SMS_VERIFY_SSL must be enabled in production.")
+
+# A fixed OTP signs anyone in as any mobile number: never in real production.
+# Raised here, not only as a system check, so gunicorn and the workers refuse
+# to start too (they do not run checks).
+if OTP_FIXED_CODE_ENABLED and DEPLOYMENT_ENV.lower() == "production":
+    raise ImproperlyConfigured(
+        "OTP_FIXED_CODE_ENABLED must be off when DEPLOYMENT_ENV is production "
+        "(set DEPLOYMENT_ENV to demo, staging, ... for a demo deployment)."
+    )
 
 
 # ---------------------------------------------------------------------------

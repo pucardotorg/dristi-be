@@ -77,6 +77,11 @@ services:
       CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
       FF_ALPHA_RELEASE: ${FF_ALPHA_RELEASE:-False}
+      # Demo/audit only; refused unless DEPLOYMENT_ENV is something other than production.
+      DEPLOYMENT_ENV: ${DEPLOYMENT_ENV:-production}
+      OTP_FIXED_CODE_ENABLED: ${OTP_FIXED_CODE_ENABLED:-False}
+      OTP_FIXED_CODE: ${OTP_FIXED_CODE:-}
+      OTP_FIXED_CODE_PURPOSES: ${OTP_FIXED_CODE_PURPOSES:-register,login}
     volumes:
       - staticfiles:/app/staticfiles
     depends_on:

@@ -385,6 +385,21 @@ OTP_RESEND_COOLDOWN_SECONDS = env.int("OTP_RESEND_COOLDOWN_SECONDS", default=30)
 # must be requested.
 OTP_MAX_ATTEMPTS = env.int("OTP_MAX_ATTEMPTS", default=5)
 
+# Which deployment this is (production, staging, demo, ...). Every deployment
+# runs the production settings, so this is what tells real production apart;
+# production.py treats an unset or blank value as "production".
+DEPLOYMENT_ENV = env("DEPLOYMENT_ENV", default="local")
+
+# A fixed one-time code for demos, audits and automation, where no real phone
+# receives the SMS. With OTP_FIXED_CODE_ENABLED on, every code for a purpose in
+# OTP_FIXED_CODE_PURPOSES is OTP_FIXED_CODE and no SMS is sent; the TTL,
+# cooldown, attempt limit and single use still apply. It lets anyone sign in as
+# any mobile number, so startup refuses it when DEPLOYMENT_ENV is "production"
+# (apps.users.services.checks). Off by default.
+OTP_FIXED_CODE_ENABLED = env.bool("OTP_FIXED_CODE_ENABLED", default=False)
+OTP_FIXED_CODE = env("OTP_FIXED_CODE", default="")
+OTP_FIXED_CODE_PURPOSES = env.list("OTP_FIXED_CODE_PURPOSES", default=["register", "login"])
+
 # How long a verified password-reset code lets the session set a new password.
 PASSWORD_RESET_WINDOW_SECONDS = env.int("PASSWORD_RESET_WINDOW_SECONDS", default=600)
 
