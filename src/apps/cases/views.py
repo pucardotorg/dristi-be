@@ -27,7 +27,7 @@ from apps.pdf import errors as pdf_errors
 from apps.users import errors as user_errors
 
 from . import errors
-from .access import require_case_viewer
+from .access import involved_case_ids, require_case_viewer
 from .models import (
     EVIDENCE_ORDERING,
     JOINABLE_STATUSES,
@@ -90,6 +90,7 @@ from .services import (
     complaint_pdf,
     fees,
     filing,
+    listing,
     participants,
     physical_sign,
     services,
@@ -159,7 +160,15 @@ class CaseTypeDetailView(APIView):
         tags=TAGS,
         parameters=[
             OpenApiParameter("status", str, description="Comma-separated statuses."),
-            OpenApiParameter("created_by", str, enum=["me"]),
+            OpenApiParameter(
+                "created_by",
+                str,
+                enum=["me"],
+                description=(
+                    "Only the cases the caller created. Without it, every case the "
+                    "caller is involved in on the complainant's side."
+                ),
+            ),
         ],
         responses=error_responses(
             api_errors.INVALID_CHOICE.example("Unknown status: CLOSED.", field="status"),
@@ -173,16 +182,26 @@ class CaseListView(generics.ListAPIView):
     serializer_class = CaseListItemSerializer
 
     def get_queryset(self):
-        """Return the caller's cases, optionally filtered by status, with their list fields."""
+        """Return the caller's cases, optionally filtered by status, with their list fields.
+
+        The cases the caller is involved in on the complainant's side
+        (``access.involved_case_ids``): the ones they filed, the ones they are a
+        complainant or POA holder on (by account, or by the mobile number the
+        filer entered for them), and the ones they represent a
+        complainant on. ``created_by=me`` keeps only the ones they filed.
+        """
         params = self.request.query_params
         if params.get("created_by") not in (None, "me"):
             raise api_errors.INVALID_CHOICE.validation_error(
                 {"created_by": ["Only 'me' is supported."]}
             )
 
-        queryset = Case.objects.filter(created_by=self.request.user).exclude(
-            status=CaseStatus.DELETED
-        )
+        user = self.request.user
+        if params.get("created_by") == "me":
+            queryset = Case.objects.filter(created_by=user)
+        else:
+            queryset = Case.objects.filter(pk__in=involved_case_ids(user))
+        queryset = queryset.exclude(status=CaseStatus.DELETED)
         if params.get("status"):
             statuses = params["status"].split(",")
             unknown = sorted(set(statuses) - set(CaseStatus.values))
@@ -192,6 +211,17 @@ class CaseListView(generics.ListAPIView):
                 )
             queryset = queryset.filter(status__in=statuses)
         return services.with_list_fields(queryset)
+
+    def list(self, request, *args, **kwargs):
+        """List a page of the caller's cases, each with the caller's view of it (``listing``)."""
+        queryset = self.filter_queryset(self.get_queryset())
+        page = self.paginate_queryset(queryset)
+        cases = page if page is not None else list(queryset)
+        context = {**self.get_serializer_context(), "rows": listing.list_rows(cases, request.user)}
+        data = self.get_serializer(cases, many=True, context=context).data
+        if page is not None:
+            return self.get_paginated_response(data)
+        return Response(data)
 
     @extend_schema(
         tags=TAGS,
@@ -1147,7 +1177,11 @@ class CaseUpfrontProcessesView(APIView):
 
 @extend_schema(tags=TAGS)
 class ParticipantSignView(APIView):
-    """POST /cases/{case_id}/participants/{case_participant_id}/sign — record a signature."""
+    """POST /cases/{case_id}/participants/{case_participant_id}/sign — record a signature.
+
+    The filing side records any signer's signature; a signer with no account
+    yet, matched by the mobile number entered for them, records their own.
+    """
 
     @extend_schema(
         tags=TAGS,

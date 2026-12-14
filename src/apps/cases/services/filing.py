@@ -581,7 +581,6 @@ def validation_errors(case):
         holders_of.setdefault(mandate.represented_participant_id, []).append(
             mandate.poa_participant
         )
-    without_identity = set()
     for complainant in complainants:
         if not complainant.poa_given:
             continue
@@ -596,14 +595,17 @@ def validation_errors(case):
                 "documents.POA_DOCUMENT",
                 f"{label} has given a power of attorney but has no POA document.",
             )
-        # A holder acting for several complainants is reported once.
-        for holder in holders_of.get(complainant.id, []):
-            if holder.id not in with_identity and holder.id not in without_identity:
-                without_identity.add(holder.id)
-                error(
-                    "documents.IDENTITY_PROOF",
-                    f"POA holder #{holder.ordinal} has no identity proof.",
-                )
+    # Every active POA holder who acts for someone through an active mandate
+    # needs their ID card (DCM-10), whatever ``poa_given`` says: a holder added
+    # without it, or acting for an institution (which has none), signs too. A
+    # holder acting for several parties is reported once, in participant order.
+    holders = {holder.id: holder for party in holders_of.values() for holder in party}
+    for holder in sorted(holders.values(), key=lambda h: (h.ordinal, str(h.id))):
+        if holder.id not in with_identity:
+            error(
+                "documents.IDENTITY_PROOF",
+                f"POA holder #{holder.ordinal} has no identity proof.",
+            )
     scan_types = set(EVIDENCE_SCAN_TYPES.values())
     for document_type in config.required_document_types:
         # An evidence item's scan is asked for on the item, below.
@@ -832,7 +834,9 @@ def record_signature(case_id, case_participant_id, user, signature_document_id):
     Every signer signs the same complaint PDF, each on top of the previous
     signer's copy: the transaction must have signed the open signing package's
     current file, which then becomes the newly signed one. The last signature
-    completes the package. Anyone on the filing side may record it.
+    completes the package. Anyone on the filing side may record it, the
+    signer among them (``access.filing_side``); whose e-sign made it is
+    checked (``_check_signature``).
     """
     with transaction.atomic():
         case = lock_case(require_case_editor(case_id, user, editable=False))

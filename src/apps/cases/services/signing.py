@@ -15,6 +15,7 @@ another person; a filer is never a signer on someone else's behalf.
 """
 
 import uuid
+from dataclasses import dataclass
 
 from django.db.models import OuterRef, Q, Subquery
 
@@ -87,6 +88,61 @@ def signer_q(user):
     return Q(person__user=user) | Q(
         person__user__isnull=True, pk__in=_participants_with_mobile(user, own_mobile)
     )
+
+
+@dataclass(frozen=True)
+class SignatureProgress:
+    """Who must sign a case's filing this round, and who has (``signature_progress``).
+
+    Both are sets of ``case_participant_id`` strings.
+    """
+
+    signers: frozenset
+    signed: frozenset
+
+
+def signature_progress(cases):
+    """Return ``{case_id: SignatureProgress}`` for ``cases``, in two queries however many.
+
+    The one place the cases list reads who must sign, so it agrees with the
+    fully-signed check (``filing._check_signed``): every active complainant
+    and POA holder (``SIGNING_ROLES``). A digital signature is the
+    participant's ``has_signed``; a signature on paper is their confirmation
+    on the round's signing package (``physical_sign``).
+
+    When signing moves to the round's slots (spec 0041 #3), only this
+    function changes.
+    """
+    cases = list(cases)
+    signers = {case.pk: set() for case in cases}
+    signed = {case.pk: set() for case in cases}
+    rows = (
+        CaseParticipant.objects.active()
+        .filter(case__in=cases, role__in=SIGNING_ROLES)
+        .values_list("case_id", "pk", "has_signed")
+    )
+    for case_id, pk, has_signed in rows:
+        signers[case_id].add(str(pk))
+        if has_signed:
+            signed[case_id].add(str(pk))
+    on_paper = [case.pk for case in cases if case.signing_option == SigningOption.PHYSICAL]
+    if on_paper:
+        packages = (
+            ComplaintSigningPackage.objects.filter(case_id__in=on_paper)
+            .exclude(status=Status.SUPERSEDED)
+            .order_by("case_id", "-signing_round")
+            .values_list("case_id", "physical_confirmed")
+        )
+        seen = set()
+        for case_id, confirmed in packages:
+            if case_id in seen:
+                continue
+            seen.add(case_id)
+            signed[case_id] = {key for key in confirmed or () if key in signers[case_id]}
+    return {
+        pk: SignatureProgress(signers=frozenset(signers[pk]), signed=frozenset(signed[pk]))
+        for pk in signers
+    }
 
 
 def signer_ids(case_id, user):
