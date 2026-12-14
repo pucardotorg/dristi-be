@@ -1,0 +1,61 @@
+# Police stations in Chandigarh and Panchkula (spec 0007 section 9).
+#
+# A starting set for the Punjab & Haryana deployment, not the full list. No
+# official station codes were available, so the codes are our own, 8 digits as
+# every police station's must be: the Census state code (04 Chandigarh, 06
+# Haryana), then a running number. Kerala's MDMS codes start with 15, so they
+# never collide. Never change a code once loaded: cases point at these rows.
+# Names are uppercased, as Kerala's are.
+#
+# Loads with the rest of the folder, after core/ (which defines
+# `police_district`); the districts come from locations.toml:
+#   python manage.py seed data/seed/core/
+#   python manage.py seed data/seed/punjab_haryana/
+[seed]
+model = "locations.Location"
+
+# IN_CHANDIGARH_CHANDIGARH
+
+[[rows]]
+code = "04000001"
+name = "SECTOR 17"
+location_type = "police_station"
+parent = "IN_CHANDIGARH_CHANDIGARH"
+additional_attributes = { police_district = "CHANDIGARH" }
+
+[[rows]]
+code = "04000002"
+name = "SECTOR 3"
+location_type = "police_station"
+parent = "IN_CHANDIGARH_CHANDIGARH"
+additional_attributes = { police_district = "CHANDIGARH" }
+
+[[rows]]
+code = "04000003"
+name = "MANIMAJRA"
+location_type = "police_station"
+parent = "IN_CHANDIGARH_CHANDIGARH"
+additional_attributes = { police_district = "CHANDIGARH" }
+
+# IN_HARYANA_PANCHKULA
+
+[[rows]]
+code = "06000001"
+name = "SECTOR 5 PANCHKULA"
+location_type = "police_station"
+parent = "IN_HARYANA_PANCHKULA"
+additional_attributes = { police_district = "PANCHKULA" }
+
+[[rows]]
+code = "06000002"
+name = "SECTOR 14 PANCHKULA"
+location_type = "police_station"
+parent = "IN_HARYANA_PANCHKULA"
+additional_attributes = { police_district = "PANCHKULA" }
+
+[[rows]]
+code = "06000003"
+name = "CHANDIMANDIR"
+location_type = "police_station"
+parent = "IN_HARYANA_PANCHKULA"
+additional_attributes = { police_district = "PANCHKULA" }

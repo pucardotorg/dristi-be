@@ -30,6 +30,12 @@ location_type = "state"
 parent = "IN"
 
 [[rows]]
+code = "IN_CHANDIGARH_CHANDIGARH"
+name = "Chandigarh"
+location_type = "district"
+parent = "IN_CHANDIGARH"
+
+[[rows]]
 code = "IN_HARYANA_PANCHKULA"
 name = "Panchkula"
 location_type = "district"
