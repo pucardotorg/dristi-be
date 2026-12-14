@@ -1855,7 +1855,9 @@ chosen).
 package (`signing_option`). Every party signs the same way (efiling `SIG-04`):
 
 * **`DIGITAL`**: Aadhaar e-sign or DSC through `apps.esign`, recorded per
-  signer with `POST /cases/{id}/participants/{pid}/sign` (§8).
+  signer with `POST /cases/{id}/participants/{pid}/sign` (§8). DSC is not
+  offered until the registered-DSC binding is on ([0015](0015-cdac-esign.md)
+  Access, "Own certificate"; [0038](0038-dsc-esign.md) #18.1).
 * **`PHYSICAL`**: the printed complaint PDF is signed on paper:
   1. `POST /cases/{id}/complaint-pdf/` prepares the copy to sign; `GET` downloads it.
   2. `POST /cases/{id}/complaint-pdf/physical-upload/` (multipart: `file` PDF,

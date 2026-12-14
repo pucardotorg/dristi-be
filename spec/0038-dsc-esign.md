@@ -13,7 +13,7 @@ Proposed
 - [0017 — Orders / Payments](0017-orders-management.md) #9.3 — the provider registry and "resolve from the record, never from settings" rule this spec reuses
 - [0034 — Public Configuration Store](0034-public-configuration-store.md) — where enabled signing methods are published to the UI
 - [0040 — Access Control](0040-access-control.md) — the access rules; the access of this spec's endpoints is stated in [0015](0015-cdac-esign.md) Access, which covers every `apps.esign` endpoint
-- `PRDs/signing-methods.md` — owner decisions: `SGM-02` (DSC), `SGM-05` (per-state `signingMethods`)
+- `PRDs/signing-methods.md` — owner decisions: `SGM-02` (DSC), `SGM-05` (per-state `signingMethods`), `SGM-16` (sign only with the linked DSC), `SGM-19` (DSC offered only once linked)
 - POC: `dristi-solutions/pyhanko-bulksign` — proven local pyHanko DSC agent (Capricorn replacement), real-token verified
 
 > **Scope note.** The domain (transaction lifecycle, state machine, prepare/embed
@@ -478,9 +478,16 @@ any embed, and raising the mapped error otherwise:
    key usage must include `digitalSignature` / `nonRepudiation`. Certificate
    policy (India CCA chain, #18) lives here, in the addon.
 4. **Bind to the signer (registered-DSC).** The certificate must match the
-   signer's registered DSC identity; otherwise `ESIGN_CERTIFICATE_NOT_PERMITTED`.
-   **Default: enforced** (open question #18 covers the identity source and any
-   phased rollout).
+   signer's registered DSC identity; otherwise `ESIGN_CERTIFICATE_NOT_PERMITTED`
+   (`SGM-16`). **Not enforced yet:** `DSC_ESIGN_REQUIRE_REGISTERED_CERT` defaults
+   to `false`, because no identity source exists (#18.1) and so no
+   `DSC_ESIGN_IDENTITY_RESOLVER` can be configured. Until it is enforced, `_complete`
+   accepts any certificate that passes steps 1–3, and the owner's record step
+   checks only the account (`ESignTransaction.signer`). So `dsc` is not offered
+   for any entity type until #18.1 is answered (`SGM-19`: DSC is chosen only once
+   a DSC is linked). Once [0015](0015-cdac-esign.md) ES-13 lands, a production
+   deploy that registers `dsc` without the binding fails `manage.py check`
+   (`dsc_esign.E006`, #11.1).
 5. **Audit.** Record the certificate **serial number, issuer, subject, and SHA-256
    fingerprint** in `response_audit` under keys `SENSITIVE_AUDIT_KEY` keeps
    (`certificate_subject`, `certificate_fingerprint`, `certificate_serial`,
@@ -559,7 +566,8 @@ settings; nothing DSC-specific is added under the generic `ESIGN_*` namespace.
 | `ESIGN_MAX_CLIENT_SIGNATURE_BYTES` | `apps.esign` | max accepted `pkcs7` size at `_complete`. |
 | `SIGNING_METHODS` (per state, `SGM-05`) | `apps.esign` / [0034](0034-public-configuration-store.md) | methods enabled per state. |
 | `DSC_ESIGN_AGENT_URL` | `addon.dsc_esign` | local agent sign URL returned as `action_url`. |
-| `DSC_ESIGN_REQUIRE_REGISTERED_CERT` | `addon.dsc_esign` | enforce registered-DSC binding (#8.1.4); default `true`. |
+| `DSC_ESIGN_REQUIRE_REGISTERED_CERT` | `addon.dsc_esign` | enforce registered-DSC binding (#8.1.4); default `false` until #18.1 is answered. Once ES-13 lands, production cannot register `dsc` while it is `false` (#11.1). |
+| `DSC_ESIGN_IDENTITY_RESOLVER` | `addon.dsc_esign` | dotted path of the callable returning the signer's acceptable certificate fingerprints (#8.1.4); required when the binding is on. None exists yet (#18.1). |
 | `DSC_ESIGN_TRUST_ROOTS` | `addon.dsc_esign` | CCA root set for certificate policy (#18). |
 
 Reused unchanged: `ESIGN_ENABLED`, `ESIGN_TRANSACTION_TTL`,
@@ -582,6 +590,13 @@ Reused unchanged: `ESIGN_ENABLED`, `ESIGN_TRANSACTION_TTL`,
 - `addon.dsc_esign.checks` validates `DSC_ESIGN_AGENT_URL` and that
   `PDF_SIGNATURE_CONTAINER_BYTES` is large enough for a DSC CMS incl. the chain,
   when `dsc` is registered.
+- **No DSC without the binding** ([0015](0015-cdac-esign.md) ES-13, not built
+  yet): when `dsc` is registered and `DSC_ESIGN_REQUIRE_REGISTERED_CERT` is
+  `false`, `addon.dsc_esign.checks` reports `dsc_esign.E006` (an `Error`) under
+  production settings and `dsc_esign.W003` (a `Warning`) elsewhere, as
+  `E003`/`W001` do. Without the binding, any CCA-trusted certificate completes
+  the caller's own transaction, whoever the certificate belongs to (#8.1.4),
+  which `SGM-16` forbids.
 
 ---
 
@@ -592,8 +607,9 @@ Reused unchanged: `ESIGN_ENABLED`, `ESIGN_TRANSACTION_TTL`,
 - **Endpoint/capability separation (#3, #8.3)** stops the anonymous callback from
   completing a DSC transaction.
 - **Server-side signature verification (#8.1)** stops a buggy or compromised
-  client from storing a CMS that does not actually sign this document, or from
-  signing as another user (registered-DSC binding).
+  client from storing a CMS that does not actually sign this document, or, once
+  the registered-DSC binding is on (#8.1.4, #18.1), from signing with another
+  person's certificate.
 - **Local-agent "silent signing" (owned by `pyhanko-bulksign`, required here):**
   once the PIN is entered the agent can sign whatever the court site sends it.
   The agent **must** (a) restrict `CORS`/accepted origins to the court web
@@ -640,6 +656,9 @@ or PKCS#7 content are logged.
   size-limit (413); error codes and their correct statuses; `GET /esign/methods`.
 - **No regression**: C-DAC initiate/callback/retry unaffected when DSC is also
   registered.
+- **Binding check** ([0015](0015-cdac-esign.md) ES-13): `dsc` registered with the binding off is
+  `dsc_esign.E006` under production settings and `dsc_esign.W003` otherwise; with
+  the binding on and a resolver set, neither is reported.
 
 ---
 
@@ -650,7 +669,8 @@ or PKCS#7 content are logged.
    `action_url`, and a digest-bearing `payload`; an unenabled method returns
    `ESIGN_METHOD_NOT_ENABLED`.
 3. `POST /esign/transactions/{id}/_complete` verifies the CMS against the document
-   (digest, signature, certificate, registered binding) before embedding; a CMS
+   (digest, signature, certificate, and the registered binding when
+   `DSC_ESIGN_REQUIRE_REGISTERED_CERT` is on) before embedding; a CMS
    that does not match is rejected with the mapped 400/403, and nothing is stored.
 4. An anonymous `/esign/_signed` POST can never complete a DSC transaction.
 5. Retry and the reconciler always use `transaction.provider`.
@@ -690,8 +710,11 @@ broker.
 
 1. **Registered-DSC identity source.** `verify_client_signature` binds the cert to
    the signer (#8.1.4); where is the signer's registered DSC identity held
-   (certificate serial/fingerprint on the user record?), and is there a phased
-   rollout where binding is audited before it is enforced?
+   (certificate serial/fingerprint on the user record?)? `SGM-16` refuses a
+   signature with any other certificate, so production does not run DSC with the
+   binding audited but not enforced (#11.1, `dsc_esign.E006`); an audit-only phase
+   is possible only outside production. Until this is answered, `dsc` is not
+   offered (#8.1.4).
 2. **CCA trust roots.** Which India CCA root/intermediate set is loaded into
    `DSC_ESIGN_TRUST_ROOTS`, who maintains it, and is a missing chain a hard reject
    at `_complete` or a stored-and-warned state initially?

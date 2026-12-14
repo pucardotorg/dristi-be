@@ -869,7 +869,7 @@ row for its signing endpoint.
 | --- | --- | --- | --- |
 | `CASE_FILING` | `apps.cases` | `cases.services.signing.can_sign_case_filing` | [0021](0021-case-filing-api.md) §8, [0041](0041-pending-tasks-and-signing-tasks.md) |
 | `ORDER` | `apps.orders` | `orders.permissions.can_sign_via_esign` | [0039](0039-court-order.md) #8.1, #8.4 |
-| `APPLICATION` | `apps.applications` | not yet registered | [0033](0033-applications.md) |
+| `APPLICATION` | `apps.applications` | `applications.services.signing.can_sign_application` | [0033](0033-applications.md) #6.7 |
 | `SUMMONS`, `WARRANT`, `NOTICE` | `apps.processes` | not yet registered | [0028](0028-warrant-and-summons.md) #7.2 |
 | `JUDGEMENT`, `VAKALATNAMA`, `OTHER` | none yet | none | open questions 7, 8 |
 
@@ -901,7 +901,7 @@ One endpoint opts out of the default gates: the ESP callback (0040 #2,
 | Sign anything else | `POST esign/_esign/` with `entity_type` `JUDGEMENT`, `VAKALATNAMA` or `OTHER` | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | `403 E03005` (no authorizer, A-9) | — (questions 7, 8) |
 | Read own transaction | `GET esign/transactions/{id}/` | ✓ own rows | ✓ own rows | ✓ own rows | ✓ own rows | ✓ own rows | ✓ own rows | `404 E00105` | — |
 | Retry own transaction | `POST esign/transactions/{id}/_retry/` | ✓ own rows, if the authorizer still allows | ✓ own rows, if the authorizer still allows | ✓ own rows, if the authorizer still allows | ✓ own rows, if the authorizer still allows | ✓ own rows, if the authorizer still allows | ✓ own rows, if the authorizer still allows | `404 E00105`; `403 E03005`; `400 E03023`, `E03024`, `E03025`; `409 E03011` | — |
-| Complete with a client signature | `POST esign/transactions/{id}/_complete/` (0038 #6.3) | ✓ own rows, own certificate | ✓ own rows, own certificate | ✓ own rows, own certificate | ✓ own rows, own certificate | ✓ own rows, own certificate | ✓ own rows, own certificate | `404 E00105`; `403 E03032`; `400 E03029`, `E03030`, `E03031`, `E03014`; `409 E03016`, `E03011`; `413` | `SGM-02` |
+| Complete with a client signature | `POST esign/transactions/{id}/_complete/` (0038 #6.3) | ✓ own rows (certificate: see note) | ✓ own rows (certificate: see note) | ✓ own rows (certificate: see note) | ✓ own rows (certificate: see note) | ✓ own rows (certificate: see note) | ✓ own rows (certificate: see note) | `404 E00105`; `403 E03032`; `400 E03029`, `E03030`, `E03031`, `E03014`; `409 E03016`, `E03011`; `413` | `SGM-02` |
 | ESP callback. Gate opt-out: `AllowAny`, reached by the ESP, trusted only through the verified response signature (#8.1) | `POST esign/_signed/` | — | — | — | — | — | — | plain text with the failure code: `400` (`ESIGN_CALLBACK_MALFORMED`, `ESIGN_RESPONSE_UNTRUSTED`, `ESIGN_RESPONSE_STALE`), `404` (`ESIGN_TRANSACTION_NOT_FOUND`), `409` (`ESIGN_TRANSACTION_NOT_PROCESSABLE`); `413` | — |
 
 - **Rows with "normally reached through".** The owning module's signing endpoint calls the initiation service in-process, after its own checks. A direct call to `/esign/_esign/` runs the same authorizer, so it can never reach further than the owner's endpoint (0039 #8.1, 0033, 0028 #7.2).
@@ -910,11 +910,13 @@ One endpoint opts out of the default gates: the ESP callback (0040 #2,
   - the case's filer (`Case.created_by`) is never matched by mobile number. A filer signs only as a participant linked to their own account (`"self": true`, `FIL-04`), so a filer who is not a party signs nothing.
 
   Filing also refuses, before signing starts, a complainant's or PoA holder's number that is the filer's or a clerk's (0021 #6.3, ES-12). For the rest, the server binds a party to the number entered for them, which the party proves by logging in with it (`SIG-05`). It cannot tell a party from someone else who holds that number, such as a second account the filer controls. Aadhaar e-sign shows the real signer's name on the certificate for scrutiny to check. An e-sign already in progress for the case is refused by the authorizer (`403`), before the `409 E03011` check is reached. One signer at a time, on the signing package's current file. The advocate column becomes `✓ own slot` when 0041 D11 adds advocate slots (`slots_of(package)`).
-- **Application and process rows** describe the rules 0033 and 0028 state. Until those modules register their authorizers, both rows are refused for everyone (`403 E03005`, A-9).
+- **Application and process rows** describe the rules 0033 and 0028 state. `apps.applications` registers its authorizer. Until `apps.processes` registers one, the process row is refused for everyone (`403 E03005`, A-9).
 - **Retry** asks the authorizer again for the transaction's signer and its original `source_file_id`. A signer whose relationship has ended (A-4), whose action was withdrawn, or whose entity has moved on cannot start a new attempt. A retry is refused for an entity the signer can no longer see with `404 E00105`.
-- **Completion** (callback and `_complete`) does not ask the authorizer again (Design decisions). The signature has no effect until the owner records it (ES-6).
+- **Completion** (callback and `_complete`) does not ask the authorizer again (Design decisions). The signature has no effect until the owner records it (ES-6). For `_complete` this relies on the registered-DSC binding (Own certificate, below): the owner checks the account, the binding checks the certificate.
 - **Signer details are the server's** (ES-10): the "Digitally signed by …" name on the page comes from the signer's account, never from the request. Otherwise a signer allowed to sign an entity could make the signed PDF show someone else's name. The authorizer and the owner's record step check the file and the signer, not the visible text.
-- **Own certificate:** for a `CLIENT_SIGNATURE` provider, the certificate in the CMS must be the signer's registered DSC (0038 #8.1.4). This is identity, not a role: `403 E03032`.
+- **Own certificate:** for a `CLIENT_SIGNATURE` provider, the certificate in the CMS must be the signer's registered DSC (0038 #8.1.4, `SGM-16`). This is identity, not a role: `403 E03032`. **It is not enforced yet.** `DSC_ESIGN_REQUIRE_REGISTERED_CERT` defaults to `False`, and no `DSC_ESIGN_IDENTITY_RESOLVER` exists, because where a signer's DSC is held is open (0038 #18.1). Without the binding, `_complete` accepts any CCA-trusted certificate on any of the caller's transactions, and the owner's record step checks only the account (`ESignTransaction.signer`), not whose certificate signed. So:
+  - `dsc` is not offered for any entity type, case filing included, until 0038 #18.1 is answered and the binding is on (`SGM-19`: DSC is chosen only once a DSC is linked);
+  - once ES-13 lands, a production deploy that registers `dsc` with the binding off fails `manage.py check`. Until then nothing stops it, so the deployment must not register `dsc`.
 
 ### Visibility notes
 
@@ -934,20 +936,31 @@ One endpoint opts out of the default gates: the ESP callback (0040 #2,
 
 ### Changes to the code
 
-The table above is the target. Today's code differs as follows. Each change
-lands with this section (0040 #8).
+The table above is the target. Today's code differs as follows. 0040 #8 has a
+module fix its code with its access section; here the section lands first, so
+the target is agreed before the code, and the changes below follow in later
+code changes.
+
+**ES-2 lands first**, with ES-11 and their tests (ES-9), ahead of the other
+changes and on its own if they are not ready. It closes a hole that is open in today's code: any signed-in
+user can have any PDF signed (ES-2). It is safe to land alone, because every
+in-process caller already passes an entity type that has an authorizer
+(`apps.orders`, `apps.applications`). A case filing is signed by a direct call,
+but cases records only a `CASE_FILING` transaction (`services/filing.py`), so a
+working client already passes that type. `apps.processes` does not exist yet.
 
 - **ES-1, default gates:** remove `permission_classes = [IsAuthenticated, IsAuthenticatedAndRegistered]` from `ESignInitiateView`, `ESignTransactionStatusView`, `ESignRetryView`, `ESignMethodsView` and `ClientSignatureCompleteView`. The override replaces the default gates and skips gates 3 and 4, so today an advocate awaiting approval, or a user who owes the current terms, can start and complete a signature (0040 #2, A-9). `ESignCallbackView` keeps `AllowAny` and empty authentication classes, with the 0040 #2 reason in a comment next to them.
-- **ES-2, fail closed:** `check_can_sign` raises `ESignNotPermitted` (`403 E03005`) when `resolve_authorizer` returns `None`. Today it returns, so a blank `entity_type` and every type without an authorizer (`APPLICATION`, `SUMMONS`, `WARRANT`, `NOTICE`, `JUDGEMENT`, `VAKALATNAMA`, `OTHER`) can be signed by any signed-in user, on any PDF whose `file_id` they know. Today that user also gets back a signed copy (`signed_file_id`).
+- **ES-2, fail closed:** `check_can_sign` raises `ESignNotPermitted` (`403 E03005`) when `resolve_authorizer` returns `None`. Today it returns, so a blank `entity_type` and every type without an authorizer (`SUMMONS`, `WARRANT`, `NOTICE`, `JUDGEMENT`, `VAKALATNAMA`, `OTHER`) can be signed by any signed-in user, on any PDF whose `file_id` they know. Today that user also gets back a signed copy (`signed_file_id`).
   - `ESignInitiateSerializer` makes `entity_type` (no blank) and `entity_id` (non-blank) required. Today both default to `""`.
   - `initiate_esign` refuses a blank `entity_type` or `entity_id` for in-process callers too. Every current caller passes both.
 - **ES-3, authorizer contract**, in `apps/esign/permissions.py`:
   - `register_entity_authorizer` raises `TypeError` for a callable that does not take `file_id`. `check_can_sign` always passes it, and `_accepts` goes.
   - An authorizer may raise `rest_framework.exceptions.NotFound`. `check_can_sign` lets it through, so the caller gets `404 E00105` (A-1). `False` stays `403 E03005` (A-2).
   - `cases.services.signing.can_sign_case_filing` raises `NotFound` for an unknown case, or a caller who is neither a viewer of it (`case_ids_visible_to`) nor a `signer_q` match on an active participant of the case in `SIGNING_ROLES` (its slots, `slots_of(package)`, once 0041 step 0 lands). It returns `False` for anyone else it refuses. Today it returns `False` for both. The `signer_q` half matters: a party without an account signs from the account of their mobile number (efiling §18). That account has no `Person.user` link to the case, so `require_case_viewer` alone would hide the case from the very person asked to sign. It is limited to `SIGNING_ROLES`, the same set `get_signer_case` uses at record (ES-6, 0041 #7), because `signer_q` itself matches any participant: an accused or witness whose number is entered on the case is not a signer and must get `404 E00105` before filing (A-1), not `403`.
+  - `applications.services.signing.can_sign_application` raises `NotFound` for an unknown application, or one `access.can_see` hides from the caller (0033). It returns `False` for a visible application in the wrong state, on the wrong file, or whose *Raised by* is someone else. Today it returns `False` for all of these.
   - `orders.permissions.can_sign_via_esign` raises `NotFound` for an unknown order, or one the orders read rule (0039) hides from the caller, staff of another court included (A-5). It returns `False` for a visible order without `orders.sign`, in the wrong state, or on the wrong file. Today it returns `False` for all of these.
 - **ES-4, no settings override:** remove `ESIGN_ENTITY_AUTHORIZERS` from `config/settings/base.py` and `conf.entity_authorizers()`. `resolve_authorizer` reads only the in-process registry. Today a deployment setting wins over the owning app and could change who signs. That is code-level per-deployment access, which 0040 #6.1 rules out, and a second place for the rule (A-8). It is empty in every settings module and is not documented in `.env.example` or `README.md`, so nothing else changes.
-- **ES-5, system check `esign.E009`** (0040 #7, A-9): an `Error` for each `EntityType` whose owning app (the table above, held as app labels in `apps.esign.constants`, no imports) is installed but has registered no authorizer. An owner's entry is added to that map in the same change that builds its signing (0033, 0028), not before. Otherwise installing `apps.applications`, which today is a stub that is not in `INSTALLED_APPS`, before its signing exists would fail `manage.py check` and block every deploy. Types with no owning module (`JUDGEMENT`, `VAKALATNAMA`, `OTHER`) are not reported; they are refused at runtime. 0040 #7 calls this check `esign.E002`, but `esign.E002` already reports a provider that cannot be resolved (`checks.py`), and a released check id is not reused (question 10).
+- **ES-5, system check `esign.E009`** (0040 #7, A-9): an `Error` for each `EntityType` whose owning app (the table above, held as app labels in `apps.esign.constants`, no imports) is installed but has registered no authorizer. An owner's entry is added to that map in the same change that builds its signing (0033, 0028), not before. Otherwise installing an owner's app before its signing exists would fail `manage.py check` and block every deploy. The map starts with `cases`, `orders` and `applications`, which all register theirs today; `processes` is added when 0028 builds its signing. Types with no owning module (`JUDGEMENT`, `VAKALATNAMA`, `OTHER`) are not reported; they are refused at runtime. 0040 #7 calls this check `esign.E002`, but `esign.E002` already reports a provider that cannot be resolved (`checks.py`), and a released check id is not reused (question 10).
 - **ES-6, owners check again at record:** no change in `apps.esign`. Today orders' `record_signature` already does all four checks of the visibility notes. 0033 and 0028 state the same checks for their confirm steps and must keep them when built.
   - Cases' `record_signature` does the checks through `_check_signature` (the transaction's signer must be the participant's signer) and the package's `current_file_id`.
   - Its gate needs one change. It calls `require_case_editor`, which matches only `person__user`, so a signer matched by mobile number (`signer_q`) can start signing (ES-3) but gets `404` when recording. The gate becomes `signing.get_signer_case(case_id, user)`, as [0041](0041-pending-tasks-and-signing-tasks.md) #7 describes: the filing side, or a `signer_q` match on an active signing participant of the case. `_check_signature` still ties the transaction to the participant.
@@ -967,7 +980,7 @@ lands with this section (0040 #8).
   - `validate_file_id` goes. The serializer keeps `file_id` as a required, non-blank string.
   - `initiate_esign` already calls `check_can_sign` before `reject_if_in_progress` and `prepare_document`, so the file lookup and the PDF check in `prepare_document` now come after the authorizer.
   - `ESignInitiateView` reports, from initiation, `ESignSourceNotFound` as `400 E00011` on `file_id` and `ESignNotAPDF` as `400 E03003` on `file_id`. These are the codes and fields the serializer returns today, so clients see no change. Storage being unavailable stays `502 E03007`. Retry keeps its own handling (#9).
-  - Authorizers decide from the entity and the `file_id` value alone and never read storage (the authorizer contract, Visibility notes). Today's two (`can_sign_case_filing`, `can_sign_via_esign`) already compare ids only.
+  - Authorizers decide from the entity and the `file_id` value alone and never read storage (the authorizer contract, Visibility notes). Today's three (`can_sign_case_filing`, `can_sign_via_esign`, `can_sign_application`) already compare ids only.
 - **ES-12, case filing signers** (`ROLE-08`, efiling §18), in `apps.cases`. Today `signer_q(user)` matches a participant with no account by the mobile number entered for them, whoever holds that number. Nothing in `apps.cases` reads `User.role`. So a clerk who files and enters their own number for a complainant passes `can_sign_case_filing`, gets an e-signature, and has it recorded: `record_signature` → `_check_signature` → `is_signer` uses the same `signer_q`. A non-party filer who enters their own number can do the same.
   - `signing.signer_q(user)` matches nothing for an account whose `User.role` is `CLERK`. Every caller then gets the rule from one place:
     - `can_sign_case_filing` refuses a clerk, `403 E03005` for one who can see the case, `404 E00105` for one who cannot (ES-3);
@@ -978,6 +991,7 @@ lands with this section (0040 #8).
   - The filing completeness check refuses these numbers early, so a case is not submitted with a party who can never sign. [0021](0021-case-filing-api.md) #6.3 gains the rule, beside `_shared_number_errors` in `services/filing.py`. No own mobile number of an active complainant (an institution's authorised representative included) or PoA holder may be:
     - the filer's account number, unless that participant's person is the filer's (`person.user = created_by`);
     - the number of an active account whose role is `CLERK`.
+- **ES-13, no DSC without the binding** (`SGM-16`; 0038 #8.1.4, #11.1), in `addon/dsc_esign/checks.py`. When `dsc` is registered and `DSC_ESIGN_REQUIRE_REGISTERED_CERT` is `False`, the check reports `dsc_esign.E006` (an `Error`) under production settings (`is_production_settings()`) and `dsc_esign.W003` (a `Warning`) elsewhere, as `E003`/`W001` do for a missing resolver. Today a deployment can add `dsc` to `ESIGN_REGISTERED_PROVIDERS` (`production.py` allows it) with the binding off, and `_complete` then accepts any CCA-trusted certificate on the caller's own transaction, whoever the certificate belongs to. `.env.prod.example` registers only `cdac`. Its comment, the one in `production.py` and the README's `cdac,dsc` examples for `ESIGN_REGISTERED_PROVIDERS` and `ESIGN_ENABLED_METHODS` say `dsc` can be added with no code change; they gain "once the registered-DSC binding is on (0038 #18.1)".
 - **ES-9, tests:**
   - `apps/esign/tests/test_access.py`, the matrix test of the rows this module owns: methods, own transaction, retry, complete, callback and "anything else". Each `✓` passes and each `✗` gets its row's status and code (0040 #10).
   - Rule tests with a stub authorizer for each outcome: `True`; `False` (403); `NotFound` (404); no authorizer (403); an authorizer without `file_id` (rejected at registration). Also: a blank `entity_type` is a 400, and a pending advocate is refused at gate 3.
@@ -995,7 +1009,8 @@ lands with this section (0040 #8).
     - a filer who is not a party, with their own number entered for a complainant: `403 E03005`;
     - `record_signature` with a clerk's `SUCCESS` transaction: `400 E07027`;
     - in 0021's completeness tests, the filer's number and a clerk's number on a complainant or PoA holder are each reported (`E07005`, field `participants.{id}`), and a filer added as the complainant with `"self": true` is not.
-  - Today's esign tests initiate with a blank `entity_type` (the default in `tests/base.py`) or `JUDGEMENT`, neither of which has an authorizer, so after ES-2 they are refused. `tests/base.py` passes an entity type and registers a permissive authorizer for it. The `INVOICE` cases stay, as invalid-choice tests.
+  - Today's esign tests initiate with `OTHER` (the default in `tests/base.py`) or `JUDGEMENT`, neither of which has an authorizer, so after ES-2 they are refused. `tests/base.py` registers a permissive authorizer for `OTHER`, and the tests that used `JUDGEMENT` or no entity use `OTHER`. The `INVOICE` cases stay, as invalid-choice tests.
+  - No DSC without the binding (ES-13): `dsc` registered with the binding off is `dsc_esign.E006` under production settings and `dsc_esign.W003` otherwise; with the binding on and a resolver set, neither is reported.
 
 Files:
 - `src/apps/esign/views.py` (ES-1)
@@ -1003,11 +1018,12 @@ Files:
 - `src/apps/esign/conf.py`, `src/config/settings/base.py` (ES-4)
 - `src/apps/esign/checks.py`, `constants.py` (ES-5)
 - `src/apps/esign/serializers.py` (ES-7)
-- `src/apps/cases/services/signing.py`, `src/apps/orders/permissions.py` (ES-3)
+- `src/apps/cases/services/signing.py`, `src/apps/orders/permissions.py`, `src/apps/applications/services/signing.py` (ES-3)
 - `src/apps/cases/services/filing.py`, `src/apps/cases/services/signing.py` (`get_signer_case`) (ES-6)
 - `src/apps/esign/services/initiation.py`, `serializers.py` (ES-10)
 - `src/apps/esign/serializers.py`, `views.py` (ES-11)
 - `src/apps/cases/services/signing.py` (`signer_q`), `src/apps/cases/services/filing.py` (completeness) (ES-12)
+- `src/addon/dsc_esign/checks.py`, `src/addon/dsc_esign/tests/test_checks.py`, `src/config/settings/production.py`, `.env.prod.example`, `README.md` (ES-13)
 - `src/apps/esign/tests/test_access.py`, `tests/base.py`, and the owners' access tests (ES-9)
 
 ---
@@ -1092,6 +1108,7 @@ cd src && python manage.py check
 - [ ] Not visible is `404 E00105`, visible but not allowed is `403 E03005` (ES-3).
 - [ ] A caller the authorizer refuses learns nothing about the `file_id` (ES-11).
 - [ ] A clerk never signs a case filing, and a filer signs only as a participant linked to their own account (ES-12).
+- [ ] `dsc` is not registered in production without the registered-DSC binding (ES-13).
 - [ ] The access table, `permissions.py` and the matrix test agree (ES-9).
 
 ---
@@ -1119,7 +1136,7 @@ cd src && python manage.py check
 | Who may sign is asked of the entity's owning module, through a registered authorizer | An access table of signers kept in this module | The owner already knows its signers (a case's slots, an order's courtroom and `orders.sign`). A copy here would drift (0040 A-8). |
 | No authorizer means nobody may sign | Unregistered types open to any signed-in user | 0040 A-9. An open type let any user sign any PDF whose `file_id` they knew and get a signed copy back. |
 | Authorizers are registered in code only | A settings override (`ESIGN_ENTITY_AUTHORIZERS`) that wins over the app | Who signs is the owning module's rule. Per-state differences are seeded court roles (0040 #6.1), never a deployment setting. |
-| Completion does not ask the authorizer again; the owner checks again when it records the signature | Re-checking on the callback and `_complete` | The callback has no user, and an authorizer that refuses while an e-sign of the entity is in progress would refuse its own transaction. A signature has no effect until the owner records it, and the owner checks the live rule then. |
+| Completion does not ask the authorizer again; the owner checks again when it records the signature | Re-checking on the callback and `_complete` | The callback has no user, and an authorizer that refuses while an e-sign of the entity is in progress would refuse its own transaction. A signature has no effect until the owner records it, and the owner checks the live rule then. The owner checks the account; for `_complete`, the registered-DSC binding checks the certificate (Own certificate, ES-13). |
 
 ## 17. Out of scope
 
@@ -1179,5 +1196,6 @@ cd src && python manage.py check
    cleanup, retry, concurrency and duplicate-callback tests.
 6. **Hardening and rollout** — security tests, production guards, docs/env
    updates, end-to-end run against the C-DAC test ESP.
-7. **Access** — ES-1 to ES-12 (Access), with the owners' authorizer changes in
-   `apps.cases` and `apps.orders` in the same change.
+7. **Access** — ES-1 to ES-13 (Access), with the owners' authorizer changes in
+   `apps.cases`, `apps.orders` and `apps.applications` in the same change. ES-2
+   and ES-11 go first, on their own if need be (Changes to the code).
