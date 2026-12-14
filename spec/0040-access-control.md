@@ -330,7 +330,7 @@ stated scopes:
 | --- | --- | --- | --- |
 | Magistrate | Case registerer, Order drafter, Next hearing setter, Order signer, Hearing controller, Application onboarder, Process signer *(warrants)*, Evidence marker, A-Diary editor, A-Diary signer | same as Kerala | same as Kerala |
 | Scrutiny officer | Scrutiny officer, Evidence marker | Scrutiny officer, **Account approver**, Evidence marker | Scrutiny officer, Evidence marker |
-| Bench clerk / Reader | Case registerer, Order drafter, Order data filler, Next hearing setter, Hearing controller, Application onboarder, Envelope receiver, Process signer *(all but warrants)*, Process dispatcher and Process reporter *(all but e-Post)*, Evidence marker | same as Kerala | same as Kerala |
+| Bench clerk / Reader | Order drafter, Order data filler, Next hearing setter, Hearing controller, Application onboarder, Envelope receiver, Process signer *(all but warrants)*, Process dispatcher and Process reporter *(all but e-Post)*, Evidence marker | same as Kerala | same as Kerala |
 | Typist | Order drafter, Order data filler, Next hearing setter, Evidence marker | Order drafter, Order data filler, Evidence marker | Order drafter, Next hearing setter, Evidence marker |
 | Steno | — | — | Order drafter, Evidence marker |
 | Ahlmad | — | — | Order data filler, **Account approver**, Evidence marker |
