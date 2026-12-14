@@ -391,14 +391,17 @@ OTP_MAX_ATTEMPTS = env.int("OTP_MAX_ATTEMPTS", default=5)
 DEPLOYMENT_ENV = env("DEPLOYMENT_ENV", default="local")
 
 # A fixed one-time code for demos, audits and automation, where no real phone
-# receives the SMS. With OTP_FIXED_CODE_ENABLED on, every code for a purpose in
-# OTP_FIXED_CODE_PURPOSES is OTP_FIXED_CODE and no SMS is sent; the TTL,
-# cooldown, attempt limit and single use still apply. It lets anyone sign in as
-# any mobile number, so startup refuses it when DEPLOYMENT_ENV is "production"
+# receives the SMS. With OTP_FIXED_CODE_ENABLED on, every registration and
+# sign-in code is OTP_FIXED_CODE and no SMS is sent; the TTL, cooldown, attempt
+# limit and single use still apply. Other codes stay random and sent. It lets
+# anyone sign in as any mobile number, so startup refuses it unless
+# DEPLOYMENT_ENV is one of OTP_FIXED_CODE_ALLOWED_ENVS
 # (apps.users.services.checks). Off by default.
 OTP_FIXED_CODE_ENABLED = env.bool("OTP_FIXED_CODE_ENABLED", default=False)
 OTP_FIXED_CODE = env("OTP_FIXED_CODE", default="")
-OTP_FIXED_CODE_PURPOSES = env.list("OTP_FIXED_CODE_PURPOSES", default=["register", "login"])
+# An allow-list, not a deny-list, so prod, prd or production-kerala are refused
+# too. Not read from the environment: widening it is a code change.
+OTP_FIXED_CODE_ALLOWED_ENVS = ("local", "test", "demo", "staging")
 
 # How long a verified password-reset code lets the session set a new password.
 PASSWORD_RESET_WINDOW_SECONDS = env.int("PASSWORD_RESET_WINDOW_SECONDS", default=600)

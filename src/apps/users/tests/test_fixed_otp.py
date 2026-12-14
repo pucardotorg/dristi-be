@@ -89,15 +89,11 @@ class FixedCodeTests(OTPTestCase):
         self.assertNotEqual(send.call_args[0][1], FIXED)
         self.assertFalse(verify_and_consume_otp(MOBILE, FIXED, Purpose.PASSWORD_RESET))
 
-    def test_a_paper_signature_confirmation_stays_random(self):
+    def test_a_paper_signature_confirmation_still_sends_its_link(self):
+        """Its SMS carries the confirm link, which appears nowhere else."""
         send = self.issue(Purpose.CASE_SIGN_CONFIRM)
         send.assert_called_once()
         self.assertFalse(verify_and_consume_otp(MOBILE, FIXED, Purpose.CASE_SIGN_CONFIRM))
-
-    @override_settings(OTP_FIXED_CODE_PURPOSES=["case_sign_confirm"])
-    def test_the_purposes_can_be_changed(self):
-        self.issue(Purpose.CASE_SIGN_CONFIRM).assert_not_called()
-        self.assertTrue(verify_and_consume_otp(MOBILE, FIXED, Purpose.CASE_SIGN_CONFIRM))
 
 
 @fixed_code
@@ -140,7 +136,7 @@ class FixedCodeApiTests(OTPTestCase):
 
 
 class FixedCodeCheckTests(SimpleTestCase):
-    """Startup validates the code and refuses it in production."""
+    """Startup validates the code and refuses it off the allowed deployments."""
 
     def ids(self):
         return [message.id for message in check_fixed_otp_code(None)]
@@ -157,14 +153,16 @@ class FixedCodeCheckTests(SimpleTestCase):
         self.assertIn("users.E002", self.ids())
 
     @fixed_code
-    def test_set_outside_production_only_warns(self):
-        self.assertEqual(self.ids(), ["users.W001"])
+    def test_an_allowed_deployment_only_warns(self):
+        for env in ("local", "test", "demo", "staging", " Demo "):
+            with self.subTest(env=env), override_settings(DEPLOYMENT_ENV=env):
+                self.assertEqual(self.ids(), ["users.W001"])
 
-    @override_settings(
-        OTP_FIXED_CODE_ENABLED=True, OTP_FIXED_CODE=FIXED, DEPLOYMENT_ENV="production"
-    )
-    def test_refused_in_production(self):
-        self.assertIn("users.E004", self.ids())
+    @fixed_code
+    def test_any_other_deployment_is_refused(self):
+        for env in ("production", "prod", "prd", "production-kerala", "uat", ""):
+            with self.subTest(env=env), override_settings(DEPLOYMENT_ENV=env):
+                self.assertIn("users.E004", self.ids())
 
     def test_must_be_otp_length_digits(self):
         for code in ("12345", "1234567", "12a456", "１２３４５６", " 12345"):
@@ -173,11 +171,6 @@ class FixedCodeCheckTests(SimpleTestCase):
                 override_settings(OTP_FIXED_CODE_ENABLED=True, OTP_FIXED_CODE=code),
             ):
                 self.assertIn("users.E002", self.ids())
-
-    @fixed_code
-    @override_settings(OTP_FIXED_CODE_PURPOSES=["login", "signup"])
-    def test_unknown_purposes_are_refused(self):
-        self.assertIn("users.E003", self.ids())
 
 
 def load_production(**env) -> subprocess.CompletedProcess:
@@ -197,14 +190,20 @@ def load_production(**env) -> subprocess.CompletedProcess:
 
 
 class ProductionSettingsTests(SimpleTestCase):
-    """The production settings refuse to load with a fixed code in production."""
+    """The production settings load a fixed code only on the allowed deployments."""
 
-    def test_refused_when_deployment_env_is_unset_or_production(self):
-        for env in ({}, {"DEPLOYMENT_ENV": ""}, {"DEPLOYMENT_ENV": "Production"}):
+    def test_refused_off_the_allow_list(self):
+        for env in (
+            {},
+            {"DEPLOYMENT_ENV": ""},
+            {"DEPLOYMENT_ENV": "Production"},
+            {"DEPLOYMENT_ENV": "prod"},
+            {"DEPLOYMENT_ENV": "production-kerala"},
+        ):
             with self.subTest(env=env):
                 result = load_production(OTP_FIXED_CODE_ENABLED="True", OTP_FIXED_CODE=FIXED, **env)
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn("OTP_FIXED_CODE_ENABLED must be off", result.stderr)
+                self.assertIn("OTP_FIXED_CODE_ENABLED is only allowed", result.stderr)
 
     def test_allowed_on_a_demo_deployment(self):
         result = load_production(

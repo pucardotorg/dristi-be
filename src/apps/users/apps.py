@@ -22,6 +22,6 @@ class UsersConfig(AppConfig):
         # no system checks), so nobody mistakes this for a deployment with SMS.
         if settings.OTP_FIXED_CODE_ENABLED:
             logging.getLogger(__name__).warning(
-                "OTP_FIXED_CODE_ENABLED is on: one-time codes for %s are fixed and not sent by SMS.",
-                ", ".join(settings.OTP_FIXED_CODE_PURPOSES) or "no purpose",
+                "OTP_FIXED_CODE_ENABLED is on: registration and sign-in codes are fixed "
+                "and not sent by SMS."
             )

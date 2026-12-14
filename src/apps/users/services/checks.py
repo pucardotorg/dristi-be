@@ -8,11 +8,6 @@ open rate limit in production.
 from django.conf import settings
 from django.core.checks import Error, Warning, register
 
-from .otp import Purpose
-
-# Every purpose a code is issued for, so OTP_FIXED_CODE_PURPOSES names real ones.
-OTP_PURPOSES = (*Purpose.CHOICES, Purpose.CASE_SIGN_CONFIRM)
-
 # Settings that must each be an integer of at least 1.
 POSITIVE_INT_SETTINGS = (
     "OTP_RESEND_COOLDOWN_SECONDS",
@@ -46,7 +41,7 @@ def check_registration_settings(app_configs, **kwargs):
 
 @register()
 def check_fixed_otp_code(app_configs, **kwargs):
-    """Validate the fixed OTP when it is enabled, refuse it in production, and warn.
+    """Validate the fixed OTP when it is enabled, refuse it off the allow-list, and warn.
 
     production.py also raises on it, for the processes that run no checks;
     this check covers any settings module and reports the format errors.
@@ -66,28 +61,19 @@ def check_fixed_otp_code(app_configs, **kwargs):
                 id="users.E002",
             )
         )
-    unknown = sorted(set(settings.OTP_FIXED_CODE_PURPOSES) - set(OTP_PURPOSES))
-    if unknown:
+    allowed = settings.OTP_FIXED_CODE_ALLOWED_ENVS
+    if str(settings.DEPLOYMENT_ENV).strip().lower() not in allowed:
         messages.append(
             Error(
-                f"OTP_FIXED_CODE_PURPOSES names unknown purposes: {unknown}.",
-                hint=f"Use any of {list(OTP_PURPOSES)}.",
-                id="users.E003",
-            )
-        )
-    if str(settings.DEPLOYMENT_ENV).strip().lower() == "production":
-        messages.append(
-            Error(
-                "OTP_FIXED_CODE_ENABLED must be off in production: "
-                "it signs anyone in as any number.",
-                hint="Turn OTP_FIXED_CODE_ENABLED off, or set DEPLOYMENT_ENV to demo, staging, ...",
+                f"OTP_FIXED_CODE_ENABLED is not allowed when DEPLOYMENT_ENV is "
+                f"{settings.DEPLOYMENT_ENV!r}: it signs anyone in as any number.",
+                hint=f"Turn it off, or set DEPLOYMENT_ENV to one of {', '.join(allowed)}.",
                 id="users.E004",
             )
         )
     messages.append(
         Warning(
-            "OTP_FIXED_CODE_ENABLED is on: codes for "
-            f"{', '.join(settings.OTP_FIXED_CODE_PURPOSES) or 'no purpose'} are fixed "
+            "OTP_FIXED_CODE_ENABLED is on: registration and sign-in codes are fixed "
             "and no SMS is sent for them.",
             hint="Demo and audit deployments only.",
             id="users.W001",
