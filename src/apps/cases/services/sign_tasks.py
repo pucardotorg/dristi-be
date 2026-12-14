@@ -14,12 +14,12 @@ from django.utils import timezone
 
 from apps.messaging.tasks import enqueue_sms
 from apps.users.models import User
-from apps.workflows.enums import CaseSide, ReferenceType, TaskStatus
+from apps.workflows.enums import CaseSide, ClosedReason, ReferenceType, TaskStatus
 from apps.workflows.models import CaseTask
 from apps.workflows.services.tasks import TaskService
 
-from ..models import CaseContact, ContactType
-from .signing import ADVOCATE, PARTICIPANT, required_signatories
+from ..models import CaseContact, ContactType, SigningOption
+from .signing import ADVOCATE, PARTICIPANT, required_signatories, slots_of
 
 logger = logging.getLogger(__name__)
 
@@ -94,32 +94,56 @@ def case_name(case):
     return summary.title if summary else str(case.pk)
 
 
-def open_sign_tasks(case):
-    """Open one ``sign_complaint`` per required slot of the round (spec 0041 #5.2).
+def _open_slot_task(case, slot, title):
+    """Open (idempotently) the Sign task for one slot."""
+    return TaskService.open(
+        case=case,
+        task_key=TASK_KEY,
+        users=slot_users(case, slot),
+        reference=(_REFERENCE_TYPE[slot.kind], slot.key),
+        due_date=timezone.localdate(),
+        context={"case_id": str(case.pk), "case_name": title, "slot_label": slot.label},
+        side=CaseSide.COMPLAINANT,
+    )
 
-    Idempotent per slot while open, so it is safe to call again for a round
-    that already has its tasks. Runs in the caller's transaction.
+
+def open_sign_tasks(case):
+    """Open one ``sign_complaint`` per required slot at submit (spec 0041 #5.2).
+
+    Digital signing only: a paper case opens *Record oath* tasks instead (not
+    built yet), so no Sign tasks and no e-sign SMS go out for it (``SIG-11``).
+    The package's stored slots are authoritative once it is built; see
+    ``reconcile_sign_tasks``. Idempotent per slot, so safe to call again.
     """
+    if case.signing_option == SigningOption.PHYSICAL:
+        return []
     title = case_name(case)
-    today = timezone.localdate()
-    tasks = []
-    for slot in required_signatories(case):
-        tasks.append(
-            TaskService.open(
+    return [_open_slot_task(case, slot, title) for slot in required_signatories(case)]
+
+
+def reconcile_sign_tasks(case, package):
+    """Make the open Sign tasks match the round's package slots (spec 0041 #3).
+
+    The open package's stored slots decide the round, so when it is built we
+    expire any open Sign task for a slot it no longer has and open one for a
+    slot it gained — an admin edit between submit and package build can't leave
+    a task that can never complete, or a slot with no task. A paper case has no
+    Sign tasks, so any lingering one is expired.
+    """
+    if case.signing_option == SigningOption.PHYSICAL:
+        return expire_sign_tasks(case, ClosedReason.NO_LONGER_RELEVANT)
+    slots = [slot for slot in slots_of(package) if slot.kind == PARTICIPANT]
+    wanted = {slot.key for slot in slots}
+    for task in CaseTask.objects.filter(case=case, task__task_key=TASK_KEY, status=TaskStatus.OPEN):
+        if task.reference_id not in wanted:
+            TaskService.expire_for(
                 case=case,
                 task_key=TASK_KEY,
-                users=slot_users(case, slot),
-                reference=(_REFERENCE_TYPE[slot.kind], slot.key),
-                due_date=today,
-                context={
-                    "case_id": str(case.pk),
-                    "case_name": title,
-                    "slot_label": slot.label,
-                },
-                side=CaseSide.COMPLAINANT,
+                reference=(task.reference_type, task.reference_id),
+                reason=ClosedReason.NO_LONGER_RELEVANT,
             )
-        )
-    return tasks
+    title = case_name(case)
+    return [_open_slot_task(case, slot, title) for slot in slots]
 
 
 def complete_sign_task(case, participant_id, actor=None):

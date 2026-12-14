@@ -37,6 +37,7 @@ from apps.users.services.otp import (
     revoke_otp,
     verify_and_consume_otp,
 )
+from apps.workflows.enums import ClosedReason
 
 from .. import errors
 from ..access import require_case_editor
@@ -48,6 +49,7 @@ from ..models import (
     SigningOption,
     SigningPackageStatus,
 )
+from . import sign_tasks
 from .complaint_pdf import TEMPLATE_KEY, open_package
 from .filing import enter_payment
 from .services import clear_preview_cache, lock_case, touch
@@ -142,6 +144,9 @@ def switch_to_physical(case_id, user):
         case.signing_option = SigningOption.PHYSICAL
         case.updated_by = user
         case.save(update_fields=["signing_option", "updated_by", "updated_at"])
+        # Paper signing records oaths, not e-signatures: the digital Sign tasks
+        # are no longer needed (spec 0041 #5.1, SIG-11).
+        sign_tasks.expire_sign_tasks(case, ClosedReason.NO_LONGER_RELEVANT)
         clear_preview_cache(case.pk)
     return case
 

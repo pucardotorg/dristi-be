@@ -56,8 +56,12 @@ def _emit(signal, task):
 
 
 def _match(case, task_key=None, reference=None, statuses=_ACTIONABLE):
-    """Return the tasks of ``case`` matching the filters, in one of ``statuses``."""
-    qs = CaseTask.objects.filter(case=case, status__in=statuses)
+    """Return the tasks of ``case`` matching the filters, in one of ``statuses``.
+
+    Ordered oldest first, so a caller taking ``.first()`` acts on a single,
+    deterministic row even if more than one somehow matches.
+    """
+    qs = CaseTask.objects.filter(case=case, status__in=statuses).order_by("created_at")
     if task_key is not None:
         qs = qs.filter(task__task_key=task_key)
     if reference is not None:
@@ -73,21 +77,20 @@ class TaskService:
     def open(*, case, task_key, users, reference=None, due_date=None, context=None, side=None):
         """Open one task, or return the open one that already matches (idempotent).
 
-        Idempotent per ``(case, task_key, reference)`` while one is open: the
-        open task is returned with its users refreshed, and no new
-        ``task_opened`` is sent. An empty ``users`` is allowed — the task
-        exists and shows when someone is set (#7).
+        Idempotent per ``(case, task_key, reference)`` while one is actionable
+        (open or archived): the existing task is returned with its users
+        refreshed, no duplicate is created, and no new ``task_opened`` is sent.
+        An empty ``users`` is allowed — the task exists and shows when someone
+        is set (#7).
         """
         context = dict(context or {})
         definition = TaskDefinition.objects.get(task_key=task_key)
         reference_type, reference_id = _reference_fields(reference)
 
         existing = (
-            _match(case, task_key=task_key, reference=reference, statuses=(TaskStatus.OPEN,))
+            _match(case, task_key=task_key, reference=reference)
             if reference is not None
-            else _match(case, task_key=task_key, statuses=(TaskStatus.OPEN,)).filter(
-                reference_id__isnull=True
-            )
+            else _match(case, task_key=task_key).filter(reference_id__isnull=True)
         ).first()
         if existing is not None:
             return TaskService.set_users(existing, users)

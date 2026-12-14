@@ -983,6 +983,14 @@ class TestIsMe:
 
         assert [row["is_me"] for row in body["signatories"]] == [True, False]
 
+    def test_a_signer_can_read_the_signing_file(self, client_for, other_user, draft, case):
+        # The mobile-matched co-signer isn't on the filing side, but may read
+        # the file they're asked to sign; a stranger may not (spec 0041 §7).
+        preview = reverse("case-complaint-pdf", args=[draft])
+
+        assert client_for(case["party"]).get(preview).status_code == 200
+        assert client_for(other_user).get(preview).status_code == 404
+
     def test_it_matches_whether_e_sign_lets_the_user_start(self, client_for, user, draft, case):
         """For each signer, true exactly on the rows the e-sign authorizer lets them start."""
         current = ComplaintSigningPackage.objects.get(case_id=draft).current_file_id

@@ -24,6 +24,7 @@ from apps.esign.models import ESignTransaction
 
 from ..models import (
     SIGNING_ROLES,
+    Case,
     CaseContact,
     CaseParticipant,
     CaseStatus,
@@ -270,6 +271,28 @@ def signer_ids(case_id, user):
 def is_signer(participant, user):
     """Whether ``user`` signs as ``participant`` (see ``signer_q``)."""
     return CaseParticipant.objects.filter(pk=participant.pk).filter(signer_q(user)).exists()
+
+
+def get_signer_case(case_id, user):
+    """Return the case ``user`` may act on for signing, or raise ``NotFound`` (spec 0041 §7).
+
+    A signer the case is waiting on — a participant ``user`` signs as by
+    ``signer_q`` (their own account, else the number entered for them on the
+    case) — or the filing side (``require_case_editor``). Used by the signing
+    package read, the signer's complaint-PDF read and ``record_signature``, so a
+    co-signer with no filing-side access can still reach the file and sign.
+    """
+    from ..access import require_case_editor
+
+    signs = (
+        Case.objects.filter(pk=case_id)
+        .exclude(status=CaseStatus.DELETED)
+        .filter(pk__in=CaseParticipant.objects.active().filter(signer_q(user)).values("case_id"))
+        .first()
+    )
+    if signs is not None:
+        return signs
+    return require_case_editor(case_id, user, editable=False)
 
 
 def _participants_with_mobile(user, own_mobile):

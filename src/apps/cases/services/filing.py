@@ -86,7 +86,7 @@ from .services import (
     lock_case,
     touch,
 )
-from .signing import is_signer, required_signatories, slots_of
+from .signing import get_signer_case, is_signer, required_signatories, slots_of
 
 logger = logging.getLogger(__name__)
 
@@ -850,7 +850,9 @@ def record_signature(case_id, case_participant_id, user, signature_document_id):
     checked (``_check_signature``).
     """
     with transaction.atomic():
-        case = lock_case(require_case_editor(case_id, user, editable=False))
+        # The slot's own signer (matched by their number) or the filing side may
+        # record it; anyone else gets 404 (spec 0041 §7).
+        case = lock_case(get_signer_case(case_id, user))
         participant = (
             CaseParticipant.objects.active().filter(pk=case_participant_id, case=case).first()
         )

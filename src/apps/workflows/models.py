@@ -109,13 +109,15 @@ class CaseTask(BaseModel, BaseAuditableModel):
         """Meta options."""
 
         constraints = [
-            # One open task of a kind per referenced thing, in a case. ``case``
-            # is added to 0011's constraint because an advocate slot repeats
-            # across cases (D6).
+            # One actionable (open or archived) task of a kind per referenced
+            # thing, in a case: archiving must not let a second one open
+            # alongside it. ``case`` is added to 0011's constraint because an
+            # advocate slot repeats across cases (D6).
             models.UniqueConstraint(
                 fields=["case", "task", "reference_type", "reference_id"],
-                condition=models.Q(status=TaskStatus.OPEN) & models.Q(reference_id__isnull=False),
-                name="workflows_case_task_one_open_per_reference",
+                condition=models.Q(status__in=(TaskStatus.OPEN, TaskStatus.ARCHIVED))
+                & models.Q(reference_id__isnull=False),
+                name="workflows_case_task_one_actionable_per_reference",
             ),
             # A reference is set as a pair, or not at all.
             models.CheckConstraint(
