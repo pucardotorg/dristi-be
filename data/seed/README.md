@@ -101,9 +101,6 @@ seeded instead of shipped as data migrations:
   (`apps/cases/tests/test_drop_down_seed.py` checks they match). Seeding is
   insert-only, so an environment that already has a row needs the change made
   in admin as well.
-- `core/configurations.toml` — `tenant.state_code`, the state code that
-  prefixes request numbers (`KL-REQ-00001`, spec 0010). Creating a request
-  fails until it is loaded.
 - `core/additional_attributes.toml` — the additional attributes each model
   accepts, e.g. a bank location's `address` (issue #249) and a police
   station's `police_district` (issue #250). A row's
@@ -141,6 +138,59 @@ reference data here, not in a migration.
 ```sh
 python manage.py seed data/seed/core/
 ```
+
+## The state code, one state per deployment
+
+`tenant.state_code` prefixes request numbers (`KL-REQ-00001`, spec 0010) and
+picks the state's order types (`state_code` in `core/orders/order_types.toml`).
+It differs by state, so `core/` does not seed it: each state's folder does, in
+its `configurations.toml` (`KL`, `GJ`, `PH`). Creating a request fails
+(`E02008`) until it is loaded:
+
+```sh
+python manage.py seed data/seed/kerala/configurations.toml          # Kerala
+python manage.py seed data/seed/gujarat/configurations.toml         # Gujarat
+python manage.py seed data/seed/punjab_haryana/configurations.toml  # Punjab & Haryana
+```
+
+Seeding is insert-only: an environment that already has the row keeps it, so
+change the code in admin (Configurations, `tenant` / `state_code`). A changed
+code starts a new number series; existing numbers keep the old one.
+
+## A Punjab & Haryana deployment
+
+`punjab_haryana/` holds what a Punjab & Haryana deployment needs for advocate
+registration, court roles, scrutiny and case registration, on top of `core/`.
+The two load in either order:
+
+```sh
+python manage.py seed data/seed/core/
+python manage.py seed data/seed/punjab_haryana/
+```
+
+- `configurations.toml` — `tenant.state_code = "PH"` (see "The state code").
+- `locations.toml` — India, Punjab, Haryana, Chandigarh and the Panchkula
+  district, under the same codes as the pincode `states.toml` and
+  `districts.toml`, which therefore load on top unchanged.
+- `organizations.toml` — the High Court of Punjab and Haryana (`PH_HC`), the
+  District Court, Panchkula (`PKL_DC`), the one court establishment
+  (`RLE-00`), the **Special NI Act Court, Panchkula** (`PKL_NI_COURT`,
+  `case-numbers.md` §3), and its first courtroom (`PKL_NI_COURT_CR1`). Add
+  more courtrooms under `PKL_NI_COURT` in admin.
+- `scrutiny_routing_rules.toml` and `scrutiny_routing_bindings.toml` — every
+  filed case goes to `PKL_NI_COURT` (see "Where filed cases go").
+- `court_roles.toml` and `court_role_actions.toml` — the state's staff titles
+  (`court-roles.md` §3.3) as deployment-wide roles, with their actions (see
+  "Court levels, roles and assignments"). Assign the Scrutiny officer at
+  `PKL_NI_COURT` and every other title at `PKL_NI_COURT_CR1` (or another of its
+  courtrooms) on the person's list. The **Ahlmad** holds
+  `requests.approve_registration` and `requests.reject_registration`, so it
+  decides advocate and clerk registrations at `PKL_NI_COURT` (see "Registration
+  approvers").
+- `payments/` — the filing fee rules (below).
+
+Registration types (`SCR-13`) are set in code (`apps/scrutiny/ports.py`), not
+seeded; Punjab & Haryana's one type, NACT, is not there yet.
 
 ## Applications, one state per deployment
 
@@ -298,12 +348,12 @@ python manage.py seed data/seed/kerala/court_roles.toml data/seed/kerala/court_r
 Then assign the titles to staff in admin: the Scrutiny officer at the
 establishment, every other title at a courtroom on the person's list.
 
-The roles are deployment-wide, so a local stack seeds Kerala's next to
-`example/`, whose `ERN_NI_COURT` establishment and courtrooms they are then
-assigned at:
+The roles are deployment-wide, so a local stack seeds Kerala's, with its state
+code, next to `example/`, whose `ERN_NI_COURT` establishment and courtrooms
+the roles are then assigned at:
 
 ```sh
-python manage.py seed data/seed/example/ data/seed/kerala/court_roles.toml data/seed/kerala/court_role_actions.toml
+python manage.py seed data/seed/example/ data/seed/kerala/configurations.toml data/seed/kerala/court_roles.toml data/seed/kerala/court_role_actions.toml
 ```
 
 ### Where filed cases go
@@ -350,12 +400,13 @@ code), then `pincodes.toml` (whose `parent` is a district code).
 ## Loading banks
 
 Bank branches (issue #249, spec 0007 section 8) are `bank` locations keyed by
-IFSC, each under its district. Only Kerala is seeded for now:
-`banks_kerala.toml` is generated from
-[razorpay/ifsc](https://github.com/razorpay/ifsc) by `ifsc_to_toml.py` (in
-`dristi-be-experiments`, next to the pincode converter) and loaded after
-`core/additional_attributes.toml` (which defines `address`) and the Kerala
-districts:
+IFSC, each under its district. `banks_kerala.toml` and
+`banks/punjab_haryana.toml` (Punjab, Haryana and Chandigarh) are generated
+from [razorpay/ifsc](https://github.com/razorpay/ifsc) by `ifsc_to_toml.py`
+(in `dristi-be-experiments`, next to the pincode converter) and loaded after
+`core/additional_attributes.toml` (which defines `address`) and the state's
+districts. Keep bank files out of the state folders: those load whole with
+`--strict`, and a bank whose district is not loaded yet is skipped.
 
 ```toml
 [[rows]]
@@ -371,9 +422,11 @@ additional_attributes = { address = "BUILDING DOOR NOS. 62/5202 ..., MG ROAD, KO
 python manage.py seed data/seed/core/
 python manage.py seed states.toml districts.toml
 python manage.py seed banks_kerala.toml
+python manage.py seed data/seed/banks/punjab_haryana.toml
 ```
 
-Locations load in batches, so the ~9,000 Kerala banks take about 10 seconds.
+Locations load in batches, so the ~9,000 Kerala banks take about 10 seconds
+and the ~13,000 Punjab & Haryana banks a little longer.
 
 ## Loading police stations
 

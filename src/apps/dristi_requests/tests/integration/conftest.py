@@ -21,6 +21,7 @@ from apps.dristi_requests import hooks
 from apps.dristi_requests.models import ApprovalStep, RequestType
 
 CORE_SEED = settings.BASE_DIR.parent / "data" / "seed" / "core"
+KERALA_SEED = settings.BASE_DIR.parent / "data" / "seed" / "kerala"
 
 
 def error_codes(response):
@@ -129,7 +130,7 @@ def hook_type(db):
 
 @pytest.fixture(scope="module")
 def seeded_configuration(django_db_setup, django_db_blocker):
-    """Seed ``data/seed/core/configurations.toml`` once for the numbering module.
+    """Seed ``data/seed/kerala/configurations.toml`` once for the numbering module.
 
     The row is committed outside the per-test transactions, so the module's
     tests share it; the app-wide ``state_code`` fixture is shadowed there so
@@ -137,11 +138,11 @@ def seeded_configuration(django_db_setup, django_db_blocker):
     deletes exactly what the TOML declares (spec 0037 §7).
     """
     with django_db_blocker.unblock():
-        call_command("seed", str(CORE_SEED / "configurations.toml"), stdout=StringIO())
+        call_command("seed", str(KERALA_SEED / "configurations.toml"), stdout=StringIO())
         yield
         from apps.core.models import Configuration
 
-        for row in read_seed_rows("core.Configuration", CORE_SEED):
+        for row in read_seed_rows("core.Configuration", KERALA_SEED):
             Configuration.objects.filter(
                 config_set=row["config_set"], config_key=row["config_key"]
             ).delete()

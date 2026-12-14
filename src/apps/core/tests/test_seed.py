@@ -21,6 +21,7 @@ from apps.core.models import (
     Language,
     PublicConfiguration,
 )
+from apps.dristi_requests import numbering
 from apps.dristi_requests.models import ApprovalStep, RequestType
 from apps.hearings.models import HearingPurpose
 from apps.locations.models import Location
@@ -32,6 +33,7 @@ from apps.scrutiny.checks import routing
 from apps.scrutiny.models import ScrutinyRuleBinding
 
 EXAMPLE_DIR = settings.BASE_DIR.parent / "data" / "seed" / "example"
+PUNJAB_HARYANA_DIR = settings.BASE_DIR.parent / "data" / "seed" / "punjab_haryana"
 LOCAL_DIR = settings.BASE_DIR.parent / "data" / "seed" / "local"
 ATTRIBUTES_FILE = settings.BASE_DIR.parent / "data" / "seed" / "core" / "additional_attributes.toml"
 
@@ -567,7 +569,6 @@ class TestCoreSeed:
     REST = {
         Language: 3,
         AdditionalAttribute: 2,
-        Configuration: 1,
         PublicConfiguration: 7,
         PDFTemplate: 2,
         PDFTemplateVersion: 2,
@@ -589,11 +590,13 @@ class TestCoreSeed:
         assert not any(model.objects.exists() for model in self.REST)
 
         output = run(str(CORE_DIR), "--strict")
-        assert "created 32, unchanged 88, skipped 0" in output
+        assert "created 31, unchanged 88, skipped 0" in output
         expected = {**self.SESSION, **self.REST}
         assert {m: m.objects.count() for m in expected} == expected
+        # The state code is each state's, seeded from its own folder.
+        assert not Configuration.objects.exists()
 
-        assert "created 0, unchanged 120, skipped 0" in run(str(CORE_DIR), "--strict")
+        assert "created 0, unchanged 119, skipped 0" in run(str(CORE_DIR), "--strict")
 
 
 def test_migrations_carry_no_data():
@@ -701,6 +704,73 @@ parent = "NOPE"
     def test_no_paths_errors(self):
         with pytest.raises(CommandError, match="at least one"):
             run()
+
+
+@pytest.mark.django_db
+class TestPunjabHaryanaSeed:
+    """data/seed/punjab_haryana sets up a Punjab & Haryana deployment."""
+
+    def test_core_then_state_loads_whole_then_is_a_noop(self):
+        # Core seeds no state code, so the folders load in either order.
+        run(str(CORE_DIR), "--strict")
+        output = run(str(PUNJAB_HARYANA_DIR), "--strict")
+
+        assert numbering.state_code() == "PH"
+        assert OrderType.objects.filter(state_code="PH").exists()
+        # Every filed case goes to the one establishment (RLE-00, spec 0024 #2.5).
+        establishment = routing.routed_establishment()
+        assert establishment.code == "PKL_NI_COURT"
+        assert establishment.parent.parent.code == "PH_HC"
+        assert Organization.objects.get(code="PKL_NI_COURT_CR1").parent == establishment
+        assert set(establishment.jurisdictions.values_list("code", flat=True)) == {
+            "IN_HARYANA_PANCHKULA"
+        }
+        # The staff titles are deployment-wide roles (court-roles.md §3.3, spec 0040 #6.1).
+        roles = {
+            role.code: set(role.actions.values_list("action", flat=True))
+            for role in CourtRole.objects.filter(establishment__isnull=True)
+        }
+        assert set(roles) == {
+            "MAGISTRATE",
+            "SCRUTINY_OFFICER",
+            "BENCH_CLERK",
+            "TYPIST",
+            "STENO",
+            "AHLMAD",
+        }
+        assert roles["SCRUTINY_OFFICER"] == {
+            "scrutiny.flag",
+            "scrutiny.send_back",
+            "scrutiny.forward",
+        }
+        assert {"registration.register", "registration.send_back"} <= roles["MAGISTRATE"]
+        assert {
+            "requests.approve_registration",
+            "requests.reject_registration",
+        } <= roles["AHLMAD"]
+        # The state's fee rules come with the folder.
+        assert (
+            BusinessRule.objects.filter(
+                code__in=["FILING_FEES", "FILING_UPFRONT_PROCESSES"]
+            ).count()
+            == 2
+        )
+        assert "skipped 0" in output
+
+        again = run(str(PUNJAB_HARYANA_DIR), "--strict")
+        assert "created 0" in again and "skipped 0" in again
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("state", "code"), [("kerala", "KL"), ("gujarat", "GJ"), ("punjab_haryana", "PH")]
+)
+def test_each_state_seeds_its_own_state_code(state, code):
+    """tenant.state_code comes from the state's folder, not core/ (spec 0010 §1.1)."""
+    path = settings.BASE_DIR.parent / "data" / "seed" / state / "configurations.toml"
+    run(str(path), "--strict")
+    assert numbering.state_code() == code
+    assert OrderType.objects.filter(state_code=code).exists()
 
 
 MEMBERSHIP = """

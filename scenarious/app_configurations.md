@@ -27,7 +27,7 @@ Endpoints: none (internal store) — `apps.core.services.get` / `get_set` / `get
 
 | # | Given | When | Then |
 |---|-------|------|------|
-| 1 | `data/seed/core/configurations.toml` (the production TOML) seeded once per module | `services.get("tenant", "state_code")` and `services.get_set("tenant")` | `"KL"`; `{"state_code": "KL"}` — the production TOML parses and resolves (spec 0037 §3) |
+| 1 | `data/seed/kerala/configurations.toml` (the production TOML) seeded once per module | `services.get("tenant", "state_code")` and `services.get_set("tenant")` | `"KL"`; `{"state_code": "KL"}` — the production TOML parses and resolves (spec 0037 §3) |
 | 2 | a module TOML with a native TOML integer (`pdf.max_records_per_pdf = 100`) and a dotted set (`gateway.cdac.timeout_seconds`) | seed it, then `get_int("pdf", "max_records_per_pdf")` and `get("gateway.cdac", "timeout_seconds")` | `100` and `"30"` — native TOML types are coerced to text on seed; values stay opaque strings, typed only at the read boundary (spec 0018 §2, §5) |
 | 3 | the seeded module TOML | run `manage.py seed` again with the same file, then re-read | `created 0, unchanged N, skipped 0`; the service reads are unchanged — seeding is insert-only (spec 0025) |
 | 4 | the seeded rows | `get("PDF", "Max_Records_Per_PDF")` and `get("GATEWAY.CDAC", "Timeout_Seconds")` | both resolve to the stored lowercase rows — lookup normalization mirrors save normalization (§1.2, §3.1) |

@@ -1,0 +1,10 @@
+# Binds the ROUTING decision to Punjab & Haryana's rule (spec 0024 #2.5). No
+# organization: the national default, read for every case this deployment files.
+
+[seed]
+model = "scrutiny.ScrutinyRuleBinding"
+
+[[rows]]
+decision = "ROUTING"
+rule_code = "SCRUTINY_ROUTING_PUNJAB_HARYANA"
+note = "Punjab & Haryana's one establishment, the Special NI Act Court, Panchkula."

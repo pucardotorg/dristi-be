@@ -190,9 +190,10 @@ def state_code() -> str:
   The transaction rolls back and the uploaded documents are discarded (§7.2).
   The value is upper-cased and trimmed before it is checked, so `kl` is
   accepted as `KL`.
-- Every environment gets the row from seed data, in
-  `data/seed/core/configurations.toml` (the reference data every environment
-  needs, `data/seed/README.md`):
+- Every environment gets the row from its state's seed folder, in
+  `data/seed/<state>/configurations.toml` (`KL`, `GJ`, `PH`;
+  `data/seed/README.md`). `core/` seeds none, because no code is right for
+  every deployment. Kerala's:
 
   ```toml
   [seed]
@@ -726,7 +727,7 @@ is never served by `file_id` alone.
 - `src/apps/dristi_requests/errors.py` — `E02008`
 - `src/apps/dristi_requests/migrations/0004_request_number.py` — counter table,
   column, backfill
-- `data/seed/core/configurations.toml` — `tenant.state_code` row
+- `data/seed/<state>/configurations.toml` — `tenant.state_code` row
 - `data/seed/README.md` — list the new core seed file
 - `src/apps/dristi_requests/tests/test_numbering.py`
 - `src/apps/dristi_requests/hooks.py`

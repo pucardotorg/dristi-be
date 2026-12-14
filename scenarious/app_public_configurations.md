@@ -22,7 +22,7 @@ and admin actions between calls. The internal counterpart is
 `app_configurations.md` (spec 0018).
 
 Every `PublicConfiguration` row is internet-visible; the flows treat
-`tenant.state_code` (seeded from `data/seed/core/configurations.toml` into the
+`tenant.state_code` (seeded from `data/seed/<state>/configurations.toml` into the
 private store) as the row that must never leak.
 
 ## Seeded public configuration — the production TOML, served
