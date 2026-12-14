@@ -9,6 +9,8 @@ import pytest
 from apps.applications.handlers import ApplicationActionHandler, register_with_orders
 from apps.applications.models import Application, ApplicationTransition
 from apps.applications.services import actions
+from apps.orders import handlers as order_handlers
+from apps.orders.handlers.base import ItemContext
 
 from .factories import order_values, pass_order, schedule_hearing, set_config, submitted
 
@@ -333,12 +335,11 @@ class TestHandler:
         values = {
             "case_id": application.case_id,
             "order_id": uuid.uuid4(),
-            "hearing_id": None,
             "target_type": "APPLICATION",
             "target_id": application.pk,
             **overrides,
         }
-        return type("Ctx", (), values)()
+        return ItemContext(**values)
 
     def test_hooks(self, world):
         application = submitted(world)
@@ -359,7 +360,7 @@ class TestHandler:
         other_case = self.ctx(application, case_id=uuid.uuid4())
         assert [p.field for p in handler.validate_target(other_case)] == ["target_id"]
         nothing = self.ctx(application, target_type="", target_id=None)
-        assert handler.unavailable_reason(nothing) is None
+        assert handler.unavailable_reason(nothing) is None  # the case has one pending
         assert handler.defaults(nothing) == {}
         assert handler.summary(nothing, {}) == ""
         assert handler.validate(nothing, {}, complete=False)[0].field == "target_id"
@@ -369,14 +370,48 @@ class TestHandler:
         pass_order(application, onboard=False, decides=True, outcome="DISMISSED")
         handler = ApplicationActionHandler()
         assert handler.validate_target(self.ctx(application))[0].code == "APPLICATION_NOT_OPEN"
-        assert handler.unavailable_reason(self.ctx(application)) == "APPLICATION_NOT_OPEN"
+        assert handler.unavailable_reason(self.ctx(application))[0] == "APPLICATION_NOT_OPEN"
+        # With nothing pending on the case, the item is not offered (catalogue #27, APL-01).
+        untargeted = self.ctx(application, target_type="", target_id=None)
+        assert handler.unavailable_reason(untargeted)[0] == "NO_PENDING_APPLICATION"
 
-    def test_registration_waits_for_the_orders_module(self):
-        assert register_with_orders() is False
-        registry = mock.Mock()
-        with mock.patch("apps.applications.handlers.import_module", return_value=registry):
-            assert register_with_orders() is True
-        registry.register.assert_called_once()
+    def test_the_handler_is_registered_with_orders(self):
+        assert isinstance(order_handlers.get("APPLICATION_ACTION"), ApplicationActionHandler)
+        register_with_orders()  # idempotent: AppConfig.ready() may run again
+        assert isinstance(order_handlers.get("APPLICATION_ACTION"), ApplicationActionHandler)
+
+    def test_unasked_questions_follow_the_answers(self, world):
+        application = submitted(world)
+        handler = ApplicationActionHandler()
+        ctx = self.ctx(application)
+        assert handler.asked(ctx, {"onboard": True, "decides": True}) >= {"outcome"}
+        assert "bring_back_on" not in handler.asked(ctx, {"onboard": True, "decides": True})
+        assert "outcome" not in handler.asked(ctx, {"onboard": True, "decides": False})
+
+    def test_the_order_date_and_hearing_move_reach_the_rules(self, world):
+        hearing = schedule_hearing(world.case, TODAY + datetime.timedelta(days=9))
+        application = submitted(
+            world,
+            "POSTPONE_HEARING",
+            data={"reason_code": "ILLNESS", "proposed_date": "2026-12-04"},
+            hearing_id=hearing.pk,
+        )
+        pass_order(application, onboard=True, bring_back_on=D19)
+        application = reload(application)
+        handler = ApplicationActionHandler()
+        accept = order_values(decides=True, outcome="ACCEPTED")
+        codes = [p.code for p in handler.validate(self.ctx(application), accept, complete=True)]
+        assert codes == ["HEARING_MOVE_REQUIRED"]
+        moved = self.ctx(application, moves_hearing_id=hearing.pk)
+        assert handler.validate(moved, accept, complete=True) == []
+        # A date in the past is judged against the order's date, not today's.
+        earlier = TODAY - datetime.timedelta(days=2)
+        later = order_values(bring_back_on=earlier)
+        dated = self.ctx(application, order_date=earlier - datetime.timedelta(days=1))
+        assert handler.validate(dated, later, complete=True) == []
+        assert [p.code for p in handler.validate(self.ctx(application), later, complete=True)] == [
+            "DATE_IN_PAST"
+        ]
 
 
 def test_one_order_that_onboards_and_decides_is_listed_once(world):

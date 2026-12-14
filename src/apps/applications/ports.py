@@ -14,8 +14,7 @@ replaced here and only here:
 * **Tasks** (0011 ``TaskService``) — no task rows; court lists and
   *Needs attention* are derived from statuses. The calls are no-ops so every
   call site exists for the day the engine lands.
-* **Orders** (0025) — no live orders; ``live_items_targeting`` is empty and
-  ``get_order`` returns only what the transition log knows.
+* **Orders** (0039) — ``live_items_targeting`` reads ``apps.orders.selectors``.
 * **Case effects of the type workflows** (#12.2) — not built; they raise
   ``PortNotAvailable`` and the workflow stays ``FAILED`` and retryable.
 """
@@ -394,12 +393,10 @@ def dispatch_case_event(case_id, event):
 
 
 def live_items_targeting(application_ids) -> dict:
-    """PLACEHOLDER for ``apps.orders.selectors.live_items_targeting`` (#13, #14.4).
+    """``{application_id: {id, status, answers}}`` of live orders carrying an *Application action*."""
+    from apps.orders.selectors import live_items_targeting as live
 
-    ``{application_id: {id, status, answers}}`` of live orders carrying an
-    *Application action* item. Empty until orders exist.
-    """
-    return {}
+    return live(application_ids)
 
 
 # Case effects of the type workflows (#12.2) ----------------------------------------

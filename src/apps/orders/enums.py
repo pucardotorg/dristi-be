@@ -142,6 +142,7 @@ class FieldInput(models.TextChoices):
     DATE = "DATE", "Date"
     AMOUNT = "AMOUNT", "Amount"
     INTEGER = "INTEGER", "A whole number, one or more"
+    BOOLEAN = "BOOLEAN", "Yes or no"
     ENUM = "ENUM", "One of a fixed list"
     MASTER = "MASTER", "A master-data code"
     PARTY = "PARTY", "A person in the case"

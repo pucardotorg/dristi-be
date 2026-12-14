@@ -195,7 +195,7 @@ Rules:
 | `apps.files` | `documents.document_error`, `store_documents`, `get_file` | uploads (#6.4) and rendered PDFs |
 | `apps.hearings` | `selectors.next_hearing`, `get_hearing`, `has_scheduled_hearing`, `business_date`; signals `hearing_rescheduled`, `hearing_ended`, `hearing_cancelled` | availability, suggested date, expiry |
 | `apps.core` | `services.calendar.next_working_day(court_id, day)` | the *Review application* due date (`ALC-03`, #6.9) |
-| `apps.orders` | `handlers.registry.register`, `selectors.live_items_targeting(application_ids)`, `selectors.get_order(order_id)` | the *Application action* item (#8.1), the pending order and expiry guard (#13, #14.4), the orders list (#14.3) |
+| `apps.orders` | `handlers.register`, `selectors.live_items_targeting(application_ids)`, `selectors.get_order(order_id)` | the *Application action* item (#8.1), the pending order and expiry guard (#13, #14.4), the orders list (#14.3) |
 | `apps.organizations` | `selectors.action_holders`, `selectors.is_court_reader` | task users and court reading ([`0029`](0029-court-roles.md)); court acts are checked by the order module |
 | `apps.core` | configuration store ([`0018`](0018-configuration-store.md)) | fees, number formats, controls (#16.5) |
 | `apps.messaging` | `enqueue_sms`, in-app | notifications (#16.2) |
@@ -204,10 +204,10 @@ None of the `apps.cases` services above exist yet, nor `case_access`,
 `advocate_access` and `participants` in this shape. A **working day** is not
 a sitting day: no spec yet keeps a working-day calendar for court staff
 (0023 #4 keeps sitting days, which a presiding officer's leave removes while
-staff still work), so `next_working_day` is new (#6.9). `apps.orders` needs
-`live_items_targeting` and `get_order`, and its catalogue must replace items
-#5, #6, #13 and #26 with #27 *Application action* (catalogue (22)). These
-are the first work this spec needs from those modules.
+staff still work), so `next_working_day` is new (#6.9). `apps.orders` ([`0039`](0039-court-order.md)) seeds #27 *Application action*
+in place of items #5, #6, #13 and #26 (catalogue (22)) and offers
+`live_items_targeting`; `get_order` is still to come. These are the first
+work this spec needs from those modules.
 
 #### 1.2 Stand-ins (`ports.py`)
 
@@ -220,7 +220,7 @@ there:
 * **Tasks** ([`0011`](0011-case-workflows.md)) — until the engine lands, the court lists are built from application statuses (`PENDING_REVIEW`, `PENDING_DECISION`) and the citizen *Needs attention* well from #14.2; no task rows are written.
 * **Hearings** — without `apps.hearings`, Advance / Prepone and Postpone are not offered (their *Available when* rule cannot be met).
 * **Working days** — until a working-day calendar exists, the next working day skips Sundays and the state's configured public holidays only (`applications.non_working_weekdays`, #16.5).
-* **Orders** — without `apps.orders`, court acts can be recorded only through the admin action *Record order on application*, which takes the order number and the *Application action* answers and runs the same service (`actions.apply`).
+* **Orders** — court acts are orders through [`0039`](0039-court-order.md). The admin action *Record order on application*, which takes the order number and the *Application action* answers and runs the same service (`actions.apply`), is kept for support until the order screens are in use.
 
 ### 2. Who may do what
 
@@ -1218,15 +1218,16 @@ order is triggered.
 #### 8.1 The handler
 
 `handlers.ApplicationActionHandler`, item code `APPLICATION_ACTION`,
-registered from `AppConfig.ready()` with the [`0025`](0025-court-order.md)
-#1.2 registry. The item is contextual, `target_type = APPLICATION`, at most
+registered from `AppConfig.ready()` with `apps.orders.handlers.register`
+([`0039`](0039-court-order.md) #1.2), replacing the orders placeholder. The item is contextual, `target_type = APPLICATION`, at most
 one per application per order (catalogue combination rule 4).
 
 | Hook | Does |
 | --- | --- |
-| `unavailable_reason` (`ITM-03`) | `APPLICATION_NOT_OPEN` when the application is not `PENDING_REVIEW` or `PENDING_DECISION` |
+| `unavailable_reason` (`ITM-03`) | `(code, message)`: `APPLICATION_NOT_OPEN` when the application is not `PENDING_REVIEW` or `PENDING_DECISION`; with no target, `NO_PENDING_APPLICATION` when the case has none open (catalogue #27, `APL-01`) |
 | `validate_target` (`ITM-04`) | the target is a submitted application of the order's case |
 | `defaults` (`VAR-02`) | `[Application Number]` and `[Application Type]` (catalogue #27), and the question defaults of #8.2 |
+| `asked` (`VAR-05`) | the questions of #8.2 asked for the answers so far; the others are not checked |
 | `validate(complete=…)` | the questions of #8.2 — each mandatory when asked (`VAR-05`, `CMP-02`) — and the rules of #8.3 |
 | `summary` | the line recorded on the application (#4.4), e.g. "Onboarded; to be decided on 20 Nov; response by 19 Nov" |
 | `execute` | applies the answers (#8.3) once the order is triggered (#8.4) |
@@ -1239,8 +1240,7 @@ them on its own endpoints under its own codes ([`0025`](0025-court-order.md)
 application* tasks open the order screen with the item already added
 (`ALC-32`, `ORD-06`, `ORD-10a`): the client calls `POST /api/v1/orders/`
 with `preset = {"kind": "APPLICATION", "application_id": …}`
-([`0025`](0025-court-order.md) #5.2, which must replace its `ACCEPT` /
-`REJECT` / `DISMISS` / `ACCEPT_BAIL` actions with this one). Like any item it
+([`0039`](0039-court-order.md) #5.2). Like any item it
 can be removed, or added to any other order — a hearing's, for instance. An
 order without it does nothing to the application, and its task stays open
 (`ALC-18`, `ALC-32`).
@@ -1263,7 +1263,7 @@ Validation (`validate(complete=True)`; problem codes in-process):
 * `respond_by` not before the business date and not after `bring_back_on` (`RESPOND_BY_INVALID`).
 * `outcome` consistent with question 1 (`OUTCOME_NOT_ALLOWED`): `DISMISSED` only when not onboarding; `ACCEPTED` / `REJECTED` only when onboarding or already onboarded (`ALC-36`).
 * `cis_outcome` from the state's list (`CIS_OUTCOME_INVALID`); asked only where `applications.<STATE_CODE>.cis_outcomes` is set (#16.5, `Q-15`).
-* Advance / Postpone accepted: the same order must move the application's hearing — its next hearing, or a *Rescheduling of hearing date* item on that hearing (`HEARING_MOVE_REQUIRED`). `ALC-16`: "accepting an Advance / Prepone or Postpone asks for the new hearing date in the order". [`0025`](0025-court-order.md) #9.2 confirms the move with `reason_code = PARTY_APPLICATION` and `sought_by` = the application's side.
+* Advance / Postpone accepted: the same order must move the application's hearing — its next hearing, which the order module passes as `ItemContext.moves_hearing_id` ([`0039`](0039-court-order.md) #1.2) and which adds the *Rescheduling of hearing date* item (`HEARING_MOVE_REQUIRED`). `ALC-16`: "accepting an Advance / Prepone or Postpone asks for the new hearing date in the order". [`0025`](0025-court-order.md) #9.2 confirms the move with `reason_code = PARTY_APPLICATION` and `sought_by` = the application's side.
 
 **There is no "run the workflow?" question.** Accepting triggers the type's
 workflow, always (`ALC-16`, v38). The decision's words — Allowed, Partly
@@ -1450,7 +1450,7 @@ its hearing **passes or is moved** (`ALC-30`, v38):
 The applications looked at are those with `hearing_id` = that hearing in
 `PENDING_REVIEW` or `PENDING_DECISION`. For each, under the application lock:
 
-1. **Guard.** If the hearing moved **because an order accepted this very application** — the order carrying its *Application action* item with `ACCEPTED` also moved the hearing (#8.2) — it is not expired: that order is deciding it. More generally, an application targeted by an *Application action* item on a live order of the case (drafted, sent for signing or signed, not yet triggered or discarded) is left alone; `apps.orders.selectors.live_items_targeting(ids)` answers this, and the nightly sweep looks again once no live order targets it.
+1. **Guard.** If the hearing moved **because an order accepted this very application** — the order carrying its *Application action* item with `ACCEPTED` also moved the hearing (#8.2) — it is not expired: that order is deciding it. More generally, an application targeted by an *Application action* item on a live order of the case (drafted, sent for signing or signed, or triggered with the item's step still to run — the order's hearing step commits, and signals, first) is left alone; `apps.orders.selectors.live_items_targeting(ids)` answers this, and the nightly sweep looks again once no live order targets it.
 2. `status = EXPIRED`; the `EXPIRE` transition records the reason; *Review application*, *Decide application* and *File objection* close (`NO_LONGER_RELEVANT`, `ALC-30`); notify the filer's side (#16.2).
 
 Rules:
@@ -1593,7 +1593,7 @@ require on opening an application:
 * `case` with `case_number`, cause title and courtroom, and `next_hearing` (`{date, purpose_label}` from `apps.hearings.selectors.next_hearing`), which the onboarding date picker pre-fills from (`ALC-10`);
 * `task` — the open court task on it, `{kind: "REVIEW" | "DECIDE", due_date, overdue}`;
 * `document` — the structured render of #6.5a, for reading beside the PDF;
-* `pending_order` — `{id, status, answers}` of a live order carrying an *Application action* item on this application (drafted, sent for signing or signed but not triggered), from `apps.orders.selectors.live_items_targeting`, so the screen shows "Order awaiting signature" and offers to open it rather than starting a second one.
+* `pending_order` — `{id, status, answers}` of a live order carrying an *Application action* item on this application (drafted, sent for signing or signed, or triggered with its item step still to run), from `apps.orders.selectors.live_items_targeting`, so the screen shows "Order awaiting signature" and offers to open it rather than starting a second one.
 
 `GET /api/v1/applications/?court={courtroom_id}&status=&type=&decision_date_before=&page=`
 lists submitted applications across the courtroom's cases for staff; work
@@ -1961,7 +1961,7 @@ details text, names, phone numbers, addresses or surety data.
 #### 16.9 Audit, admin, caching
 
 * `Application` and `ApplicationType` carry `BaseAuditableModel` history; `ApplicationTransition` is append-only. Applications and their documents are never deleted after submission.
-* Admin: `ApplicationType` editable (`AuditUserAdminMixin`, `SimpleHistoryAdmin`); `Application`, `ApplicationDocument`, `ApplicationTransition` read-only, with the actions *Retry type workflow* and, until orders land, *Record order on application* (#1.2).
+* Admin: `ApplicationType` editable (`AuditUserAdminMixin`, `SimpleHistoryAdmin`); `Application`, `ApplicationDocument`, `ApplicationTransition` read-only, with the actions *Retry type workflow* and *Record order on application* (#1.2).
 * `applications_applicationtype` is added to `CACHALOT_ONLY_CACHABLE_TABLES` ([`0012`](0012-redis-caching.md)). Applications are not cached.
 
 ### 17. Testing

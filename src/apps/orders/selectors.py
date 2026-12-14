@@ -14,8 +14,8 @@ from apps.cases.selectors import case_documents, get_case_summaries, search_case
 from apps.hearings import selectors as hearing_selectors
 
 from . import conf, facts, ports
-from .enums import NextHearingState, OrderStatus, RoznamaStatus, Stage
-from .models import Order, OrderRoznama, OrderType
+from .enums import NextHearingState, OrderStatus, RoznamaStatus, RunStatus, Stage
+from .models import Order, OrderItem, OrderRoznama, OrderType, OrderWorkflowRun
 from .services import common, diary, items, next_hearing, signing
 
 TABS = {
@@ -40,6 +40,36 @@ def get_order(order_id):
         .filter(pk=order_id)
         .first()
     )
+
+
+# Orders not yet triggered or discarded: their items have not acted yet.
+LIVE_STATUSES = (OrderStatus.DRAFT, OrderStatus.SENT_FOR_SIGNING, OrderStatus.SIGNED)
+
+
+def live_items_targeting(target_ids, item_code="APPLICATION_ACTION"):
+    """``{target_id: {id, status, answers}}`` of the order whose ``item_code`` on it has yet to act.
+
+    For the module an item acts on (spec 0033 #14.4 ``pending_order``): an order not
+    yet triggered, or triggered with the item's step still to run or to be retried —
+    its hearing step commits, and signals, first. The newest order wins.
+    """
+    pending_run = OrderWorkflowRun.objects.filter(
+        Q(status__in=(RunStatus.PENDING, RunStatus.RUNNING))
+        | Q(status=RunStatus.FAILED, attempts__lt=conf.run_max_retries())
+    )
+    rows = (
+        OrderItem.objects.filter(item_type__code=item_code, target_id__in=list(target_ids))
+        .filter(
+            Q(order__status__in=LIVE_STATUSES)
+            | Q(order__status=OrderStatus.TRIGGERED, pk__in=pending_run.values("order_item"))
+        )
+        .select_related("order")
+        .order_by("order__created_at")
+    )
+    return {
+        row.target_id: {"id": row.order_id, "status": row.order.status, "answers": row.values}
+        for row in rows
+    }
 
 
 def diary_entry(order_id):

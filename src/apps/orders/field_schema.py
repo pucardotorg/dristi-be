@@ -10,7 +10,16 @@ from decimal import Decimal, InvalidOperation
 
 from .enums import FieldInput
 
-FIELD_KEYS = {"key", "label", "input", "options", "mandatory", "party_types", "master"}
+FIELD_KEYS = {
+    "key",
+    "label",
+    "input",
+    "options",
+    "mandatory",
+    "party_types",
+    "master",
+    "asked_when",
+}
 KEY_RE = re.compile(r"[a-z][a-z0-9_]*")
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 MAX_TEXT = 2000
@@ -61,7 +70,24 @@ def schema_errors(schema):
             errors.append(f"{where}.master is required for a MASTER field.")
         if "mandatory" in field and not isinstance(field["mandatory"], bool):
             errors.append(f"{where}.mandatory must be true or false.")
+        if "asked_when" in field and not _asked_when_ok(field["asked_when"], seen - {key}):
+            errors.append(
+                f'{where}.asked_when must be {{"field": <an earlier key>, "equals": <a value>}}.'
+            )
     return errors
+
+
+def _asked_when_ok(condition, earlier):
+    """A hint for screens: ask the field when an earlier field has a value (``VAR-05``).
+
+    The handler's ``asked`` hook decides; this only lets a screen show the field.
+    """
+    return (
+        isinstance(condition, dict)
+        and set(condition) == {"field", "equals"}
+        and condition["field"] in earlier
+        and isinstance(condition["equals"], str | bool | int)
+    )
 
 
 def _string_list(value, *, allow_empty=False):
@@ -100,6 +126,9 @@ def value_problem(field, value):
     if kind == FieldInput.TEXT:
         if not isinstance(value, str) or len(value) > MAX_TEXT:
             return "INVALID", f"{label} must be text of at most {MAX_TEXT} characters."
+    elif kind == FieldInput.BOOLEAN:
+        if not isinstance(value, bool):
+            return "INVALID", f"{label} must be true or false."
     elif kind == FieldInput.DATE:
         try:
             # ``fromisoformat`` also takes "20191204" and week dates (3.11+): insist on the format.

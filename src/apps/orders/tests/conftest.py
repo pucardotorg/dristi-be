@@ -20,6 +20,8 @@ from apps.hearings.tests.conftest import (  # noqa: F401  (fixtures re-exported)
     stranger,
     third_case,
 )
+from apps.orders.handlers import base
+from apps.orders.handlers.base import OrderItemHandler, RunResult
 
 from .factories import DRAFTER, FILLER, SETTER, SIGNER, all_roles, make_staff
 
@@ -48,6 +50,21 @@ def signer(courtroom):  # noqa: F811
 def staff(courtroom):  # noqa: F811
     """Staff of ``courtroom`` holding every order role and the hearing controller role there."""
     return make_staff(*all_roles(), court=courtroom, name="All roles")
+
+
+class AnyApplication(OrderItemHandler):
+    """*Application action* taking any application: orders' tests need no applications."""
+
+    item_codes = ("APPLICATION_ACTION",)
+
+    def execute(self, ctx, values, *, run_id):
+        return RunResult("DONE")
+
+
+@pytest.fixture(autouse=True)
+def any_application(monkeypatch):
+    """Stand in for ``apps.applications``' handler, which needs real applications."""
+    monkeypatch.setitem(base._registry, "APPLICATION_ACTION", AnyApplication())
 
 
 @pytest.fixture(autouse=True)

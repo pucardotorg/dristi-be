@@ -1,7 +1,7 @@
 """Stand-ins for the handlers of modules that are not built yet (spec 0039 #9.3).
 
 ``apps.processes`` (spec 0028) owns the process items and ``apps.applications``
-(spec 0033) the application items and *Bail*. Until they register their own
+(spec 0033) *Bail* and a withdrawal decided on an application. Until they register their own
 handler, these keep the catalogue consistent: the item can be drafted and its
 order data completed, and its step fails with ``HANDLER_MODULE_NOT_AVAILABLE``
 when the order is triggered. The step stays ``FAILED`` and is retried from the
@@ -163,19 +163,10 @@ class WarrantPendingHandler(ProcessPendingHandler):
 
 
 class ApplicationPendingHandler(ModulePendingHandler):
-    """Application action and Bail, until ``apps.applications`` registers them (spec 0033)."""
+    """Bail, until its module registers it; *Application action* is ``apps.applications``'."""
 
     module = "applications"
-    item_codes = ("APPLICATION_ACTION", "BAIL")
-
-    def validate_target(self, ctx):
-        # Applications are not modelled yet, so the target can be checked for shape
-        # only (the service has already required a UUID).
-        return (
-            []
-            if ctx.target_id
-            else [Problem("target_id", "REQUIRED", "Choose the application this item applies to.")]
-        )
+    item_codes = ("BAIL",)
 
 
 class WithdrawalPendingHandler(ModulePendingHandler):

@@ -5,6 +5,15 @@ from django.db import DatabaseError
 
 from . import base
 
+# Catalogue #5, #6, #13 and #26, withdrawn for *Application action* (#27). Seeding is
+# insert-only and items are ``PROTECT``ed, so a database seeded before is retired by hand.
+WITHDRAWN_ITEMS = (
+    "ACCEPT_APPLICATION",
+    "REJECT_APPLICATION",
+    "ACCEPTANCE_OF_BAIL",
+    "DISMISS_APPLICATION",
+)
+
 
 @register(Tags.database)
 def check_workflow_items_have_handlers(app_configs, databases=None, **kwargs):
@@ -31,6 +40,18 @@ def check_workflow_items_have_handlers(app_configs, databases=None, **kwargs):
         for code in sorted(codes)
         if code not in registered
     ]
+    if withdrawn := sorted(
+        OrderItemType.objects.filter(is_active=True, code__in=WITHDRAWN_ITEMS).values_list(
+            "code", flat=True
+        )
+    ):
+        results.append(
+            Warning(
+                "Withdrawn order items are still offered: " + ", ".join(withdrawn) + ".",
+                hint="Set is_active=False on them in admin; Application action replaces them.",
+                id="orders.W002",
+            )
+        )
     pending = sorted(code for code in codes if code in registered and registered[code].placeholder)
     if pending:
         results.append(
