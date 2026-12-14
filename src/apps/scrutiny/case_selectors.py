@@ -140,6 +140,7 @@ def get_filing_view(case, catalogue):
                 "label": field.label,
                 "value": field.value,
                 "source_document_id": field.document_id,
+                "flaggable": ports.flaggable(field.ref),
             }
         )
     return [

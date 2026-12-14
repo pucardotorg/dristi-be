@@ -276,6 +276,9 @@ class FieldSerializer(serializers.Serializer):
     label = serializers.CharField()
     value = serializers.JSONField(allow_null=True)
     source_document_id = serializers.UUIDField(allow_null=True)
+    flaggable = serializers.BooleanField(
+        help_text="False for a computed date, marked only through the date chain (#3.3)."
+    )
     flag_id = serializers.UUIDField(allow_null=True)
 
 
@@ -439,6 +442,7 @@ class HistoryItemSerializer(serializers.Serializer):
 
     flag_id = serializers.UUIDField()
     target_type = serializers.ChoiceField(choices=FlagTarget.choices)
+    target_ref = serializers.CharField(help_text="As on the flag: the field ref, section or id.")
     target_label = serializers.CharField()
     reason_code = serializers.CharField(allow_blank=True)
     note = serializers.CharField(allow_blank=True)

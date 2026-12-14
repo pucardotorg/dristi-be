@@ -355,6 +355,10 @@ DATE_CHAIN = {
     "JUR-9": ("JUR-10",),
     "JUR-10": ("JUR-11",),
 }
+# Worked out from other dates, never entered (PRD JUR-9…11: auto, uneditable).
+# The filer cannot correct one, so it is marked only through the chain, by
+# flagging the date it comes from (#3.3).
+COMPUTED_FIELDS = ("JUR-9", "JUR-10", "JUR-11")
 # A PRD field id may carry a letter (``LIT-18a``), then the record index.
 _REF = re.compile(r"^(?P<id>[A-Z]{3}-\d+[a-z]?)(?:\[(?P<index>\d+)\])?$")
 # A complaint is filed within a month of the cause of action (S.142(1)(b)).
@@ -368,6 +372,12 @@ def split_ref(ref):
         return None
     index = match.group("index")
     return match.group("id"), None if index is None else int(index)
+
+
+def flaggable(ref):
+    """Whether the officer may flag field ``ref`` directly: not a computed date."""
+    parts = split_ref(ref)
+    return parts is not None and parts[0] not in COMPUTED_FIELDS
 
 
 def detail(case):

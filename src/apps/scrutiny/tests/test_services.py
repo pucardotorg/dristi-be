@@ -102,8 +102,16 @@ def test_undelivered_notice_marks_its_return_date(case, officer):
 
 def test_delay_field_marked_only_when_delay_applies(case, officer):
     set_cause_of_action(case, "2026-01-01")
-    refs = [flag.target_ref for flag in draft_field(case, officer, "JUR-9")]
-    assert refs == ["JUR-9", "JUR-10", "JUR-11"]
+    refs = [flag.target_ref for flag in draft_field(case, officer, "LDN-6[0]")]
+    assert refs == ["LDN-6[0]", "JUR-9", "JUR-10", "JUR-11"]
+
+
+@pytest.mark.parametrize("ref", ["JUR-9", "JUR-10", "JUR-11"])
+def test_computed_date_is_marked_through_the_chain_only(case, officer, ref):
+    set_cause_of_action(case, "2026-01-01")
+    with pytest.raises(BusinessError) as excinfo:
+        draft_field(case, officer, ref)
+    assert (code(excinfo), field(excinfo)) == ("E09024", "target_ref")
 
 
 @pytest.mark.parametrize(
@@ -174,6 +182,14 @@ def test_withdraw_keeps_edited_auto_marked_dates(case, officer):
     assert presented.auto_marked_by is None
 
 
+def test_withdraw_takes_edited_computed_dates_with_it(case, officer):
+    source, cause, *_ = draft_field(case, officer, "LDN-6[0]")
+    flags.edit(case.pk, cause.pk, officer, note="Cause of action looks off.")
+    flags.withdraw(case.pk, source.pk, officer)
+    cause.refresh_from_db()
+    assert (cause.target_ref, cause.status) == ("JUR-9", FlagStatus.WITHDRAWN)
+
+
 # Send back, correction and re-scrutiny (#4.3, #5, #4.5)
 
 
@@ -185,14 +201,14 @@ def test_send_back_needs_a_draft(case, officer):
 
 def test_send_back_raises_drafts_and_opens_scope(case, officer):
     set_cause_of_action(case, "2026-01-01")
-    draft_field(case, officer, "JUR-10")
+    draft_field(case, officer, "JUR-12")
     round_ = rounds.send_back(case.pk, officer)
     case.refresh_from_db()
     assert case.status == CaseStatus.PENDING_CORRECTION
     assert round_.decision == RoundDecision.SENT_BACK
     assert {flag.status for flag in round_.flags.all()} == {FlagStatus.RAISED}
     scope = ports.correction_scope(case)
-    assert scope["fields"] == ["JUR-10", "JUR-11"]
+    assert scope["fields"] == ["JUR-12"]
     assert scope["required"] == ["JUR-11", "JUR-12"]
 
 
