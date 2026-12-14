@@ -373,7 +373,7 @@ class StateCourtRoleSeedTests(TestCase):
 
     SEED_DIR = settings.BASE_DIR.parent / "data" / "seed"
     # Rows per state: titles, then title actions (PRDs/court-roles.md §3).
-    STATES = {"kerala": (4, 37), "gujarat": (4, 38), "punjab_haryana": (6, 43)}
+    STATES = {"kerala": (4, 39), "gujarat": (4, 40), "punjab_haryana": (6, 45)}
 
     def seed(self, state):
         folder = self.SEED_DIR / state
@@ -414,6 +414,25 @@ class StateCourtRoleSeedTests(TestCase):
                             )
                         ),
                         expected,
+                    )
+                CourtRoleAction.objects.all().delete()
+                CourtRole.objects.all().delete()
+
+    def test_case_registerer_actions_go_to_magistrate_and_bench_clerk(self):
+        # Case registerer: Magistrate and Bench clerk / Reader in every state
+        # (PRDs/court-roles.md §3).
+        registration = {"registration.register", "registration.send_back"}
+        for state in self.STATES:
+            with self.subTest(state=state):
+                self.seed(state)
+                for action in registration:
+                    self.assertEqual(
+                        set(
+                            CourtRoleAction.objects.filter(action=action).values_list(
+                                "role__code", flat=True
+                            )
+                        ),
+                        {"MAGISTRATE", "BENCH_CLERK"},
                     )
                 CourtRoleAction.objects.all().delete()
                 CourtRole.objects.all().delete()

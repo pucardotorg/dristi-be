@@ -76,6 +76,15 @@ action = "scrutiny.send_back"
 role = "SCRUTINY_OFFICER"
 action = "scrutiny.forward"
 
+# BENCH_CLERK: Case registerer
+[[rows]]
+role = "BENCH_CLERK"
+action = "registration.register"
+
+[[rows]]
+role = "BENCH_CLERK"
+action = "registration.send_back"
+
 # BENCH_CLERK: Order drafter
 [[rows]]
 role = "BENCH_CLERK"
