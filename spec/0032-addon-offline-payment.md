@@ -1169,7 +1169,16 @@ Read-only; it changes nothing and is not a cash book (Non-goals).
 Until the counter screen exists, staff use the admin. Everything goes through
 `PaymentService`, so the admin and the API cannot disagree.
 
-- **List filter "Awaiting collection"** on `PaymentAdmin`: `PENDING` payments
+Counter staff work in their own page, `CollectionAdmin` on a
+`CollectionPayment` proxy of `Payment` (0017 Access PY-4), never in
+`PaymentAdmin`. `PaymentAdmin` is unscoped and shows the full payer snapshot,
+so it stays with system admins. `CollectionAdmin` is open only to holders of
+`payments.view_collections`, and needs no Django model permission. It lists
+only the groups the REST list would (attested, every payment at the holder's
+courts), and shows the payer's name and masked phone only (#15). It has no
+history page. Everything below lives on it.
+
+- **List filter "Awaiting collection"**: `PENDING` payments
   of `ATTESTED` providers. Search already covers `provider_payment_id`; the
   admin search normalises an offline-looking reference through the provider.
 - **"Record collection" button** on the change page of an open payment of an
@@ -1646,6 +1655,10 @@ check `E001`–`E009` failing on its own; `W001`; all checks silent when
 ### 17.4 Admin (`test_admin_collections.py`)
 
 - "Awaiting collection" filter lists only `PENDING` attested payments.
+- `CollectionAdmin` is scoped (0017 Access PY-9): a holder at one
+  establishment never sees another establishment's request, a gateway
+  payment or the payer's email, address or unmasked phone, in the list,
+  search or change view. `PaymentAdmin` carries no collection controls.
 - The record button and form appear only with the court actions (0017
   Access PY-4) and only for an open attested payment; the late form only for
   a closed one, with the late action as well.

@@ -1447,7 +1447,8 @@ One endpoint opts out of the default gates: the provider callback (0040 #2,
   - `client_request_id` is never returned (Implementation notes).
   - The collection desk sees the payer's name and a masked phone, never their
     email or address (0032 #9.2.1), and a case's display number from the cases
-    selector, never other case data.
+    selector, never other case data. In the admin this holds too: counter
+    staff use `CollectionAdmin`, never `PaymentAdmin` (PY-4).
 - **States:** paying needs a `RAISED` or `PARTIALLY_PAID` demand and `UNPAID`
   items with no payment in flight (`409 E06001`, `E06002`, `E06005`).
   Cancelling a payment needs it open (`409 E06011`), and for a gateway the
@@ -1475,7 +1476,9 @@ One endpoint opts out of the default gates: the provider callback (0040 #2,
 ### Changes to the code
 
 The table above is the target. Today's code differs as follows. Each change
-lands with this section (0040 #8).
+lands with this section (0040 #8). The switch of the collection desk ships in
+two releases, so that counter staff hold the court actions before the Django
+permissions stop working (PY-8, "Release order").
 
 - **PY-1, court actions:** `apps/payments/court_actions.py` declares the four
   actions with `define(..., CourtLevel.ESTABLISHMENT, ..., group="Fee collector")`.
@@ -1525,14 +1528,54 @@ lands with this section (0040 #8).
   does today. A late record of a request that is still open is credited like
   any other (0032 #8.5), so the late action alone must never be enough.
   A migration drops the four codenames from `Payment.Meta.permissions`
-  (`AlterModelOptions`).
+  (`AlterModelOptions`). PY-2, PY-3, PY-4 and that migration ship in the
+  second release of PY-8, never in the release that declares the actions.
 - **PY-3, errors:** `E06029` `COLLECTION_ACTION_REQUIRED`, 403, "Your court
   role does not allow this collection action.", in `errors.py`, declared with
   `error_responses(...)` on the six collection endpoints, which all call
   `require_collection_desk`. The collection desk no longer returns
   `403 E00104`. That code is the common one and stays in
   use elsewhere.
-- **PY-4, Django admin** (0032 #10), in place of `has_perm(...)`:
+- **PY-4, Django admin** (0032 #10), in place of `has_perm(...)`. Counter
+  staff work in their own admin page, never in `PaymentAdmin`. Today
+  `PaymentAdmin` has no `get_queryset`, and `ReadOnlyAdminMixin` shows every
+  concrete field. Anyone with the `Payment` view permission therefore lists
+  every payment of the deployment, gateway payments included, at every court.
+  They read the whole `payer` snapshot (email, unmasked phone, address), the
+  demand items and each payment's history. That breaks A-1, A-5, "Hidden
+  fields" and 0032 #15 ("Name and masked phone only"). `PaymentAdmin` stays
+  the system admin's view (0040 #9).
+  - **`CollectionAdmin`**, on a proxy model `CollectionPayment(Payment)`
+    (`proxy = True`, `default_permissions = ()`, so no Django permission can
+    be granted for it), is the collection desk in the admin:
+    - `has_module_permission` and `has_view_permission` are true only for a
+      holder of `payments.view_collections` at some establishment (the test
+      `require_collection_desk` makes), superusers included. It never asks
+      for a Django permission.
+    - `get_queryset` is the payments of the groups that
+      `selectors.collection_requests(user)` lists: attested providers only,
+      and only groups whose every payment passes `can_collect(user,
+      VIEW_COLLECTIONS, …)`. The change list, the change view, search and
+      every action go through it. A payment outside it is answered as a
+      missing object: a gateway payment, a payment at another court, or one
+      whose group spans another court.
+      Search covers the payment and demand numbers, `=batch_id` and the
+      provider-normalised reference (today's `get_search_results`), within
+      that queryset.
+    - Fields are listed explicitly, not taken from `ReadOnlyAdminMixin`:
+      payment and demand numbers, batch, amount, status, provider, reference,
+      `valid_until`, the case's display number, the payer's name and masked
+      phone (`mask_phone`), and the attestation (receipt, method,
+      `collected_at`, recorder). It never shows `payer` itself, `updated_by`,
+      `client_request_id` or `metadata` (beyond the `valid_until` read from it). The items inline shows the
+      items' charge, description and amount, as the lookup does (0032 #9.2.1).
+      It is a plain `ModelAdmin`, not `SimpleHistoryAdmin`, so there is no
+      history page.
+    - It carries the "Awaiting collection" filter, the record and
+      late-record views, their buttons and the "Cancel collection request"
+      action. All of these leave `PaymentAdmin`, which keeps the
+      reconciliation actions and "Confirm payment collected outside a
+      provider".
   - `collection_buttons` shows "Record collection" when `access.can_collect`
     allows `VIEW_COLLECTIONS` and `RECORD_COLLECTION` for the payment's group.
     "Record late collection" also needs `RECORD_LATE_COLLECTION`.
@@ -1540,17 +1583,22 @@ lands with this section (0040 #8).
     `PermissionDenied` otherwise. The service checks again on submit (PY-2).
   - `has_cancel_collection_permission(request)` receives no payment (Django's
     action-permission hook), so it only offers the action to a holder of
-    `payments.cancel_collection` at some establishment. Each selected group is
-    then checked by `cancel_collection` (PY-2), and a group outside the
-    holder's courts is reported as a per-row warning, as business errors are
-    today.
-  - Reaching these pages takes `is_staff` (`admin_site.admin_view`, the
-    record views) and the `Payment` admin's view permission (the change list
-    and its action). So a person records or cancels a collection in the admin
-    only if they are an admin user **and** hold the court action at the
-    request's court. A system admin alone cannot. Until a counter screen uses
-    the REST endpoints (there is none yet), a deployment that records
-    collections in the admin gives its counter staff both.
+    `payments.cancel_collection` at some establishment. Only groups in the
+    scoped queryset can be selected, and `cancel_collection` checks each
+    again (PY-2). A group refused there is reported as a per-row warning,
+    as business errors are today: for example, the holder has
+    `payments.view_collections` but not `payments.cancel_collection` at its
+    court.
+  - Reaching these pages takes `is_staff` (`admin_site.admin_view`) and the
+    court action. No Django model permission is involved. So a person sees,
+    records or cancels a collection in the admin only if they are an admin
+    user **and** hold the court actions at the request's court. A system
+    admin alone cannot. Until a counter screen uses the REST endpoints (there
+    is none yet), a deployment that records collections in the admin gives
+    its counter staff `is_staff` and the court role, and **no** `payments`
+    model permission. The `Payment`, `Demand` and `PaymentAttestation` admins
+    are unscoped, and `PaymentAdmin` shows full payer data, so they stay with
+    system admins.
   - The reconciliation actions keep their Django admin permissions
     (Visibility notes).
 - **PY-5, one rule for "on the case"** (0040 #4, C-1): `access.involved_case_ids`
@@ -1588,23 +1636,60 @@ lands with this section (0040 #8).
     `can_collect` and the group's status.
 - **PY-8, rollout and checks:**
   - A new system check, `payments.W001` (a warning, run with
-    `check --database`): an `ATTESTED` provider is in
-    `PAYMENT_SELECTABLE_PROVIDERS` and no active employee holds
+    `check --database`), fires when collections may need recording and
+    nobody can record them. "May need recording" means an `ATTESTED` provider
+    is registered (`registry.attested_names()`: the default, a selectable
+    provider, or one kept in `PAYMENT_REGISTERED_PROVIDERS` while being wound
+    down, 0032 #12.3), or a `PENDING` payment of an attested provider exists.
+    "Nobody can record" means no active employee holds
     `payments.record_collection` at an active establishment
-    (`action_holders`). Payers could then create offline requests that nobody
-    can record; they expire unpaid. A warning, so a deploy is not blocked.
-    0040's `organizations.W005` reports it for every action once built.
-  - A deployment that offers offline payment, right after the migration:
-    in admin, adds the four actions to a court role (an existing title, or a
-    new Fee collector role) and assigns it to its counter staff at the
-    establishment, then removes the old permissions from the group that held
-    them (`FEE_COLLECTOR`, 0032 #4.7). Only employee accounts hold court roles
-    (spec 0042 #5: an assignment refuses a citizen account and any account
-    that is not an employee's), so a counter account that is not an employee
-    is first converted under Employees, or replaced by one. Until then the
-    collection desk refuses everyone (A-9). Open requests stay `PENDING` and
-    can still be recorded within their recording grace (0032 #6.1). The step is recorded in
-    `docs/production.md` and in the offline payment section of `README.md`.
+    (`action_holders`). Without a holder, money handed over at the counter
+    cannot be recorded. Its requests expire, and a late record is flagged and
+    never credited (0032 #8.5), so the payer needs a refund and a second
+    payment. It is a warning, so a deploy is not blocked. 0040's
+    `organizations.W005` reports it for every action once built. It ships in
+    the first release below, where it tells the operator whether the second
+    can go in.
+  - **Release order.** If PY-2 and its migration shipped in the same release
+    as PY-1, the
+    collection desk would refuse everyone (A-9) from the moment of the
+    upgrade until someone granted the court role by hand. Cash taken in that
+    gap could not be recorded. Once its request passed `expires_at` (validity
+    plus grace, 0032 #6.1), only a flagged late record would remain. So:
+    1. **First release:** PY-1 (the four actions declared), `payments.W001`,
+       the example seed below and the documented steps. The collection desk
+       still checks the Django permissions, so the counter keeps working.
+    2. **Operator, between the releases**, in every deployment where
+       `payments.W001`'s first condition holds (offline offered, offline
+       still registered while being wound down, or attested requests still
+       `PENDING`), in this order:
+       1. Users admin: select each counter account and run "Convert to
+          employee account" (`convert_to_employee`, spec 0042 #3, #7). A court
+          role is held only by an employee account (spec 0042 #5;
+          `grants_of` ignores any other account), and a citizen account
+          cannot be converted, so it is replaced by a new employee account.
+       2. Court roles: add the four actions to a court role, either an
+          existing title or a new Fee collector role.
+       3. Assign that role to each counter account at the establishment.
+       4. Run `python manage.py check --database` and confirm that
+          `payments.W001` is no longer reported.
+    3. **Second release:** PY-2, PY-3, PY-4, the collection part of PY-7
+       (`CollectionSerializer`) and the migration that drops the four
+       codenames. Its upgrade notes say not to deploy it while
+       `payments.W001` is reported. After it, the operator removes the old
+       permissions and the `payments` model permissions from the group that
+       held them (`FEE_COLLECTOR`, 0032 #4.7). Counter staff keep `is_staff`
+       and work in the collection admin (PY-4).
+
+    PY-5, PY-6 and the party side of PY-7 do not touch the collection desk
+    and may ship in either release.
+    A fallback to `has_perm` for one release was considered and rejected.
+    It would keep the superuser bypass (A-10) and the deployment-wide grant
+    (A-5) that this change removes.
+
+    The steps are recorded in `docs/production.md` (employee conversion
+    first) and in the offline payment section of `README.md`, including its
+    wind-down paragraph.
   - 0040's `organizations.W005`, once built, will also report the four actions
     in a deployment that never offers offline payment. That warning is
     expected there; `payments.W001` is the one that matters.
@@ -1632,14 +1717,30 @@ lands with this section (0040 #8).
     not yet placed; a batch across two establishments with the action at one
     is `404` and not listed; a recorder who is the payer still gets
     `403 E06027`; the admin hides the buttons and refuses the views for staff
-    without the action; `payments.W001`.
+    without the action.
+  - Collection admin (PY-4): a Fee collector at establishment A does not see
+    a payment of establishment B, a gateway payment, or a batch that spans
+    A and B in `CollectionAdmin`'s change list, search or change view. Each
+    is answered as a missing object, and none can be picked for the cancel
+    action. The page never shows the payer's email, address or unmasked
+    phone, and has no history page. An `is_staff` user with no collection
+    action does not see the page (`has_module_permission` is false, and the
+    change list is `403`). A superuser without the action does not see it
+    either. The record and cancel controls are absent from `PaymentAdmin`.
+  - `payments.W001`: reported when offline is selectable, when it is only
+    the default (empty selectable list), when it is only kept in
+    `PAYMENT_REGISTERED_PROVIDERS`, and when only a `PENDING` attested
+    payment exists, in each case with no holder of
+    `payments.record_collection`. Not reported once an active employee holds
+    it at an active establishment, nor when no attested provider is
+    registered and none is pending.
   - Collection refusal order: a caller with no collection action gets
     `403 E06029` on all six endpoints, takes no lock and counts no failed
     lookup; a holder of only `payments.record_late_collection` cannot record
     an open request with `late: true` (`403 E06029`); a request the caller
     cannot see answers `404 E00105` even when its reference collides
-    (never `409 E00108`); the admin cancel action reports a group outside the
-    holder's courts as a warning and cancels the rest.
+    (never `409 E00108`); the admin cancel action reports a group the holder
+    may see but not cancel as a warning and cancels the rest.
   - Today's tests that grant the Django permissions grant the court actions
     instead: `apps/payments/tests/conftest.py`, `test_collections_api.py`,
     `test_collections_service.py`, `test_admin_collections.py`,
@@ -1651,7 +1752,7 @@ Files:
 - `src/apps/payments/court_actions.py` (PY-1)
 - `src/apps/payments/access.py`, `views.py`, `selectors.py`, `services/payments.py`, `models.py` and a migration (PY-2)
 - `src/apps/payments/errors.py`, `views.py` (PY-3)
-- `src/apps/payments/admin.py` (PY-4)
+- `src/apps/payments/admin.py`, `models.py` (the `CollectionPayment` proxy) and its migration (PY-4)
 - `src/apps/payments/access.py` (PY-5)
 - `src/apps/payments/serializers.py` (PY-6, PY-7)
 - `src/apps/payments/checks.py`, `docs/production.md`, `README.md`, `data/seed/example/court_roles.toml`, `court_role_actions.toml` (PY-8)
@@ -1693,6 +1794,7 @@ Files:
 | 28 | API errors | Typed exceptions mapped in views / registered codes ([`0000`](0000-api-coding-spec.md) #9) | Registered `E06…` codes raised from services; provider codes never appear in API responses |
 | 29 | Who works the collection desk | Django permissions through a group ([`0032`](0032-addon-offline-payment.md) #4.7) / court actions | Court actions at the request's court (Access). A Django permission holds deployment-wide, names no court and passes every superuser ([`0040`](0040-access-control.md) A-5, A-6, A-10) |
 | 30 | Court staff on the party side | Court readers read demands (`R`) / no court access | No court access: no PRD asks court staff to read demands, and the owning module shows whether its fees are paid (open question 16). This departs from 0040 #4's list rule. Holding a collection action still makes a person a court reader of cases elsewhere (`RLE-06`; open question 18) |
+| 31 | Counter staff in Django admin | `PaymentAdmin` scoped for users without reconciliation permissions / a separate `CollectionAdmin` on a proxy model | Separate admin (PY-4), gated by the court action with no Django permission. `PaymentAdmin` stays whole for system admins (0040 #9). A scoped `PaymentAdmin` would make one page answer two audiences, and a missed override (history, inlines, search, a new field) would leak payer data |
 
 ---
 
