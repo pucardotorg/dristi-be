@@ -81,7 +81,6 @@ classDiagram
     +court_action
     +approver_role
     +approver_group
-    +court_action
     +condition
   }
   class Request {
@@ -105,6 +104,7 @@ classDiagram
   }
   class RequestApproval {
     +step_order
+    +approver
     +court_action
     +establishment_id
     +status
@@ -135,15 +135,15 @@ what allows routing to depend on the specific request's data.
 action at the establishment (Access). `approver_role` / `approver_group`
 remain only for group steps: `LAWYER_BAR_UPDATE` (Q-8) and the registrations
 of a deployment not yet switched (Access, RQ-3). An approval opened on a
-court-action step has `RequestApproval.organization` set to the establishment
-it belongs to, and `RequestApproval.approver` is empty while it is pending and
+court-action step has `RequestApproval.establishment_id` set to the
+establishment it belongs to, and `RequestApproval.approver` is empty while it is pending and
 holds the decider afterwards. An approval opened on a group step has
-`approver` set to the assigned approver from the start and `organization`
+`approver` set to the assigned approver from the start and `establishment_id`
 empty.
 
 The approval keeps the routing it was created with. Access reads the
-approval, not its step's current routing: an approval with an `organization`
-is a **court-action approval**, and one without is a **group approval**. So
+approval, not its step's current routing: an approval with an
+`establishment_id` is a **court-action approval**, and one without is a **group approval**. So
 switching a step to a court action (RQ-3) changes only the approvals opened
 after the switch.
 
@@ -357,9 +357,12 @@ flowchart TD
     M -->|no steps left| H[All steps done<br/>mark approved, run hook]
 ```
 
-Routing rules (`ApprovalStep.approver_role` / `approver_group` /
-`condition`) are evaluated against the request's `data`, `request_type`, and
-`requester` at the moment each step is needed — not all at submission time.
+Routing rules (`ApprovalStep.court_action` / `condition`) are evaluated
+against the request's `data`, `request_type`, and `requester` at the moment
+each step is needed — not all at submission time. A step with a court action
+is offered to every holder of it at the establishment (Access). The
+`approver_role` / `approver_group` routing remains only for group steps
+(Access, Group steps) until Q-8 and Q-10 are answered.
 
 #### Steps decided by a court action (spec 0029 #10.2)
 
@@ -733,7 +736,7 @@ sequenceDiagram
 
     U->>API: GET /api/v1/dristi-requests/{request_id}/documents/{document_id}/
     API->>DB: Fetch RequestDocument, join Request
-    API->>API: Check requester == user OR approver on trail OR may decide it at its court
+    API->>API: access.can_download: requester == user OR an approval of it is visible to user
     alt not authorized
         API-->>U: 404 Not Found
     else authorized
@@ -760,9 +763,12 @@ A-11) apply; this section says only what is particular to requests.
 A request belongs to its **requester**, not to a case. No row depends on a
 case relationship, so the four party columns state one rule, the caller's
 own requests (`✓ own rows`), and a case relationship adds nothing to it. The
-only requests a PRD asks for are advocate and clerk registrations
-(`account-creation-handover.md` §5). `apps.users` raises them
-([0005](0005-registration-and-login.md) §7), never a client through this
+Clerk column states the same rule. 0040 #5.2 marks it `✗` until office access
+exists because a clerk's case access would come through an advocate (0040
+#3.1); a request is the clerk's own, not shared through an office, so that
+rule does not apply here. The only requests a PRD asks for are advocate and
+clerk registrations (`account-creation-handover.md` §5). `apps.users` raises
+them ([0005](0005-registration-and-login.md) §7), never a client through this
 module's create endpoint.
 
 ### Court actions
@@ -797,17 +803,18 @@ No endpoint opts out of the default gates (0040 #2).
 - **Court accounts raise no requests.** A caller with no citizen role (`User.role` empty: court staff and system admins, spec 0029 #3.2) is refused with `403 E02010`. No PRD has court staff raise a request, so the endpoint fails closed for them (A-9).
 - **Endpoints, not services:** both rules above are checked in the views. `services.create_request` and `services.resubmit` accept every type, because `apps.users` calls them in-process to raise and resubmit registrations (0005 §7.4).
 - **Court cell, not `R`:** a registration is not a case record. `RLE-06` lets court staff read cases, orders and lists, so holding some other establishment action (Scrutiny officer, Case registerer) shows no registration and no Bar ID card photo. Only holders of the two actions above, or the assigned approver of a group approval, see them.
+- **No court-collection gate:** `GET approvals/` does not add `IsCourtEmployee` (0040 #2). While group approvals exist it is not a court-staff-only collection: a group approval's assigned approver need not be an employee (for example the local superuser in `data/seed/local/bar_id_approvers.toml`). The default gates and the queue's own filter still apply, and anyone with nothing in the queue gets an empty list. The gate can be added once no group approval can be pending (see Group steps).
 - **Holding one action only:** the holder sees the approval and may take only that decision. The other decision is `403 E02009`.
 
 ### Visibility notes
 
-- **Lists:** `GET dristi-requests/` filters to `requester = user`. `GET approvals/` filters to pending approvals at establishments where the caller holds either action (`selectors.establishments_of(user, actions=…)`), plus pending group approvals assigned to the caller (`organization` empty, `approver = user`), and with `status=approved` / `rejected` to approvals the caller decided. A `request_number` filter never widens either list.
+- **Lists:** `GET dristi-requests/` filters to `requester = user`. `GET approvals/` filters to pending approvals at establishments where the caller holds either action (`selectors.establishments_of(user, actions=…)`), plus pending group approvals assigned to the caller (`establishment_id` empty, `approver = user`), and with `status=approved` / `rejected` to approvals the caller decided. A `request_number` filter never widens either list.
 - **Every holder, not one person:** an approval routed by a court action has no assignee while it is pending. It is in the queue of every holder at its establishment, and the first to decide becomes its `approver` (`REG-23a`, `RLE-05`). The row lock in `decide()` stops a second decision (`400 E02002`).
 - **Registrants:** an advocate or clerk whose registration is pending or rejected never reaches this module. Default gate 3 refuses them (`REG-24`), and they see and correct their registration through 0005 §7.4, which is a signed-in-only endpoint (0040 #2).
 - **Hidden documents:** a request's documents (the Bar ID or clerk ID card photo) reach only the requester and the approvers who can see an approval of it. No staff bypass (A-10).
-- **No holder:** a deployment moves its registration steps to the court action only once an employee holds `requests.approve_registration` there (RQ-3). Until then they stay group steps. If the holders later leave, `dristi_requests.W001` warns and `route_unrouted_requests` logs an error, and a registration raised meanwhile waits unrouted (RQ-7): it is never refused and never dropped. Kerala names no Account approver (0040 Q-2, Q-10), so Kerala keeps the group.
+- **No holder:** a deployment moves its registration steps to the court action only once an employee holds `requests.approve_registration` there (RQ-3). Until then they stay group steps. If the holders later leave, `dristi_requests.W001` warns and `route_unrouted_requests` logs an error, and a registration raised meanwhile waits unrouted (RQ-7): it is never refused and never dropped. Kerala names no Account approver (0040 Q-2; Q-10), so Kerala keeps the group.
 - **States:** cancel needs `draft`, `pending` or `rejected`; resubmit needs `rejected`; deciding needs a pending approval on a pending request. Each is `400 E02001` or `E02002`.
-- **Group steps:** a step routed by the `BAR_ID_APPROVER` group rather than a court action. These are `LAWYER_BAR_UPDATE` (no PRD, Q-8; until Q-8 is answered the only open type) and the registration steps of a deployment that has not switched (RQ-3: Kerala, a local or QA stack). Routing assigns one member as `approver` and leaves `organization` empty: a **group approval**. Only that person sees it, decides it (either decision) and downloads its documents. A group approval has no establishment, so the court-action rules above never match it. It stays a group approval after its step is switched to a court action (RQ-3), so its assigned approver can still decide it. Anyone else is told it does not exist (`404 E00105`, A-1). Routing a group step is the one place this module still reads a group. Group routing goes for registrations when every deployment has switched (Q-10), and for `LAWYER_BAR_UPDATE` when Q-8 is answered. The group-approval access rule (assigned `approver`, empty `organization`) stays until no pending group approval remains, since one opened before a switch can still be pending after it.
+- **Group steps:** a step routed by the `BAR_ID_APPROVER` group rather than a court action. These are `LAWYER_BAR_UPDATE` (no PRD, Q-8; until Q-8 is answered the only open type) and the registration steps of a deployment that has not switched (RQ-3: Kerala, a local or QA stack). Routing assigns one member as `approver` and leaves `establishment_id` empty: a **group approval**. Only that person sees it, decides it (either decision) and downloads its documents. A group approval has no establishment, so the court-action rules above never match it. It stays a group approval after its step is switched to a court action (RQ-3), so its assigned approver can still decide it. Anyone else is told it does not exist (`404 E00105`, A-1). Routing a group step is the one place this module still reads a group. Group routing goes for registrations when every deployment has switched (Q-10), and for `LAWYER_BAR_UPDATE` when Q-8 is answered. The group-approval access rule (assigned `approver`, empty `establishment_id`) stays until no pending group approval remains, since one opened before a switch can still be pending after it.
 - **Open questions:** Q-8, Q-9, Q-10.
 
 ### Changes to the code
@@ -822,17 +829,17 @@ lands with this section (0040 #8).
   - *Who:* 0029 #10.2 changes only `candidate_approvers` (to the action's holders), so today's `resolve_approver` still assigns the approval to the first of them. `REG-23a` gives it to **every** Account approver at the establishment, and `RLE-05` lets any of them act, so this spec offers it to every holder.
 
   The code changes:
-  - `court_actions.py` declares the two actions;
-  - `ApprovalStep` gains `court_action` (an action code, blank). A step with a court action is routed by it, and `approver_role` / `approver_group` are ignored;
-  - `RequestApproval` gains `organization` (the establishment, nullable), set when an approval of a court-action step is opened, from the deployment's one active establishment (`RLE-00`; zero or several is a routing failure until 0029 P-3 is answered);
+  - `court_actions.py` already declares the two actions (spec 0029 #10.2);
+  - `ApprovalStep.court_action` (an action code, blank) is already on main (migration `0003_court_action_routing`). A step with a court action is routed by it, and `approver_role` / `approver_group` are ignored;
+  - `RequestApproval.establishment_id` (the establishment, a nullable UUID) is already on main (migration `0003_court_action_routing`); it is set when an approval of a court-action step is opened, from the deployment's one active establishment (`RLE-00`; zero or several is a routing failure until 0029 P-3 is answered);
   - `approver` stays empty until the decision, then holds the decider;
   - `candidate_approvers` / `resolve_approver` are used only for group steps; a court-action step checks that `action_holders(establishment, action)` minus the requester is not empty and assigns nobody. Either check failing is a routing failure, handled by RQ-7.
 
   The switch happens one deployment at a time, and never before a holder exists. Seeding is insert-only (spec 0025), so a seed file cannot move a step that already exists, and data migrations are not used. So:
   - the core seed (`data/seed/core/dristi_requests/approval_steps.toml`) is **not** changed: every registration step stays on the `BAR_ID_APPROVER` group, as today;
-  - `ApprovalStepInline` in `admin.py` gains `court_action`. `ApprovalStep.clean()` refuses a `court_action` that no active employee holds at the deployment's establishment (`action_holders`), so the admin cannot switch a step before a holder exists. It also clears `approver_role` / `approver_group` when `court_action` is set;
+  - `ApprovalStepInline` in `admin.py` already shows `court_action`. `ApprovalStep.clean()` also refuses a `court_action` that no active employee holds at the deployment's establishment (`action_holders`), so the admin cannot switch a step before a holder exists. It also clears `approver_role` / `approver_group` when `court_action` is set;
   - a deployment switches its two registration steps in admin once its 0040 #6.5 court role seeds grant both actions to a title and an employee holds that title. Gujarat (Scrutiny officer) and Punjab & Haryana (Ahlmad) can switch then. Kerala cannot until Q-10 is answered, and keeps the group;
-  - approvals pending when a step switches are not converted and not migrated. They stay group approvals (assigned `approver`, empty `organization`), so their assigned approver still sees and decides them (see Group steps). Approvals opened after the switch use the court action: the next step after an approval, and the approval for a resubmission after a rejection. So the switch does not have to wait for the queue to empty. Nothing re-routes such an approval later: if its assigned approver can no longer act (deactivated, or left the court), an administrator reassigns `approver` on the `RequestApproval` in admin. `organization` is read-only in `RequestApprovalAdmin`, so an approval cannot be turned from one kind into the other by hand;
+  - approvals pending when a step switches are not converted and not migrated. They stay group approvals (assigned `approver`, empty `establishment_id`), so their assigned approver still sees and decides them (see Group steps). Approvals opened after the switch use the court action: the next step after an approval, and the approval for a resubmission after a rejection. So the switch does not have to wait for the queue to empty. Nothing re-routes such an approval later: if its assigned approver can no longer act (deactivated, or left the court), an administrator reassigns `approver` on the `RequestApproval` in admin. `establishment_id` is read-only in `RequestApprovalAdmin`, so an approval cannot be turned from one kind into the other by hand;
   - local and QA stacks keep the group. The rows of `data/seed/local/bar_id_approvers.toml` are unchanged: its approver is a superuser, not an employee, so it can never hold a court action (`selectors.grants_of`). Like every approver after RQ-1, that superuser must hold the current terms, or gate 4 refuses it (`403 E01007`): `create_superuser` marks registration complete but records no terms, and the admin shows the terms fields read-only. The local setup (`README.md` step 3, `docs/development.md` "Seeding initial data", `data/seed/README.md` "Bar-ID approvers (local / test)", and the header of `bar_id_approvers.toml`) gains a step after creating the superuser: sign in as it and `POST /api/v1/users/me/terms/` with `{"terms_accepted": true}`.
 - **RQ-4, open types:** `RequestType.api_submittable` (boolean, default `false`), seeded `true` only for `LAWYER_BAR_UPDATE`. The create, cancel and resubmit **views** call `access.require_open_type(user, request_type)`, which makes two separate checks and refuses with `403 E02010` if **either** fails:
   1. the type is not `api_submittable` (a closed type, whoever the caller is);
@@ -892,9 +899,9 @@ lands with this section (0040 #8).
 - `src/apps/dristi_requests/tests/test_documents.py`
 - `src/apps/dristi_requests/court_actions.py` — the two Account approver actions (Access)
 - `src/apps/dristi_requests/access.py` — every access check of the module (RQ-5)
-- `src/apps/dristi_requests/migrations/0003_court_action_routing.py` —
-  `ApprovalStep.court_action`, `RequestApproval.organization`,
-  `RequestType.api_submittable`
+- `src/apps/dristi_requests/migrations/0004_requesttype_api_submittable.py` —
+  `RequestType.api_submittable` (`ApprovalStep.court_action` and
+  `RequestApproval.establishment_id` are already in `0003_court_action_routing`)
 - `data/seed/core/dristi_requests/request_types.toml` — `api_submittable`
   (`approval_steps.toml` is unchanged: registrations stay on the group, RQ-3)
 - `src/apps/core/seeding/specs.py` — `api_submittable` in the `RequestType`
@@ -907,9 +914,9 @@ lands with this section (0040 #8).
   (local / test)" (RQ-1)
 - `README.md`, `docs/development.md`, `data/seed/local/bar_id_approvers.toml`
   (header comment) — the local approver accepts the current terms (RQ-1)
-- `src/apps/dristi_requests/admin.py` — `court_action` on the step inline;
-  `ApprovalStep.clean()` refuses an action nobody holds (RQ-3);
-  `organization` read-only in `RequestApprovalAdmin` (RQ-3)
+- `src/apps/dristi_requests/admin.py` — `ApprovalStep.clean()` refuses an
+  action nobody holds (RQ-3); `establishment_id` read-only in
+  `RequestApprovalAdmin` (RQ-3)
 - `src/apps/dristi_requests/tasks.py` — `route_unrouted_requests`, logging at `ERROR` while the backlog is not empty (RQ-7)
 - `src/apps/dristi_requests/checks.py` — `dristi_requests.W001` (RQ-7)
 - `src/apps/users/tasks.py` — docstring: a missing approver no longer raises
