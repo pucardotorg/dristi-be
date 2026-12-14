@@ -174,8 +174,8 @@ python manage.py seed data/seed/punjab_haryana/
   and `districts.toml`, which therefore load on top unchanged.
 - `pincodes.toml` — a few Chandigarh and Panchkula pincodes, so an address
   there finds its district's police stations without the full pincode set.
-- `police_stations.toml` — a starting set of Chandigarh and Panchkula police
-  stations (see "Loading police stations").
+- `police_stations.toml` — demo Chandigarh and Panchkula police stations
+  (see "Loading police stations").
 - `organizations.toml` — the High Court of Punjab and Haryana (`PH_HC`), the
   District Court, Panchkula (`PKL_DC`), the one court establishment
   (`RLE-00`), the **Special NI Act Court, Panchkula** (`PKL_NI_COURT`,
@@ -455,11 +455,11 @@ python manage.py seed states.toml districts.toml
 python manage.py seed data/seed/kerala/police_stations.toml
 ```
 
-`punjab_haryana/police_stations.toml` holds a starting set for Chandigarh and
+`punjab_haryana/police_stations.toml` holds demo data for Chandigarh and
 Panchkula (under `IN_CHANDIGARH_CHANDIGARH` and `IN_HARYANA_PANCHKULA`). It
 loads with the rest of `punjab_haryana/`, whose `locations.toml` and
 `pincodes.toml` supply the districts and a few pincodes, so
 `seed data/seed/core/` then `seed data/seed/punjab_haryana/` is all it needs.
-A station's code must be 8 digits, or the row is skipped; with no
-official codes, those use the Census state code (04 Chandigarh, 06 Haryana) and
-a running number.
+A station's code must be 8 digits, or the row is skipped. With no official
+codes, the demo stations use `99000001` onwards: no real scheme produces the 99
+prefix, so the real Punjab & Haryana codes can be loaded later without clashing.

@@ -1,10 +1,10 @@
 # Police stations in Chandigarh and Panchkula (spec 0007 section 9).
 #
-# A starting set for the Punjab & Haryana deployment, not the full list. No
-# official station codes were available, so the codes are our own, 8 digits as
-# every police station's must be: the Census state code (04 Chandigarh, 06
-# Haryana), then a running number. Kerala's MDMS codes start with 15, so they
-# never collide. Never change a code once loaded: cases point at these rows.
+# Demo data for the Punjab & Haryana deployment, not the real list. No
+# official station codes were available, so these use the 99 prefix, which no
+# real code scheme produces (8 digits, as every police station's must be): the
+# real Punjab & Haryana codes can be loaded later without clashing. Never change
+# a code once loaded: cases point at these rows.
 # Names are uppercased, as Kerala's are.
 #
 # Loads with the rest of the folder, after core/ (which defines
@@ -17,21 +17,21 @@ model = "locations.Location"
 # IN_CHANDIGARH_CHANDIGARH
 
 [[rows]]
-code = "04000001"
+code = "99000001"
 name = "SECTOR 17"
 location_type = "police_station"
 parent = "IN_CHANDIGARH_CHANDIGARH"
 additional_attributes = { police_district = "CHANDIGARH" }
 
 [[rows]]
-code = "04000002"
+code = "99000002"
 name = "SECTOR 3"
 location_type = "police_station"
 parent = "IN_CHANDIGARH_CHANDIGARH"
 additional_attributes = { police_district = "CHANDIGARH" }
 
 [[rows]]
-code = "04000003"
+code = "99000003"
 name = "MANIMAJRA"
 location_type = "police_station"
 parent = "IN_CHANDIGARH_CHANDIGARH"
@@ -40,21 +40,21 @@ additional_attributes = { police_district = "CHANDIGARH" }
 # IN_HARYANA_PANCHKULA
 
 [[rows]]
-code = "06000001"
+code = "99000004"
 name = "SECTOR 5 PANCHKULA"
 location_type = "police_station"
 parent = "IN_HARYANA_PANCHKULA"
 additional_attributes = { police_district = "PANCHKULA" }
 
 [[rows]]
-code = "06000002"
+code = "99000005"
 name = "SECTOR 14 PANCHKULA"
 location_type = "police_station"
 parent = "IN_HARYANA_PANCHKULA"
 additional_attributes = { police_district = "PANCHKULA" }
 
 [[rows]]
-code = "06000003"
+code = "99000006"
 name = "CHANDIMANDIR"
 location_type = "police_station"
 parent = "IN_HARYANA_PANCHKULA"

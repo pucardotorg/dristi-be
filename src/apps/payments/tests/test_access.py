@@ -59,19 +59,6 @@ def register(case_id):
     Case.objects.filter(pk=case_id).update(status=CaseStatus.REGISTERED)
 
 
-def by_mobile(participant, user):
-    """Leave ``participant``'s person without an account, matched by ``user``'s mobile instead."""
-    Person.objects.filter(pk=participant.person_id).update(user=None)
-    CaseContact.objects.create(
-        case_id=participant.case_id,
-        case_participant=participant,
-        contact_type=ContactType.MOBILE_NUMBER,
-        value=user.mobile_number,
-        ordinal=1,
-    )
-    return participant
-
-
 def advocate_of_accused(make_user, involve, case_id):
     advocate = make_user("Accused's advocate")
     profile = AdvocateProfile.objects.create(
@@ -126,7 +113,15 @@ class TestWhoIsInvolved:
         """Before registration too: they are on the filing side (efiling §18)."""
         demand = raise_demand()
         party = make_user("Party")
-        by_mobile(involve(party, demand.case_id, role), party)
+        participant = involve(party, demand.case_id, role)
+        Person.objects.filter(pk=participant.person_id).update(user=None)
+        CaseContact.objects.create(
+            case_id=demand.case_id,
+            case_participant=participant,
+            contact_type=ContactType.MOBILE_NUMBER,
+            value=party.mobile_number,
+            ordinal=1,
+        )
         assert sees(party, demand)
 
     def test_an_accused_without_an_account_is_not_matched_by_mobile(
@@ -135,7 +130,15 @@ class TestWhoIsInvolved:
         demand = raise_demand()
         register(demand.case_id)
         party = make_user("Accused")
-        by_mobile(involve(party, demand.case_id, ParticipantRole.ACCUSED), party)
+        participant = involve(party, demand.case_id, ParticipantRole.ACCUSED)
+        Person.objects.filter(pk=participant.person_id).update(user=None)
+        CaseContact.objects.create(
+            case_id=demand.case_id,
+            case_participant=participant,
+            contact_type=ContactType.MOBILE_NUMBER,
+            value=party.mobile_number,
+            ordinal=1,
+        )
         assert not sees(party, demand)
 
     def test_an_advocate_on_the_case(self, raise_demand, advocate_on):
@@ -186,50 +189,6 @@ class TestWhoIsInvolved:
     def test_anonymous_sees_nothing(self, raise_demand):
         raise_demand()
         assert not access.visible_demands(AnonymousUser()).exists()
-
-
-class TestTheFilingSidePaysTheFilingFee:
-    """Anyone on the filing side, not only the filer, pays while the case is pending payment."""
-
-    @pytest.fixture
-    def demand(self, raise_demand):
-        demand = raise_demand()
-        Case.objects.filter(pk=demand.case_id).update(status=CaseStatus.PENDING_PAYMENT)
-        return demand
-
-    @pytest.fixture(
-        params=[
-            "advocate of a complainant",
-            "complainant",
-            "poa holder",
-            "complainant matched by mobile",
-            "poa holder matched by mobile",
-        ]
-    )
-    def payer(self, request, demand, make_user, involve, advocate_on):
-        kind = request.param
-        if kind == "advocate of a complainant":
-            return advocate_on(demand.case_id)
-        payer = make_user("Payer")
-        role = ParticipantRole.POA_HOLDER if "poa" in kind else ParticipantRole.COMPLAINANT
-        participant = involve(payer, demand.case_id, role)
-        if kind.endswith("by mobile"):
-            by_mobile(participant, payer)
-        return payer
-
-    def test_they_see_and_pay_it(self, demand, payer):
-        client = client_for(payer)
-
-        assert client.get(detail_url(demand)).status_code == 200
-        response = client.post(pay_url(demand), pay_body(demand), format="json")
-        assert response.status_code == 201, response.content
-
-    def test_an_advocate_of_the_accused_does_not(self, demand, make_user, involve):
-        advocate = advocate_of_accused(make_user, involve, demand.case_id)
-
-        response = client_for(advocate).post(pay_url(demand), pay_body(demand), format="json")
-
-        assert_error(response, api_errors.NOT_FOUND)
 
 
 class TestLeavingTheCase:

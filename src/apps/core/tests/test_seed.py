@@ -1201,7 +1201,7 @@ class TestPunjabHaryanaPoliceStations:
             "IN_CHANDIGARH_CHANDIGARH",
             "IN_HARYANA_PANCHKULA",
         }
-        assert stations.get(code="06000003").additional_attributes == {
+        assert stations.get(code="99000006").additional_attributes == {
             "address": None,
             "police_district": "PANCHKULA",
         }
