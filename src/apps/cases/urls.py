@@ -166,6 +166,11 @@ urlpatterns = [
         name="representation-detail",
     ),
     path(
+        "cases/<uuid:case_id>/representations/<uuid:representation_id>/sign/",
+        views.RepresentationSignView.as_view(),
+        name="representation-sign",
+    ),
+    path(
         "cases/<uuid:case_id>/poa-holders/",
         views.PoaHolderCreateView.as_view(),
         name="case-poa-holder-list",

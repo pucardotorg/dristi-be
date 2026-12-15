@@ -49,7 +49,15 @@ from .models import (
 )
 from .services.case_types import CaseType, DocumentType, EvidenceType
 from .services.contacts import contacts_of, first
-from .services.signing import signer_ids
+from .services.signing import (
+    PARTICIPANT,
+    SLOT_KINDS,
+    package_round,
+    policy_of,
+    recorded_signed,
+    signer_ids,
+)
+from .services.signing_rules import BLOCKS, COVERAGES
 
 
 class BlankAsNotGivenMixin:
@@ -930,6 +938,7 @@ class RepresentationSerializer(serializers.ModelSerializer):
             "advocate_name",
             "bar_registration_id",
             "client_participant_id",
+            "has_signed",
             "is_active",
             "from_date",
             "to_date",
@@ -1266,13 +1275,55 @@ class SignedSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
-class SignatorySerializer(serializers.Serializer):
-    """One required signer, as the complaint's signature block names them."""
+class AdvocateSignedSerializer(serializers.ModelSerializer):
+    """Response of POST /cases/{id}/representations/{id}/sign (spec 0044 #7.3).
 
-    case_participant_id = serializers.UUIDField(source="key")
+    ``signatory_id`` is the advocate's slot, ``covers`` the complainants their
+    signature covers; ``signed_at`` is the e-sign transaction's ``completed_at``.
+    """
+
+    representation_id = serializers.UUIDField(source="id", read_only=True)
+    signatory_id = serializers.UUIDField(read_only=True)
+    covers = serializers.ListField(child=serializers.UUIDField(), read_only=True)
+    signed_at = serializers.DateTimeField(read_only=True)
+
+    class Meta:
+        """Meta options."""
+
+        model = Representation
+        fields = [
+            "representation_id",
+            "advocate_id",
+            "signatory_id",
+            "covers",
+            "has_signed",
+            "signed_at",
+            "signature_document_id",
+        ]
+        read_only_fields = fields
+
+
+class SignatorySerializer(serializers.Serializer):
+    """One required signer, as the complaint's signature block names them (spec 0044 #8.1)."""
+
+    # The slot: a participant's id, or an advocate slot's key. Placeholders and
+    # the paper resend name a signatory by it.
+    signatory_id = serializers.UUIDField(source="key")
+    kind = serializers.ChoiceField(choices=SLOT_KINDS)
+    # Set for a complainant or PoA holder; null for an advocate.
+    case_participant_id = serializers.UUIDField(allow_null=True)
+    # An advocate slot: the advocate, the representations a signature is
+    # recorded on (``POST representations/{id}/sign/``), and the complainants
+    # it signs for. Null / empty for a participant.
+    advocate_id = serializers.UUIDField(allow_null=True)
+    representation_ids = serializers.ListField(child=serializers.UUIDField())
+    covers = serializers.ListField(child=serializers.UUIDField())
     name = serializers.CharField()
     label = serializers.CharField()
     has_signed = serializers.BooleanField()
+    # Whether this signature is still required. False once signed, and for an
+    # advocate whose complainants another advocate has covered (spec 0041 D11).
+    needed = serializers.BooleanField()
     # Whether the requesting user signs as this signatory: the rule that lets
     # them start the e-sign with this signatory's placeholder. Several rows
     # may be true, or none.
@@ -1286,7 +1337,10 @@ class SignatorySerializer(serializers.Serializer):
 class SignaturePlaceholderSerializer(serializers.Serializer):
     """Where one signer's signature goes: pass it to ``POST /esign/_esign/`` as is."""
 
-    case_participant_id = serializers.UUIDField()
+    signatory_id = serializers.UUIDField()
+    kind = serializers.ChoiceField(choices=SLOT_KINDS)
+    # Null for an advocate's box.
+    case_participant_id = serializers.UUIDField(allow_null=True)
     page = serializers.IntegerField()
     x = serializers.FloatField()
     y = serializers.FloatField()
@@ -1321,6 +1375,14 @@ class PhysicalUploadSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class SigningPolicySerializer(serializers.Serializer):
+    """The state's advocate signing policy for one round (spec 0044 #4.2)."""
+
+    advocate_signs = serializers.BooleanField()
+    coverage = serializers.ChoiceField(choices=COVERAGES)
+    block = serializers.ChoiceField(choices=BLOCKS)
+
+
 class ComplaintSigningPackageSerializer(serializers.ModelSerializer):
     """The complaint PDF every signer of this round signs, and where each signs.
 
@@ -1335,6 +1397,7 @@ class ComplaintSigningPackageSerializer(serializers.ModelSerializer):
     current_file_id = serializers.UUIDField(read_only=True)
     signing_option = serializers.CharField(source="case.signing_option", read_only=True)
     physical_upload = serializers.SerializerMethodField()
+    signing_policy = serializers.SerializerMethodField()
     signatories = serializers.SerializerMethodField()
     signature_placeholders = serializers.SerializerMethodField()
 
@@ -1353,6 +1416,7 @@ class ComplaintSigningPackageSerializer(serializers.ModelSerializer):
             "affidavit_page",
             "signing_option",
             "physical_upload",
+            "signing_policy",
             "signatories",
             "signature_placeholders",
             "created_at",
@@ -1360,15 +1424,12 @@ class ComplaintSigningPackageSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = fields
 
-    def _signed(self, package):
-        if not hasattr(self, "_signed_ids"):
-            self._signed_ids = {
-                str(pk)
-                for pk in CaseParticipant.objects.filter(
-                    case_id=package.case_id, has_signed=True
-                ).values_list("pk", flat=True)
-            }
-        return self._signed_ids
+    def _round(self, package):
+        """The round's slots and state, read once per package."""
+        if getattr(self, "_round_of", (None,))[0] != package.pk:
+            slots, _, state = package_round(package)
+            self._round_of = (package.pk, slots, state)
+        return self._round_of[1:]
 
     @extend_schema_field(SignatorySerializer(many=True))
     def get_signatories(self, package):
@@ -1377,21 +1438,35 @@ class ComplaintSigningPackageSerializer(serializers.ModelSerializer):
         ``is_me`` is worked out for the requesting user on every request, never
         stored with the package, which answers differently for each user.
         """
-        signed = self._signed(package)
+        slots, state = self._round(package)
+        recorded = recorded_signed(package, slots)
         request = self.context.get("request")
-        mine = signer_ids(package.case_id, request.user) if request else set()
+        mine = signer_ids(package.case_id, request.user, slots) if request else set()
         physical = package.case.signing_option == SigningOption.PHYSICAL
         confirmed = set(package.physical_confirmed)
         rows = [
             {
-                **row,
-                "has_signed": row["key"] in signed,
-                "is_me": row["key"] in mine,
-                "confirmed": row["key"] in confirmed if physical else None,
+                "key": slot.key,
+                "kind": slot.kind,
+                "case_participant_id": slot.key if slot.kind == PARTICIPANT else None,
+                "advocate_id": slot.advocate_id,
+                "representation_ids": list(slot.representation_ids),
+                "covers": list(slot.covers),
+                "name": slot.name,
+                "label": slot.label,
+                "has_signed": slot.key in recorded,
+                "needed": slot.key in state.needed,
+                "is_me": str(slot.key) in mine,
+                "confirmed": str(slot.key) in confirmed if physical else None,
             }
-            for row in package.signatories
+            for slot in slots
         ]
         return SignatorySerializer(rows, many=True).data
+
+    @extend_schema_field(SigningPolicySerializer)
+    def get_signing_policy(self, package):
+        """The state's advocate signing policy, frozen for this round (spec 0044 #4.4)."""
+        return SigningPolicySerializer(policy_of(package).as_dict()).data
 
     @extend_schema_field(PhysicalUploadSerializer(allow_null=True))
     def get_physical_upload(self, package):
@@ -1405,7 +1480,11 @@ class ComplaintSigningPackageSerializer(serializers.ModelSerializer):
         """One box per signer, on the page the signature block printed it."""
         rows = [
             {
-                "case_participant_id": row["key"],
+                "signatory_id": row["key"],
+                "kind": row.get("kind", PARTICIPANT),
+                "case_participant_id": row["key"]
+                if row.get("kind", PARTICIPANT) == PARTICIPANT
+                else None,
                 **package.placeholders[row["key"]],
                 "signer_name": row["name"],
                 "reason": row["label"],
@@ -1608,11 +1687,29 @@ class PhysicalSignCodeSerializer(serializers.Serializer):
 class PhysicalSignResendSerializer(serializers.Serializer):
     """Body of POST /cases/{id}/physical-sign/resend: which signatory the filing side resends to.
 
-    The ``case_participant_id`` of a row of the signing package's ``signatories``,
-    as the eSign screen uses it.
+    The ``signatory_id`` of a row of the signing package's ``signatories`` (an
+    advocate's too, spec 0044 #9), or, as before, a participant row's
+    ``case_participant_id``: exactly one of them.
     """
 
-    case_participant_id = serializers.UUIDField()
+    signatory_id = serializers.UUIDField(required=False)
+    case_participant_id = serializers.UUIDField(required=False)
+
+    def validate(self, attrs):
+        """Name the signatory once, by either field."""
+        given = [name for name in ("signatory_id", "case_participant_id") if name in attrs]
+        if not given:
+            raise api_errors.REQUIRED.validation_error(
+                {"case_participant_id": [api_errors.REQUIRED.message]}
+            )
+        if len(given) > 1:
+            raise api_errors.INVALID.validation_error(
+                {"signatory_id": ["Send signatory_id or case_participant_id, not both."]}
+            )
+        # Errors about the signatory go on the field the client sent.
+        attrs["field"] = given[0]
+        attrs["signatory_id"] = attrs[given[0]]
+        return attrs
 
 
 class PhysicalSignConfirmSerializer(PhysicalSignCodeSerializer):

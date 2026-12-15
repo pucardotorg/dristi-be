@@ -30,6 +30,7 @@ from apps.api.errors import BusinessError
 from apps.esign.constants import ACTIVE_STATUSES, EntityType
 from apps.esign.models import ESignTransaction
 from apps.pdf.services.documents import delete_documents, store_document, tags_for
+from apps.users.models import AdvocateProfile
 from apps.users.services.otp import (
     Purpose,
     ResendTooSoonError,
@@ -46,13 +47,15 @@ from ..models import (
     CaseParticipant,
     CaseStatus,
     ContactType,
+    Representation,
     SigningOption,
     SigningPackageStatus,
 )
 from . import sign_tasks
 from .complaint_pdf import TEMPLATE_KEY, open_package
-from .filing import enter_payment
+from .filing import clear_signed, enter_payment
 from .services import clear_preview_cache, lock_case, touch
+from .signing import ADVOCATE, PARTICIPANT, policy_of, round_state, signed_keys, slots_of
 
 logger = logging.getLogger(__name__)
 
@@ -136,7 +139,10 @@ def switch_to_physical(case_id, user):
             status__in=ACTIVE_STATUSES,
         ).exists():
             raise BusinessError(errors.SIGNING_IN_PROGRESS)
-        if CaseParticipant.objects.filter(case=case, has_signed=True).exists():
+        if (
+            CaseParticipant.objects.filter(case=case, has_signed=True).exists()
+            or Representation.objects.filter(case=case, has_signed=True).exists()
+        ):
             raise BusinessError(
                 errors.WRONG_SIGNING_OPTION,
                 "Someone has already signed digitally; return the case to draft to switch.",
@@ -184,9 +190,7 @@ def upload_signed_copy(case_id, user, upload, reason, reason_note=""):
             package.physical_confirmed = []
             package.updated_by = user
             package.save()
-            CaseParticipant.objects.filter(case=case, has_signed=True).update(
-                has_signed=False, updated_at=timezone.now()
-            )
+            clear_signed(case, keep_documents=True)
             touch(case, user)
             signers = list(package.signatories)
             # Robust: a failure after the commit is logged, never raised into
@@ -211,11 +215,12 @@ def send_code(case_id, case_participant_id):
     case, package, row = _signatory(case_id, case_participant_id)
     if case_participant_id in package.physical_confirmed:
         raise BusinessError(errors.ALREADY_CONFIRMED)
+    _refuse_not_needed(package, case_participant_id)
     _send_code(case, row, scope=_code_scope(case, package.current_file_id))
     return package
 
 
-def resend_code(case_id, user, case_participant_id):
+def resend_code(case_id, user, case_participant_id, field="case_participant_id"):
     """Send one signatory their confirmation SMS again, at the filing side's request.
 
     For a signatory who has no link to ask from (``send_code``): the first SMS
@@ -228,10 +233,11 @@ def resend_code(case_id, user, case_participant_id):
     and the filer is told so rather than that it was.
     """
     require_case_editor(case_id, user, editable=False)
-    case, package, row = _signatory(case_id, case_participant_id, field="case_participant_id")
+    case, package, row = _signatory(case_id, case_participant_id, field=field)
     if case_participant_id in package.physical_confirmed:
         raise BusinessError(errors.ALREADY_CONFIRMED)
-    mobile = _mobile_of(case_participant_id)
+    _refuse_not_needed(package, case_participant_id)
+    mobile = _mobile_of(row)
     if not mobile:
         raise BusinessError(errors.SIGNATORY_HAS_NO_MOBILE)
     _send_code(case, row, mobile, scope=_code_scope(case, package.current_file_id))
@@ -256,12 +262,13 @@ def confirm(case_id, case_participant_id, otp):
     the same person signing in two roles, or a PoA holder sharing a
     co-complainant's number (LIT-3), holds one code for all of them.
     """
-    case, package, _ = _signatory(case_id, case_participant_id)
+    case, package, row = _signatory(case_id, case_participant_id)
     if case_participant_id in package.physical_confirmed:
         raise BusinessError(errors.ALREADY_CONFIRMED)
+    _refuse_not_needed(package, case_participant_id)
     uploaded_at = package.physical_uploaded_at
     scope = _code_scope(case, package.current_file_id)
-    mobile = _mobile_of(case_participant_id)
+    mobile = _mobile_of(row)
     if not mobile or not verify_and_consume_otp(
         mobile, otp, Purpose.CASE_SIGN_CONFIRM, scope=scope
     ):
@@ -280,22 +287,30 @@ def confirm(case_id, case_participant_id, otp):
             raise errors.SIGN_CONFIRMATION_INVALID.validation_error(
                 {"otp": [errors.SIGN_CONFIRMATION_INVALID.message]}
             )
+        mobiles = {row["key"]: _mobile_of(row) for row in package.signatories}
         confirmed = [
             row["key"]
             for row in package.signatories
-            if row["key"] == case_participant_id or _mobile_of(row["key"]) == mobile
+            if row["key"] == case_participant_id or mobiles[row["key"]] == mobile
         ]
         package.physical_confirmed = [
             *package.physical_confirmed,
             *(key for key in confirmed if key not in package.physical_confirmed),
         ]
-        required = {row["key"] for row in package.signatories}
-        if required <= set(package.physical_confirmed):
-            CaseParticipant.objects.filter(pk__in=required).update(
-                has_signed=True,
-                signature_document_id=package.current_file_id,
-                updated_at=timezone.now(),
-            )
+        slots = slots_of(package)
+        state = round_state(slots, policy_of(package), signed_keys(package, slots))
+        if state.complete:
+            # Every signatory who confirmed counts as signed on the uploaded
+            # copy; an advocate slot made redundant by another's confirmation
+            # signed nothing (spec 0044 #9).
+            now = timezone.now()
+            signed = [slot for slot in slots if slot.key in state.signed]
+            CaseParticipant.objects.filter(
+                pk__in=[slot.key for slot in signed if slot.kind == PARTICIPANT]
+            ).update(has_signed=True, signature_document_id=package.current_file_id, updated_at=now)
+            Representation.objects.filter(
+                pk__in=[r for slot in signed for r in slot.representation_ids]
+            ).update(has_signed=True, signature_document_id=package.current_file_id, updated_at=now)
             package.status = SigningPackageStatus.COMPLETE
         package.save(update_fields=["physical_confirmed", "status", "updated_at"])
         if package.status == SigningPackageStatus.COMPLETE:
@@ -329,15 +344,34 @@ def _signatory(case_id, case_participant_id, field="token"):
     return case, package, row
 
 
-def _mobile_of(case_participant_id):
-    """The signatory's primary mobile number on the case: where codes go (SIG-05)."""
+def _mobile_of(row):
+    """Where a signatory's codes go (SIG-05): a signatory row of the package.
+
+    A participant's primary mobile number on the case; an advocate's, their own
+    account's number (spec 0044 #9): an advocate is matched by account, never
+    by a number entered on the case.
+    """
+    if row.get("kind", PARTICIPANT) == ADVOCATE:
+        return (
+            AdvocateProfile.objects.filter(pk=row.get("advocate_id"))
+            .values_list("user__mobile_number", flat=True)
+            .first()
+        )
     return (
         CaseContact.objects.active()
-        .filter(case_participant_id=case_participant_id, contact_type=ContactType.MOBILE_NUMBER)
+        .filter(case_participant_id=row["key"], contact_type=ContactType.MOBILE_NUMBER)
         .order_by("ordinal")
         .values_list("value", flat=True)
         .first()
     )
+
+
+def _refuse_not_needed(package, key):
+    """Refuse a code or confirmation for an advocate slot another advocate covered (E07054)."""
+    slots = slots_of(package)
+    state = round_state(slots, policy_of(package), signed_keys(package, slots))
+    if any(str(k) == key for k in state.not_needed):
+        raise BusinessError(errors.ADVOCATE_SIGNATURE_NOT_NEEDED)
 
 
 def _send_codes(case, signers, file_id, previous_file_id=None):
@@ -349,7 +383,7 @@ def _send_codes(case, signers, file_id, previous_file_id=None):
     """
     by_number = {}
     for row in signers:
-        mobile = _mobile_of(row["key"])
+        mobile = _mobile_of(row)
         if not mobile:
             logger.warning(
                 "event=PHYSICAL_SIGN_CODE_NOT_SENT case=%s participant=%s reason=no_mobile",
@@ -378,7 +412,7 @@ def _send_codes(case, signers, file_id, previous_file_id=None):
 
 
 def _send_code(case, row, mobile=None, *, scope):
-    mobile = mobile or _mobile_of(row["key"])
+    mobile = mobile or _mobile_of(row)
     if not mobile:
         return
     link = settings.FRONTEND_URL.rstrip("/") + CONFIRM_PATH.format(

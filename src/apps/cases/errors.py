@@ -30,10 +30,10 @@ INVALID_STATUS_TRANSITION = define(
 )
 # Reported once per missing item, each on the part of the filing it concerns.
 FILING_INCOMPLETE = define("E07005", "The filing is incomplete.")
-SIGNATURES_PENDING = define("E07006", "Every complainant and POA holder must sign first.")
+SIGNATURES_PENDING = define("E07006", "Every required signatory must sign first.")
 
 # Signing (spec 0021 §8)
-ALREADY_SIGNED = define("E07007", "This participant has already signed.", status=409)
+ALREADY_SIGNED = define("E07007", "This signatory has already signed.", status=409)
 NOT_A_SIGNER = define("E07008", "Only complainants and POA holders sign the filing.")
 SIGNATURE_NOT_FOUND = define(
     "E07009", "This document is not an e-signed copy of this case's filing."
@@ -152,6 +152,20 @@ ALREADY_CONFIRMED = define("E07047", "This signatory has already confirmed.", st
 # A resend for a signatory with no mobile number on the case: nothing can be sent.
 SIGNATORY_HAS_NO_MOBILE = define(
     "E07050", "This signatory has no mobile number on the case to send the code to.", status=409
+)
+
+# Advocate signing (spec 0044, efiling SIG-03, DOC-02).
+# The state's ADVOCATE_SIGNING business rule is missing, inactive or broken:
+# who must sign cannot be decided, so the case does not enter signing.
+ADVOCATE_SIGNING_RULE_UNAVAILABLE = define(
+    "E07052", "Who must sign cannot be worked out right now; try again later.", status=503
+)
+# The representation's advocate has no signature block this round.
+NOT_A_SIGNING_ADVOCATE = define("E07053", "This advocate does not sign this filing.")
+# The complainants this advocate signs for are already covered by another
+# advocate's signature (spec 0041 D11, spec 0044 #6).
+ADVOCATE_SIGNATURE_NOT_NEEDED = define(
+    "E07054", "Another advocate has already signed for these complainants.", status=409
 )
 
 # Reading a case document's file (spec 0021 §3.2).

@@ -80,9 +80,11 @@ def fee_rules(db):
 
     A test of another state calls ``fees_factories.seed_fee_rules`` itself.
     """
-    from .fees_factories import seed_fee_rules
+    from .fees_factories import seed_fee_rules, seed_signing_rule
 
     seed_fee_rules("kerala")
+    # And who signs: Kerala's advocate signing rule (spec 0044 #4).
+    seed_signing_rule("kerala")
 
 
 @pytest.fixture(autouse=True)

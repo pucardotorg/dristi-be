@@ -352,6 +352,8 @@ SPECTACULAR_SETTINGS = {
         # A witness's side and the side of a hearing's party share these two values.
         "PartySideEnum": "apps.cases.models.WitnessSide",
         "ReasonCodeEnum": "apps.scrutiny.enums.DocumentIssue",
+        # A signing slot's kind (spec 0044 #8.1); other serializers have a `kind` too.
+        "SigningSlotKindEnum": "apps.cases.services.signing.SLOT_KINDS",
         # A flag response's `kind` and a flag's direct `answers` share these values.
         "FlagResponseKindEnum": "apps.scrutiny.enums.ResponseKind",
         "ModeEnum": [("MARKED", "MARKED"), ("ALL", "ALL")],

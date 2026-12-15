@@ -127,8 +127,9 @@ class RepresentationAdmin(AuditUserAdminMixin, SimpleHistoryAdmin):
         "is_active",
         "from_date",
         "to_date",
+        "has_signed",
     )
-    list_filter = ("is_active",)
+    list_filter = ("is_active", "has_signed")
     search_fields = (
         "case__id",
         "case__filing_number",

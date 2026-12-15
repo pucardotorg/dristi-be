@@ -230,6 +230,30 @@ python manage.py seed data/seed/punjab_haryana/applications/  # Punjab & Haryana
 Every value is provisional in the PRD (`Q-5`, `Q-13`, `Q-15`). Seeding is
 insert-only: change a value in admin afterwards.
 
+## Advocate signing, one state per deployment
+
+Who signs the complaint besides the complainants (efiling `SIG-03`, `DOC-02`;
+spec 0044 #4) is the business rule `ADVOCATE_SIGNING`, read by
+`apps.cases.services.signing_rules`. Each state seeds its own, under the same
+code everywhere:
+
+```sh
+python manage.py seed data/seed/kerala/signing/          # Kerala
+python manage.py seed data/seed/gujarat/signing/         # Gujarat
+python manage.py seed data/seed/punjab_haryana/signing/  # Punjab & Haryana
+```
+
+The rule returns `advocate_signs`, `coverage` (`ONE_PER_LITIGANT`: any one of
+a complainant's advocates covers them; `EVERY_ADVOCATE`; `ONE_PER_CASE`) and
+`block` (`PER_ADVOCATE`: one signature block per advocate; `PER_REPRESENTATION`:
+one per advocate and complainant). All three states seed `true`,
+`ONE_PER_LITIGANT`, `PER_ADVOCATE`, as `SIG-03` reads. Each signing round
+freezes the policy with its signatories, so an edit applies from the next
+round. `core/` seeds no rule: until a deployment has one, every submission
+for signing is refused (`503 E07052`), and `manage.py check --database` warns
+(`cases.W003`), or errors (`cases.E003`) for a rule that breaks its contract.
+Seeding is insert-only: change the rule in admin (dry run first).
+
 ## Filing fees, one state per deployment
 
 Each state is its own deployment, and each seeds **only its own** filing fee

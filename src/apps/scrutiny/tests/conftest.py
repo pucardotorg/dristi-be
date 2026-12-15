@@ -17,6 +17,18 @@ from .factories import (
 )
 
 
+@pytest.fixture(autouse=True)
+def advocate_signing_rule(db):
+    """Load a state's advocate signing rule: a correction returns the case to signing.
+
+    Who signs is the state's rule (spec 0044 #4), and ``return_to_signing``
+    refuses without one, as every deployment seeds it from its own folder.
+    """
+    from apps.cases.tests.fees_factories import seed_signing_rule
+
+    seed_signing_rule("kerala")
+
+
 @pytest.fixture
 def officer(establishment):
     """A Scrutiny officer at the establishment."""
