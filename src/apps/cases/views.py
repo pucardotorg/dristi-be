@@ -48,6 +48,7 @@ from .models import (
 from .serializers import (
     AdvocateCreatedSerializer,
     AdvocateCreateSerializer,
+    AdvocateSignedSerializer,
     CaseAffidavitReadSerializer,
     CaseAffidavitSerializer,
     CaseDocumentReplaceSerializer,
@@ -1212,6 +1213,48 @@ class ParticipantSignView(APIView):
         return Response(SignedSerializer(participant).data)
 
 
+@extend_schema(tags=TAGS)
+class RepresentationSignView(APIView):
+    """POST /cases/{case_id}/representations/{representation_id}/sign — record an advocate's signature.
+
+    The advocate e-signs their own slot (``POST /esign/_esign/`` with their
+    placeholder), then records the signed copy here (spec 0044 #7.3, efiling
+    ``SIG-03``). Any representation of the slot may be named. The filing side
+    may record it; only the advocate's own e-sign is accepted.
+    """
+
+    @extend_schema(
+        tags=TAGS,
+        request=SignatureSerializer,
+        responses={
+            200: AdvocateSignedSerializer,
+            **error_responses(
+                errors.NOT_A_SIGNING_ADVOCATE.example(field="representation_id"),
+                errors.ADVOCATE_SIGNATURE_NOT_NEEDED,
+                errors.SIGNATURE_NOT_FOUND.example(field="signature_document_id"),
+                errors.SIGNATURE_ALREADY_USED.example(field="signature_document_id"),
+                errors.SIGNED_BY_SOMEONE_ELSE.example(field="signature_document_id"),
+                errors.SIGNED_BEFORE_SUBMISSION.example(field="signature_document_id"),
+                errors.SIGNED_OLDER_VERSION.example(field="signature_document_id"),
+                errors.INVALID_STATUS_TRANSITION,
+                errors.ALREADY_SIGNED,
+                errors.WRONG_SIGNING_OPTION,
+            ),
+        },
+    )
+    def post(self, request, case_id, representation_id):
+        """Record the advocate's e-signature on the filing."""
+        serializer = SignatureSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        representation = filing.record_advocate_signature(
+            case_id,
+            representation_id,
+            request.user,
+            serializer.validated_data["signature_document_id"],
+        )
+        return Response(AdvocateSignedSerializer(representation).data)
+
+
 # The complaint PDF: preview, the copy to sign, and back to draft (efiling.md §16, §18)
 
 # What any complaint render can fail with.
@@ -1459,9 +1502,10 @@ class PhysicalSignResendView(APIView):
         responses={
             202: None,
             **error_responses(
-                errors.SIGN_CONFIRMATION_INVALID.example(field="case_participant_id"),
+                errors.SIGN_CONFIRMATION_INVALID.example(field="signatory_id"),
                 errors.SIGNED_COPY_NOT_UPLOADED,
                 errors.ALREADY_CONFIRMED,
+                errors.ADVOCATE_SIGNATURE_NOT_NEEDED,
                 errors.SIGNATORY_HAS_NO_MOBILE,
                 errors.WRONG_SIGNING_OPTION,
                 errors.INVALID_STATUS_TRANSITION,
@@ -1478,7 +1522,10 @@ class PhysicalSignResendView(APIView):
         serializer.is_valid(raise_exception=True)
         try:
             physical_sign.resend_code(
-                case_id, request.user, str(serializer.validated_data["case_participant_id"])
+                case_id,
+                request.user,
+                str(serializer.validated_data["signatory_id"]),
+                field=serializer.validated_data["field"],
             )
         except ResendTooSoonError as exc:
             raise OTPResendThrottled(wait=exc.retry_after) from exc

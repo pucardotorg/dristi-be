@@ -2,7 +2,8 @@
 
 ## Status
 
-Proposed
+Implemented (branch `feat/0044-advocate-sign`, on PR #468). Where the build
+settled a detail the plan left open, #19 records it.
 
 ## References
 
@@ -712,3 +713,33 @@ Assert codes and fields, not messages (AGENTS.md). Run once on PostgreSQL
 ## Related specs
 
 0015, 0016, 0019, 0020, 0021, 0025, 0038, 0040, 0041.
+
+## 19. Implementation notes
+
+What the build settled, in the order a reviewer meets it:
+
+- **Labels follow `ADV-2`**: `Advocate for Complainant 1, Complainant 2`
+  (efiling §16.4, §16.8), not the shortened `Complainant 1, 2` used in #5.
+- **Failing closed** (#4.5): `submit-for-signing` and a correction's
+  `return_to_signing` evaluate the rule before the case moves, so a missing or
+  broken rule leaves the case where it was (`503 E07052`). The completeness
+  check never fails on the rule. A **preview** of a draft shows no advocate
+  block while the rule cannot be read; the copy to sign always reads it.
+- **Advocate Sign tasks open at submit** with the participants', under the
+  rule as it stands, and `reconcile_sign_tasks` aligns them to the frozen
+  package when it is built (it now also skips slots already signed or no
+  longer needed).
+- **Physical signing** keeps the link token as the slot key (old participant
+  links keep working) and `physical-sign/resend` accepts `signatory_id` or the
+  old `case_participant_id`; its errors stay on the field sent. A not-needed
+  advocate gets `409 E07054` on send-otp, resend and confirm.
+- **`signatures_total` before the package is built** counts participant slots
+  only: the rule is not evaluated per listed case. Once the package exists it
+  counts every signed or still-needed slot (#6).
+- **`E07006` field**: advocate slots report on `signatories.<slot key>`;
+  participant slots keep `participants.<id>`.
+- **Swagger**: the slot kind enum is pinned as `SigningSlotKindEnum`.
+- **Tests**: Kerala's rule is seeded for every cases test (`conftest.fee_rules`)
+  and every scrutiny test (`advocate_signing_rule`), as each deployment seeds
+  its own folder. `open_signing_package` freezes the policy and reconciles the
+  tasks as the real build does.

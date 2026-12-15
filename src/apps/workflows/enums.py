@@ -51,6 +51,8 @@ class ReferenceType(models.TextChoices):
 
     CASE_PARTICIPANT = "CASE_PARTICIPANT", "Case participant"
     ADVOCATE = "ADVOCATE", "Advocate"
+    # An advocate's signing slot for one complainant (spec 0044 #10).
+    REPRESENTATION = "REPRESENTATION", "Representation"
     FILING_DEMAND = "FILING_DEMAND", "Filing demand"
 
 
