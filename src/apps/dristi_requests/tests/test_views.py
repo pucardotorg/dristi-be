@@ -530,7 +530,8 @@ class TestResubmitAndCancelAPI:
             format="json",
         )
 
-        assert response.status_code == 400
+        # Skipped, so out of the approver's queue: it no longer exists to them.
+        assert response.status_code == 404
 
     def test_cannot_cancel_approved_request(
         self, auth_client, simple_type, requester, approver_one

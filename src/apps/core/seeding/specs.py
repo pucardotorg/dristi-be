@@ -173,7 +173,15 @@ register(
     SeedSpec(
         model_label="dristi_requests.RequestType",
         key=("code",),
-        fields=("code", "name", "description", "schema", "min_documents", "is_active"),
+        fields=(
+            "code",
+            "name",
+            "description",
+            "schema",
+            "min_documents",
+            "api_submittable",
+            "is_active",
+        ),
         order=30,
     )
 )

@@ -10,6 +10,11 @@
 #
 # The user must already exist; an unknown number skips the row. A requester is
 # never their own approver, so register advocates / clerks with another number.
+#
+# Then sign in as that user and accept the current terms
+# (POST /api/v1/users/me/terms/ with {"terms_accepted": true}): approvers pass
+# the default API gates (spec 0010 RQ-1), and createsuperuser records no
+# terms, so the approval queue is refused (E01007) until it does.
 
 [seed]
 model = "users.User_groups"

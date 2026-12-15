@@ -10,8 +10,9 @@ import pytest
 from django.core.exceptions import ValidationError
 from django.urls import reverse
 
+from apps.api.errors import BusinessError
 from apps.dristi_requests import court_actions, services
-from apps.dristi_requests.exceptions import ApprovalRoutingError, CourtActionRequiredError
+from apps.dristi_requests.exceptions import ApprovalRoutingError
 from apps.dristi_requests.models import ApprovalStep, Request, RequestApproval, RequestType
 from apps.dristi_requests.tests.court import (
     make_registration_approver,
@@ -39,12 +40,13 @@ REJECT = court_actions.REJECT_REGISTRATION
 
 @pytest.fixture
 def court_type(db):
-    """A request type whose only step is decided by the registration actions."""
+    """An open request type whose only step is decided by the registration actions."""
     request_type = RequestType.objects.create(
         code="COURT_DECIDED",
         name="Court decided request",
         schema={"type": "object", "properties": {"reason": {"type": "string"}}},
         min_documents=0,
+        api_submittable=True,
     )
     ApprovalStep.objects.create(request_type=request_type, order=0, court_action=APPROVE.code)
     return request_type
@@ -259,8 +261,8 @@ def test_submission_is_refused_when_the_rule_names_no_active_court(
     assert not Request.objects.exists()
 
 
-def test_a_step_names_a_decision_action_and_no_group(court_type):
-    """``ApprovalStep.clean`` refuses an unknown action, and a group beside an action."""
+def test_a_step_names_a_decision_action_and_no_group(court_type, approver):
+    """``ApprovalStep.clean`` refuses an unknown action, and clears a group beside an action."""
     step = court_type.approval_steps.get()
     step.full_clean()
 
@@ -270,8 +272,51 @@ def test_a_step_names_a_decision_action_and_no_group(court_type):
 
     step.court_action = APPROVE.code
     step.approver_role = "BAR_ID_APPROVER"
-    with pytest.raises(ValidationError, match="no approver role or group"):
-        step.full_clean()
+    step.full_clean()
+    assert step.approver_role == ""
+    assert step.approver_group is None
+
+
+def test_a_step_switches_to_a_court_action_only_once_someone_holds_it(establishment):
+    """RQ-3: the admin cannot move a group step to an action no employee holds."""
+    from django.contrib.auth.models import Group
+
+    from apps.dristi_requests.admin import ApprovalStepForm
+
+    group = Group.objects.create(name="SWITCH_APPROVERS")
+    request_type = RequestType.objects.create(code="SWITCHED", name="Switched")
+    step = ApprovalStep.objects.create(
+        request_type=request_type, order=0, approver_role=group.name, approver_group=group
+    )
+
+    def switch(**changes):
+        data = {
+            "request_type": request_type.pk,
+            "order": step.order,
+            "approver_role": step.approver_role,
+            "approver_group": step.approver_group_id or "",
+            "court_action": step.court_action,
+            "condition": "{}",
+            **changes,
+        }
+        return ApprovalStepForm(data=data, instance=step)
+
+    refused = switch(court_action=APPROVE.code)
+    assert not refused.is_valid()
+    assert "No active employee holds" in str(refused.errors["court_action"])
+
+    make_registration_approver(establishment=establishment)
+    form = switch(court_action=APPROVE.code)
+    assert form.is_valid(), form.errors
+    form.save()
+    step.refresh_from_db()
+    assert step.court_action == APPROVE.code
+    assert step.approver_group is None
+    assert step.approver_role == ""
+
+    # Editing a step already on the action is not blocked when its holders leave.
+    RoleAssignment.objects.update(is_active=False)
+    assert switch(condition='{"field": "data.reason", "op": "exists"}').is_valid()
 
 
 def test_seeded_registrations_are_decided_by_the_court_action():
@@ -388,10 +433,15 @@ def test_an_account_that_stops_being_an_employees_loses_it(
     auth_client, requester, approver, court_type
 ):
     """Court access needs an employee's account (spec 0042 #6)."""
+    from django.conf import settings
+
     from apps.users.models import User
 
     _, approval = submitted(auth_client, requester, court_type)
-    User.objects.filter(pk=approver.pk).update(is_employee=False)
+    # On the current terms, so the default gates let the citizen account through.
+    User.objects.filter(pk=approver.pk).update(
+        is_employee=False, terms_version_accepted=settings.CURRENT_TERMS_VERSION
+    )
     approver.refresh_from_db()
 
     assert queue(auth_client(approver)) == []
@@ -425,9 +475,16 @@ def test_requests_go_to_the_court_the_routing_rule_names(
 
 @pytest.mark.scenario("REQ-COURT-17")
 def test_a_holder_never_sees_their_own_request(auth_client, approver, establishment, court_type):
-    """A holder who raises a request is left out of its pool; another holder decides it."""
+    """A holder whose request is raised in-process is left out of its pool; another decides it.
+
+    Court accounts raise nothing through the API (``E02010``); a module may
+    still raise one for them in-process, as ``apps.users`` does registrations.
+    """
     other = make_registration_approver(establishment=establishment)
-    _, approval = submitted(auth_client, approver, court_type)
+    request = services.create_request(
+        request_type=court_type, requester=approver, data={"reason": "Please"}
+    )
+    approval = request.current_approval
 
     assert queue(auth_client(approver)) == []
     assert decide(auth_client(approver), approval.pk, "approved").status_code == 404
@@ -448,5 +505,6 @@ def test_an_unknown_court_action_fails_cleanly(
     refused = submit(auth_client(make_user("late@example.com")), court_type, {"reason": "x"})
     assert refused.status_code == 409
     assert error_codes(refused) == {None: ["E02003"]}
-    with pytest.raises(CourtActionRequiredError):
+    with pytest.raises(BusinessError) as refused_decision:
         services.decide(RequestApproval.objects.get(pk=approval.pk), "approved", approver)
+    assert refused_decision.value.error.code == "E02009"

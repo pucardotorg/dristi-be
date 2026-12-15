@@ -53,6 +53,10 @@ A Django-based API project template using:
    ```bash
    docker compose --env-file .env -f docker/docker-compose.yml exec web python manage.py seed /data/seed/local/
    ```
+   Then sign in as the superuser and accept the current terms
+   (`POST /api/v1/users/me/terms/` with `{"terms_accepted": true}`):
+   approvers pass the same API gates as everyone, and `createsuperuser`
+   records no terms, so its approval queue is refused (`E01007`) until it does.
    A requester is never their own approver, so register with a different mobile number.
 
 4. **Access the application:**

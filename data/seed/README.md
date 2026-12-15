@@ -112,7 +112,13 @@ seeded instead of shipped as data migrations:
 - `core/cms/` — the default page categories and placeholder pages.
 - `core/dristi_requests/` — the request types (lawyer bar update, advocate and
   clerk registration) and their approval steps. Registrations are decided by a
-  court action, the bar update by the `BAR_ID_APPROVER` group.
+  court action, the bar update by the `BAR_ID_APPROVER` group. Only
+  `LAWYER_BAR_UPDATE` is `api_submittable` (users raise it through
+  `POST /dristi-requests/`); `apps.users` raises the registrations. Seeding
+  never updates a row, so on a database migrated before
+  `RequestType.api_submittable` existed, tick it on `LAWYER_BAR_UPDATE` in
+  admin (Request types) after migrating, or that type is refused with
+  `E02010` (spec 0010 Access, RQ-4).
 - `core/hearings/hearing_purposes.toml` — the hearing purposes.
 - `core/applications/` — the application types offered in every state (spec
   0033 #3.1). Types offered in only some states, and each state's numbers, fee
@@ -271,12 +277,20 @@ establishment or one of its courtrooms (see *Court levels, roles and
 assignments* below). Each state's `court_role_actions.toml` gives them to the
 title its PRD names: `SCRUTINY_OFFICER` in Gujarat, `AHLMAD` in Punjab &
 Haryana. Kerala names no holder yet, so a stack seeded with Kerala's roles (as
-below) gives the two actions to a role in admin first. A request is refused (`E02003`) while the `ROUTING` rule names no
-active court establishment, or no one there is allowed the actions.
+below) gives the two actions to a role in admin first. While the `ROUTING` rule
+names no active court establishment, or no one there other than the registrant
+holds `requests.approve_registration`, a registration is not refused: it waits
+unrouted, in nobody's queue, and the `route_unrouted_requests` schedule (every
+15 minutes) opens its step once someone does (spec 0010 RQ-7).
+`manage.py check --database default` warns about it (`dristi_requests.W001`).
 
 Seeding is insert-only: on an environment seeded before this change, edit the
 two steps in admin (Approval steps): set `court_action` to
-`requests.approve_registration` and clear the approver role and group.
+`requests.approve_registration`; the approver role and group are cleared on
+save. The admin refuses the change until an employee holds the action at the
+establishment. Approvals already pending stay with the group member they were
+assigned to, who still decides them; only approvals opened afterwards go to the
+court action.
 
 ## Bar-ID approvers (local / test)
 
@@ -289,6 +303,11 @@ adds the user with mobile number `+919999999999`:
 python manage.py createsuperuser        # mobile number +919999999999
 python manage.py seed data/seed/local/
 ```
+
+Approvers pass the default API gates like everyone else (spec 0010 RQ-1), and
+`createsuperuser` records no terms acceptance. So sign in as the superuser
+once and accept the current terms (`POST /api/v1/users/me/terms/` with
+`{"terms_accepted": true}`), or its approval queue is refused with `E01007`.
 
 The file seeds `users.User_groups` (a user-group membership). Users are matched
 by `mobile_number` and groups by `name`, and both must already exist; an unknown
