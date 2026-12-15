@@ -23,6 +23,12 @@ def seed_fee_rules(state="kerala"):
     call_command("seed", str(SEED / state / "payments"), "--strict", stdout=StringIO())
 
 
+def seed_signing_rule(state="kerala"):
+    """Load ``state``'s advocate signing rule, replacing any loaded before (spec 0044 #4)."""
+    BusinessRule.objects.filter(code="ADVOCATE_SIGNING").delete()
+    call_command("seed", str(SEED / state / "signing"), "--strict", stdout=StringIO())
+
+
 def pay_demand(demand_id, user):
     """Pay every unpaid item of the demand, as a confirmed provider callback would.
 
