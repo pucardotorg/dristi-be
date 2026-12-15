@@ -70,3 +70,30 @@ def test_key_never_in_exception_text():
     except crypto.SBIePayCryptoError as exc:
         assert "anotherwrongkey" not in str(exc)
         assert TEST_KEY.decode() not in str(exc)
+
+
+@pytest.mark.skip(reason="Q-1: awaiting SBI kit vectors")
+def test_kit_published_vectors():
+    """Known-answer test against the SBI integration kit (spec 0043 #7.1, #17, Q-1).
+
+    The tests above only prove our code round-trips its *own* output. The kit's
+    checksum input, padding and key encoding are still assumptions, and if any is
+    wrong every redirect fails at SBI. This placeholder keeps the gap visible:
+    before enabling ``sbiepay`` in any environment, fill in the kit's published
+    sample and un-skip. The kit sample shows::
+
+        plainText     = "hello"
+        encrptionKey  = "KHohdmJKjnAQ4NahuaoQBw=="   # text format, AES-192
+        checksumType  = "SHA256"
+
+    but prints no expected ciphertext, so the known-answer value must be captured
+    from a run of the kit (or supplied by SBI) during onboarding:
+
+        KIT_KEY        = "KHohdmJKjnAQ4NahuaoQBw=="
+        KIT_PLAINTEXT  = "hello"
+        KIT_CIPHERTEXT = "<base64 from the SBI kit>"
+
+        assert crypto.decrypt(KIT_CIPHERTEXT, KIT_KEY.encode("utf-8")) == KIT_PLAINTEXT
+    """
+
+    raise AssertionError("Fill in the SBI kit's known-answer vector (Q-1).")

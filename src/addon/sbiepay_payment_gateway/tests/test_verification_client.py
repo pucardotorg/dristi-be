@@ -6,9 +6,10 @@ import pytest
 import requests
 
 from addon.sbiepay_payment_gateway import constants, crypto, verification_client
-from apps.payments.providers.base import ProviderTransientError
+from addon.sbiepay_payment_gateway.status_mapper import map_record
+from apps.payments.providers.base import ProviderOutcome, ProviderTransientError
 
-from .base import ORDER_NUMBER, TEST_KEY, dv_response, make_config
+from .base import MERCHANT_ID, ORDER_NUMBER, TEST_KEY, dv_response, make_config
 
 
 def mock_post(*, text="", status_code=200, ok=True):
@@ -85,3 +86,39 @@ def test_encrypted_body_fallback():
         record = verification_client.fetch_record(make_config(), provider_payment_id=ORDER_NUMBER)
     assert record.status == "SUCCESS"
     assert record.order_number == ORDER_NUMBER
+
+
+# --- M1: a no-record reply must map to NOT_FOUND, not stick transient --------
+@pytest.mark.parametrize(
+    "body",
+    [
+        "NO RECORDS FOUND",
+        "|NO RECORDS FOUND|",
+        "1000020||NO RECORDS FOUND|||||",
+        "No Record Found",
+    ],
+)
+def test_no_records_reply_maps_to_not_found(body):
+    with mock_post(text=body):
+        record = verification_client.fetch_record(make_config(), provider_payment_id=ORDER_NUMBER)
+    status = map_record(record, provider_payment_id=ORDER_NUMBER, merchant_id=MERCHANT_ID)
+    assert status.outcome == ProviderOutcome.NOT_FOUND
+
+
+# --- M2: a real FAIL record is never mistaken for a request error ------------
+def test_fail_record_with_error_like_description_is_not_rejected():
+    body = dv_response(status="FAIL", status_description="Invalid request from bank")
+    with mock_post(text=body):
+        record = verification_client.fetch_record(make_config(), provider_payment_id=ORDER_NUMBER)
+    assert record.status == "FAIL"
+    status = map_record(record, provider_payment_id=ORDER_NUMBER, merchant_id=MERCHANT_ID)
+    assert status.outcome == ProviderOutcome.FAILED
+    assert status.failure_code == constants.SBIEPAY_PAYMENT_FAILED
+
+
+def test_bare_error_message_is_still_rejected():
+    for message in ("Invalid Merchant Id", "No valid merchant packet", "Invalid ATRN"):
+        with mock_post(text=message):
+            with pytest.raises(ProviderTransientError) as caught:
+                verification_client.fetch_record(make_config(), provider_payment_id=ORDER_NUMBER)
+        assert caught.value.code == constants.SBIEPAY_VERIFY_REJECTED

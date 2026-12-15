@@ -443,6 +443,12 @@ entry removes the integration entirely.
 
 ### SBIePay payment gateway addon (spec 0043)
 
+> **Do not enable `sbiepay` in any environment until Q-1 is confirmed.** The AES
+> packet format (checksum input, padding, key encoding) is still an assumption
+> taken from the SBI integration kit (spec 0043 #7.1, Q-1); if it is wrong, every
+> redirect fails at SBI. Confirm it against the kit's known-answer vectors and
+> un-skip `test_kit_published_vectors` before pointing any deployment at SBIePay.
+
 The SBIePay addon (`addon.sbiepay_payment_gateway`) collects through an SBI
 merchant account using SBIePay's aggregator-hosted page (card data never touches
 Dristi). Enable it from the environment like e-GRAS: set

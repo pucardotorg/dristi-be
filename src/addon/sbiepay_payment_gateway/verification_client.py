@@ -66,8 +66,7 @@ def fetch_record(config: SBIePayConfig, *, provider_payment_id: str) -> DVRecord
         )
 
     body = (response.text or "").strip()
-    _reject_error_body(body, provider_payment_id)
-    record = _parse(body, config)
+    record = _parse(body, config, provider_payment_id)
 
     logger.info(
         "event=%s provider_payment_id=%s sbiepay_status=%r description=%r atrn=%s amount=%s "
@@ -84,10 +83,16 @@ def fetch_record(config: SBIePayConfig, *, provider_payment_id: str) -> DVRecord
 
 
 def _reject_error_body(body: str, provider_payment_id: str) -> None:
-    """Raise if the body is one of SBIePay's request-error messages (spec 0043 #6.1)."""
+    """Raise if the body *is* one of SBIePay's request-error messages (spec 0043 #6.1).
 
-    lowered = body.lower()
-    if any(message in lowered for message in constants.VERIFY_ERROR_MESSAGES):
+    Matched on the whole stripped body (exact or ``startswith``), never as a
+    substring, and only after a record parse has failed — otherwise a real
+    ``FAIL`` record whose free-text status description happens to contain, say,
+    "invalid request" would be mistaken for a request error and never fail.
+    """
+
+    stripped = body.strip().lower()
+    if any(stripped == message or stripped.startswith(message) for message in VERIFY_ERRORS):
         logger.error(
             "event=%s provider_payment_id=%s body=%r",
             constants.SBIEPAY_VERIFY_REJECTED,
@@ -100,12 +105,66 @@ def _reject_error_body(body: str, provider_payment_id: str) -> None:
         )
 
 
-def _parse(body: str, config: SBIePayConfig) -> DVRecord:
-    """Parse the DV body, decrypting first if the plain parse does not fit (#6.1)."""
+# Request-error messages, lower-cased once for matching.
+VERIFY_ERRORS = tuple(message.lower() for message in constants.VERIFY_ERROR_MESSAGES)
+
+
+def _match_no_records(text: str) -> str | None:
+    """The matched ``NO RECORDS FOUND`` text, if the body is a no-record reply.
+
+    SBI's no-record reply is short and need not fill the record layout, so it is
+    recognised before the field-count check: an abandoned payment must map to
+    ``NOT_FOUND`` (and the ``not_found_grace`` path), not get stuck transient for
+    the whole pending horizon (spec 0043 #6.3; exact UAT format is Q-1/#6.2).
+    """
+
+    stripped = (text or "").strip()
+    for candidate in (stripped, *(field.strip() for field in stripped.split("|"))):
+        if candidate.lower() in constants.STATUS_NO_RECORDS:
+            return candidate
+    return None
+
+
+def _no_record(status: str) -> DVRecord:
+    """A record carrying only a no-record status, which maps to ``NOT_FOUND``."""
+
+    return DVRecord(
+        merchant_id="",
+        atrn="",
+        status=status,
+        country="",
+        currency="",
+        other_details="",
+        order_number="",
+        amount="",
+        status_description="",
+        bank_code="",
+        bank_reference="",
+        transaction_date="",
+        pay_mode="",
+        cin="",
+        fee="",
+        gst="",
+    )
+
+
+def _parse(body: str, config: SBIePayConfig, provider_payment_id: str) -> DVRecord:
+    """Parse the DV body (spec 0043 #6.1).
+
+    Order matters: a full record is parsed first (so a real outcome is never
+    mistaken for an error), then a no-record reply, then a request-error body,
+    and only then the encrypted-response fallback.
+    """
 
     record = _split(body)
     if record is not None:
         return record
+
+    no_records = _match_no_records(body)
+    if no_records is not None:
+        return _no_record(no_records)
+
+    _reject_error_body(body, provider_payment_id)
 
     try:
         plaintext = decrypt(body, load_config_key(config))
@@ -115,11 +174,14 @@ def _parse(body: str, config: SBIePayConfig) -> DVRecord:
         ) from exc
 
     record = _split(plaintext)
-    if record is None:
-        raise ProviderTransientError(
-            constants.SBIEPAY_VERIFY_MALFORMED, "The SBIePay status response was not parsable."
-        )
-    return record
+    if record is not None:
+        return record
+    no_records = _match_no_records(plaintext)
+    if no_records is not None:
+        return _no_record(no_records)
+    raise ProviderTransientError(
+        constants.SBIEPAY_VERIFY_MALFORMED, "The SBIePay status response was not parsable."
+    )
 
 
 def _split(text: str) -> DVRecord | None:

@@ -21,7 +21,7 @@ from apps.payments.providers.base import (
 )
 
 from . import constants
-from .config import SBIePayConfig, load_config_key
+from .config import SBIePayConfig, SBIePayKeyError, load_config_key
 from .crypto import SBIePayCryptoError, decrypt
 from .response_parser import parse_response
 from .status_mapper import coarse_outcome
@@ -56,7 +56,7 @@ def parse(payload: Mapping[str, str], config: SBIePayConfig) -> ProviderCallback
 
     try:
         plaintext = decrypt(cipher, load_config_key(config))
-    except SBIePayCryptoError as exc:
+    except (SBIePayCryptoError, SBIePayKeyError) as exc:
         # Uncorrelatable: apps.payments redirects status=UNKNOWN (or answers the
         # push 200) and the poller resolves the payment by its stored order
         # number (spec 0043 #5.2).

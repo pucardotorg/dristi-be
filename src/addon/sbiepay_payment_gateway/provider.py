@@ -20,11 +20,12 @@ from apps.payments.providers.base import (
     ProviderInitiation,
     ProviderPermanentError,
     ProviderStatus,
+    ProviderTransientError,
 )
 
 from . import constants
 from .callback_parser import parse
-from .config import resolve_config
+from .config import SBIePayKeyError, resolve_config
 from .request_builder import build_request
 from .status_mapper import map_record
 from .verification_client import fetch_record
@@ -64,7 +65,23 @@ class SBIePayPaymentProvider(PaymentProvider):
                 "SBIePay is disabled; new payments cannot be initiated.",
             )
 
-        built = build_request(request, config)
+        # A deployment that skipped ``manage.py check`` must not post a packet
+        # with empty URLs or an unreadable key: a configuration problem is a
+        # permanent failure (spec 0043 #14, 422 E06014), not an unknown error.
+        problems = config.validate()
+        if problems:
+            raise ProviderPermanentError(
+                constants.SBIEPAY_INVALID_CONFIGURATION,
+                "; ".join(f"{name}: {message}" for name, message in problems),
+            )
+
+        try:
+            built = build_request(request, config)
+        except SBIePayKeyError as exc:
+            raise ProviderPermanentError(
+                constants.SBIEPAY_INVALID_CONFIGURATION,
+                "The SBIePay Merchant Encryption Key could not be loaded.",
+            ) from exc
         return ProviderInitiation(
             provider_payment_id=built.provider_payment_id,
             action=ProviderAction(
@@ -80,7 +97,15 @@ class SBIePayPaymentProvider(PaymentProvider):
         """Verify the payment by its own order number through Double Verification (#6)."""
 
         config = resolve_config()
-        record = fetch_record(config, provider_payment_id=provider_payment_id)
+        try:
+            record = fetch_record(config, provider_payment_id=provider_payment_id)
+        except SBIePayKeyError as exc:
+            # Our own key is unreadable: keep the payment alive for the poller
+            # (transient) rather than failing money that may have been collected.
+            raise ProviderTransientError(
+                constants.SBIEPAY_VERIFY_UNAVAILABLE,
+                "The SBIePay Merchant Encryption Key could not be loaded for verification.",
+            ) from exc
         return map_record(
             record, provider_payment_id=provider_payment_id, merchant_id=config.merchant_id
         )
