@@ -108,3 +108,66 @@ def test_a_stranger_cannot_see_or_archive(case, other_user, sign_def, client_for
 
     assert _results(client.get(reverse("tasks-list"))) == []
     assert client.post(reverse("tasks-archive", args=[task.pk])).status_code == 404
+
+
+# --- Review fixes (spec 0041 #6) ---------------------------------------------
+
+
+def test_counts_add_up_over_several_tasks(case, other_case, user, sign_def, client_for):
+    # The list's ordering must not split the grouping: three tasks count as 3.
+    for _ in range(2):
+        _open(case, users=[user])
+    _open(other_case, users=[user])
+    client = client_for(user)
+
+    data = client.get(reverse("tasks-counts")).json()
+    assert data["by_task"] == {"sign_complaint": 3}
+    assert data["by_category"] == {"SIGN": 3}
+
+    mine = client.get(reverse("tasks-counts"), {"mine": "true", "case": str(case.pk)}).json()
+    assert mine["by_task"] == {"sign_complaint": 2}
+
+
+def test_the_list_costs_the_same_however_many_tasks(case, other_case, user, sign_def, client_for):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    client = client_for(user)
+    _open(case, users=[user])
+    with CaptureQueriesContext(connection) as one:
+        assert client.get(reverse("tasks-list")).status_code == 200
+    for _ in range(4):
+        _open(case, users=[user])
+        _open(other_case, users=[user])
+    with CaptureQueriesContext(connection) as nine:
+        assert len(_results(client.get(reverse("tasks-list")))) == 9
+
+    assert len(nine) == len(one)
+
+
+def test_an_id_that_is_not_a_uuid_is_not_found(user, client_for):
+    client = client_for(user)
+
+    for action in ("tasks-archive", "tasks-restore"):
+        response = client.post(reverse(action, args=["00000000-0000-0000-0000-000000000000"]))
+        assert response.status_code == 404
+    response = client.post("/api/v1/tasks/not-a-uuid/archive/")
+    assert response.status_code == 404
+
+
+def test_archiving_returns_the_archived_task(case, user, sign_def, client_for):
+    task = _open(case, users=[user])
+
+    response = client_for(user).post(reverse("tasks-archive", args=[task.pk]))
+
+    assert response.status_code == 200
+    assert response.json()["status"] == TaskStatus.ARCHIVED
+
+
+def test_a_deleted_case_shows_no_tasks_to_its_side(case, user, sign_def, client_for):
+    from apps.cases.models import Case, CaseStatus
+
+    _open(case, users=[])
+    Case.objects.filter(pk=case.pk).update(status=CaseStatus.DELETED)
+
+    assert _results(client_for(user).get(reverse("tasks-list"), {"status": "OPEN"})) == []

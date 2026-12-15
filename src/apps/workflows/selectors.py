@@ -6,12 +6,12 @@ audience), never through the cases models directly (#1, §11 isolation).
 """
 
 from django.db.models import Count, Exists, OuterRef, Q
-from django.utils import timezone
 
 from apps.cases.selectors import filing_side_case_ids
 
 from .enums import CaseSide, TaskStatus, TaskVisibility
 from .models import CaseTask, CaseTaskUser
+from .services.tasks import court_today
 
 
 def _mine(user):
@@ -37,8 +37,12 @@ def visible_tasks(user):
         Q(task__visibility=TaskVisibility.SAME_SIDE)
         & (Q(id__in=mine) | Q(side=CaseSide.COMPLAINANT, case_id__in=complainant_cases))
     )
-    return CaseTask.objects.filter(visible).annotate(
-        can_act=Exists(CaseTaskUser.objects.filter(task=OuterRef("pk"), user=user))
+    # ``task`` is read for every row (key, label, category): one join, not a
+    # query per row, so a page costs the same however long it is (#6).
+    return (
+        CaseTask.objects.filter(visible)
+        .select_related("task")
+        .annotate(can_act=Exists(CaseTaskUser.objects.filter(task=OuterRef("pk"), user=user)))
     )
 
 
@@ -68,7 +72,7 @@ def tasks_for(user, filters=None):
         qs = qs.filter(id__in=_mine(user))
     overdue = filters.get("overdue")
     if overdue is not None:
-        today = timezone.localdate()
+        today = court_today()
         condition = Q(status=TaskStatus.OPEN, due_date__lt=today)
         qs = qs.filter(condition) if overdue else qs.exclude(condition)
     return qs.order_by(ORDERINGS.get(filters.get("ordering"), "-created_at"))
@@ -82,7 +86,9 @@ def open_counts(user, filters=None):
     """
     filters = dict(filters or {})
     filters["status"] = TaskStatus.OPEN
-    qs = tasks_for(user, filters)
+    # Clear the list ordering: Django groups by every ORDER BY column, so
+    # ``created_at`` would make each task its own group and the counts all 1.
+    qs = tasks_for(user, filters).order_by()
     by_task = {
         row["task__task_key"]: row["n"]
         for row in qs.values("task__task_key").annotate(n=Count("id"))

@@ -1,11 +1,11 @@
 """Task API serializers (spec 0041 #6)."""
 
-from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from .enums import TaskCategory, TaskStatus
+from .services.tasks import court_today
 
 
 class TaskFilterSerializer(serializers.Serializer):
@@ -49,9 +49,7 @@ class TaskSerializer(serializers.Serializer):
     @extend_schema_field(OpenApiTypes.BOOL)
     def get_overdue(self, obj):
         """Overdue is computed at read, never stored (#2.2)."""
-        return bool(
-            obj.status == TaskStatus.OPEN and obj.due_date and obj.due_date < timezone.localdate()
-        )
+        return bool(obj.status == TaskStatus.OPEN and obj.due_date and obj.due_date < court_today())
 
     @extend_schema_field(OpenApiTypes.OBJECT)
     def get_reference(self, obj):

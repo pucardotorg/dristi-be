@@ -9,3 +9,7 @@ class WorkflowsConfig(AppConfig):
     default_auto_field = "django.db.models.BigAutoField"
     name = "apps.workflows"
     verbose_name = "Workflows"
+
+    def ready(self):
+        """Register the startup check for the seeded task definitions."""
+        from . import system_checks  # noqa: F401
