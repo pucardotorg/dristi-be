@@ -9,6 +9,7 @@ from rest_framework.test import APIClient
 
 from apps.cases.models import Case, CaseParticipant, CaseType, ParticipantRole
 from apps.parties.models import Person
+from apps.payments import court_actions
 from apps.payments.enums import ReferenceType
 from apps.payments.providers import registry
 from apps.payments.services import DemandService
@@ -173,28 +174,56 @@ def attested_provider(settings):
 
 
 @pytest.fixture
-def grant():
-    """Give a user payments permissions by codename; returns a fresh instance."""
+def establishment(db):
+    """The court establishment the collection desk works at in these tests."""
 
-    from django.contrib.auth.models import Permission
+    from apps.organizations.tests.court_factories import make_establishment
 
-    def factory(user, *codenames):
-        user.user_permissions.add(
-            *Permission.objects.filter(content_type__app_label="payments", codename__in=codenames)
+    return make_establishment("PAY_EST", name="Payments establishment")
+
+
+@pytest.fixture
+def make_staff(db):
+    """Create court employees' accounts: only they hold court roles (spec 0042 #5)."""
+
+    def factory(name="Clerk", *, is_staff=False, is_superuser=False):
+        staff = get_user_model().objects.create_employee(
+            f"+9197{next(_mobile):08d}",
+            "x",
+            name=name,
+            terms_version_accepted=settings.CURRENT_TERMS_VERSION,
         )
-        return type(user).objects.get(pk=user.pk)  # drop the cached permissions
+        if is_staff or is_superuser:
+            staff.is_staff = is_staff or is_superuser
+            staff.is_superuser = is_superuser
+            staff.save(update_fields=["is_staff", "is_superuser"])
+        return staff
 
     return factory
 
 
 @pytest.fixture
-def clerk(make_user, grant):
+def grant(establishment):
+    """Give an employee collection court actions at an establishment (spec 0017 Access).
+
+    A role holding ``actions`` is assigned at ``at`` (the ``establishment``
+    fixture by default). Returns a fresh instance, with no memoised grants.
+    """
+
+    from apps.organizations.tests.court_factories import assign, make_role
+
+    roles = itertools.count(1)
+
+    def factory(user, *actions, at=None):
+        role = make_role(f"PAY_ROLE_{next(roles)}", actions)
+        assign(user, at or establishment, role)
+        return type(user).objects.get(pk=user.pk)
+
+    return factory
+
+
+@pytest.fixture
+def clerk(make_staff, grant):
     """Court staff who may view, record, late-record and cancel collections."""
 
-    return grant(
-        make_user("Suresh K"),
-        "view_payment_collection",
-        "record_payment_collection",
-        "record_late_payment_collection",
-        "cancel_payment_collection",
-    )
+    return grant(make_staff("Suresh K"), *court_actions.ALL)

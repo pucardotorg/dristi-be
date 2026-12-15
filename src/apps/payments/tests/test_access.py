@@ -24,7 +24,7 @@ from apps.cases.models import (
     Representation,
 )
 from apps.parties.models import Person
-from apps.payments import access
+from apps.payments import access, errors
 from apps.users.models import AdvocateProfile, ApprovalStatus
 
 from .helpers import assert_error, item, item_ids
@@ -329,3 +329,222 @@ class TestOverTheApi:
         }
         response = client_for(user).post(reverse("payments-batch-list"), body, format="json")
         assert response.status_code == 201
+        # The batch's payments carry the payer's allowed actions (PY-7).
+        for payment in response.json()["payments"]:
+            assert "confirm" in payment["allowed_actions"]
+            assert "updated_by" not in payment
+
+
+class TestDeletedCase:
+    """A deleted case is nobody's: its demands are 404, as the case is (spec 0017 Access PY-5)."""
+
+    def test_the_filer_loses_the_demands_of_a_deleted_draft(self, raise_demand, user):
+        demand = raise_demand()
+        Case.objects.filter(pk=demand.case_id).update(status=CaseStatus.DELETED)
+
+        assert not sees(user, demand)
+        assert_error(client_for(user).get(detail_url(demand)), api_errors.NOT_FOUND)
+        assert client_for(user).get(reverse("payments-demand-list")).json()["count"] == 0
+
+
+class TestTheRecorderStaysHidden:
+    """The party side never sees who recorded a collection (spec 0017 Access PY-6)."""
+
+    def test_no_updated_by_after_a_recorded_collection(
+        self, raise_demand, user, clerk, attested_provider
+    ):
+        from apps.payments.services import PaymentService
+
+        demand = raise_demand()
+        payment = PaymentService.create_payment(
+            demand=demand,
+            demand_item_ids=item_ids(demand),
+            client_request_id="k",
+            provider="counter",
+            actor=user,
+        ).payment
+        PaymentService.record_collection(
+            provider="counter",
+            provider_payment_id=payment.provider_payment_id,
+            amount=payment.amount,
+            method="CASH",
+            receipt_number="R-1",
+            collected_at=timezone.now(),
+            actor=clerk,
+        )
+        payment.refresh_from_db()
+        assert payment.updated_by == clerk  # stored, for the admin and the audit
+
+        payer = client_for(user)
+        payment_url = reverse("payments-payment-detail", kwargs={"payment_id": payment.pk})
+        for body in (
+            payer.get(detail_url(demand)).json(),
+            payer.get(reverse("payments-demand-list")).json()["results"][0],
+            payer.get(payment_url).json(),
+            payer.get(pay_url(demand)).json()["results"][0],
+        ):
+            assert "updated_by" not in body
+            assert body["created_by"]["id"] == str(user.pk)
+            assert str(clerk.pk) not in str(body)
+
+
+class TestAllowedActions:
+    """``allowed_actions`` on demands and payments (spec 0017 Access PY-7, 0040 A-8)."""
+
+    def demand_actions(self, who, demand):
+        return client_for(who).get(detail_url(demand)).json()["allowed_actions"]
+
+    def payment_body(self, who, payment_id):
+        url = reverse("payments-payment-detail", kwargs={"payment_id": payment_id})
+        return client_for(who).get(url).json()
+
+    def test_a_fresh_demand(self, raise_demand, user, make_user, involve):
+        demand = raise_demand()
+        party = make_user("Complainant")
+        involve(party, demand.case_id)
+
+        assert self.demand_actions(user, demand) == ["pay", "cancel"]  # the raiser
+        assert self.demand_actions(party, demand) == ["pay"]
+
+    def test_a_demand_with_every_item_in_flight(self, raise_demand, user, fake_provider):
+        demand = raise_demand()
+        response = client_for(user).post(pay_url(demand), pay_body(demand), format="json")
+        assert response.status_code == 201
+
+        # Nothing left to pay, and a payment in flight blocks the cancel (E06021).
+        assert self.demand_actions(user, demand) == []
+
+    def test_a_demand_with_one_item_left(self, raise_demand, user, fake_provider):
+        demand = raise_demand()
+        body = {"client_request_id": "k", "demand_item_ids": [str(item_ids(demand, 0)[0])]}
+        assert client_for(user).post(pay_url(demand), body, format="json").status_code == 201
+
+        assert self.demand_actions(user, demand) == ["pay"]
+
+    def test_a_cancelled_demand(self, raise_demand, user):
+        from apps.payments.services import DemandService
+
+        demand = raise_demand()
+        DemandService.cancel_demand(demand, reason="withdrawn", actor=user)
+
+        assert self.demand_actions(user, demand) == []
+
+    def test_an_open_payment_is_followed_up_by_its_creator_only(
+        self, raise_demand, user, make_user, involve, fake_provider
+    ):
+        demand = raise_demand()
+        party = make_user("Complainant")
+        involve(party, demand.case_id)
+        payment_id = (
+            client_for(user).post(pay_url(demand), pay_body(demand), format="json").json()["id"]
+        )
+
+        assert self.payment_body(user, payment_id)["allowed_actions"] == [
+            "confirm",
+            "cancel",
+            "show_action",
+        ]
+        assert self.payment_body(party, payment_id)["allowed_actions"] == []
+        # The payment list and the batch use the same serializer.
+        listed = client_for(user).get(pay_url(demand)).json()["results"][0]
+        assert listed["allowed_actions"] == ["confirm", "cancel", "show_action"]
+
+    def test_an_initiated_payment_has_no_instructions_to_show(
+        self, raise_demand, user, no_provider
+    ):
+        demand = raise_demand()
+        response = client_for(user).post(pay_url(demand), pay_body(demand), format="json")
+        assert response.json()["status"] == "INITIATED"
+        assert response.json()["allowed_actions"] == ["confirm", "cancel"]
+
+    def test_a_terminal_payment(self, raise_demand, user, no_provider):
+        demand = raise_demand()
+        payment_id = (
+            client_for(user).post(pay_url(demand), pay_body(demand), format="json").json()["id"]
+        )
+        cancel = reverse("payments-payment-cancel", kwargs={"payment_id": payment_id})
+        response = client_for(user).post(cancel, {"reason": "changed my mind"}, format="json")
+        assert response.status_code == 200
+        assert response.json()["allowed_actions"] == []
+        assert self.payment_body(user, payment_id)["allowed_actions"] == []
+
+
+class TestPartySideMatrix:
+    """The party-side rows of the Access table (spec 0017 Access, PY-9).
+
+    Read, pay, follow up and cancel, by profile: ✓ passes, ✗ is ``404 E00105``.
+    """
+
+    @pytest.fixture
+    def scene(self, raise_demand, user, make_user, involve, advocate_on, fake_provider):
+        demand = raise_demand()
+        payment_id = (
+            client_for(user).post(pay_url(demand), pay_body(demand), format="json").json()["id"]
+        )
+        accused = make_user("Accused")
+        involve(accused, demand.case_id, ParticipantRole.ACCUSED)
+        return {
+            "demand": demand,
+            "payment_id": payment_id,
+            "filer": user,
+            "complainant_advocate": advocate_on(demand.case_id),
+            "accused": accused,
+            "accused_advocate": advocate_of_accused(make_user, involve, demand.case_id),
+        }
+
+    def reads(self, who, scene):
+        client = client_for(who)
+        payment = reverse("payments-payment-detail", kwargs={"payment_id": scene["payment_id"]})
+        return [
+            client.get(detail_url(scene["demand"])),
+            client.get(pay_url(scene["demand"])),
+            client.get(payment),
+        ]
+
+    def test_the_filing_side_reads_before_registration(self, scene):
+        for who in ("filer", "complainant_advocate"):
+            assert all(r.status_code == 200 for r in self.reads(scene[who], scene)), who
+
+    def test_the_accused_side_reads_once_registered(self, scene):
+        for who in ("accused", "accused_advocate"):
+            for response in self.reads(scene[who], scene):
+                assert_error(response, api_errors.NOT_FOUND)
+        register(scene["demand"].case_id)
+        for who in ("accused", "accused_advocate"):
+            assert all(r.status_code == 200 for r in self.reads(scene[who], scene)), who
+
+    def test_a_non_creator_reads_but_does_not_follow_up(self, scene):
+        """Own rows: anyone else on the case gets 403 E06017 (spec 0017 Access)."""
+        client = client_for(scene["complainant_advocate"])
+        kwargs = {"payment_id": scene["payment_id"]}
+        for name, body in (
+            ("payments-payment-cancel", {"reason": "x"}),
+            ("payments-payment-confirm", {}),
+        ):
+            assert_error(
+                client.post(reverse(name, kwargs=kwargs), body, format="json"),
+                errors.NOT_PAYMENT_CREATOR,
+            )
+        assert_error(
+            client.get(reverse("payments-payment-action", kwargs=kwargs)),
+            errors.NOT_PAYMENT_CREATOR,
+        )
+
+    def test_court_staff_get_404_whatever_they_hold(self, scene, make_staff, grant):
+        """Court staff are not involved in a case (Access, "Court column on the party side")."""
+        from apps.organizations.tests.court_factories import make_establishment
+        from apps.payments.court_actions import ALL
+        from apps.scrutiny import court_actions as scrutiny_actions
+
+        court = make_establishment("CASE_EST")
+        Case.objects.filter(pk=scene["demand"].case_id).update(
+            establishment_id=court.pk, status=CaseStatus.REGISTERED
+        )
+        staff = grant(make_staff("Registrar"), *ALL, *scrutiny_actions.ALL, at=court)
+        for response in self.reads(staff, scene):
+            assert_error(response, api_errors.NOT_FOUND)
+        response = client_for(staff).post(
+            pay_url(scene["demand"]), pay_body(scene["demand"], key="s"), format="json"
+        )
+        assert_error(response, api_errors.NOT_FOUND)
+        assert client_for(staff).get(reverse("payments-demand-list")).json()["count"] == 0

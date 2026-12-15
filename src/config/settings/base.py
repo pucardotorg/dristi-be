@@ -355,6 +355,12 @@ SPECTACULAR_SETTINGS = {
         "FlagResponseKindEnum": "apps.scrutiny.enums.ResponseKind",
         "ModeEnum": [("MARKED", "MARKED"), ("ALL", "ALL")],
         "PaymentStatusEnum": "apps.payments.enums.PaymentStatus",
+        # Hearings and payments each have an `allowed_actions` choice list; the
+        # hearing's existing name is pinned so it does not change.
+        "AllowedActionsEnum": "apps.hearings.serializers.ACTIONS",
+        "DemandAllowedActionsEnum": "apps.payments.access.DEMAND_ACTIONS",
+        "PaymentAllowedActionsEnum": "apps.payments.access.PAYMENT_ACTIONS",
+        "CollectionAllowedActionsEnum": "apps.payments.access.COLLECTION_ACTIONS",
         # Otherwise named after the generic `supports` field.
         "LanguageSupportEnum": "apps.core.models.Language.LanguageSupport",
     },

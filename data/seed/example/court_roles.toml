@@ -1,0 +1,14 @@
+# Example court roles for local and QA stacks.
+#
+# FEE_COLLECTOR works the offline payment collection desk (spec 0017 Access,
+# PY-8). court-roles.md has no Fee collector role yet (spec 0032 Q-2), so no
+# state seed holds these actions: a deployment that offers offline payment
+# grants them to a title in admin. Assign it at the establishment.
+# Seeding is insert-only: edit roles in admin afterwards (RLE-03).
+
+[seed]
+model = "organizations.CourtRole"
+
+[[rows]]
+code = "FEE_COLLECTOR"
+name = "Fee collector"

@@ -2,12 +2,15 @@
 
 Run before ``runserver``, ``migrate`` and every management command, so a
 misconfigured deployment fails at boot rather than on a payer's first click.
+``W001`` reads the database, so it is tagged ``database`` and runs with
+``manage.py check --database default`` (spec 0017 Access, PY-8).
 """
 
 from urllib.parse import urlsplit
 
 from django.conf import settings
-from django.core.checks import Error, register
+from django.core.checks import Error, Tags, Warning, register
+from django.db import DatabaseError
 
 from . import conf
 from .providers import registry
@@ -159,3 +162,60 @@ def _check_attested_provider(name: str, adapter: PaymentProvider) -> list[Error]
             id="payments.E010",
         )
     ]
+
+
+@register(Tags.database)
+def check_collection_holders(app_configs, databases=None, **kwargs):
+    """W001: collections may need recording and nobody can record them (spec 0017 Access, PY-8).
+
+    "May need recording" is an ``ATTESTED`` provider being registered: the
+    default, a selectable provider, or one kept in
+    ``PAYMENT_REGISTERED_PROVIDERS`` while being wound down (spec 0032 #12.3).
+    That covers a ``PENDING`` attested payment too: only a registered provider
+    can be recorded against, and the wind-down keeps it registered until none
+    is pending. "Nobody can record" is no active employee holding
+    ``payments.record_collection`` at an active establishment.
+
+    A warning, so a deploy is not blocked. Without a holder, money handed over
+    at the counter cannot be recorded: its requests expire, and a late record
+    is flagged and never credited (spec 0032 #8.5).
+    """
+
+    if not databases:
+        return []
+    attested = registry.attested_names()
+    if not attested:
+        return []
+    try:
+        if _collection_has_holder():
+            return []
+    except DatabaseError:
+        # Not migrated yet: ``migrate`` runs database checks before it creates the tables.
+        return []
+    return [
+        Warning(
+            f"Payment provider(s) {', '.join(attested)} are completed by a recorded "
+            "collection, but nobody holds payments.record_collection at an active "
+            "establishment.",
+            hint="Convert each counter account to an employee account, add the four "
+            "payments.* collection actions to a court role (for example Fee collector) and "
+            "assign it at the establishment. See docs/production.md, "
+            "'The collection desk on court roles'.",
+            id="payments.W001",
+        )
+    ]
+
+
+def _collection_has_holder() -> bool:
+    """Whether an active employee holds ``payments.record_collection`` at an active establishment."""
+
+    from apps.organizations.enums import CourtLevel
+    from apps.organizations.models import Organization
+    from apps.organizations.selectors import action_holders
+
+    from .court_actions import RECORD_COLLECTION
+
+    establishments = Organization.objects.filter(
+        is_active=True, court_level=CourtLevel.ESTABLISHMENT
+    ).values_list("pk", flat=True)
+    return any(action_holders(pk, RECORD_COLLECTION).exists() for pk in establishments)

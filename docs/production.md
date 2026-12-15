@@ -75,6 +75,45 @@ See `.env.prod.example` for the full list of supported variables.
    - API health: `https://api.example.com/api/v1/health/`
    - System health: `https://api.example.com/health/`
 
+## The collection desk on court roles
+
+Applies to every deployment that offers offline payment (`offline` is the
+default, selectable, or still in `PAYMENT_REGISTERED_PROVIDERS` while being
+wound down) or still has offline requests `PENDING`.
+
+The collection desk (recording and cancelling money taken at a court counter)
+is checked with court actions held at the establishment of the request's case
+(spec 0017 Access): `payments.view_collections`, `payments.record_collection`,
+`payments.record_late_collection` and `payments.cancel_collection`. Django
+permissions, groups and superuser status grant none of them. A deployment that
+used the earlier Django permissions (`view_payment_collection`,
+`record_payment_collection`, `record_late_payment_collection`,
+`cancel_payment_collection`) loses them on upgrade: without a court role,
+nobody can record money taken at the counter, its requests expire, and a late
+record is flagged and never credited.
+
+The court actions are declared one release before the switch (spec 0017
+Access PY-8), so the steps below can run while the counter still works:
+
+1. Users admin: select each counter account and run "Convert to employee
+   account". A court role is held only by an employee account. A citizen
+   account cannot be converted; replace it with a new employee account.
+2. Court roles: add the four actions to a court role, either an existing title
+   or a new Fee collector role.
+3. Assign that role to each counter account at the establishment.
+4. Run the database checks and confirm that `payments.W001` is no longer
+   reported:
+
+   ```bash
+   docker compose -f docker/docker-compose.prod.yml exec web python manage.py check --database default
+   ```
+
+Only then deploy the release that switches the desk to court actions. After
+it, remove the old permissions and the `payments` model permissions from the
+group that held them (`FEE_COLLECTOR`). Counter staff keep `is_staff` and work
+in the "Collection requests" admin page; the `Payment`, `Demand` and
+`PaymentAttestation` admins show full payer data and stay with system admins.
+
 ## Notes
 
 - The production image runs as a non-root user (`appuser`).
