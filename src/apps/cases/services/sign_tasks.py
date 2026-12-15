@@ -10,13 +10,12 @@ whose mobile is the participant's number on the case (spec 0041 #5.3).
 import logging
 
 from django.conf import settings
-from django.utils import timezone
 
 from apps.messaging.tasks import enqueue_sms
-from apps.users.models import User
+from apps.users.models import Role, User
 from apps.workflows.enums import CaseSide, ClosedReason, ReferenceType, TaskStatus
 from apps.workflows.models import CaseTask
-from apps.workflows.services.tasks import TaskService
+from apps.workflows.services.tasks import TaskService, court_today
 
 from ..models import CaseContact, ContactType, SigningOption
 from .signing import ADVOCATE, PARTICIPANT, required_signatories, slots_of
@@ -43,22 +42,33 @@ def _primary_mobile(participant_id):
     )
 
 
+def may_act(users):
+    """Leave out accounts that may never act on a filing task.
+
+    A clerk cannot sign or act for a party (``ROLE-08``, spec 0041 #5.3, #5.4),
+    and a deactivated account acts on nothing.
+    """
+    return users.filter(is_active=True).exclude(role=Role.CLERK)
+
+
 def participant_users(case, participant_id):
-    """The accounts that may act as a participant (spec 0041 #5.3).
+    """The accounts that may act as an active participant (spec 0041 #5.3).
 
     Their own account when their person is linked; else every active account
     whose mobile equals the participant's primary number on the case; else none
-    yet.
+    yet. Never a clerk.
     """
-    participant = case.participants.select_related("person").filter(pk=participant_id).first()
+    participant = (
+        case.participants.active().select_related("person").filter(pk=participant_id).first()
+    )
     if participant is None:
         return []
     if participant.person_id and participant.person.user_id:
-        return [participant.person.user]
+        return list(may_act(User.objects.filter(pk=participant.person.user_id)))
     mobile = _primary_mobile(participant_id)
     if not mobile:
         return []
-    return list(User.objects.filter(mobile_number=mobile, is_active=True))
+    return list(may_act(User.objects.filter(mobile_number=mobile)).order_by("pk"))
 
 
 def slot_users(case, slot):
@@ -69,17 +79,18 @@ def slot_users(case, slot):
 
 
 def refresh_sign_task_users(case, participant_id):
-    """Re-resolve the users of a participant's open Sign task (spec 0041 #7).
+    """Re-resolve the users of a participant's live Sign task (spec 0041 #7).
 
     Called when an account is linked to a signatory, so the task shows for them.
-    Returns the task, or ``None`` when there is no open one.
+    An archived task is still live (#2.4) and is refreshed too. Returns the
+    task, or ``None`` when there is none.
     """
     task = CaseTask.objects.filter(
         case=case,
         task__task_key=TASK_KEY,
         reference_type=ReferenceType.CASE_PARTICIPANT,
         reference_id=participant_id,
-        status=TaskStatus.OPEN,
+        status__in=(TaskStatus.OPEN, TaskStatus.ARCHIVED),
     ).first()
     if task is None:
         return None
@@ -101,7 +112,7 @@ def _open_slot_task(case, slot, title):
         task_key=TASK_KEY,
         users=slot_users(case, slot),
         reference=(_REFERENCE_TYPE[slot.kind], slot.key),
-        due_date=timezone.localdate(),
+        due_date=court_today(),
         context={"case_id": str(case.pk), "case_name": title, "slot_label": slot.label},
         side=CaseSide.COMPLAINANT,
     )
@@ -132,10 +143,16 @@ def reconcile_sign_tasks(case, package):
     """
     if case.signing_option == SigningOption.PHYSICAL:
         return expire_sign_tasks(case, ClosedReason.NO_LONGER_RELEVANT)
-    slots = [slot for slot in slots_of(package) if slot.kind == PARTICIPANT]
-    wanted = {slot.key for slot in slots}
-    for task in CaseTask.objects.filter(case=case, task__task_key=TASK_KEY, status=TaskStatus.OPEN):
-        if task.reference_id not in wanted:
+    slots = slots_of(package)
+    # Compared by (reference type, id) across every slot kind, so a task for a
+    # slot the package still has — advocate slots included, once they open
+    # tasks (step 4) — is never expired here.
+    wanted = {(_REFERENCE_TYPE[slot.kind], slot.key) for slot in slots}
+    actionable = CaseTask.objects.filter(
+        case=case, task__task_key=TASK_KEY, status__in=(TaskStatus.OPEN, TaskStatus.ARCHIVED)
+    )
+    for task in actionable:
+        if (task.reference_type, task.reference_id) not in wanted:
             TaskService.expire_for(
                 case=case,
                 task_key=TASK_KEY,
@@ -143,7 +160,7 @@ def reconcile_sign_tasks(case, package):
                 reason=ClosedReason.NO_LONGER_RELEVANT,
             )
     title = case_name(case)
-    return [_open_slot_task(case, slot, title) for slot in slots]
+    return [_open_slot_task(case, slot, title) for slot in slots if slot.kind == PARTICIPANT]
 
 
 def complete_sign_task(case, participant_id, actor=None):
@@ -162,16 +179,24 @@ def expire_sign_tasks(case, reason):
 
 
 def send_signing_sms(task):
-    """Text the signatory that the case file awaits them (spec 0041 #8).
+    """Text the signatory that the case file awaits them (spec 0041 #8, ``SIG-11``).
 
     Only when the slot has a mobile number, with the link to the login/sign
-    route. A messaging failure is logged and never fails the transition
-    (spec 0009); one SMS per opened task, so a new round sends again.
+    route. Not to the filer for their own slot: they have just sent the case
+    for signing themselves. A messaging failure is logged and never fails the
+    transition (spec 0009); one SMS per opened task, so a new round sends again.
     """
     if task.reference_type != ReferenceType.CASE_PARTICIPANT:
         return
     mobile = _primary_mobile(task.reference_id)
     if not mobile:
+        return
+    filer_mobile = (
+        User.objects.filter(pk=task.case.created_by_id)
+        .values_list("mobile_number", flat=True)
+        .first()
+    )
+    if mobile == filer_mobile:
         return
     link = settings.FRONTEND_URL.rstrip("/") + task.link
     try:

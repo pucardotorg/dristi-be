@@ -7,14 +7,13 @@ transaction of that action. Its users are the whole complainant side, all able
 to act: anyone on the case may pay (spec 0017 #13).
 """
 
-from django.utils import timezone
-
+from apps.users.models import User
 from apps.workflows.enums import CaseSide, ClosedReason, ReferenceType, TaskStatus
 from apps.workflows.models import CaseTask
-from apps.workflows.services.tasks import TaskService
+from apps.workflows.services.tasks import TaskService, court_today
 
 from ..models import FILING_SIDE_ROLES, Representation
-from .sign_tasks import case_name, participant_users
+from .sign_tasks import case_name, may_act, participant_users
 
 TASK_KEY = "pay_case_filing"
 
@@ -26,22 +25,22 @@ def pay_task_users(case):
     PoA included — D9 changes only who signs), resolved as in #5.3; and each
     active advocate of them. Never a clerk, the accused side or a witness.
     """
-    users = {}
+    candidates = set()
     if case.created_by_id:
-        users[case.created_by_id] = case.created_by
+        candidates.add(case.created_by_id)
     for participant in case.participants.active().filter(role__in=FILING_SIDE_ROLES):
-        for account in participant_users(case, participant.pk):
-            users[account.pk] = account
-    advocates = (
+        candidates.update(account.pk for account in participant_users(case, participant.pk))
+    candidates.update(
         Representation.objects.active()
-        .filter(case=case, case_participant__role__in=FILING_SIDE_ROLES)
-        .select_related("advocate__user")
+        .filter(
+            case=case,
+            case_participant__role__in=FILING_SIDE_ROLES,
+            advocate__user__isnull=False,
+        )
+        .values_list("advocate__user_id", flat=True)
     )
-    for representation in advocates:
-        account = representation.advocate.user
-        if account is not None:
-            users[account.pk] = account
-    return list(users.values())
+    # A clerk who created the draft, or a deactivated account, is not a user.
+    return list(may_act(User.objects.filter(pk__in=candidates)).order_by("pk"))
 
 
 def _reference(filing_demand):
@@ -55,7 +54,7 @@ def open_pay_task(case, filing_demand):
         task_key=TASK_KEY,
         users=pay_task_users(case),
         reference=_reference(filing_demand),
-        due_date=timezone.localdate(),
+        due_date=court_today(),
         context={
             "case_id": str(case.pk),
             "case_name": case_name(case),
@@ -85,8 +84,11 @@ def expire_pay_task(case, filing_demand):
 
 def refresh_pay_task_users(case):
     """Re-resolve the open payment task's users when an account is linked (spec 0041 #7)."""
+    # An archived task is still live (#2.4), so it is refreshed too.
     task = CaseTask.objects.filter(
-        case=case, task__task_key=TASK_KEY, status=TaskStatus.OPEN
+        case=case,
+        task__task_key=TASK_KEY,
+        status__in=(TaskStatus.OPEN, TaskStatus.ARCHIVED),
     ).first()
     if task is None:
         return None

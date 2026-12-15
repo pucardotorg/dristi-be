@@ -11,7 +11,6 @@ from uuid import UUID
 from django.db.models import Exists, OuterRef, Q
 
 from .models import (
-    FILING_SIDE_ROLES,
     Case,
     CaseParticipant,
     CaseStatus,
@@ -233,45 +232,62 @@ class CaseSummary:
     registered_at: object
 
 
-def get_case_summaries(case_ids) -> dict[UUID, CaseSummary]:
-    """Return ``{case_id: CaseSummary}`` for the cases. Two queries, however many cases."""
-    case_ids = list(case_ids)
+def _first_parties(case_ids, *, institution_name=False):
+    """``{(case_id, role): name}`` of each case's first active complainant and accused.
+
+    With ``institution_name``, an institution is named as itself
+    (``entity_name_at_filing``) rather than by its representative.
+    """
+    fields = ("case_id", "role", "name_at_filing", "entity_name_at_filing")
     first_party = {}
-    parties = (
+    for case_id, role, name, entity_name in (
         CaseParticipant.objects.active()
         .filter(
             case_id__in=case_ids, role__in=(ParticipantRole.COMPLAINANT, ParticipantRole.ACCUSED)
         )
         .order_by("ordinal")
-        .values_list("case_id", "role", "name_at_filing")
-    )
-    for case_id, role, name in parties:
-        first_party.setdefault((case_id, role), name)
-    summaries = {}
-    for case in Case.objects.filter(pk__in=case_ids):
-        complainant = first_party.get((case.pk, ParticipantRole.COMPLAINANT), "")
-        accused = first_party.get((case.pk, ParticipantRole.ACCUSED), "")
-        summaries[case.pk] = CaseSummary(
+        .values_list(*fields)
+    ):
+        shown = (entity_name or name) if institution_name else name
+        first_party.setdefault((case_id, role), shown)
+    return first_party
+
+
+def _title(first_party, case_id):
+    """The case title: first complainant v. first accused, or whichever is known."""
+    complainant = first_party.get((case_id, ParticipantRole.COMPLAINANT)) or ""
+    accused = first_party.get((case_id, ParticipantRole.ACCUSED)) or ""
+    if complainant and accused:
+        return f"{complainant} v. {accused}"
+    return complainant or accused
+
+
+def get_case_summaries(case_ids) -> dict[UUID, CaseSummary]:
+    """Return ``{case_id: CaseSummary}`` for the cases. Two queries, however many cases."""
+    case_ids = list(case_ids)
+    first_party = _first_parties(case_ids)
+    return {
+        case.pk: CaseSummary(
             id=case.pk,
             display_number=case.case_number or case.filing_number or "",
-            title=f"{complainant} v. {accused}"
-            if complainant and accused
-            else complainant or accused,
+            title=_title(first_party, case.pk),
             case_type=case.case_type,
             court_id=case.court_id,
             stage=None,
             filed_at=case.filed_at,
             registered_at=case.registered_at,
         )
-    return summaries
+        for case in Case.objects.filter(pk__in=case_ids)
+    }
 
 
 @dataclass(frozen=True)
 class TaskCaseSummary:
     """The case column of a pending-task list row (spec 0041 #6).
 
-    ``title`` is "first complainant v. first accused". ``filing_number`` and
-    ``case_number`` are empty until the case reaches them.
+    ``title`` is "first complainant v. first accused", an institution named as
+    itself. ``filing_number`` and ``case_number`` are empty until the case
+    reaches them.
     """
 
     id: UUID
@@ -285,32 +301,18 @@ class TaskCaseSummary:
 def task_case_summaries(case_ids) -> dict[UUID, TaskCaseSummary]:
     """Return ``{case_id: TaskCaseSummary}`` for a task list. Two queries, however many cases."""
     case_ids = list(case_ids)
-    first_party = {}
-    parties = (
-        CaseParticipant.objects.active()
-        .filter(
-            case_id__in=case_ids, role__in=(ParticipantRole.COMPLAINANT, ParticipantRole.ACCUSED)
-        )
-        .order_by("ordinal")
-        .values_list("case_id", "role", "name_at_filing")
-    )
-    for case_id, role, name in parties:
-        first_party.setdefault((case_id, role), name)
-    summaries = {}
-    for case in Case.objects.filter(pk__in=case_ids):
-        complainant = first_party.get((case.pk, ParticipantRole.COMPLAINANT), "")
-        accused = first_party.get((case.pk, ParticipantRole.ACCUSED), "")
-        summaries[case.pk] = TaskCaseSummary(
+    first_party = _first_parties(case_ids, institution_name=True)
+    return {
+        case.pk: TaskCaseSummary(
             id=case.pk,
             case_type=case.case_type,
             filing_number=case.filing_number or "",
             case_number=case.case_number or "",
             status=case.status,
-            title=f"{complainant} v. {accused}"
-            if complainant and accused
-            else complainant or accused,
+            title=_title(first_party, case.pk),
         )
-    return summaries
+        for case in Case.objects.filter(pk__in=case_ids)
+    }
 
 
 # Advocates (spec 0023 #1.1, the Advocates column)
@@ -391,23 +393,23 @@ def case_ids_visible_to(user):
 def filing_side_case_ids(user):
     """Return the ids of the cases ``user`` is on the complainant filing side of (spec 0040 #4).
 
-    The filer; an active complainant or PoA holder who is the user; and an
-    active advocate of either. This is the ``SAME_SIDE`` COMPLAINANT audience of
-    a task (spec 0041 #6): everyone here sees the case's complainant-side tasks,
-    whether or not they are one of the task's users. A lazy ``QuerySet`` of ids.
+    The same rule as changing a filing (``access.filing_side``): the filer; an
+    active complainant or PoA holder who is the user, or whose primary mobile on
+    the case is the user's (``signing.signer_q``, before their account is
+    linked); and an active advocate of either. This is the ``SAME_SIDE``
+    COMPLAINANT audience of a task (spec 0041 #6): everyone here sees the case's
+    complainant-side tasks, whether or not they are one of the task's users. A
+    deleted case is no one's. A lazy ``QuerySet`` of ids.
     """
+    # Imported here: ``access`` imports the services, which import this module.
+    from .access import filing_side
+
     if not user or not user.is_authenticated:
         return Case.objects.none().values_list("pk", flat=True)
-    party = CaseParticipant.objects.active().filter(
-        case=OuterRef("pk"), role__in=FILING_SIDE_ROLES, person__user=user
-    )
-    advocate = Representation.objects.active().filter(
-        case=OuterRef("pk"),
-        advocate__user=user,
-        case_participant__role__in=FILING_SIDE_ROLES,
-    )
-    return Case.objects.filter(Q(created_by=user) | Exists(party) | Exists(advocate)).values_list(
-        "pk", flat=True
+    return (
+        Case.objects.filter(filing_side(user))
+        .exclude(status=CaseStatus.DELETED)
+        .values_list("pk", flat=True)
     )
 
 

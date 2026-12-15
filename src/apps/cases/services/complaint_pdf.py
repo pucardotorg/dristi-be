@@ -273,17 +273,16 @@ def render_preview(case_id, user):
 def _preview_case(case_id, user):
     """The case a preview may be shown for (spec 0041 §7).
 
-    The filing side or a court reader for any case; also a signer once the case
-    is being signed, so a co-signer can read the file. Signers get no access to
-    a draft.
+    Whoever may read the case (the filing side, a party once registered, court
+    staff). Otherwise, only the signer of a slot of the round's open package,
+    while the case is ``PENDING_SIGN`` (``signing.get_signer_case``), so a
+    co-signer can read the file they are asked to sign — never a draft, and
+    never the accused or a witness.
     """
     try:
         return require_case_viewer(case_id, user)
     except NotFound:
-        case = get_signer_case(case_id, user)
-        if case.status == CaseStatus.DRAFT_IN_PROGRESS:
-            raise NotFound("Case not found.") from None
-        return case
+        return get_signer_case(case_id, user)
 
 
 def current_signing_file(case):
