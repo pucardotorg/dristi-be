@@ -826,8 +826,8 @@ class TestResubmission:
             for i in items
         ) == [("SUMMONS", accused, Decimal("8")), ("WARRANT", accused, Decimal("8"))]
 
-    def test_an_address_removed_in_correction_refunds_nothing(self, client, user, draft, pdf):
-        """PAY-12, LIFE-12: fewer addresses lower the bill; nothing is raised or refunded."""
+    def test_an_address_removed_in_correction_raises_no_new_bill(self, client, user, draft, pdf):
+        """PAY-12, LIFE-12: fewer addresses lower the bill; no bill is raised, the pool keeps it."""
         complainant = self.file_with_four_rounds_at_two_addresses(client, user, draft, pdf)
         case = self.correct(draft)
         correction.open_for_correction(case, {"mode": correction.ALL}, uuid.uuid4())
