@@ -1770,7 +1770,8 @@ deployment, under the same codes everywhere:
 - `FILING_UPFRONT_PROCESSES`: whether upfront process payment is offered
   (`PMT-05`), and per process type the rounds payable upfront and the default
   (`PMT-08`, `PAY-10`, `PAY-11`), which may depend on the case (Kerala's notice
-  on delay condonation).
+  on delay condonation). On in Kerala only (payment-logic v2.13 §3.1); off in
+  Gujarat (`PMT-14`) and Punjab & Haryana (`PMT-09`).
 - `FILING_FEES`: the bill's lines from the case's facts: distinct advocates of
   the complainants (a party in person never counts, `PMT-02`), advocates per
   complainant (for the caps), the sum of the cheque amounts (the complaint-fee
@@ -1786,7 +1787,16 @@ the case waits in `PENDING_PAYMENT`.
 type: `rounds` within the state's range and `address_ids`, the accused's own
 addresses. A process type the filer has not chosen is billed at the state's
 default, at every address of the accused. Each line states rate x addresses x
-rounds (`PAY-13`).
+rounds (`PAY-13`). The lines are `PROCESS_COURT_FEE` demand items, so once paid
+they are the case's process court fee pool (`PMT-04`, `FEE-04`), read with
+`apps.payments.selectors.paid_total`. Drawing on the pool when the court issues
+a process is the processes module's ([`0028`](0028-warrant-and-summons.md) #6.1).
+
+The upfront **channel fee** (`PMT-10`, `PMT-11`, efiling `PAY-15`) is not
+modelled: none is collected at launch (`PMT-13`, `PAY-14`), and its rounds,
+defaults and fee service are not known (payment-logic `Q-11`). When it comes it
+needs its own range per process type in `FILING_UPFRONT_PROCESSES`, its own
+choice per accused, and `EPOST_FEE` lines.
 
 **Resubmission** (`LIFE-12`): after a correction the bill is drawn again and
 what was already paid on the case's filing bills is netted off, account by
