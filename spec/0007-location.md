@@ -229,10 +229,11 @@ Like pincodes, banks never appear in an organization's jurisdictions, and a
 district's `children` list them alongside its pincodes (filter by
 `location_type`).
 
-Only **Kerala** branches are seeded for now. They come from
-[razorpay/ifsc](https://github.com/razorpay/ifsc) (RBI's list), converted to
-TOML out-of-band (`ifsc_to_toml.py`, kept with the pincode converter in the
-`dristi-be-experiments` repo). Razorpay's `DISTRICT` column is free text that
+**Kerala** (`data/seed/banks/kerala.toml`) and **Punjab, Haryana and
+Chandigarh** (`data/seed/banks/punjab_haryana.toml`) branches are seeded. They
+come from [razorpay/ifsc](https://github.com/razorpay/ifsc) (RBI's list),
+converted to TOML out-of-band by `ifsc_to_toml.py` (kept with the pincode
+converter, not in this repo); regenerate the files rather than editing them. Razorpay's `DISTRICT` column is free text that
 often does not match our district names, so the converter places each branch
 by the first step that works:
 
@@ -243,16 +244,17 @@ by the first step that works:
 4. `DISTRICT` or `CITY` is a known town (Cherthala → Alappuzha, Thiruvalla →
    Pathanamthitta, …).
 
-On Razorpay v2.0.62 this places 8,964 of 9,029 Kerala branches (99.3%; 74%
-by pincode). The other 65 are left out — about half are branches elsewhere
-mislabelled as Kerala — so their IFSC lookup is a `404` and the user enters
+On Razorpay v2.0.62 this places 8,943 of 9,029 Kerala branches (99.0%; 75%
+by pincode). The other 86 are left out — branches elsewhere mislabelled as
+Kerala (Chennai, Bengaluru, Mangaluru, …) and village branches with no pincode
+and no recognisable district — so their IFSC lookup is a `404` and the user enters
 the details by hand, as for any IFSC outside Kerala. The converter's report
 lists every left-out branch and every text-matched one for review.
 
 ```bash
 python manage.py seed data/seed/core/                 # defines `address`
 python manage.py seed states.toml districts.toml      # IN_KERALA and its districts
-python manage.py seed banks_kerala.toml               # about 10 seconds
+python manage.py seed data/seed/banks/kerala.toml     # about 10 seconds
 ```
 
 ### 9. Police stations

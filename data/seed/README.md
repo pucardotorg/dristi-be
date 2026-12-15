@@ -398,7 +398,7 @@ code), then `pincodes.toml` (whose `parent` is a district code).
 ## Loading banks
 
 Bank branches (issue #249, spec 0007 section 8) are `bank` locations keyed by
-IFSC, each under its district. `banks_kerala.toml` and
+IFSC, each under its district. `banks/kerala.toml` and
 `banks/punjab_haryana.toml` (Punjab, Haryana and Chandigarh) are generated
 from [razorpay/ifsc](https://github.com/razorpay/ifsc) by `ifsc_to_toml.py`
 (in `dristi-be-experiments`, next to the pincode converter) and loaded after
@@ -419,7 +419,7 @@ additional_attributes = { address = "BUILDING DOOR NOS. 62/5202 ..., MG ROAD, KO
 ```sh
 python manage.py seed data/seed/core/
 python manage.py seed states.toml districts.toml
-python manage.py seed banks_kerala.toml
+python manage.py seed data/seed/banks/kerala.toml
 python manage.py seed data/seed/banks/punjab_haryana.toml
 ```
 
