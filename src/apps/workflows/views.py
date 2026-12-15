@@ -5,7 +5,6 @@ and write through ``TaskService``. No endpoint completes a task: a user acts in
 the module, and the module completes the task (§20.1).
 """
 
-from django.db import transaction
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import viewsets
@@ -23,6 +22,9 @@ from .selectors import open_counts, tasks_for, visible_tasks
 from .serializers import TaskCountsSerializer, TaskFilterSerializer, TaskSerializer
 from .services.tasks import TaskService
 
+# A task id is a UUID; the router routes nothing else to a task (as payments do).
+UUID_REGEX = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+
 _FILTER_PARAMS = [
     OpenApiParameter("category", OpenApiTypes.STR, description="Citizen-side category, e.g. SIGN."),
     OpenApiParameter("task", OpenApiTypes.STR, many=True, description="Repeatable task_key."),
@@ -35,7 +37,7 @@ _FILTER_PARAMS = [
 
 
 @extend_schema_view(
-    list=extend_schema(parameters=_FILTER_PARAMS, responses=TaskSerializer(many=True)),
+    list=extend_schema(parameters=_FILTER_PARAMS),
     counts=extend_schema(parameters=_FILTER_PARAMS, responses=TaskCountsSerializer),
     archive=extend_schema(
         request=None,
@@ -56,6 +58,9 @@ class TaskViewSet(viewsets.GenericViewSet):
     """List the caller's tasks, count them, and archive or restore them (#6)."""
 
     serializer_class = TaskSerializer
+    # Only a UUID routes to a task: any other id is a 404 (E00105), like a task
+    # the caller cannot see, never a 400 from the UUID lookup.
+    lookup_value_regex = UUID_REGEX
 
     def get_queryset(self):
         return visible_tasks(self.request.user)
@@ -86,17 +91,13 @@ class TaskViewSet(viewsets.GenericViewSet):
     @action(detail=True, methods=["post"])
     def archive(self, request, pk=None):
         """Put the caller's open task away (``OPEN -> ARCHIVED``)."""
-        task = self._user_task_or_error(request, pk)
-        with transaction.atomic():
-            TaskService.archive(task, actor=request.user)
+        task = TaskService.archive(self._user_task_or_error(request, pk), actor=request.user)
         return Response(self._one(request, task))
 
     @action(detail=True, methods=["post"])
     def restore(self, request, pk=None):
         """Bring the caller's archived task back (``ARCHIVED -> OPEN``)."""
-        task = self._user_task_or_error(request, pk)
-        with transaction.atomic():
-            TaskService.restore(task, actor=request.user)
+        task = TaskService.restore(self._user_task_or_error(request, pk), actor=request.user)
         return Response(self._one(request, task))
 
     def _user_task_or_error(self, request, pk):
