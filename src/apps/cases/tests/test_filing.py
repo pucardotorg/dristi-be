@@ -161,6 +161,23 @@ def upload_identity_proof(client, case_id, pdf, participant):
     assert response.status_code == 201, response.json()
 
 
+def add_complete_poa_holder(client, case_id, pdf, complainant, **body):
+    """Add a POA holder for ``complainant`` with what filing needs; return the holder.
+
+    The complainant's POA document and the holder's own ID card (DCM-10), so the
+    case still passes the completeness check.
+    """
+    response = add_poa_holder(client, case_id, [complainant["case_participant_id"]], **body)
+    assert response.status_code == 201, response.json()
+    holder = response.json()
+    document = upload(
+        client, case_id, pdf, "POA_DOCUMENT", case_participant_id=complainant["case_participant_id"]
+    )
+    assert document.status_code == 201, document.json()
+    upload_identity_proof(client, case_id, pdf, holder)
+    return holder
+
+
 def validate(client, case_id):
     response = client.post(reverse("case-validate", args=[case_id]))
     assert response.status_code == 200
@@ -2695,15 +2712,8 @@ class TestSignTasks:
         self, client, user, draft, pdf
     ):
         complainant = make_complete_case(client, draft, pdf)
-        holder = add_poa_holder(
-            client, draft, [complainant["case_participant_id"]], mobile_numbers=[POA_MOBILE]
-        ).json()
-        upload(
-            client,
-            draft,
-            pdf,
-            "POA_DOCUMENT",
-            case_participant_id=complainant["case_participant_id"],
+        holder = add_complete_poa_holder(
+            client, draft, pdf, complainant, mobile_numbers=[POA_MOBILE]
         )
 
         assert submit(client, draft, "signing").status_code == 200
@@ -2740,16 +2750,7 @@ class TestSigningSms:
         from apps.messaging.models import MessageLog
 
         complainant = make_complete_case(client, draft, pdf)
-        add_poa_holder(
-            client, draft, [complainant["case_participant_id"]], mobile_numbers=[POA_MOBILE]
-        )
-        upload(
-            client,
-            draft,
-            pdf,
-            "POA_DOCUMENT",
-            case_participant_id=complainant["case_participant_id"],
-        )
+        add_complete_poa_holder(client, draft, pdf, complainant, mobile_numbers=[POA_MOBILE])
 
         with django_capture_on_commit_callbacks(execute=True):
             assert submit(client, draft, "signing").status_code == 200
