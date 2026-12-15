@@ -17,11 +17,11 @@ PDF_BYTES = b"%PDF-1.4 fake"
 
 
 @pytest.fixture
-def submitted(auth_client, requester, bar_approver, lawyer_bar_type, pdf_file):
+def submitted(auth_client, requester, document_approver, document_type, pdf_file):
     """A submitted request with one PDF document; returns its response body."""
     response = submit(
         auth_client(requester),
-        lawyer_bar_type,
+        document_type,
         {"name": "Advocate One", "bar_number": "K/123/2020"},
         documents=[pdf_file()],
     )
@@ -47,10 +47,10 @@ def test_the_requester_downloads_their_document(auth_client, requester, submitte
 
 
 @pytest.mark.scenario("REQ-DOCS-2")
-def test_an_approver_on_the_trail_downloads(auth_client, bar_approver, submitted):
+def test_an_approver_on_the_trail_downloads(auth_client, document_approver, submitted):
     """Any approver on the trail is authorized."""
     document = submitted["documents"][0]
-    response = auth_client(bar_approver).get(download_url(submitted["id"], document["id"]))
+    response = auth_client(document_approver).get(download_url(submitted["id"], document["id"]))
 
     assert response.status_code == 200
     assert b"".join(response.streaming_content) == PDF_BYTES

@@ -129,16 +129,13 @@ class TestModuleIsDomainAgnostic:
 
 @pytest.mark.django_db
 class TestSeededConfiguration:
-    """The LAWYER_BAR_UPDATE type is seeded from data/seed/core."""
+    """data/seed/core seeds only the registration types, routed by court action."""
 
-    def test_lawyer_bar_update_type_is_seeded(self, lawyer_bar_type):
-        assert lawyer_bar_type.min_documents == 1
-        assert lawyer_bar_type.schema["required"] == ["name", "bar_number"]
-        assert lawyer_bar_type.approval_steps.count() == 1
-        assert lawyer_bar_type.approval_steps.first().approver_role == "BAR_ID_APPROVER"
+    def test_only_the_registration_types_are_seeded(self):
+        codes = set(RequestType.objects.values_list("code", flat=True))
 
-    def test_seeded_step_points_at_the_bar_id_group(self, lawyer_bar_type):
-        step = lawyer_bar_type.approval_steps.first()
+        assert codes == {"ADVOCATE_REGISTRATION", "CLERK_REGISTRATION"}
 
-        assert step.approver_group.name == "BAR_ID_APPROVER"
-        assert not Group.objects.filter(name="BAR_COUNCIL_APPROVER").exists()
+    def test_no_approver_group_is_seeded(self):
+        assert not Group.objects.exists()
+        assert not ApprovalStep.objects.exclude(approver_role="").exists()

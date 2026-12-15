@@ -11,6 +11,8 @@ import pytest
 from django.contrib.auth.models import Group
 from django.urls import reverse
 
+from apps.dristi_requests.models import RequestType
+
 from .conftest import CORE_SEED, read_seed_rows
 
 pytestmark = pytest.mark.django_db
@@ -24,7 +26,7 @@ SEEDED_STEPS = read_seed_rows("dristi_requests.ApprovalStep", CORE_SEED / "drist
 
 @pytest.mark.scenario("REQ-TYPES-1")
 def test_list_serves_the_seeded_types_verbatim(auth_client, requester):
-    """The three seeded codes come back with name, min_documents and schema intact."""
+    """The seeded codes come back with name, min_documents and schema intact."""
     response = auth_client(requester).get(reverse("request-type-list"))
 
     assert response.status_code == 200
@@ -37,9 +39,8 @@ def test_list_serves_the_seeded_types_verbatim(auth_client, requester):
         assert row["min_documents"] == seeded["min_documents"]
         assert row["schema"] == seeded["schema"]
 
-    # A seeded step resolves its group reference to the BAR_ID_APPROVER group,
-    # or names a court action instead (spec 0029 #10.2).
-    assert Group.objects.filter(name="BAR_ID_APPROVER").exists()
+    # A seeded step names a court action, not a group (spec 0029 #10.2).
+    assert not Group.objects.exists()
     for row in body["results"]:
         seeded_steps = [s for s in SEEDED_STEPS if s["request_type"] == row["code"]]
         assert len(row["approval_steps"]) == len(seeded_steps)
@@ -49,35 +50,36 @@ def test_list_serves_the_seeded_types_verbatim(auth_client, requester):
 
 
 @pytest.mark.scenario("REQ-TYPES-2")
-def test_retrieve_a_seeded_type(auth_client, requester, lawyer_bar_type):
-    """LAWYER_BAR_UPDATE retrieves with its schema and document requirement."""
+def test_retrieve_a_seeded_type(auth_client, requester):
+    """ADVOCATE_REGISTRATION retrieves with its schema and document requirement."""
+    advocate = RequestType.objects.get(code="ADVOCATE_REGISTRATION")
     response = auth_client(requester).get(
-        reverse("request-type-detail", kwargs={"request_type_id": lawyer_bar_type.pk})
+        reverse("request-type-detail", kwargs={"request_type_id": advocate.pk})
     )
 
     assert response.status_code == 200
     body = response.json()
-    seeded = SEEDED_TYPES["LAWYER_BAR_UPDATE"]
-    assert body["code"] == "LAWYER_BAR_UPDATE"
+    seeded = SEEDED_TYPES["ADVOCATE_REGISTRATION"]
+    assert body["code"] == "ADVOCATE_REGISTRATION"
     assert body["min_documents"] == 1
     assert body["schema"] == seeded["schema"]
-    assert body["schema"]["required"] == ["name", "bar_number"]
+    assert body["schema"]["required"] == ["name", "bar_registration_id"]
 
 
 @pytest.mark.scenario("REQ-TYPES-3")
 def test_deactivating_a_type_in_admin_removes_it(
-    auth_client, requester, admin_client, lawyer_bar_type
+    auth_client, requester, admin_client, document_type
 ):
     """An operator deactivates the type; the list and create both stop serving it."""
-    change_url = reverse("admin:dristi_requests_requesttype_change", args=[lawyer_bar_type.pk])
+    change_url = reverse("admin:dristi_requests_requesttype_change", args=[document_type.pk])
     response = admin_client.post(
         change_url,
         {
-            "code": lawyer_bar_type.code,
-            "name": lawyer_bar_type.name,
-            "description": lawyer_bar_type.description,
-            "schema": json.dumps(lawyer_bar_type.schema),
-            "min_documents": lawyer_bar_type.min_documents,
+            "code": document_type.code,
+            "name": document_type.name,
+            "description": document_type.description,
+            "schema": json.dumps(document_type.schema),
+            "min_documents": document_type.min_documents,
             # is_active left out: the checkbox is unchecked.
             "approval_steps-TOTAL_FORMS": 0,
             "approval_steps-INITIAL_FORMS": 0,
@@ -89,12 +91,12 @@ def test_deactivating_a_type_in_admin_removes_it(
 
     client = auth_client(requester)
     body = client.get(reverse("request-type-list")).json()
-    assert "LAWYER_BAR_UPDATE" not in {row["code"] for row in body["results"]}
+    assert "DOCUMENTED" not in {row["code"] for row in body["results"]}
 
     response = client.post(
         reverse("request-list"),
         {
-            "request_type": "LAWYER_BAR_UPDATE",
+            "request_type": "DOCUMENTED",
             "attributes": json.dumps({"name": "A", "bar_number": "K/1/2020"}),
         },
         format="multipart",

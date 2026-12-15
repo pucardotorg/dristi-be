@@ -114,7 +114,7 @@ Natural keys below are taken from the current models.
 | `dristi_requests.RequestType` | `code` | — | — | Added by spec 0036. |
 | `dristi_requests.ApprovalStep` | `(request_type, order)` | `request_type` → RequestType.code, `approver_group` → Group.name | — | Added by spec 0036. FK in the key (see §5). |
 | `scrutiny.ScrutinyRuleBinding` | `(decision, organization)` | `organization` → Organization.code | — | Added by spec 0036. Empty `organization` is the national default (see §5). |
-| `users.User_groups` | `(user, group)` | `user` → User.mobile_number, `group` → Group.name | — | Adds an existing user to an existing group (e.g. `BAR_ID_APPROVER`, issue #260). The key is matched by mobile number and group name, so an unknown user or group skips the row. Never removes a membership. |
+| `users.User_groups` | `(user, group)` | `user` → User.mobile_number, `group` → Group.name | — | Adds an existing user to an existing group (issue #260). The key is matched by mobile number and group name, so an unknown user or group skips the row. Never removes a membership. |
 | `core.AdditionalAttribute` | `(content_type, name)` | `content_type` → ContentType natural key | — | `content_type` is written `"app_label.model"` (lowercase), e.g. `"locations.location"`. Loads before every other model, since a row's `additional_attributes` only accept defined keys. |
 
 "Permissions" from the ticket are **out of scope** for now (confirmed by @thejeshgn); current `users.Role` is a code-level `TextChoices`, not a seedable row set.
