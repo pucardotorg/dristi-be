@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed
+Implemented (#468), except rollout step 4 (advocate Sign tasks, D11), which is #471.
 
 Builds on `main` (`53e7231`). Ships the task part of
 [`0011`](0011-case-workflows.md) ahead of its workflow engine, and uses it
@@ -163,13 +163,19 @@ every status change is in history.
 | `result_payload` | `JSONField(default=dict, blank=True)` | what the module recorded on completion |
 
 Constraints:
-- `UniqueConstraint(case, task, reference_type, reference_id, condition=Q(status="OPEN") & Q(reference_id__isnull=False))`: one open task of a kind per referenced thing **in a case**. `case` is added to 0011's constraint because an advocate slot is referenced by `advocate_id`, which repeats across cases (D6).
+- `UniqueConstraint(case, task, reference_type, reference_id, condition=Q(status__in=("OPEN", "ARCHIVED")) & Q(reference_id__isnull=False))`: one **actionable** task of a kind per referenced thing **in a case**. Archived counts, because an archived task is still live (#2.4): a second open alongside it would leave one of the two never closing. `case` is added to 0011's constraint because an advocate slot is referenced by `advocate_id`, which repeats across cases (D6).
 - `reference_type` and `reference_id` are set together or not at all.
 
 Indexes: `(case, status)`, `(task, status)`.
 
 **Overdue is not a status.** It is `status = OPEN and due_date < today`,
-computed at read (handover §3).
+computed at read (handover §3). "Today" and "+0 days" are the court's date in
+IST (`TaskService.court_today`), not the server's UTC date: a task opened just
+after midnight IST is due that day.
+
+**`name` fits its column.** The rendered name embeds party names of up to 256
+characters each, so it is cut to `max_length` with an ellipsis rather than
+failing the action that opens it; `context` keeps the full values.
 
 #### 2.3 `CaseTaskUser`
 
@@ -255,9 +261,11 @@ TaskService.restore(task, *, actor) -> CaseTask
 Rules:
 
 - **Same transaction.** Every call runs inside the caller's transaction. A rolled-back action leaves its tasks as they were. `task_opened` / `task_closed` are sent with `transaction.on_commit`.
-- **`open` is idempotent** per `(case, task_key, reference)` while one is open. It returns the open task, with its users refreshed.
+- **`open` is idempotent** per `(case, task_key, reference)` while one is open or archived. It returns that task with its users, `context`, `name` and `link` refreshed (a slot's label can change between submit and the package build); the due date stays the one it opened with.
+- **An unseeded definition never fails the module.** When `task_key` has no `TaskDefinition`, `open` logs `TASK_DEFINITION_MISSING` and returns `None`; the filing action or payment that opened it succeeds. The `workflows.W001` system check (`check --database`) warns at startup that the definitions are not seeded.
+- **Status changes lock the row.** `archive` and `restore` re-read the task under `select_for_update`, and `complete_for` / `expire_for` lock what they close, so a task a module closes at the same moment is never put back to `ARCHIVED` or `OPEN`.
 - **`users`** is a list of `User`. An empty list is allowed: the task exists and shows when someone is set (#7). `open` renders `name` and `link` from `context`, which is validated against the definition's `config_schema`.
-- **`complete_for` / `expire_for`** act on open **or archived** tasks and return `None` / `[]` when there is none. A module never fails because a task is missing.
+- **`complete_for` / `expire_for`** act on open **or archived** tasks and return `None` / `[]` when there is none. A module never fails because a task is missing. With no actor (a payment notice), `updated_by` keeps its last value; `expire_for` takes an optional `actor`.
 - **Only modules complete tasks.** There is no endpoint that completes a task. A user acts in the module, and the module completes the task in the same transaction (0011 #7.2, `STP-02`).
 
 ### 5. The Sign and payment tasks
@@ -318,7 +326,8 @@ Every row runs in the transaction of the action named.
 | `filing.record_advocate_signature` (advocate slot, 0021 §8) | `complete_for(reference=("ADVOCATE", advocate_id), actor=caller)`, then `expire_for(reference=("ADVOCATE", other_id), reason=NO_LONGER_RELEVANT)` for every advocate slot no longer needed (D11) |
 | `filing.return_to_draft`, and an edit that reopens the draft (`_clear_signatures`, `LIFE-13`) | `expire_for(case, task_key="sign_complaint", reason=SUPERSEDED)` |
 | Draft deleted (`LIFE-14`, when built) | `expire_for(case, reason=NO_LONGER_RELEVANT)` |
-| Upload of a signed copy (when built) | completes every open `sign_complaint` of the round |
+| `physical_sign.switch_to_physical` (digital → upload) | `expire_for(case, task_key="sign_complaint", reason=NO_LONGER_RELEVANT)`: upload mode opens no Sign tasks (#5.1 attribute 3) and sends no e-sign SMS (`SIG-11`). *Record oath* tasks for upload mode in oath states are not built yet (#12.1) |
+| Package built (`complaint_pdf._build_package`) | `reconcile_sign_tasks`: expire a task for any slot the package does not have, open one for any slot it gained, so tasks always follow `slots_of(package)` (#3) |
 
 Notes:
 - **A slot can't disappear mid-round.** Parties and advocates can't change while `PENDING_SIGN` without first sending the case back to draft, which supersedes the package and expires every Sign task. The only per-slot expiry is an advocate slot that is no longer needed (D11).
@@ -336,7 +345,7 @@ account is linked (#7):
 | Participant (complainant without a PoA, PoA holder, institution representative) | `person.user` if linked; else every **active** account whose mobile equals the participant's primary mobile on this case (`signer_q`'s rule, which matches neither a clerk nor, by number, the case's filer; [0015](0015-cdac-esign.md) ES-12); else none yet |
 | Advocate (one per active advocate of a complainant-side litigant, D11) | `advocate.user` |
 
-- **No clerk is ever a user** (`ROLE-08`).
+- **No clerk is ever a user** (`ROLE-08`), not even one whose account has the slot's number; nor a deactivated account. The same rule applies to the payment task's users (#5.4), including a clerk who created the draft.
 - **A complainant who gave a PoA gets no Sign task.** Their PoA holder's task is the one to act on (#3, D9). The complainant still sees it, as part of the complainant side.
 - **Accused and witnesses never get a Sign task.**
 - **A task may open with no users.** For example, complainant 2 may have no account yet (efiling §18). It becomes visible when #7 sets them.
@@ -419,7 +428,7 @@ All under `/api/v1/`, default permission gates (spec 0040 #2), domain `08`.
 | Visibility | Rows |
 | --- | --- |
 | `USERS_ONLY` | `CaseTaskUser.user = caller` |
-| `SAME_SIDE` | the caller is a user of the task, **or** is on the task's `side` of its case. For `COMPLAINANT` that is the filing side: the case's filer, an active complainant or PoA holder whose person is the caller, or an active advocate of either (spec 0040 #4). `ACCUSED` is the same rule for the accused side, used by later tasks. |
+| `SAME_SIDE` | the caller is a user of the task, **or** is on the task's `side` of its case. For `COMPLAINANT` that is the filing side, the same rule as changing the filing (`access.filing_side`): the case's filer, an active complainant or PoA holder whose person is the caller or whose primary mobile is the caller's (`signer_q`), or an active advocate of either (spec 0040 #4). A deleted case is no one's. `ACCUSED` is the same rule for the accused side, used by later tasks. |
 | `COURTROOM` | not served in this slice |
 
 Seeing a task never lets the caller act on it. The module still checks the action: a Sign task seen by the filer doesn't let them sign for complainant 2.
@@ -432,19 +441,21 @@ Seeing a task never lets the caller act on it. The module still checks the actio
 
   ```json
   {
-    "task_id": "…", "task_key": "sign_complaint", "name": "Sign case file for Ramesh Kumar v/s Suresh Patel",
+    "task_id": "…", "task_key": "sign_complaint", "name": "Sign case file for Ramesh Kumar v. Suresh Patel",
     "action_label": "Sign", "link": "/cases/…/sign", "category": "SIGN",
     "status": "OPEN", "due_date": "2026-12-07", "overdue": false, "created_at": "…",
     "reference": {"type": "CASE_PARTICIPANT", "id": "…"}, "slot_label": "Complainant 2",
     "can_act": false,
     "case": {"case_id": "…", "case_type": "CHEQUE_BOUNCE", "filing_number": null,
-             "case_number": null, "status": "PENDING_SIGN", "title": "Ramesh Kumar v/s Suresh Patel"}
+             "case_number": null, "status": "PENDING_SIGN", "title": "Ramesh Kumar v. Suresh Patel"}
   }
   ```
 
-  The case summary comes from `apps.cases.selectors`, batched: the query count is fixed whatever the page size.
+  The case summary comes from `apps.cases.selectors`, batched: the query count is fixed whatever the page size. `title` is "first complainant v. first accused", as every case summary in the API (`get_case_summaries`); an institution is named as itself. The complaint PDF prints the title its own way (`v/s`, "+N others", `DOC-03`).
 
   `can_act` is true when the caller is one of the task's users. The frontend shows the action button only then, and otherwise shows the task as waiting on `slot_label`.
+
+A task id that is not a UUID is `404 E00105`, like a task the caller cannot see.
 
 **`GET /tasks/counts/`** returns `{"by_task": {"sign_complaint": 2}, "by_category": {"SIGN": 2}}` for the caller's open tasks. It takes the same filters except `status`, including `mine`.
 
@@ -473,19 +484,21 @@ submitted.
   - OTP sign-up (`UserCreateView.post`);
   - OTP sign-in (`SessionView.post`, OTP credential only).
 
-  `apps.users` never imports `apps.cases`. A test checks this, like the addon isolation test.
+  `apps.users` never imports `apps.cases`. A test checks this, like the addon isolation test. The signal is sent with `send_robust` (`users.signals.announce_mobile_verified`): the user has already signed in, so a listener that fails is logged, never turned into an error response.
 - **Receiver `apps.cases.receivers.link_signatory`:**
-  1. Find active `COMPLAINANT` / `POA_HOLDER` participants, including an institution's representative, whose person has **no** account and whose primary mobile on that case equals the number. The accused and witnesses are never matched.
-  2. Set `person.user = user` and `verification_level = VERIFIED`. **Skip and log** when the user already owns a person (`Person.user` is one-to-one). Merging persons is out of scope (D8). Mobile matching (#5.3) still finds the task for them.
+  1. Find active `COMPLAINANT` / `POA_HOLDER` participants, including an institution's representative, whose person has **no** account, whose primary mobile on that case equals the number, **and who hold a live (open or archived) Sign task on a case in `PENDING_SIGN`**. A draft not yet sent for signing, a deleted draft and a case already filed are never matched: binding grants filing-side access (spec 0040 A-1, A-4), so it happens only where a signature is actually being waited for. The accused and witnesses are never matched.
+  2. In order of the oldest Sign task first (deterministic), set `person.user = user` and `verification_level = VERIFIED`. **Skip and log** when the user already owns a person, or the person was linked meanwhile (`Person.user` is one-to-one). Merging persons is out of scope (D8). Mobile matching (#5.3) still finds the task for them.
   3. Call `TaskService.set_users` on every open `sign_complaint` of those participants, with users re-resolved by #5.3, and on the open `pay_case_filing` of their cases, re-resolved by #5.4.
 - **No silent binding at open.** When a party is added and an account with that number already exists, the task lists that account as a user (#5.3) but `Person.user` is **not** set (D7). Linking needs the person to verify the number.
 
 Access is not part of this spec. The co-signer must be able to open the
-complaint PDF and record their signature: `GET /complaint-pdf` and
-`POST …/participants/{id}/sign` accept a `signer_q` match through
-`signing.get_signer_case(case_id, user)`. That is specified with the signing
-work (0021 §8) and in 0021's access table (spec 0040 #5). The task's `link` only needs those to
-succeed.
+complaint PDF and record their signature: `GET /complaint-pdf`,
+`GET /complaint-pdf/signing` and `POST …/participants/{id}/sign` go through
+`signing.get_signer_case(case_id, user)` — the filing side, or, only while the
+case is `PENDING_SIGN`, the signer (`signer_q`) of a slot of the round's open
+package. An accused or witness matched by their own number is no signer and
+gets `404`. That is specified in 0021 §8 and 0021's access table (spec 0040
+#5). The task's `link` only needs those to succeed.
 
 ### 8. Signing SMS
 
@@ -493,6 +506,7 @@ On `task_opened` for `sign_complaint`:
 - if the slot has a mobile number, send `CASE_FILING_SIGNATURE_PENDING_SMS` through `apps.messaging`, on commit, with the link to the login/sign route;
 - a messaging failure is logged and never fails the transition (spec 0009);
 - one SMS per opened task, so a new round sends again;
+- not to the filer for their own slot: they have just sent the case for signing;
 - the oath variants (`SIG-11`) wait for `oathRequired`.
 
 The template wording is checked against the master *Notifications* table
@@ -514,7 +528,7 @@ Each step is its own PR, green on its own.
 | 1 | `apps.workflows` slice: models, `TaskService`, selectors, API, errors, admin, seed; `0000` §9.2 marks `08` used | D4–D6 |
 | 2 | Sign tasks from `submit_for_signing`, `return_to_signing`, `record_signature`, `return_to_draft` and the reopening edit (participant slots) | 0, 1 |
 | 3 | `mobile_verified`, `link_signatory`, `set_users` | 2 |
-| 4 | Advocate slot tasks: `record_advocate_signature` completes them | 2; advocate signing (0021 §8) |
+| 4 | Advocate slot tasks: `record_advocate_signature` completes them. **D11 is completed by #471 (spec 0044, advocate signing)**, not here: until it lands, `required_signatories` returns participant slots only and `slot_users` returns `[]` for an advocate slot, so no advocate Sign task is ever opened | 2; advocate signing (#471, spec 0044) |
 | 5 | Signing SMS | 2 |
 | 6 | Payment tasks from `fees.raise_filing_demand`, `on_payment_completed`, `_settle` and `cancel_open_bill` (#5.4) | 1; the filing bill (`apps.cases.services.fees`, on `main`) |
 
@@ -524,6 +538,13 @@ needed. Step 0 goes first.
 
 Steps 2 and 3 already give co-complainants and PoA holders their tasks.
 Step 4 extends the same task to advocates as soon as their slots exist.
+
+**As shipped.** Steps 0–3, 5 and 6 landed in one PR (#468), at the reviewers'
+request, since each depends on the slot rules of step 0. Step 4 (advocate
+slots and their Sign tasks, D11) is #471. Rebased on #487, which added the
+case list's signature counts (`signing.signature_progress`,
+`listing.my_signature_owed`): those now read the round's slots too, so a
+complainant who gave a PoA is neither counted nor shown a signature owed.
 
 ### 11. Testing
 
