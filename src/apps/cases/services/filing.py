@@ -86,7 +86,13 @@ from .services import (
     lock_case,
     touch,
 )
-from .signing import get_signer_case, is_signer, required_signatories, slots_of
+from .signing import (
+    PARTICIPANT,
+    get_signer_case,
+    is_signer,
+    required_signatories,
+    slots_of,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -715,13 +721,19 @@ def submit_for_signing(case_id, user, signing_option=SigningOption.DIGITAL):
 def _check_signed(case):
     """Refuse a case whose round still has an unsigned slot, one error per slot (D9).
 
-    The round's slots, not the role filter, decide who must sign: a complainant
-    who gave a PoA has no slot (spec 0041 #3).
+    The round's package slots decide who must sign (spec 0041 #3): a
+    complainant who gave a PoA has no slot. Before the package is built nobody
+    can have signed (a signature is recorded against it), so every slot the
+    round would have is reported. Participant slots only until advocates sign.
     """
     package = ComplaintSigningPackage.objects.filter(
         case=case, status=SigningPackageStatus.OPEN
     ).first()
-    slots = slots_of(package) if package else required_signatories(case)
+    slots = [
+        slot
+        for slot in (slots_of(package) if package else required_signatories(case))
+        if slot.kind == PARTICIPANT
+    ]
     signed = set(
         CaseParticipant.objects.active()
         .filter(case=case, pk__in=[slot.key for slot in slots], has_signed=True)
@@ -904,7 +916,7 @@ def record_signature(case_id, case_participant_id, user, signature_document_id):
             )
         # The round's stored slots decide who signs (D9): a complainant who gave
         # a PoA has no slot, so may not sign even though their role allows it.
-        slot_ids = {slot.key for slot in slots_of(package)}
+        slot_ids = {slot.key for slot in slots_of(package) if slot.kind == PARTICIPANT}
         if participant.pk not in slot_ids:
             raise errors.NOT_A_SIGNER.validation_error(
                 {"case_participant_id": [errors.NOT_A_SIGNER.message]}

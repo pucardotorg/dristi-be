@@ -17,12 +17,15 @@ from django.dispatch import receiver
 
 from apps.payments.signals import payment_completed
 from apps.users.signals import mobile_verified
+from apps.workflows.enums import ReferenceType, TaskStatus
+from apps.workflows.models import CaseTask
 from apps.workflows.signals import task_opened
 
 from .models import (
     FILING_SIDE_ROLES,
     CaseContact,
     CaseParticipant,
+    CaseStatus,
     ContactType,
 )
 from .services import fees, pay_tasks, sign_tasks
@@ -47,40 +50,75 @@ def signing_sms_on_task_opened(sender, task, **kwargs):
 def link_signatory(sender, user, mobile_number, **kwargs):
     """Link ``user`` to the signatories the filer entered ``mobile_number`` for (spec 0041 #7).
 
-    The active complainants and PoA holders (including an institution's
-    representative) whose person has no account and whose primary mobile on the
-    case is this number. The accused and witnesses are never matched. The
-    person already owning an account is skipped and logged — ``Person.user`` is
-    one-to-one and merging is out of scope (D8); the mobile match still shows
-    the task. Each linked signatory's open Sign task has its users refreshed.
+    Only where a signature is actually being waited for: an active complainant
+    or PoA holder (including an institution's representative) whose person has
+    no account, whose primary mobile on the case is this number, and who holds
+    a live Sign task on a case pending signature. A deleted draft, a case
+    already filed, or a party no round is asking to sign is never linked, so a
+    mistyped number does not hand a stranger the filing (spec 0040 A-1, A-4).
+    The accused and witnesses are never matched.
+
+    Matches are taken oldest Sign task first, so which one is linked when the
+    user matches several is deterministic. ``Person.user`` is one-to-one: once
+    the user owns a person, every other match is skipped and logged (D8) — the
+    mobile match still shows them their tasks.
     """
     from apps.parties.models import Person, VerificationLevel
 
+    # Start from the contacts with this number (a narrow lookup), then keep the
+    # participants for whom it is the primary number.
+    candidate_ids = (
+        CaseContact.objects.active()
+        .filter(contact_type=ContactType.MOBILE_NUMBER, value=mobile_number)
+        .values("case_participant_id")
+    )
     primary_mobile = (
         CaseContact.objects.active()
         .filter(case_participant=OuterRef("pk"), contact_type=ContactType.MOBILE_NUMBER)
         .order_by("ordinal")
         .values("value")[:1]
     )
+    live_sign_task = CaseTask.objects.filter(
+        case_id=OuterRef("case_id"),
+        task__task_key=sign_tasks.TASK_KEY,
+        reference_type=ReferenceType.CASE_PARTICIPANT,
+        reference_id=OuterRef("pk"),
+        status__in=(TaskStatus.OPEN, TaskStatus.ARCHIVED),
+    )
     participants = (
         CaseParticipant.objects.active()
-        .filter(role__in=FILING_SIDE_ROLES, person__user__isnull=True)
-        .annotate(primary_mobile=Subquery(primary_mobile))
-        .filter(primary_mobile=mobile_number)
+        .filter(
+            pk__in=candidate_ids,
+            role__in=FILING_SIDE_ROLES,
+            person__user__isnull=True,
+            case__status=CaseStatus.PENDING_SIGN,
+        )
+        .annotate(
+            primary_mobile=Subquery(primary_mobile),
+            task_opened_at=Subquery(live_sign_task.order_by("created_at").values("created_at")[:1]),
+        )
+        .filter(primary_mobile=mobile_number, task_opened_at__isnull=False)
         .select_related("person", "case")
+        .order_by("task_opened_at", "pk")
     )
     with transaction.atomic():
         for participant in participants:
-            person = participant.person
+            # Re-read: one person can be a party on several of the matched
+            # cases, and an earlier iteration may have linked it already.
+            person = Person.objects.filter(pk=participant.person_id).first()
             if person is None:
                 continue
-            if Person.objects.filter(user=user).exclude(pk=person.pk).exists():
+            if person.user_id == user.pk:
+                pass
+            elif person.user_id is not None or (
+                Person.objects.filter(user=user).exclude(pk=person.pk).exists()
+            ):
                 logger.info(
-                    "event=SIGNATORY_LINK_SKIPPED user=%s person=%s reason=user_owns_a_person",
+                    "event=SIGNATORY_LINK_SKIPPED user=%s person=%s reason=already_linked",
                     user.pk,
                     person.pk,
                 )
-            elif person.user_id is None:
+            else:
                 person.user = user
                 person.verification_level = VerificationLevel.VERIFIED
                 person.save(update_fields=["user", "verification_level", "updated_at"])

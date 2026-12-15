@@ -18,6 +18,7 @@ import uuid
 from dataclasses import dataclass, field
 
 from django.db.models import OuterRef, Q, Subquery
+from rest_framework.exceptions import NotFound
 
 from apps.esign.constants import ACTIVE_STATUSES, EntityType
 from apps.esign.models import ESignTransaction
@@ -63,42 +64,54 @@ def required_signatories(case):
     """The slots that must sign ``case``'s filing this round (spec 0021 §8).
 
     Participant slots only until advocate signing ships (spec 0041 #3): each
-    active complainant or PoA holder, except a complainant who gave a PoA — the
-    PoA holder signs in their place (D9, ``SIG-03``, ``OTH-3``). A PoA holder is
-    one slot even when they act for several complainants; its label names them.
+    active complainant, then each active PoA holder, by ordinal — except a
+    complainant who gave a PoA, whose PoA holder signs in their place (D9,
+    ``SIG-03``, ``OTH-3``). A PoA holder is one slot even when they act for
+    several complainants; its label names them. A PoA holder who acts for no
+    active complainant signs for no one, so has no slot.
     """
-    participants = list(
+    by_role = {role: [] for role in SIGNING_ROLES}
+    for participant in (
         CaseParticipant.objects.active()
         .filter(case=case, role__in=SIGNING_ROLES)
-        .order_by("role", "ordinal")
-    )
-    label_of = {
-        p.pk: f"Complainant {p.ordinal}"
-        for p in participants
-        if p.role == ParticipantRole.COMPLAINANT
-    }
-    ordinal_of = {p.pk: p.ordinal for p in participants}
-    represented = set()
-    holder_covers = {}
-    for mandate in PoaMandate.objects.filter(case=case, is_active=True).values(
-        "poa_participant_id", "represented_participant_id"
+        .order_by("ordinal", "pk")
     ):
-        represented.add(mandate["represented_participant_id"])
-        holder_covers.setdefault(mandate["poa_participant_id"], []).append(
-            mandate["represented_participant_id"]
+        by_role[participant.role].append(participant)
+    complainants = by_role[ParticipantRole.COMPLAINANT]
+    label_of = {p.pk: f"Complainant {p.ordinal}" for p in complainants}
+    holder_ids = {p.pk for p in by_role[ParticipantRole.POA_HOLDER]}
+    covers = {}
+    # Only a mandate between an active holder and an active complainant moves
+    # the signature to the holder.
+    for holder_id, represented_id in (
+        PoaMandate.objects.active()
+        .filter(
+            case=case,
+            poa_participant_id__in=holder_ids,
+            represented_participant_id__in=label_of,
         )
-    slots = []
-    for p in participants:
-        if p.role == ParticipantRole.COMPLAINANT:
-            if p.pk in represented:
-                continue  # D9: their PoA holder signs instead
-            label = label_of[p.pk]
-        else:
-            covered = sorted(holder_covers.get(p.pk, []), key=lambda pk: ordinal_of.get(pk, 0))
-            label = "PoA holder for " + ", ".join(label_of[pk] for pk in covered if pk in label_of)
-        name = p.name_at_filing or p.entity_name_at_filing or "-"
-        slots.append(Slot(kind=PARTICIPANT, key=p.pk, name=name, label=label))
+        .values_list("poa_participant_id", "represented_participant_id")
+    ):
+        covers.setdefault(holder_id, set()).add(represented_id)
+    represented = set().union(*covers.values())
+
+    slots = [
+        Slot(kind=PARTICIPANT, key=p.pk, name=_slot_name(p), label=label_of[p.pk])
+        for p in complainants
+        if p.pk not in represented  # D9: their PoA holder signs instead
+    ]
+    for holder in by_role[ParticipantRole.POA_HOLDER]:
+        covered = [p for p in complainants if p.pk in covers.get(holder.pk, ())]
+        if not covered:
+            continue
+        label = "PoA holder for " + ", ".join(label_of[p.pk] for p in covered)
+        slots.append(Slot(kind=PARTICIPANT, key=holder.pk, name=_slot_name(holder), label=label))
     return slots
+
+
+def _slot_name(participant):
+    """The name a slot prints: the person's, else the institution's."""
+    return participant.name_at_filing or participant.entity_name_at_filing or "-"
 
 
 def slot_rows(slots):
@@ -160,7 +173,7 @@ def can_sign_case_filing(*, user, entity_type, entity_id, organization_id=None, 
         return False
     # The round's stored slots decide who still signs, not the role filter (D9):
     # a complainant who gave a PoA has no slot, so may not e-sign.
-    slot_ids = [slot.key for slot in slots_of(package)]
+    slot_ids = [slot.key for slot in slots_of(package) if slot.kind == PARTICIPANT]
     unsigned = CaseParticipant.objects.active().filter(
         case_id=package.case_id, pk__in=slot_ids, has_signed=False
     )
@@ -207,47 +220,89 @@ class SignatureProgress:
 
 
 def signature_progress(cases):
-    """Return ``{case_id: SignatureProgress}`` for ``cases``, in two queries however many.
+    """Return ``{case_id: SignatureProgress}`` for ``cases``, in a fixed number of queries.
 
     The one place the cases list reads who must sign, so it agrees with the
-    fully-signed check (``filing._check_signed``): every active complainant
-    and POA holder (``SIGNING_ROLES``). A digital signature is the
-    participant's ``has_signed``; a signature on paper is their confirmation
-    on the round's signing package (``physical_sign``).
-
-    When signing moves to the round's slots (spec 0041 #3), only this
-    function changes.
+    fully-signed check (``filing._check_signed``): the slots of the round's
+    package once it is built (``slots_of``), else the slots the round would
+    have now (``required_signatories``' rule: no slot for a complainant who
+    gave a PoA, D9). A digital signature is the participant's ``has_signed``;
+    a signature on paper is their confirmation on the round's package
+    (``physical_sign``). Advocate slots are not counted until advocates can
+    sign (spec 0041 #3).
     """
     cases = list(cases)
-    signers = {case.pk: set() for case in cases}
-    signed = {case.pk: set() for case in cases}
-    rows = (
+    ids = [case.pk for case in cases]
+    packages = {}
+    for package in (
+        ComplaintSigningPackage.objects.filter(case_id__in=ids)
+        .exclude(status=Status.SUPERSEDED)
+        .order_by("case_id", "-signing_round")
+        .only("case_id", "signatories", "physical_confirmed")
+    ):
+        packages.setdefault(package.case_id, package)
+
+    signers = {pk: set() for pk in ids}
+    for case_id, package in packages.items():
+        signers[case_id] = {str(slot.key) for slot in slots_of(package) if slot.kind == PARTICIPANT}
+    unpackaged = [pk for pk in ids if pk not in packages]
+    if unpackaged:
+        for case_id, keys in _live_slot_keys(unpackaged).items():
+            signers[case_id] = keys
+
+    signed = {pk: set() for pk in ids}
+    for case_id, pk in (
         CaseParticipant.objects.active()
-        .filter(case__in=cases, role__in=SIGNING_ROLES)
-        .values_list("case_id", "pk", "has_signed")
-    )
-    for case_id, pk, has_signed in rows:
-        signers[case_id].add(str(pk))
-        if has_signed:
+        .filter(case_id__in=ids, has_signed=True)
+        .values_list("case_id", "pk")
+    ):
+        if str(pk) in signers[case_id]:
             signed[case_id].add(str(pk))
-    on_paper = [case.pk for case in cases if case.signing_option == SigningOption.PHYSICAL]
-    if on_paper:
-        packages = (
-            ComplaintSigningPackage.objects.filter(case_id__in=on_paper)
-            .exclude(status=Status.SUPERSEDED)
-            .order_by("case_id", "-signing_round")
-            .values_list("case_id", "physical_confirmed")
-        )
-        seen = set()
-        for case_id, confirmed in packages:
-            if case_id in seen:
-                continue
-            seen.add(case_id)
-            signed[case_id] = {key for key in confirmed or () if key in signers[case_id]}
+    for case in cases:
+        package = packages.get(case.pk)
+        if case.signing_option == SigningOption.PHYSICAL and package is not None:
+            confirmed = {str(key) for key in package.physical_confirmed or ()}
+            signed[case.pk] = confirmed & signers[case.pk]
     return {
         pk: SignatureProgress(signers=frozenset(signers[pk]), signed=frozenset(signed[pk]))
-        for pk in signers
+        for pk in ids
     }
+
+
+def _live_slot_keys(case_ids):
+    """``{case_id: {participant id, ...}}`` of the slots each case would have now.
+
+    ``required_signatories``' rule for many cases in two queries: every active
+    complainant who gave no PoA, and every active PoA holder acting for an
+    active complainant (D9).
+    """
+    participants = (
+        CaseParticipant.objects.active()
+        .filter(case_id__in=case_ids, role__in=SIGNING_ROLES)
+        .values_list("case_id", "pk", "role")
+    )
+    complainants = {}
+    holders = {}
+    for case_id, pk, role in participants:
+        target = complainants if role == ParticipantRole.COMPLAINANT else holders
+        target.setdefault(case_id, set()).add(pk)
+    acting = {}
+    for case_id, holder_id, represented_id in (
+        PoaMandate.objects.active()
+        .filter(case_id__in=case_ids)
+        .values_list("case_id", "poa_participant_id", "represented_participant_id")
+    ):
+        if represented_id in complainants.get(case_id, ()) and holder_id in holders.get(
+            case_id, ()
+        ):
+            acting.setdefault(case_id, {}).setdefault(holder_id, set()).add(represented_id)
+    keys = {}
+    for case_id in case_ids:
+        mandates = acting.get(case_id, {})
+        represented = set().union(*mandates.values()) if mandates else set()
+        own = complainants.get(case_id, set()) - represented
+        keys[case_id] = {str(pk) for pk in own | set(mandates)}
+    return keys
 
 
 def signer_ids(case_id, user):
@@ -276,23 +331,47 @@ def is_signer(participant, user):
 def get_signer_case(case_id, user):
     """Return the case ``user`` may act on for signing, or raise ``NotFound`` (spec 0041 §7).
 
-    A signer the case is waiting on — a participant ``user`` signs as by
-    ``signer_q`` (their own account, else the number entered for them on the
-    case) — or the filing side (``require_case_editor``). Used by the signing
-    package read, the signer's complaint-PDF read and ``record_signature``, so a
-    co-signer with no filing-side access can still reach the file and sign.
+    The filing side (``require_case_editor``) — which already counts a
+    complainant or PoA holder matched by the number entered for them
+    (``access.filing_side``) — or, while the case is ``PENDING_SIGN``, the
+    signer of a slot of the round's open package (``signer_q``). Nobody else:
+    an accused or witness whose account or number matches their own record is
+    no signer and does not learn the case exists (spec 0040 A-1, A-4; efiling
+    §3). Used by the signing package read, the signer's complaint-PDF read and
+    ``record_signature``.
     """
     from ..access import require_case_editor
 
-    signs = (
-        Case.objects.filter(pk=case_id)
-        .exclude(status=CaseStatus.DELETED)
-        .filter(pk__in=CaseParticipant.objects.active().filter(signer_q(user)).values("case_id"))
-        .first()
+    try:
+        return require_case_editor(case_id, user, editable=False)
+    except NotFound:
+        pass
+    case = (
+        Case.objects.filter(pk=case_id, status=CaseStatus.PENDING_SIGN).only("pk", "status").first()
     )
-    if signs is not None:
-        return signs
-    return require_case_editor(case_id, user, editable=False)
+    package = (
+        ComplaintSigningPackage.objects.filter(case_id=case_id, status=Status.OPEN)
+        .only("signatories")
+        .first()
+        if case is not None
+        else None
+    )
+    if package is None or not _signs_a_slot(case_id, package, user):
+        raise NotFound("Case not found.")
+    return Case.objects.get(pk=case_id)
+
+
+def _signs_a_slot(case_id, package, user):
+    """Whether ``user`` signs as one of ``package``'s participant slots (``signer_q``)."""
+    if user is None or not user.is_authenticated:
+        return False
+    slot_ids = [slot.key for slot in slots_of(package) if slot.kind == PARTICIPANT]
+    return (
+        CaseParticipant.objects.active()
+        .filter(case_id=case_id, pk__in=slot_ids)
+        .filter(signer_q(user))
+        .exists()
+    )
 
 
 def _participants_with_mobile(user, own_mobile):
