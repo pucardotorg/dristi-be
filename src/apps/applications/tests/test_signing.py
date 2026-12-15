@@ -1,9 +1,11 @@
 """Filing: signature, payment and submission (spec 0033 #6.6-#6.9, #17.3)."""
 
 import datetime
+import uuid
 from unittest import mock
 
 import pytest
+from rest_framework.exceptions import NotFound
 
 from apps.applications.models import Application
 from apps.applications.services import signing
@@ -101,12 +103,13 @@ class TestSignature:
         # Another advocate of the same side is outside the drafting circle: not found.
         esign = success_esign(application, junior)
         assert codes_of(confirm(junior, application, esign.pk)) == ["E00105"]
-        assert (
+        with pytest.raises(NotFound):
             signing.can_sign_application(
-                user=junior, entity_type="APPLICATION", entity_id=str(application.pk)
+                user=junior,
+                entity_type="APPLICATION",
+                entity_id=str(application.pk),
+                file_id=application.signing_file_id,
             )
-            is False
-        )
 
     def test_clerk_never_signs_even_as_raised_by(self, world):
         application = ready_to_sign(world)
@@ -179,13 +182,45 @@ class TestSignature:
     def test_t47_authorizer(self, world):
         application = ready_to_sign(world)
         kwargs = {"entity_type": "APPLICATION", "entity_id": str(application.pk)}
-        assert signing.can_sign_application(user=world.a1, **kwargs) is True
-        assert signing.can_sign_application(user=world.c1, **kwargs) is False
+        current = application.signing_file_id
+        assert signing.can_sign_application(user=world.a1, file_id=current, **kwargs) is True
+        assert signing.can_sign_application(user=world.c1, file_id=current, **kwargs) is False
         assert signing.can_sign_application(user=world.a1, file_id="other", **kwargs) is False
-        assert (
-            signing.can_sign_application(user=world.a1, entity_type="APPLICATION", entity_id="x")
-            is False
-        )
+        # Every file but the one awaiting signature is refused, including none.
+        assert signing.can_sign_application(user=world.a1, file_id=None, **kwargs) is False
+        # Unknown, or hidden from the caller: 404 (spec 0015 Access, 0040 A-1).
+        for entity_id in ("x", str(uuid.uuid4())):
+            with pytest.raises(NotFound):
+                signing.can_sign_application(
+                    user=world.a1, entity_type="APPLICATION", entity_id=entity_id, file_id=current
+                )
+        with pytest.raises(NotFound):
+            signing.can_sign_application(user=world.stranger, file_id=current, **kwargs)
+
+    def test_a_direct_initiation_reaches_no_further_than_the_sign_endpoint(self, world):
+        """Spec 0015 Access, APPLICATION row: ``POST esign/_esign/`` runs the same authorizer."""
+        application = ready_to_sign(world)
+
+        def initiate(user, file_id=application.signing_file_id):
+            body = {
+                "module": "applications",
+                "entity_type": "APPLICATION",
+                "entity_id": str(application.pk),
+                "file_id": file_id,
+                "sign_placeholder": {"x": 10, "y": 10, "width": 100, "height": 40},
+            }
+            return client_for(user).post("/api/v1/esign/_esign/", body, format="json")
+
+        # Not visible: a stranger, the other side's advocate before the application is filed.
+        assert codes_of(initiate(world.stranger)) == ["E00105"]
+        # Visible but not *Raised by*: the raiser's clerk never signs (ALC-28).
+        assert codes_of(initiate(world.c1)) == ["E03005"]
+        # The raiser, on any file but the copy to sign.
+        assert codes_of(initiate(world.a1, "someone-elses.pdf")) == ["E03005"]
+        # A relationship that ended takes the application out of sight at once (A-4).
+        world.a1.advocate_profile.representations.update(is_active=False)
+        assert codes_of(initiate(world.a1)) == ["E00105"]
+        assert not ESignTransaction.objects.exists()
 
     def test_initiate_starts_esign_on_the_copy_to_sign(self, world):
         application = ready_to_sign(world)

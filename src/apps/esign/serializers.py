@@ -2,13 +2,9 @@
 
 from rest_framework import serializers
 
-from apps.api import errors as api_errors
-
-from . import errors
-from .clients import get_file_client
-from .constants import PDF_CONTENT_TYPE, EntityType
-from .exceptions import ESignError, ESignSourceNotFound
+from .constants import EntityType
 from .models import ESignTransaction
+from .services.actions import allowed_actions
 
 
 class SignPlaceholderSerializer(serializers.Serializer):
@@ -49,41 +45,24 @@ class SignPlaceholderSerializer(serializers.Serializer):
 
 
 class ESignInitiateSerializer(serializers.Serializer):
-    """Payload of ``POST /esign/_esign/``."""
+    """Payload of ``POST /esign/_esign/``.
+
+    Checks only the request itself (spec 0015 #6.1). The file is looked up by
+    initiation, after the entity's authorizer has allowed the caller, so a
+    caller who may not sign the entity learns nothing about ``file_id``
+    (Access, ES-11).
+    """
 
     organization_id = serializers.UUIDField(required=False, allow_null=True, default=None)
     module = serializers.CharField(max_length=64)
-    entity_type = serializers.ChoiceField(
-        choices=EntityType.choices,
-        required=False,
-        allow_blank=True,
-        default="",
-    )
-    entity_id = serializers.CharField(max_length=64, required=False, allow_blank=True, default="")
+    # Both required: an entity type decides who may sign (Access, ES-2).
+    entity_type = serializers.ChoiceField(choices=EntityType.choices)
+    entity_id = serializers.CharField(max_length=64)
     file_id = serializers.CharField(max_length=64)
     signing_method = serializers.CharField(
         max_length=32, required=False, allow_blank=True, default=""
     )
     sign_placeholder = SignPlaceholderSerializer()
-
-    def validate_file_id(self, value):
-        """Resolve the source document and confirm it is a PDF."""
-
-        try:
-            metadata = get_file_client().get_metadata(value)
-        except ESignSourceNotFound as exc:
-            # A reference in the request that resolves to nothing: a 400 on the
-            # field, not the 404 E03002 the services raise for a file gone later.
-            raise api_errors.DOES_NOT_EXIST.validation_error(exc.message) from exc
-        except ESignError as exc:
-            # Storage being unavailable is not a fault in the request: report it
-            # as the service failure it is, as initiation does later on.
-            raise errors.api_error(exc) from exc
-
-        content_type = (metadata.get("content_type") or "").split(";")[0].strip().lower()
-        if content_type != PDF_CONTENT_TYPE:
-            raise errors.NOT_A_PDF.validation_error()
-        return value
 
 
 class ESignInitiationResponseSerializer(serializers.Serializer):
@@ -124,6 +103,8 @@ class ESignTransactionSerializer(serializers.ModelSerializer):
     """Status of a signing transaction (spec 0015 #6.2)."""
 
     transaction_id = serializers.UUIDField(source="id", read_only=True)
+    # What the signer may do next, from the checks the endpoints make (Access, ES-7).
+    allowed_actions = serializers.SerializerMethodField()
 
     class Meta:
         """Meta options."""
@@ -148,5 +129,11 @@ class ESignTransactionSerializer(serializers.ModelSerializer):
             "callback_received_at",
             "completed_at",
             "created_at",
+            "allowed_actions",
         )
         read_only_fields = fields
+
+    def get_allowed_actions(self, transaction) -> list[str]:
+        """``retry`` and/or ``complete``, when the endpoint would allow them."""
+
+        return allowed_actions(transaction)

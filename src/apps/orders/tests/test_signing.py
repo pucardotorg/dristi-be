@@ -5,7 +5,9 @@ import io
 import uuid
 
 import pytest
+from django.urls import reverse
 from django.utils import timezone
+from rest_framework.exceptions import NotFound
 
 from apps.api.errors import BusinessError
 from apps.core.models import Configuration
@@ -20,7 +22,8 @@ from apps.orders.models import Order, OrderNumberCounter, OrderRoznama, OrderTyp
 from apps.orders.permissions import can_sign_via_esign
 from apps.orders.services import diary, drafting, lifecycle, signing
 
-from .factories import TODAY, code, field, schedule
+from .factories import SIGNER, TODAY, code, field, make_staff, schedule
+from .test_api import client_for, errors_of
 
 NEXT = TODAY.replace(day=19)
 LATER = TODAY.replace(day=26)
@@ -311,13 +314,42 @@ def test_a_direct_esign_for_an_order_needs_the_signer_role_and_an_order_sent_for
     Order.objects.filter(pk=sent.pk).update(signing_file_id="file-1")
     kwargs = {"entity_type": "ORDER", "entity_id": str(sent.pk), "file_id": "file-1"}
     assert can_sign_via_esign(user=signer, **kwargs) is True
+    # Staff of the courtroom see the order: without orders.sign it is 403, not 404.
     assert can_sign_via_esign(user=drafter, **kwargs) is False
-    assert (
-        can_sign_via_esign(user=signer, entity_type="ORDER", entity_id="nope", file_id="file-1")
-        is False
-    )
+    # An order that does not exist, or that the caller cannot see, is 404 (0040 A-1).
+    for entity_id in ("nope", str(uuid.uuid4())):
+        with pytest.raises(NotFound):
+            can_sign_via_esign(user=signer, entity_type="ORDER", entity_id=entity_id, file_id="x")
     Order.objects.filter(pk=sent.pk).update(status=OrderStatus.DRAFT)
     assert can_sign_via_esign(user=signer, **kwargs) is False
+
+
+def test_a_direct_initiation_reaches_no_further_than_the_orders_signing_endpoint(
+    sent, signer, drafter, sibling_courtroom, complainant_user
+):
+    """Spec 0015 Access, ORDER row: ``POST esign/_esign/`` runs the same authorizer."""
+    Order.objects.filter(pk=sent.pk).update(signing_file_id="file-1")
+    other_room = make_staff(SIGNER, court=sibling_courtroom, name="Other room")
+
+    def initiate(user, file_id="file-1"):
+        body = {
+            "module": "orders",
+            "entity_type": "ORDER",
+            "entity_id": str(sent.pk),
+            "file_id": file_id,
+            "sign_placeholder": {"x": 10, "y": 10, "width": 100, "height": 40},
+        }
+        return client_for(user).post(reverse("esign-initiate"), body, format="json")
+
+    # orders.sign held in another courtroom, or a party before the order is signed: 404.
+    assert errors_of(initiate(other_room)) == [("E00105", None)]
+    assert errors_of(initiate(complainant_user)) == [("E00105", None)]
+    # Staff of the courtroom without orders.sign, or the signer on another file: 403.
+    assert errors_of(initiate(drafter)) == [("E03005", None)]
+    assert errors_of(initiate(signer, "someone-elses.pdf")) == [("E03005", None)]
+    # Only once the authorizer allows the signer is the file looked up.
+    assert errors_of(initiate(signer)) == [("E00011", "file_id")]
+    assert not ESignTransaction.objects.exists()
 
 
 def test_a_direct_esign_must_name_the_file_the_order_is_about_to_sign(sent, signer):

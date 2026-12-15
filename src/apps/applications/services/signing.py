@@ -36,21 +36,26 @@ PDF_ONLY = {"application/pdf"}
 
 
 def can_sign_application(*, user, entity_type, entity_id, organization_id=None, file_id=None):
-    """The ``APPLICATION`` e-sign authorizer (#6.7).
+    """The ``APPLICATION`` e-sign authorizer (#6.7; spec 0015 Access).
 
-    A direct ``/esign/_esign`` for an application is refused unless the caller
-    is its *Raised by*, it is ``PENDING_SIGNATURE`` and the file is its copy to sign.
+    An unknown application, or one ``access.can_see`` hides from the caller, is
+    ``NotFound`` (``404 E00105``). A visible one is refused (``False``,
+    ``403 E03005``) unless the caller is its *Raised by*, it is
+    ``PENDING_SIGNATURE`` and ``file_id`` is its copy to sign. Compares ids only.
     """
     try:
-        application = Application.objects.select_related("application_type").get(
+        application = Application.objects.select_related("application_type", "case").get(
             pk=uuid.UUID(str(entity_id))
         )
-    except (ValueError, Application.DoesNotExist):
-        return False
+    except (ValueError, Application.DoesNotExist) as exc:
+        raise NotFound("Application not found.") from exc
+    if not access.can_see(application, user):
+        raise NotFound("Application not found.")
     return (
         application.status == S.PENDING_SIGNATURE
         and bool(application.signing_file_id)
-        and (file_id is None or str(file_id) == application.signing_file_id)
+        and bool(file_id)
+        and str(file_id) == application.signing_file_id
         and access.is_signer(application, user)
     )
 

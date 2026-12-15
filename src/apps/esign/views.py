@@ -1,8 +1,9 @@
 """eSign endpoints (spec 0015 #6).
 
-Three JSON endpoints carry the standard ``meta`` envelope. The fourth — the ESP
-callback — is a browser form POST mid-navigation, so it is unauthenticated,
-CSRF-exempt and answers with a redirect instead of JSON.
+The JSON endpoints carry the standard ``meta`` envelope and run the default
+gates (spec 0040 #2; spec 0015 Access, ES-1). The ESP callback is a browser form
+POST mid-navigation, so it is unauthenticated, CSRF-exempt and answers with a
+redirect instead of JSON: the only gate opt-out in this module.
 """
 
 from urllib.parse import urlencode
@@ -15,17 +16,17 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework import status
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
-from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 
 from apps.api import errors as api_errors
+from apps.api.errors import BusinessError
 from apps.api.schema import error_responses
-from apps.users.services.permissions import IsAuthenticatedAndRegistered
 
 from . import conf, constants, errors
-from .exceptions import ESignError
+from .exceptions import ESignError, ESignNotAPDF, ESignSourceNotFound
 from .log import log_event
 from .models import ESignTransaction
 from .parsers import ESignResponseTextXMLParser, ESignResponseXMLParser
@@ -102,10 +103,24 @@ def initiation_payload(result) -> dict:
     }
 
 
+def own_signer_name(sign_placeholder: dict, user) -> dict:
+    """Return the placement with the signer's own name as the visible signer (ES-10).
+
+    "Digitally signed by …" identifies the signer, so on the direct endpoint it
+    comes from the account, never the request: a signer allowed to sign an
+    entity cannot make the signed PDF show someone else's name. Without a name
+    on the account the line is left out.
+    """
+
+    placeholder = {key: value for key, value in sign_placeholder.items() if key != "signer_name"}
+    name = (getattr(user, "name", "") or "").strip()
+    if name:
+        placeholder["signer_name"] = name
+    return placeholder
+
+
 class ESignInitiateView(APIView):
     """``POST /esign/_esign/`` — prepare a document and hand back the ESP form."""
-
-    permission_classes = [IsAuthenticated, IsAuthenticatedAndRegistered]
 
     @extend_schema(
         operation_id="esign_initiate",
@@ -118,6 +133,8 @@ class ESignInitiateView(APIView):
                 errors.METHOD_NOT_ENABLED,
                 errors.INVALID_PLACEHOLDER,
                 errors.NOT_PERMITTED,
+                # The entity's authorizer hides it from the caller (Access, A-1).
+                api_errors.NOT_FOUND,
                 errors.ALREADY_IN_PROGRESS,
                 errors.PDF_PREPARATION_FAILED,
                 errors.FILE_STORAGE_UNAVAILABLE,
@@ -141,12 +158,21 @@ class ESignInitiateView(APIView):
                 user=request.user,
                 module=data["module"],
                 file_id=data["file_id"],
-                entity_type=data.get("entity_type") or "",
-                entity_id=data.get("entity_id") or "",
+                entity_type=data["entity_type"],
+                entity_id=data["entity_id"],
                 organization_id=data.get("organization_id"),
-                sign_placeholder=data["sign_placeholder"],
+                sign_placeholder=own_signer_name(data["sign_placeholder"], request.user),
                 signing_method=data.get("signing_method") or "",
             )
+        except ESignSourceNotFound as exc:
+            # Reported only once the authorizer has allowed the caller (ES-11):
+            # a reference in the request that resolves to nothing is a 400 on
+            # the field, not the 404 E03002 for a file gone later.
+            raise BusinessError(
+                api_errors.DOES_NOT_EXIST, errors.SOURCE_NOT_FOUND.message, field="file_id"
+            ) from exc
+        except ESignNotAPDF as exc:
+            raise BusinessError(errors.NOT_A_PDF, field="file_id") from exc
         except ESignError as exc:
             raise errors.api_error(exc) from exc
 
@@ -155,8 +181,6 @@ class ESignInitiateView(APIView):
 
 class ESignTransactionStatusView(APIView):
     """``GET /esign/transactions/{id}/`` — the UI's source of truth for the outcome."""
-
-    permission_classes = [IsAuthenticated, IsAuthenticatedAndRegistered]
 
     @extend_schema(
         operation_id="esign_transaction_status",
@@ -182,8 +206,6 @@ class ESignTransactionStatusView(APIView):
 
 class ESignRetryView(APIView):
     """``POST /esign/transactions/{id}/_retry/`` — a fresh attempt at the same document."""
-
-    permission_classes = [IsAuthenticated, IsAuthenticatedAndRegistered]
 
     @extend_schema(
         operation_id="esign_retry",
@@ -232,8 +254,6 @@ class ESignRetryView(APIView):
 class ESignMethodsView(APIView):
     """``GET /esign/methods`` — the signing methods the UI may offer (spec 0038 #6.5)."""
 
-    permission_classes = [IsAuthenticated, IsAuthenticatedAndRegistered]
-
     @extend_schema(
         operation_id="esign_methods",
         responses={200: OpenApiResponse(description="Enabled signing methods.")},
@@ -262,8 +282,6 @@ class ClientSignatureCompleteView(APIView):
     The authenticated, JSON analogue of the anonymous ESP callback, and the only
     completion path for ``CLIENT_SIGNATURE`` providers (spec 0038 #6.3).
     """
-
-    permission_classes = [IsAuthenticated, IsAuthenticatedAndRegistered]
 
     @extend_schema(
         operation_id="esign_complete",
@@ -356,6 +374,9 @@ class ESignCallbackView(APIView):
     a signature at another document.
     """
 
+    # Gate opt-out (spec 0040 #2: "payment and e-sign provider callbacks
+    # (signature-verified)"): the ESP's browser posts here with no session, so
+    # trust comes only from the verified response signature (spec 0015 #8.1).
     authentication_classes = []
     permission_classes = [AllowAny]
     parser_classes = [
