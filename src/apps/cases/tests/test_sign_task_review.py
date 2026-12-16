@@ -253,45 +253,55 @@ class TestSigningSmsRecipients:
         ).exists()
 
 
-# --- M4 / B-access: linking only where a signature is waited for --------------
+# --- OTP verification binds no person, in any state (devrat, D7) -------------
 
 
 class TestLinking:
-    def test_a_deleted_draft_is_never_linked(self, client, user, draft, pdf):
+    @pytest.mark.parametrize("stage", ["draft", "deleted", "pending_sign"])
+    def test_no_person_is_ever_bound(self, client, user, draft, pdf, stage):
         complainant = make_complete_case(client, draft, pdf)
         add_complete_poa_holder(client, draft, pdf, complainant, mobile_numbers=[POA_MOBILE])
+        if stage != "draft":
+            submit(client, draft, "signing")
+        if stage == "deleted":
+            assert client.delete(reverse("case-detail", args=[draft])).status_code == 204
+        holder_user = account(POA_MOBILE)
+
+        mobile_verified.send(sender=None, user=holder_user, mobile_number=POA_MOBILE)
+
+        assert not Person.objects.filter(user=holder_user).exists()
+
+    def test_a_deleted_case_has_no_task_users_refreshed(self, client, user, draft, pdf):
+        complainant = make_complete_case(client, draft, pdf)
+        holder = add_complete_poa_holder(
+            client, draft, pdf, complainant, mobile_numbers=[POA_MOBILE]
+        )
         submit(client, draft, "signing")
         assert client.delete(reverse("case-detail", args=[draft])).status_code == 204
-        stranger = account(POA_MOBILE)
 
-        mobile_verified.send(sender=None, user=stranger, mobile_number=POA_MOBILE)
+        mobile_verified.send(sender=None, user=account(POA_MOBILE), mobile_number=POA_MOBILE)
 
-        assert not Person.objects.filter(user=stranger).exists()
+        task = sign_tasks_of(draft).get(reference_id=holder["case_participant_id"])
+        assert not task.task_users.exists()
 
-    def test_a_draft_not_yet_sent_for_signing_is_never_linked(self, client, user, draft, pdf):
-        complainant = make_complete_case(client, draft, pdf)
-        add_complete_poa_holder(client, draft, pdf, complainant, mobile_numbers=[POA_MOBILE])
-        stranger = account(POA_MOBILE)
-
-        mobile_verified.send(sender=None, user=stranger, mobile_number=POA_MOBILE)
-
-        assert not Person.objects.filter(user=stranger).exists()
-
-    def test_the_accused_is_never_linked(self, poa_case):
+    def test_the_accused_is_never_matched(self, poa_case):
         draft, _, _ = poa_case
         accused_user = account(ACCUSED_MOBILE)
 
         mobile_verified.send(sender=None, user=accused_user, mobile_number=ACCUSED_MOBILE)
 
         assert not Person.objects.filter(user=accused_user).exists()
+        assert not CaseTask.objects.filter(case_id=draft, task_users__user=accused_user).exists()
 
-    def test_the_holder_of_a_live_sign_task_is_linked(self, poa_case):
+    def test_the_holder_of_a_live_sign_task_is_listed_on_it(self, poa_case):
         draft, _, holder = poa_case
         holder_user = account(POA_MOBILE)
 
         mobile_verified.send(sender=None, user=holder_user, mobile_number=POA_MOBILE)
 
-        assert Person.objects.get(pk=holder["person_id"]).user_id == holder_user.pk
+        task = sign_tasks_of(draft, "OPEN").get()
+        assert set(task.task_users.values_list("user_id", flat=True)) == {holder_user.pk}
+        assert Person.objects.get(pk=holder["person_id"]).user_id is None
 
     def test_a_failing_listener_does_not_fail_sign_in(
         self, poa_case, monkeypatch, caplog, django_capture_on_commit_callbacks
@@ -315,7 +325,7 @@ class TestLinking:
 # --- m3: an archived task still gets its users refreshed ----------------------
 
 
-def test_an_archived_sign_task_is_refreshed_when_its_signer_links(poa_case):
+def test_an_archived_sign_task_is_refreshed_when_its_signer_verifies(poa_case):
     draft, _, holder = poa_case
     task = sign_tasks_of(draft, "OPEN").get()
     filer = Case.objects.get(pk=draft).created_by

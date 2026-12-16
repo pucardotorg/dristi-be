@@ -83,7 +83,7 @@ def expire_pay_task(case, filing_demand):
 
 
 def refresh_pay_task_users(case):
-    """Re-resolve the open payment task's users when an account is linked (spec 0041 #7)."""
+    """Re-resolve the live payment task's users when an account verifies a number (spec 0041 #7)."""
     # An archived task is still live (#2.4), so it is refreshed too.
     task = CaseTask.objects.filter(
         case=case,
