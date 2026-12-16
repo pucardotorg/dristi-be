@@ -47,9 +47,10 @@ ADVOCATE_SIGNING_HINT = (
 def check_advocate_signing_rule(app_configs, databases=None, **kwargs):
     """Warn when no advocate signing rule exists; refuse one that breaks its contract.
 
-    Without the rule every submission for signing is refused (``E07052``), so
-    say so at startup (``check --database``, ``migrate``) instead of leaving
-    filers to find out. A sample case with one represented complainant is
+    Without the rule the ``SIG-03`` default applies (spec 0044 #4.5), so the
+    state's own choice is not in force: say so at startup (``check
+    --database``, ``migrate``). A broken rule refuses every submission for
+    signing (``E07052``); a sample case with one represented complainant is
     evaluated, so a rule that only fails on evaluation is caught too.
     """
     if not databases:
@@ -63,8 +64,8 @@ def check_advocate_signing_rule(app_configs, databases=None, **kwargs):
         if not BusinessRule.objects.active().filter(code=signing_rules.RULE_CODE).exists():
             return [
                 Warning(
-                    "No active ADVOCATE_SIGNING rule: every case sent for signing is refused "
-                    "(E07052).",
+                    "No active ADVOCATE_SIGNING rule: the SIG-03 default applies (advocates "
+                    "sign, one per complainant).",
                     hint=ADVOCATE_SIGNING_HINT,
                     id="cases.W003",
                 )
