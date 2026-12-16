@@ -105,7 +105,8 @@ def slot_users(case, slot):
 def refresh_sign_task_users(case, participant_id):
     """Re-resolve the users of a participant's live Sign task (spec 0041 #7).
 
-    Called when an account is linked to a signatory, so the task shows for them.
+    Called when an account verifies a signatory's number by OTP, so the task
+    shows for them.
     An archived task is still live (#2.4) and is refreshed too. Returns the
     task, or ``None`` when there is none.
     """

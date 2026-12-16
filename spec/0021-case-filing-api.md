@@ -2106,8 +2106,8 @@ side**, whoever created the case (efiling `ROLE-06`, `ROLE-07`): the creator,
 an active complainant or POA holder who is the user, and an active advocate of
 a complainant (`access.filing_side`). A complainant or POA holder whose person
 has no account yet is the user whose mobile number is their primary mobile on
-the case (`signing.signer_q`, efiling §18), until logging in with an OTP links
-the account (spec 0041 #7). Writes also need the case to be editable (§7). The accused,
+the case (`signing.signer_q`, efiling §18), until they claim their person
+record; an OTP login binds nothing (spec 0041 #7, D7). Writes also need the case to be editable (§7). The accused,
 their advocates, witnesses and court staff never change it: reading a case
 grants no write. A draft session, before its first save creates the case, is
 its creator's alone. A clerk acts through the advocate they work for
@@ -2376,8 +2376,9 @@ row.
   name and number, with no account linked yet, is on the filing side from
   the account of that number, from the first draft (efiling §18): they read,
   edit, sign, return to draft, submit and pay like a complainant with an
-  account, and see the case's demands (spec 0017 #13). Linking the account
-  on OTP login (spec 0041 #7) makes the match by account instead.
+  account, and see the case's demands (spec 0017 #13). Verifying the number by
+  OTP binds no person record (spec 0041 #7, D7): the match stays by number
+  until the person claims their record.
 - **Before registration:** the case is the filing side's and its court
   staff's alone. An accused who claimed their record (spec 0020 scenario 2),
   and any advocate of an accused, gets `404` on every endpoint above, as on

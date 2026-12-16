@@ -540,7 +540,7 @@ All of this goes in `cases/services/sign_tasks.py`:
 - **Completing.** `complete_sign_task(case, slot, actor)` takes a slot, not a participant id. `record_signature` passes the participant slot. `record_advocate_signature` passes the advocate slot. `physical_sign.confirm` does not complete tasks: paper opens none (#468).
 - **Expiring.** `expire_not_needed(case, slots)` expires each `not_needed` slot's task with `NO_LONGER_RELEVANT` (D11 lifecycle in 0041 #5.2).
 - **SMS.** `send_signing_sms` for an advocate slot sends `CASE_FILING_SIGNATURE_PENDING_SMS` to the advocate account's mobile. Advocates always get the *without oath* row (`SIG-11`).
-- **Linking.** `refresh_sign_task_users` is unchanged. `link_signatory` (OTP) never touches advocates, who are matched by account.
+- **OTP verification.** `refresh_sign_task_users` is unchanged. `refresh_task_users` (OTP, 0041 #7) binds no person and never touches advocates, who are matched by account.
 
 The task's `slot_label` is `Advocate for Complainant 1, 2`. In `GET /tasks/` the
 filer and co-complainants see it with `can_act: false` (`SAME_SIDE`).
