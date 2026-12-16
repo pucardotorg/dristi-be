@@ -1,0 +1,13 @@
+# doco-cd deploy config for Staging - Storage Server (<STORAGE_SERVER_IP>)
+name: dristi-staging-storage
+
+compose_files:
+  - docker/vms/docker-compose.storage.yml
+
+env_files:
+  - docker/vms/env/staging/storage.env
+
+force_image_pull: true
+remove_orphans: true
+timeout: 10m
+reconciliation: false

@@ -1,0 +1,16 @@
+# SOPS encryption rules for Dristi staging & production environment files.
+# Generate a keypair once with: age-keygen -o sops.txt
+# Replace the placeholder age1... public key below with your generated public key,
+# then encrypt each env file:
+#   sops -e -i ops/doco-cd/env/staging.env
+#   sops -e -i ops/doco-cd/env/production.env
+#   sops -e -i docker/vms/env/staging/server1.env
+#   sops -e -i docker/vms/env/staging/server2.env
+#   sops -e -i docker/vms/env/staging/storage.env
+#   sops -e -i docker/vms/env/production/server1.env
+#   sops -e -i docker/vms/env/production/server2.env
+#   sops -e -i docker/vms/env/production/storage.env
+
+creation_rules:
+  - path_regex: (docker/vms/env|ops/doco-cd/env)/.*\.env$
+    age: age1x3fu0h7x44pfv0rrwczltm6e32unr208unnugra56a063p78af9qg5qmpv

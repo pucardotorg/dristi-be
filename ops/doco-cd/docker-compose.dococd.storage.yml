@@ -1,0 +1,32 @@
+# doco-cd runner for Storage Server (<STORAGE_SERVER_IP>)
+# Run via: docker compose -f ops/doco-cd/docker-compose.dococd.storage.yml --env-file ops/doco-cd/.env up -d
+
+name: doco-cd
+
+services:
+  doco-cd:
+    container_name: doco-cd
+    image: ghcr.io/kimdre/doco-cd:latest
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Asia/Kolkata}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DEPLOY_CONFIG_FILE: ops/doco-cd/deploy/${ENV_NAME:-staging}/storage.yml
+      POLL_CONFIG: |
+        - url: ${GIT_REPO_URL:-git@github.com:pucardotorg/dristi-be.git}
+          reference: ${DOCO_CD_BRANCH:-main}
+          interval: ${POLL_INTERVAL:-60}
+      GIT_ACCESS_TOKEN: ${GIT_ACCESS_TOKEN:-}
+      SOPS_AGE_KEY: ${SOPS_AGE_KEY:?Set SOPS_AGE_KEY in ops/doco-cd/.env}
+      DOCKER_AUTH_CONFIG: ${DOCKER_AUTH_CONFIG:-}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ~/.ssh:/root/.ssh:ro
+      - ${DATA_DIR:-/opt/dristi/data}/${ENV_NAME:-staging}/doco-cd:/data
+    healthcheck:
+      start_period: 15s
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+# Host data path: /opt/dristi/data/<staging|production>/doco-cd

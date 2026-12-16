@@ -71,7 +71,7 @@ static/
 !.env.prod.example
 !.env.ci
 .venv
-env/
+/env/
 venv/
 ENV/
 env.bak/
@@ -95,3 +95,5 @@ Thumbs.db
 # Pincodes are seeded from TOML now (see data/seed/README.md). Keep ignoring
 # any leftover India Post CSV so a local copy is never committed.
 data/pincodes/*.csv
+firewall-forms/*.pdf
+firewall-forms/*.csv
