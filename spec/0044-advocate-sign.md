@@ -192,18 +192,23 @@ may write: `coverage = complainants exists is_institution ? "EVERY_ADVOCATE" : "
 - The result is **frozen on the package**: new field `ComplaintSigningPackage.signing_policy` (`JSONField`, default `{}`), next to `signatories`. From then on every reader uses `policy_of(package)`, never the live rule. An admin edit mid-round does not change a round in progress, in the same way slots freeze (0041 #3).
 - A package with an empty `signing_policy` was built before this change. It is read as `advocate_signs = false`, so its round finishes as it started ("old packages keep their old slots", 0041 #5.2).
 
-### 4.5 Failure: fail closed
+### 4.5 Failure: default when missing, fail closed when broken
 
-A missing, inactive or broken rule, or a result outside the contract, raises
-`503 E07052 ADVOCATE_SIGNING_RULE_UNAVAILABLE`, logged with
-`event=ADVOCATE_SIGNING_RULE_UNAVAILABLE`.
-
-- `submit-for-signing`, the package build and `return_to_signing` roll back. The case does not move into signing under the wrong signatories.
-- It is never caught and replaced by a default. A wrong default would let a case be filed without a signature the state requires.
+- **No active rule** (not seeded yet, or deactivated): the `SIG-03` /
+  spec 0041 D11 default applies, `advocate_signs = true`,
+  `coverage = ONE_PER_LITIGANT`, `block = PER_ADVOCATE`, logged with
+  `event=ADVOCATE_SIGNING_RULE_DEFAULTED`. It is the PRD's own rule, so an
+  environment deployed before its state folder is seeded keeps filing (PR #506
+  review).
+- **A rule that exists but fails** (broken expression, or a result outside the
+  contract) raises `503 E07052 ADVOCATE_SIGNING_RULE_UNAVAILABLE`, logged with
+  `event=ADVOCATE_SIGNING_RULE_UNAVAILABLE`. `submit-for-signing`, the package
+  build and `return_to_signing` roll back: a broken rule must not decide who
+  signs.
 
 A database system check, `cases.W003` (`Tags.database`, run by
 `check --database` and `migrate`), warns when no active `ADVOCATE_SIGNING`
-exists. It errors (`cases.E003`) when the rule exists but a sample evaluation
+exists (the default is in force, not the state's choice). It errors (`cases.E003`) when the rule exists but a sample evaluation
 breaks the contract. This is modelled on `scrutiny.system_checks.check_routing`.
 
 ---
@@ -512,7 +517,7 @@ Advocates confirm a paper copy by OTP on their own device, like every signatory.
 | --- | --- |
 | `signatory_token(case_id, key)` / `participant_from_token` | Sign the **slot key**. Renamed `signatory_from_token`; the old name stays as an alias. Existing links carry participant ids, which are participant slot keys, so they keep working. |
 | `_mobile_of(key)` | A participant slot uses the primary case mobile, as today. An advocate slot uses `AdvocateProfile.user.mobile_number`. |
-| `_send_codes` at upload | Codes go to every slot, advocates included. The grouping by number is unchanged. |
+| `_send_codes` at upload | Codes go to every party, and to the fewest advocate slots that cover every complainant (`signing.fewest_advocate_slots`, #471). Every signatory's earlier code is revoked. Another advocate still needed can be sent one with `resend`. |
 | `confirm` | Confirms every slot sharing the number, as today. Completion is `round_state(package, physical_confirmed).complete`. On completion, participants in participant slots and the representations of **confirmed** advocate slots get `has_signed = True` and `signature_document = current_file`. |
 | `send_code`, `confirm` on a slot in `not_needed` | `409 E07054`. |
 | `resend` body | Accepts `signatory_id` (new) or `case_participant_id` (kept). It is `400 E00001` when neither or both are sent. `E07050` covers an advocate account with no mobile. |
@@ -535,7 +540,7 @@ All of this goes in `cases/services/sign_tasks.py`:
 - **Completing.** `complete_sign_task(case, slot, actor)` takes a slot, not a participant id. `record_signature` passes the participant slot. `record_advocate_signature` passes the advocate slot. `physical_sign.confirm` does not complete tasks: paper opens none (#468).
 - **Expiring.** `expire_not_needed(case, slots)` expires each `not_needed` slot's task with `NO_LONGER_RELEVANT` (D11 lifecycle in 0041 #5.2).
 - **SMS.** `send_signing_sms` for an advocate slot sends `CASE_FILING_SIGNATURE_PENDING_SMS` to the advocate account's mobile. Advocates always get the *without oath* row (`SIG-11`).
-- **Linking.** `refresh_sign_task_users` is unchanged. `link_signatory` (OTP) never touches advocates, who are matched by account.
+- **OTP verification.** `refresh_sign_task_users` is unchanged. `refresh_task_users` (OTP, 0041 #7) binds no person and never touches advocates, who are matched by account.
 
 The task's `slot_label` is `Advocate for Complainant 1, 2`. In `GET /tasks/` the
 filer and co-complainants see it with `can_act: false` (`SAME_SIDE`).
@@ -547,7 +552,7 @@ The codes are the next free ones. `main` and every remote branch stop at
 
 | Code | Name | Status | When |
 | --- | --- | --- | --- |
-| `E07052` | `ADVOCATE_SIGNING_RULE_UNAVAILABLE` | 503 | The state's `ADVOCATE_SIGNING` rule is missing, inactive, broken or off-contract, so the case cannot enter signing (#4.5). |
+| `E07052` | `ADVOCATE_SIGNING_RULE_UNAVAILABLE` | 503 | The state's `ADVOCATE_SIGNING` rule is broken or off-contract, so the case cannot enter signing (#4.5). A missing rule uses the `SIG-03` default instead. |
 | `E07053` | `NOT_A_SIGNING_ADVOCATE` | 400 | Field `representation_id`. The representation's advocate has no slot this round: an accused's advocate, the policy says advocates do not sign, an old package, or an advocate not approved when the package was built. |
 | `E07054` | `ADVOCATE_SIGNATURE_NOT_NEEDED` | 409 | The advocate slot's complainants are already covered (D11 / `ONE_PER_CASE`): signing, a paper code or a confirmation is refused. |
 
@@ -600,7 +605,7 @@ Assert codes and fields, not messages (AGENTS.md). Run once on PostgreSQL
 **Rule (`test_signing_rules.py`):**
 - Each seeded state file's schemas equal the code contract.
 - Every seeded rule evaluates on sample facts within the contract.
-- A missing, inactive, malformed or off-contract rule gives `E07052` on `submit-for-signing`, and the case stays `DRAFT_IN_PROGRESS` with no task.
+- A malformed or off-contract rule gives `E07052` on `submit-for-signing`, and the case stays `DRAFT_IN_PROGRESS` with no task; a missing or inactive rule uses the `SIG-03` default.
 - The same failure on `return_to_signing` leaves the case `PENDING_CORRECTION`.
 - Changing the rule mid-round does not change the open package's slots or policy.
 - `cases.W003` / `E003` are reported as specified.
@@ -669,7 +674,7 @@ Assert codes and fields, not messages (AGENTS.md). Run once on PostgreSQL
 
 | # | Decision | Instead of | Why |
 | --- | --- | --- | --- |
-| D1 | The advocate rule is a 0019 business rule `ADVOCATE_SIGNING`, seeded per state under `data/seed/<state>/signing/`, and fails closed | D11 hard-coded (0041), or a `Configuration` flag | The user asked for a state rule in business rules, in state folders. It follows the fee-rule precedent: a contract in code, every evaluation checked, and admin edits with a dry run. Failing closed stops a filing missing a signature the state requires. |
+| D1 | The advocate rule is a 0019 business rule `ADVOCATE_SIGNING`, seeded per state under `data/seed/<state>/signing/`; with no rule the `SIG-03` / D11 default applies, and a broken rule fails closed | D11 hard-coded (0041), or a `Configuration` flag | The owner asked for a state rule in business rules, in state folders. It follows the fee-rule precedent: a contract in code, every evaluation checked, and admin edits with a dry run. The default keeps an unseeded environment filing under the PRD's own rule; failing closed on a broken rule stops a filing missing a signature the state requires. |
 | D2 | Signatures on `Representation.has_signed` / `signature_document` | A new `AdvocateSignature` model (0041 mention) | It mirrors `CaseParticipant`, so the clearing, history, `E07026` uniqueness and admin all follow the same paths. Rounds are already separated by package and clearing. |
 | D3 | The policy is frozen on the package (`signing_policy`) | Re-evaluate the rule on every read | Slots already freeze per round (0041 #3). A mid-round admin edit must not strand a signer or finish a round early. |
 | D4 | `block` (`PER_ADVOCATE` / `PER_REPRESENTATION`) in the rule | Always one block per advocate | The PDF "reserves space per signatory, either separate or shared". `DOC-02` allows "at least one per represented complainant". A state can choose separate signatures per complainant with no code change. |
@@ -720,11 +725,13 @@ What the build settled, in the order a reviewer meets it:
 
 - **Labels follow `ADV-2`**: `Advocate for Complainant 1, Complainant 2`
   (efiling §16.4, §16.8), not the shortened `Complainant 1, 2` used in #5.
-- **Failing closed** (#4.5): `submit-for-signing` and a correction's
-  `return_to_signing` evaluate the rule before the case moves, so a missing or
-  broken rule leaves the case where it was (`503 E07052`). The completeness
-  check never fails on the rule. A **preview** of a draft shows no advocate
-  block while the rule cannot be read; the copy to sign always reads it.
+- **Missing rule / failing closed** (#4.5): `submit-for-signing` and a
+  correction's `return_to_signing` evaluate the rule before the case moves. A
+  missing rule uses the `SIG-03` default (PR #506 review: no deploy step
+  seeds the state folder); a broken one leaves the case where it was
+  (`503 E07052`). The completeness check never fails on the rule. A
+  **preview** of a draft shows no advocate block while a broken rule cannot be
+  read; the copy to sign always reads it.
 - **Advocate Sign tasks open at submit** with the participants', under the
   rule as it stands, and `reconcile_sign_tasks` aligns them to the frozen
   package when it is built (it now also skips slots already signed or no
@@ -739,6 +746,10 @@ What the build settled, in the order a reviewer meets it:
 - **`E07006` field**: advocate slots report on `signatories.<slot key>`;
   participant slots keep `participants.<id>`.
 - **Swagger**: the slot kind enum is pinned as `SigningSlotKindEnum`.
+- **Docs** (PR #506 review): 0021 §8 has a new §8.3 with D11 and the
+  scrutiny note on empty advocate boxes; 0041's status and rollout step 4
+  point here.
+- **Paper** (PR #506 review, #471): codes go to the fewest covering advocates.
 - **Tests**: Kerala's rule is seeded for every cases test (`conftest.fee_rules`)
   and every scrutiny test (`advocate_signing_rule`), as each deployment seeds
   its own folder. `open_signing_package` freezes the policy and reconciles the

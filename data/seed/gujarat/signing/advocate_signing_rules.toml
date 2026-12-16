@@ -5,7 +5,7 @@
 # The rule is read by apps.cases.services.signing_rules under the same code in
 # every state and checked against its contract on every evaluation; its schemas
 # must equal that contract (apps/cases/tests/test_advocate_signing.py). core/
-# seeds none: without this rule no case can be sent for signing (E07052).
+# seeds none: without this rule the SIG-03 default below applies (cases.W003).
 #
 # SIG-03: every complainant (or their PoA holder) and one advocate for each
 # complainant. So advocates sign (advocate_signs), any one of a complainant's

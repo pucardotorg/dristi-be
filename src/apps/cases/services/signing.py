@@ -344,6 +344,28 @@ def _digital_signed(slots, participants, representations):
     return signed
 
 
+def fewest_advocate_slots(slots, policy):
+    """The advocate slots to ask first: the fewest that cover every complainant (#471).
+
+    ``EVERY_ADVOCATE`` needs them all. ``ONE_PER_CASE`` needs one. Otherwise
+    (``ONE_PER_LITIGANT``, D11) a greedy cover: repeatedly take the slot that
+    covers the most complainants not yet covered, ties in signature-block
+    order, so the choice is the same on every call.
+    """
+    advocates = [slot for slot in slots if slot.kind == ADVOCATE]
+    if policy.coverage == EVERY_ADVOCATE:
+        return advocates
+    if policy.coverage == ONE_PER_CASE:
+        return advocates[:1]
+    needed = {c for slot in advocates for c in slot.covers}
+    chosen = []
+    while needed:
+        best = max(advocates, key=lambda slot: len(needed & set(slot.covers)))
+        chosen.append(best)
+        needed -= set(best.covers)
+    return [slot for slot in advocates if slot in chosen]
+
+
 def recorded_signed(package, slots):
     """The slot keys whose signature is recorded (``has_signed``), on paper too.
 
