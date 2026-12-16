@@ -138,6 +138,11 @@ seeded instead of shipped as data migrations:
   from this file.
 - `core/scrutiny/` — the national `SCRUTINY_CHECKS_DEFAULT` rule and its
   binding.
+- `core/workflows/task_definitions.toml` — the pending-task definitions the
+  filing opens (spec 0041): `sign_complaint` and `pay_case_filing`. Without
+  them no Sign or payment task appears (the filing still works);
+  `manage.py check --database default` warns with `workflows.W001` until they
+  are seeded.
 
 This data used to be inserted by data migrations (spec 0036). Add new
 reference data here, not in a migration.

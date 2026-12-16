@@ -370,8 +370,9 @@ class TestSigningPackageContents:
 
         body = prepare(client, draft).json()
 
+        # D9: the complainant who gave the PoA does not sign; only their PoA
+        # holder does, labelled with whom they sign for.
         assert [(row["name"], row["label"]) for row in body["signatories"]] == [
-            ("Rajesh Kumar", "Complainant 1"),
             ("Suresh Patel", "PoA holder for Complainant 1"),
         ]
         page = PdfReader(io.BytesIO(read(body["signing_file_id"]))).pages[
@@ -982,6 +983,14 @@ class TestIsMe:
 
         assert [row["is_me"] for row in body["signatories"]] == [True, False]
 
+    def test_a_signer_can_read_the_signing_file(self, client_for, other_user, draft, case):
+        # The mobile-matched co-signer isn't on the filing side, but may read
+        # the file they're asked to sign; a stranger may not (spec 0041 §7).
+        preview = reverse("case-complaint-pdf", args=[draft])
+
+        assert client_for(case["party"]).get(preview).status_code == 200
+        assert client_for(other_user).get(preview).status_code == 404
+
     def test_it_matches_whether_e_sign_lets_the_user_start(self, client_for, user, draft, case):
         """For each signer, true exactly on the rows the e-sign authorizer lets them start."""
         current = ComplaintSigningPackage.objects.get(case_id=draft).current_file_id
@@ -1038,11 +1047,12 @@ class TestIsMe:
 
         assert (row["has_signed"], row["is_me"]) == (True, True)
 
-    def test_one_person_in_two_roles_is_marked_twice(self, client, user, draft, pdf):
+    def test_the_filer_signs_as_the_poa_holder_by_mobile_match(self, client, user, draft, pdf):
         complainant = make_complete_case(client, draft, pdf)
         Person.objects.filter(pk=complainant["person_id"]).update(user=user)
-        # The holder has no account and their number on the case is the
-        # filer's login, so the filer signs as both rows.
+        # D9: the complainant who gave the PoA drops out; only their holder
+        # signs. The holder has no account and their number on the case is the
+        # filer's login, so the filer signs as the holder, matched by mobile.
         holder = add_poa_holder(
             client, draft, [complainant["case_participant_id"]], mobile_numbers=[POA_MOBILE]
         ).json()
@@ -1061,4 +1071,5 @@ class TestIsMe:
 
         body = prepare(client, draft).json()
 
-        assert [row["is_me"] for row in body["signatories"]] == [True, True]
+        assert [row["label"] for row in body["signatories"]] == ["PoA holder for Complainant 1"]
+        assert [row["is_me"] for row in body["signatories"]] == [True]

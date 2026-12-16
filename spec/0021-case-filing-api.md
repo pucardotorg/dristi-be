@@ -1746,7 +1746,27 @@ One e-signed document stands for one signer, so a matching transaction is still 
 
 A corrected case returns to `PENDING_SIGN` through `return_to_signing` (§7), which clears every signature in the same transaction (`has_signed = false`, `signature_document_id = null`; spec 0024 `LIFE-13`, `SIG-07`). Every signer then signs the corrected filing again, and `E07028` refuses an e-signature completed before that return. Clearing signatures is owned here, not by scrutiny: a case is never back in `PENDING_SIGN` with an earlier signature still counted. The earlier e-sign transactions are kept.
 
-When every active complainant and POA holder has `has_signed = true`, the case can advance to `PENDING_PAYMENT`.
+**Who signs: the round's slots (spec 0041 #3, D9).** Who must sign is a list of
+*slots*, worked out by `signing.required_signatories(case)` and stored on the
+round's signing package when it is built (`package.signatories`). The complaint
+PDF's signature blocks, the e-sign authorizer, the fully-signed check, the case
+list's signature counts and the Sign tasks all read `slots_of(package)`, so
+they cannot disagree.
+
+- Each active complainant has a slot, **except a complainant who gave a PoA**:
+  their active PoA holder signs in their place (`SIG-03` "or their
+  PoA-holder", `OTH-3`). The complainant keeps everything else on the filing
+  side — they read, edit and pay.
+- A PoA holder is one slot even when acting for several complainants,
+  labelled with each ("PoA holder for Complainant 1, 2"). A PoA holder who
+  acts for no active complainant signs for no one and has no slot.
+- Slots are ordered complainants first, then PoA holders, each by ordinal.
+- A participant without a slot is refused as `400 E07008`, as the accused is.
+- Advocate slots (`SIG-03` "and one advocate for each complainant", D11) are
+  added by advocate signing (#471, spec 0044); until then only participant
+  slots exist and no advocate signature is waited for.
+
+When every participant slot of the round has `has_signed = true`, the case can advance to `PENDING_PAYMENT`.
 
 ### 8.1 Payment (efiling §19, payment-logic.md)
 
@@ -2051,8 +2071,8 @@ side**, whoever created the case (efiling `ROLE-06`, `ROLE-07`): the creator,
 an active complainant or POA holder who is the user, and an active advocate of
 a complainant (`access.filing_side`). A complainant or POA holder whose person
 has no account yet is the user whose mobile number is their primary mobile on
-the case (`signing.signer_q`, efiling §18), until logging in with an OTP links
-the account (spec 0041 #7). Writes also need the case to be editable (§7). The accused,
+the case (`signing.signer_q`, efiling §18), until they claim their person
+record; an OTP login binds nothing (spec 0041 #7, D7). Writes also need the case to be editable (§7). The accused,
 their advocates, witnesses and court staff never change it: reading a case
 grants no write. A draft session, before its first save creates the case, is
 its creator's alone. A clerk acts through the advocate they work for
@@ -2295,14 +2315,15 @@ their own actions (spec 0024, `scrutiny.*`, `registration.*`).
 | List my filings | `GET cases/` | ✓ the cases they filed or are a complainant or POA holder on; also those whose number the filer entered for them (`signing.signer_q`); `created_by=me` keeps the ones they filed | ✓ the cases they represent a complainant on | ✗ (empty list) | ✗ (empty list) | ✗ | ✗ | — | `LIFE-14`, efiling §18 |
 | Start a filing | `POST cases/` (draft session; the case is created on first save, §9.1) | any user | any user | any user | any user | ✗ (until office access, 0040 #3.1) | ✗ | — | `FIL-06` |
 | Read the filing | `GET cases/{id}/`, `details/`, `details/{section}/`, `case-documents/`, `case-documents/{id}/`, `case-documents/{id}/stream/`, `evidence/`, `affidavit/`, `participants/`, `representations/`, `poa-mandates/`, `complaint-pdf/` | ✓; also a complainant or POA holder with no account yet, matched by the number entered for them (`signing.signer_q`) | ✓ | ✓ once registered | ✓ once registered | ✗ (as advocate) | R | `404 E00105` | `ROLE-01`–`ROLE-07`, `JOIN-28`, `ASM-02`, `DET-12` |
+| Read the file being signed | `GET cases/{id}/complaint-pdf/` (spec 0041 §7) | as *Read the filing*; also, only while `PENDING_SIGN`, the signer of a slot of the round's open package (`signing.get_signer_case`) — the signing file only, never the rest of the filing | as *Read the filing* | ✗ (an accused matched by their own number is no signer) | ✗ | ✗ | R | `404 E00105` | `SIG-03`, 0040 A-1, A-4 |
 | Edit the filing | `POST cases/{id}/case-documents/`, `complainants/`, `accused/`, `witnesses/`, `advocates/`, `poa-holders/`, `evidence/`; `PUT details/{section}/`, `affidavit/`; `PATCH`/`DELETE case-participants/{id}/`, `case-documents/{id}/`, `case-evidence/{id}/`; `POST case-documents/{id}/replace/`; `DELETE representations/{id}/`, `poa-mandates/{id}/` | ✓ while editable | ✓ while editable | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E07001`; `409 E07029` outside the correction scope | `ROLE-06`, `ROLE-07`, `LIFE-13` |
 | Delete the filing | `DELETE cases/{id}/` | ✓ creator only, until paid | `403 E07049` | ✗ | ✗ | ✗ | ✗ | `404 E00105`; `403 E07049`; `409 E07004`, `E07039`, `E06021` | `LIFE-14` |
 | Check and move on | `POST cases/{id}/validate/`, `submit-for-signing/`, `submit-for-payment/`, `submit-for-scrutiny/`, `return-to-draft/` | ✓ (as for every write: also a complainant or POA holder matched by the number entered for them) | ✓ | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E07004`; `400 E07005`, `E07006`; `409 E07039` | `LIFE-13`, `SIG-07`, §4 |
 | Prepare the copy to sign | `POST cases/{id}/complaint-pdf/` | ✓ | ✓ | ✗ | ✗ | ✗ | ✗ | `404 E00105`; `409 E07004` | `SIG-03` |
-| Open the copy being signed | `GET cases/{id}/complaint-pdf/signing/` | ✓; also a signatory with no account yet, matched by the number entered for them (`signing.signer_q`, efiling §18) | ✓ | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105` | `SIG-03` |
+| Open the copy being signed | `GET cases/{id}/complaint-pdf/signing/` | ✓; also, while `PENDING_SIGN`, the signer of a slot of the round's open package, matched by the number entered for them (`signing.get_signer_case`, efiling §18) | ✓ | ✗ (an accused or witness matched by their own number is refused) | ✗ | ✗ (as advocate) | ✗ | `404 E00105` | `SIG-03` |
 | Sign on paper | `POST cases/{id}/signing-option/physical/`, `complaint-pdf/physical-upload/`, `physical-sign/resend/` | ✓ | ✓ | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E07004`, `E07044`, `E07045`, `E07047`, `E07050`; `400 E07046`; `429 E01005` | `SIG-01/02`, `SIG-05`, `SIG-10` |
 | Confirm a paper signature | `POST cases/{id}/physical-sign/send-otp/`, `physical-sign/confirm/` | open, no login: the signatory's link `token` and phone code (`SIG-05`) | — | — | — | — | — | `400 E07046`; `409 E07044`, `E07045`, `E07047`; `429 E01005` | `SIG-05` |
-| Record a signature | `POST cases/{id}/participants/{id}/sign/` | ✓ for a complainant or PoA holder, whose own e-sign made the signature (the e-sign authorizer lets only them sign); also a complainant or PoA holder with no account yet, matched by the number entered for them (`signing.signer_q`), as filing side | ✓ records it; never signs for the client (§8) | ✗ | ✗ | ✗ (never signs, `ROLE-08`) | ✗ | `404 E00105`; `409 E07004`; `400 E07008`, `E07027`; `409 E07007` | `SIG-03`, `ROLE-08` |
+| Record a signature | `POST cases/{id}/participants/{id}/sign/` | ✓ for a slot of the round (§8, spec 0041 #3), whose own e-sign made the signature (the e-sign authorizer lets only them sign); also the signer of a slot matched by the number entered for them (`signing.get_signer_case`) | ✓ records it; never signs for the client (§8) | ✗ (`404`, not `400`: the case is not disclosed) | ✗ | ✗ (never signs, `ROLE-08`) | ✗ | `404 E00105`; `409 E07004`; `400 E07008` (a participant with no slot), `E07027`; `409 E07007` | `SIG-03`, `ROLE-08` |
 | Read the corrections and timeline | `GET cases/{id}/corrections/`, `scrutiny-history/` (spec 0024 #7.5, #7.6) | ✓ | ✓ | ✗ | ✗ | ✗ (as advocate) | R | `404 E00105` | `SCR-*`, 0024 §8.4 |
 | Answer the corrections | `POST cases/{id}/corrections/flags/{flag_id}/explain/`, `corrections/submit/` | ✓ in `PENDING_CORRECTION` | ✓ in `PENDING_CORRECTION` | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E09001`; `409 E09012` | `SCR-*` |
 
@@ -2320,8 +2341,9 @@ row.
   name and number, with no account linked yet, is on the filing side from
   the account of that number, from the first draft (efiling §18): they read,
   edit, sign, return to draft, submit and pay like a complainant with an
-  account, and see the case's demands (spec 0017 #13). Linking the account
-  on OTP login (spec 0041 #7) makes the match by account instead.
+  account, and see the case's demands (spec 0017 #13). Verifying the number by
+  OTP binds no person record (spec 0041 #7, D7): the match stays by number
+  until the person claims their record.
 - **Before registration:** the case is the filing side's and its court
   staff's alone. An accused who claimed their record (spec 0020 scenario 2),
   and any advocate of an accused, gets `404` on every endpoint above, as on
