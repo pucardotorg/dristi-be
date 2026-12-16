@@ -55,7 +55,15 @@ from . import sign_tasks
 from .complaint_pdf import TEMPLATE_KEY, open_package
 from .filing import clear_signed, enter_payment
 from .services import clear_preview_cache, lock_case, touch
-from .signing import ADVOCATE, PARTICIPANT, policy_of, round_state, signed_keys, slots_of
+from .signing import (
+    ADVOCATE,
+    PARTICIPANT,
+    fewest_advocate_slots,
+    policy_of,
+    round_state,
+    signed_keys,
+    slots_of,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -158,7 +166,10 @@ def switch_to_physical(case_id, user):
 
 
 def upload_signed_copy(case_id, user, upload, reason, reason_note=""):
-    """Store the physically signed copy and send every signatory a confirmation code.
+    """Store the physically signed copy and send the signatories a confirmation code.
+
+    Every party gets one; of the advocates, only the fewest that cover every
+    complainant (``_first_asked``, #471).
 
     ``upload`` has passed the PDF upload check. Replaces an earlier upload and
     resets every confirmation. Once the upload commits, the previous scan is
@@ -193,12 +204,14 @@ def upload_signed_copy(case_id, user, upload, reason, reason_note=""):
             clear_signed(case, keep_documents=True)
             touch(case, user)
             signers = list(package.signatories)
+            asked = {row["key"] for row in _first_asked(package)}
             # Robust: a failure after the commit is logged, never raised into
             # the ``except`` below, which would delete the committed scan.
             if previous:
                 transaction.on_commit(lambda: delete_documents([previous]), robust=True)
             transaction.on_commit(
-                lambda: _send_codes(case, signers, str(stored), previous), robust=True
+                lambda: _send_codes(case, signers, str(stored), previous, asked=asked),
+                robust=True,
             )
     except Exception:
         delete_documents([stored])
@@ -366,6 +379,24 @@ def _mobile_of(row):
     )
 
 
+def _first_asked(package):
+    """The signatory rows sent a code at upload (#471).
+
+    Every party, and only the fewest advocates that cover every complainant
+    (``signing.fewest_advocate_slots``). Another advocate still needed can be
+    sent one by the filing side (``resend_code``) if a chosen one does not
+    confirm; once the complainants are covered the rest are refused
+    (``E07054``).
+    """
+    slots = slots_of(package)
+    asked = {slot.key for slot in fewest_advocate_slots(slots, policy_of(package))}
+    return [
+        row
+        for row, slot in zip(package.signatories, slots, strict=True)
+        if slot.kind != ADVOCATE or slot.key in asked
+    ]
+
+
 def _refuse_not_needed(package, key):
     """Refuse a code or confirmation for an advocate slot another advocate covered (E07054)."""
     slots = slots_of(package)
@@ -374,15 +405,22 @@ def _refuse_not_needed(package, key):
         raise BusinessError(errors.ADVOCATE_SIGNATURE_NOT_NEEDED)
 
 
-def _send_codes(case, signers, file_id, previous_file_id=None):
+def _send_codes(case, signers, file_id, previous_file_id=None, asked=None):
     """Revoke the codes sent for the earlier copy and send each number one for ``file_id``.
 
     Runs after the upload commits, so a failure here is logged per number and
     never stops the rest or undoes the upload; the signatory can ask again
     with ``send-otp``. Signatories sharing a number get one code (``confirm``).
+    Every signatory's earlier code is revoked; only the keys in ``asked`` (all
+    when ``None``) are sent a new one.
     """
+    if previous_file_id:
+        for mobile in {_mobile_of(row) for row in signers} - {None, ""}:
+            revoke_otp(mobile, Purpose.CASE_SIGN_CONFIRM, scope=_code_scope(case, previous_file_id))
     by_number = {}
     for row in signers:
+        if asked is not None and row["key"] not in asked:
+            continue
         mobile = _mobile_of(row)
         if not mobile:
             logger.warning(
@@ -393,8 +431,6 @@ def _send_codes(case, signers, file_id, previous_file_id=None):
             continue
         by_number.setdefault(mobile, []).append(row)
     for mobile, rows in by_number.items():
-        if previous_file_id:
-            revoke_otp(mobile, Purpose.CASE_SIGN_CONFIRM, scope=_code_scope(case, previous_file_id))
         try:
             _send_code(case, rows[0], mobile, scope=_code_scope(case, file_id))
         except ResendTooSoonError:

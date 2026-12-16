@@ -249,9 +249,11 @@ a complainant's advocates covers them; `EVERY_ADVOCATE`; `ONE_PER_CASE`) and
 one per advocate and complainant). All three states seed `true`,
 `ONE_PER_LITIGANT`, `PER_ADVOCATE`, as `SIG-03` reads. Each signing round
 freezes the policy with its signatories, so an edit applies from the next
-round. `core/` seeds no rule: until a deployment has one, every submission
-for signing is refused (`503 E07052`), and `manage.py check --database` warns
-(`cases.W003`), or errors (`cases.E003`) for a rule that breaks its contract.
+round. `core/` seeds no rule: until a deployment has one, the `SIG-03`
+default applies (advocates sign, one per complainant, one block each) and
+`manage.py check --database` warns (`cases.W003`). A rule that exists but
+breaks its contract refuses every submission for signing (`503 E07052`) and is
+an error (`cases.E003`).
 Seeding is insert-only: change the rule in admin (dry run first).
 
 ## Filing fees, one state per deployment

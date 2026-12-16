@@ -1762,11 +1762,46 @@ they cannot disagree.
   acts for no active complainant signs for no one and has no slot.
 - Slots are ordered complainants first, then PoA holders, each by ordinal.
 - A participant without a slot is refused as `400 E07008`, as the accused is.
-- Advocate slots (`SIG-03` "and one advocate for each complainant", D11) are
-  added by advocate signing (#471, spec 0044); until then only participant
-  slots exist and no advocate signature is waited for.
+- Advocate slots (`SIG-03` "and one advocate for each complainant", D11) follow
+  the participant slots (§8.3).
 
-When every participant slot of the round has `has_signed = true`, the case can advance to `PENDING_PAYMENT`.
+The case can advance to `PENDING_PAYMENT` when every participant slot has
+signed **and** the advocate slots the round still needs have signed (§8.3).
+
+### 8.3 Advocate signatures (spec 0044, #471)
+
+- **Who.** Each active, approved, non-clerk advocate of an active complainant
+  has a slot, labelled `Advocate for Complainant 1, Complainant 2` (`DOC-02`,
+  `ADV-2`). The accused's advocates never sign. The advocate signs from their
+  own account only, never matched by mobile number (`ROLE-07`, `ROLE-08`).
+- **How many (D11), per state.** The business rule `ADVOCATE_SIGNING`, seeded
+  from `data/seed/<state>/signing/`, sets `coverage` and `block`; with no rule
+  the `SIG-03` default applies: any one advocate of a complainant covers them
+  (`ONE_PER_LITIGANT`), one block per advocate (`PER_ADVOCATE`). The policy is
+  frozen on the round's package. "The litigant" is the complainant, also when
+  their PoA holder signs. Once a complainant is covered, the other advocates'
+  slots are no longer needed: their Sign tasks expire and they are refused
+  (`409 E07054`).
+- **Recording.** `POST /cases/{id}/representations/{representation_id}/sign/`
+  with `{"signature_document_id"}`, on the same terms as §8 (`E07004`,
+  `E07007`, `E07009`, `E07026`, `E07027`, `E07028`, `E07038`, `E07044`), plus
+  `400 E07053` when the representation's advocate has no slot this round. The
+  case row is locked while recording. The signature is stored on the slot's
+  representations (`has_signed`, `signature_document`) and cleared with every
+  other signature (`LIFE-13`).
+- **Paper.** Every party, and the fewest advocates that cover every
+  complainant, are sent a code at upload; another advocate can be sent one
+  with `physical-sign/resend` (`signatory_id`).
+- **For scrutiny: an empty signature box is expected.** The complaint PDF is
+  rendered once per round with a box for every advocate slot. When another
+  advocate's signature covers a complainant, the redundant advocate's box
+  stays empty: the PDF cannot be redrawn mid-round without voiding every
+  signature on it (`SGM-07`). An empty advocate box is therefore not a missing
+  signature, provided each complainant with an advocate is covered by a signed
+  one.
+
+Errors: `E07052` (503, the state's rule is broken), `E07053`, `E07054`
+(spec 0044 #11).
 
 ### 8.1 Payment (efiling §19, payment-logic.md)
 

@@ -180,22 +180,23 @@ class TestRule:
         assert (SEED / "kerala" / "signing" / "advocate_signing_rules.toml").exists()
         assert not list((SEED / "core").rglob("*signing*"))
 
-    @pytest.mark.parametrize("broken", ["missing", "inactive"])
-    def test_without_a_readable_rule_the_case_does_not_enter_signing(
-        self, client, draft, pdf, make_user, broken
+    @pytest.mark.parametrize("absent", ["missing", "inactive"])
+    def test_without_a_rule_the_sig_03_default_applies(
+        self, client, user, draft, pdf, make_user, absent
     ):
+        """An environment not yet seeded keeps filing under SIG-03 / D11 (#4.5)."""
         represented_case(client, draft, pdf, make_user)
         rule = BusinessRule.objects.get(code=signing_rules.RULE_CODE)
-        if broken == "missing":
+        if absent == "missing":
             rule.delete()
         else:
             BusinessRule.objects.filter(pk=rule.pk).update(is_active=False)
 
-        response = submit(client, draft, "signing")
+        assert submit(client, draft, "signing").status_code == 200
+        open_signing_package(user, draft)
 
-        assert (response.status_code, error_codes(response)) == (503, {None: ["E07052"]})
-        assert Case.objects.get(pk=draft).status == CaseStatus.DRAFT_IN_PROGRESS
-        assert not CaseTask.objects.filter(case_id=draft).exists()
+        assert package(draft).signing_policy == signing_rules.DEFAULT_POLICY.as_dict()
+        assert [r for r in package(draft).signatories if r.get("kind") == "ADVOCATE"]
 
     def test_a_result_outside_the_contract_is_refused(self, client, draft, pdf, make_user):
         represented_case(client, draft, pdf, make_user)
@@ -232,6 +233,7 @@ class TestRule:
 
         assert not {"cases.W003", "cases.E003"} & ids()
         rule = BusinessRule.objects.get(code=signing_rules.RULE_CODE)
+        # (a rule that exists but breaks the contract)
         BusinessRule.objects.filter(pk=rule.pk).update(
             rule_output_schema={"type": "object"},
             rule_expression=rule.rule_expression.replace('\\"PER_ADVOCATE\\"', '\\"BOTH\\"'),
@@ -661,3 +663,52 @@ def test_seed_folder_loads_alone(db):
         "seed", str(settings.BASE_DIR.parent / "data" / "seed" / "gujarat" / "signing"), stdout=out
     )
     assert "created 1" in out.getvalue()
+
+
+class TestPaperAsksTheFewestAdvocates:
+    """#471: paper confirmation asks only the fewest advocates covering every complainant."""
+
+    def test_greedy_cover_takes_one_advocate_for_both_complainants(self):
+        slots, a, b = _slots()
+
+        chosen = signing.fewest_advocate_slots(slots, AdvocatePolicy(True, ONE_PER_LITIGANT))
+
+        assert [s.key for s in chosen] == [a]
+
+    def test_every_advocate_asks_them_all_and_one_per_case_asks_one(self):
+        slots, a, b = _slots()
+
+        assert [
+            s.key
+            for s in signing.fewest_advocate_slots(slots, AdvocatePolicy(True, EVERY_ADVOCATE))
+        ] == [a, b]
+        assert len(signing.fewest_advocate_slots(slots, AdvocatePolicy(True, ONE_PER_CASE))) == 1
+
+    def test_upload_sends_codes_to_parties_and_the_covering_advocate_only(
+        self, client, user, draft, pdf, make_user, monkeypatch
+    ):
+        from apps.cases.services import physical_sign
+
+        sent, revoked = [], []
+        monkeypatch.setattr(
+            physical_sign,
+            "_send_code",
+            lambda case, row, mobile=None, *, scope: sent.append(row["key"]),
+        )
+        monkeypatch.setattr(
+            physical_sign, "revoke_otp", lambda mobile, *a, **k: revoked.append(mobile)
+        )
+        ids, (a, b) = represented_case(client, draft, pdf, make_user)
+        submit(client, draft, "signing")
+        open_signing_package(user, draft)
+        stored = package(draft)
+        stored.case.signing_option = "PHYSICAL"
+        stored.case.save(update_fields=["signing_option"])
+
+        asked = {row["key"] for row in physical_sign._first_asked(stored)}
+        physical_sign._send_codes(stored.case, stored.signatories, "new", "old", asked=asked)
+
+        # A covers complainants 1 and 2; B (complainant 1 only) is not asked.
+        assert set(sent) == {*ids, str(a.pk)}
+        # Every signatory's earlier code is revoked, B's included.
+        assert b.user.mobile_number in revoked

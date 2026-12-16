@@ -9,9 +9,12 @@ business rule (spec 0019), ``ADVOCATE_SIGNING``, seeded from the state's own
 
 The case computes the facts; the rule decides. Both sides are checked against
 the contracts below as well as the rule's own schemas, so a rule that drifts
-from the contract cannot decide a signing round. A rule that cannot be read
-fails closed: the case does not enter signing (``E07052``), since a wrong
-default could let a case be filed without a signature the state requires.
+from the contract cannot decide a signing round. With **no** rule at all the
+state has not chosen, so the default the PRD and spec 0041 D11 give applies
+(``SIG-03``: advocates sign, one per complainant, one block each); an
+environment deployed before the rule was seeded keeps working. A rule that
+exists but cannot be evaluated fails closed: the case does not enter signing
+(``E07052``), since a broken rule must not decide who signs.
 """
 
 import logging
@@ -20,7 +23,7 @@ from dataclasses import dataclass
 from jsonschema import Draft202012Validator
 
 from apps.api.errors import BusinessError
-from apps.core.rules.exceptions import RuleError
+from apps.core.rules.exceptions import RuleError, RuleNotFound
 from apps.core.rules.services import BusinessRuleService
 
 from .. import errors
@@ -137,6 +140,10 @@ class AdvocatePolicy:
 
 NO_ADVOCATES = AdvocatePolicy(advocate_signs=False)
 
+# No rule seeded: SIG-03 and spec 0041 D11, one advocate signature per
+# complainant, one block per advocate (spec 0044 #4.5).
+DEFAULT_POLICY = AdvocatePolicy(advocate_signs=True, coverage=ONE_PER_LITIGANT, block=PER_ADVOCATE)
+
 
 def facts(case):
     """Return the rule's input for ``case``: its complainants and their advocates."""
@@ -187,12 +194,16 @@ def evaluate(payload):
 def advocate_policy(case):
     """Return the state's advocate signing policy for ``case``.
 
-    Any failure (a missing, inactive or broken rule, or a result outside the
-    contract) is ``ADVOCATE_SIGNING_RULE_UNAVAILABLE`` and is logged: the case
-    must not enter signing under the wrong signatories.
+    No active rule: ``DEFAULT_POLICY`` (``SIG-03``, D11), logged once per call.
+    A rule that exists but fails (broken, or a result outside the contract) is
+    ``ADVOCATE_SIGNING_RULE_UNAVAILABLE`` and is logged: the case must not
+    enter signing under the wrong signatories.
     """
     try:
         return evaluate(facts(case))
+    except RuleNotFound:
+        logger.warning("event=ADVOCATE_SIGNING_RULE_DEFAULTED case=%s", case.pk)
+        return DEFAULT_POLICY
     except (RuleError, ContractError) as exc:
         logger.error("event=ADVOCATE_SIGNING_RULE_UNAVAILABLE case=%s reason=%s", case.pk, exc)
         raise BusinessError(errors.ADVOCATE_SIGNING_RULE_UNAVAILABLE) from exc

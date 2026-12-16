@@ -2,7 +2,7 @@
 
 ## Status
 
-Implemented (#468), except rollout step 4 (advocate Sign tasks, D11), which is #471.
+Implemented (#468). Rollout step 4 (advocate Sign tasks, D11) is implemented by #471 (spec 0044, PR #506); D11 is now in 0021 §8.3, with its count set per state.
 
 Builds on `main` (`53e7231`). Ships the task part of
 [`0011`](0011-case-workflows.md) ahead of its workflow engine, and uses it
@@ -528,7 +528,7 @@ Each step is its own PR, green on its own.
 | 1 | `apps.workflows` slice: models, `TaskService`, selectors, API, errors, admin, seed; `0000` §9.2 marks `08` used | D4–D6 |
 | 2 | Sign tasks from `submit_for_signing`, `return_to_signing`, `record_signature`, `return_to_draft` and the reopening edit (participant slots) | 0, 1 |
 | 3 | `mobile_verified`, `link_signatory`, `set_users` | 2 |
-| 4 | Advocate slot tasks: `record_advocate_signature` completes them. **D11 is completed by #471 (spec 0044, advocate signing)**, not here: until it lands, `required_signatories` returns participant slots only and `slot_users` returns `[]` for an advocate slot, so no advocate Sign task is ever opened | 2; advocate signing (#471, spec 0044) |
+| 4 | Advocate slot tasks: `record_advocate_signature` completes them. **Done in #471 (spec 0044, PR #506)**: advocate slots, `slot_users` for advocates, and D11 (now 0021 §8.3, its count set per state by `ADVOCATE_SIGNING`) | 2; advocate signing (#471, spec 0044) |
 | 5 | Signing SMS | 2 |
 | 6 | Payment tasks from `fees.raise_filing_demand`, `on_payment_completed`, `_settle` and `cancel_open_bill` (#5.4) | 1; the filing bill (`apps.cases.services.fees`, on `main`) |
 
