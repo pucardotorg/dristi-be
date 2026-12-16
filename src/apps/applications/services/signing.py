@@ -19,7 +19,7 @@ from apps.esign import errors as esign_errors
 from apps.esign.constants import EntityType, ESignStatus
 from apps.esign.exceptions import ESignError
 from apps.esign.models import ESignTransaction
-from apps.esign.services.initiation import initiate_esign
+from apps.esign.services.initiation import initiate_esign, own_signer_name
 from apps.files.documents import discard_documents, document_error, store_documents
 
 from .. import access, conf, errors
@@ -89,8 +89,11 @@ def initiate(application_id, user, *, method, sign_placeholder=None):
         drafting.require_hearing_upcoming(application)
         drafting.require_target_pending(application)
         numbering.require_configured(application)
-    # The box the template drew is the default; the client may still place it itself.
-    placeholder = dict(sign_placeholder or application.signature_placeholder or {})
+    # The box the template drew is the default; the client may still place it
+    # itself, but the visible signer is always the account's (spec 0015 ES-10).
+    placeholder = own_signer_name(
+        dict(sign_placeholder or application.signature_placeholder or {}), user
+    )
     try:
         return initiate_esign(
             user=user,

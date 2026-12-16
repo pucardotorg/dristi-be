@@ -395,6 +395,21 @@ class AllowedActionsTests(ESignTestCase):
             )
             self.assertEqual(self.status_of(exhausted), [])
 
+    def test_no_retry_while_esign_is_disabled(self):
+        failed = self.create_transaction(status=ESignStatus.FAILURE.value)
+
+        with self.settings(ESIGN_ENABLED=False):
+            self.assertEqual(self.status_of(failed), [])
+            response = self.client.post(reverse("esign-retry", args=[failed.pk]))
+        self.assert_error(response, errors.DISABLED)
+
+    def test_no_retry_when_the_rows_provider_is_no_longer_registered(self):
+        failed = self.create_transaction(status=ESignStatus.FAILURE.value, provider="gone")
+
+        self.assertEqual(self.status_of(failed), [])
+        response = self.client.post(reverse("esign-retry", args=[failed.pk]))
+        self.assert_error(response, errors.PROVIDER_NOT_CONFIGURED)
+
     def test_live_and_successful_rows_offer_nothing_on_a_callback_provider(self):
         for row_status in (ESignStatus.PENDING.value, ESignStatus.SUCCESS.value):
             with self.subTest(status=row_status):

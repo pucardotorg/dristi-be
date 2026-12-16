@@ -576,7 +576,24 @@ def test_signature_placeholder_is_kept_returned_and_used(world):
             {"method": "AADHAAR_ESIGN"},
             format="json",
         )
-    assert started.call_args.kwargs["sign_placeholder"] == application.signature_placeholder
+        own_name = {**application.signature_placeholder, "signer_name": world.a1.name}
+        assert started.call_args.kwargs["sign_placeholder"] == own_name
+        # The visible signer is the account's, never the request's (spec 0015 ES-10).
+        started.reset_mock()
+        spoofed = client_for(world.a1).post(
+            f"/api/v1/applications/{application.pk}/sign/",
+            {
+                "method": "AADHAAR_ESIGN",
+                "sign_placeholder": {
+                    **application.signature_placeholder,
+                    "signer_name": "Judicial Magistrate",
+                },
+            },
+            format="json",
+        )
+        assert spoofed.status_code == 201
+        started.assert_called_once()
+        assert started.call_args.kwargs["sign_placeholder"] == own_name
     client_for(world.a1).post(f"/api/v1/applications/{application.pk}/back-to-draft/")
     application.refresh_from_db()
     assert application.signature_placeholder == {}

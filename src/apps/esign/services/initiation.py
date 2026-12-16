@@ -160,6 +160,22 @@ def initiate_esign(
     return InitiationResult(transaction=transaction, initiation=initiation)
 
 
+def own_signer_name(sign_placeholder: dict, user) -> dict:
+    """Return the placement with the signer's own name as the visible signer (ES-10).
+
+    "Digitally signed by …" identifies the signer, so wherever the placement
+    comes from the client it is taken from the account, never the request: a
+    signer allowed to sign an entity cannot make the signed PDF show someone
+    else's name. Without a name on the account the line is left out.
+    """
+
+    placeholder = {key: value for key, value in sign_placeholder.items() if key != "signer_name"}
+    name = (getattr(user, "name", "") or "").strip()
+    if name:
+        placeholder["signer_name"] = name
+    return placeholder
+
+
 def reject_if_in_progress(*, file_id: str, entity_type: str, entity_id: str) -> None:
     """Refuse a fresh initiation while the document is already being signed.
 

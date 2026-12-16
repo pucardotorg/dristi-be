@@ -26,7 +26,9 @@ from apps.users.models import RegistrationStatus, Role
 from .test_api import upload
 
 # ``template`` seeds the complaint template the signing package is rendered from.
-from .test_complaint_pdf import TestSigning, prepare, template  # noqa: F401
+# ``TestSigning`` is aliased so pytest does not collect its tests a second time here.
+from .test_complaint_pdf import TestSigning as SigningSteps
+from .test_complaint_pdf import prepare, template  # noqa: F401
 from .test_filing import (
     ACCUSED_MOBILE,
     POA_MOBILE,
@@ -86,7 +88,7 @@ def awaiting(client, draft, pdf, settings):
 
 
 def start(client, case_id, awaiting):
-    return TestSigning.initiate(client, case_id, awaiting["file_id"], awaiting["box"])
+    return SigningSteps.initiate(client, case_id, awaiting["file_id"], awaiting["box"])
 
 
 class TestWhoSignsACaseFiling:
@@ -163,7 +165,7 @@ class TestRecordingTheSignature:
         party.save(update_fields=["mobile_number"])
         client = client_for(party)
         started = start(client, draft, awaiting)
-        transaction = TestSigning.complete(client, signing_esp, started.json()["transaction_id"])
+        transaction = SigningSteps.complete(client, signing_esp, started.json()["transaction_id"])
 
         recorded = client.post(
             reverse(

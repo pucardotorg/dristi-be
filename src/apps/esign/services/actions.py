@@ -31,13 +31,22 @@ def allowed_actions(transaction: ESignTransaction) -> list[str]:
 def can_retry(transaction: ESignTransaction) -> bool:
     """Whether ``POST _retry/`` would start a new attempt (``recovery.retry_transaction``).
 
-    The row is ``FAILURE``/``EXPIRED``, not yet retried, has attempts left, no
-    other attempt on the same document is live (the ``409 E03011`` check retry
-    makes), and the entity's authorizer still allows the signer.
+    E-sign is enabled, the row's own provider is still registered (retry never
+    falls back to the default), the row is ``FAILURE``/``EXPIRED``, not yet
+    retried, has attempts left, no other attempt on the same document is live
+    (the ``409 E03011`` check retry makes), and the entity's authorizer still
+    allows the signer.
     """
 
     if transaction.signer is None:
         # Retry is asked again for the signer; with none, the endpoint has no one to ask for.
+        return False
+    if not conf.is_enabled():
+        # Retry is refused with ``503 E03026``; ``complete`` still finishes in-flight signatures.
+        return False
+    try:
+        registry.get(transaction.provider)
+    except ESignError:
         return False
     if not transaction.is_retryable or transaction.retries.exists():
         return False

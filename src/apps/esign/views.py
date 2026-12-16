@@ -39,6 +39,7 @@ from .serializers import (
 from .services import (
     complete_with_client_signature,
     initiate_esign,
+    own_signer_name,
     process_callback,
     retry_transaction,
 )
@@ -101,22 +102,6 @@ def initiation_payload(result) -> dict:
         "payload": dict(result.initiation.form_fields),
         "form_fields": dict(result.initiation.form_fields),
     }
-
-
-def own_signer_name(sign_placeholder: dict, user) -> dict:
-    """Return the placement with the signer's own name as the visible signer (ES-10).
-
-    "Digitally signed by …" identifies the signer, so on the direct endpoint it
-    comes from the account, never the request: a signer allowed to sign an
-    entity cannot make the signed PDF show someone else's name. Without a name
-    on the account the line is left out.
-    """
-
-    placeholder = {key: value for key, value in sign_placeholder.items() if key != "signer_name"}
-    name = (getattr(user, "name", "") or "").strip()
-    if name:
-        placeholder["signer_name"] = name
-    return placeholder
 
 
 class ESignInitiateView(APIView):
