@@ -22,6 +22,8 @@ POSITIVE_INT_SETTINGS = (
     "ESIGN_MAX_ATTEMPTS",
     "ESIGN_PLACEHOLDER_RETENTION",
 )
+# Settings that must each be an integer of at least 0 (0 switches the feature off).
+NON_NEGATIVE_INT_SETTINGS = ("ESIGN_RESTART_COOLDOWN_SECONDS",)
 
 
 def _check_file_types():
@@ -128,6 +130,19 @@ def check_esign_settings(app_configs, **kwargs):
             messages.append(
                 Error(
                     f"{name} must be an integer of at least 1, got {value!r}.",
+                    hint=f"Set {name} in settings or the environment.",
+                    id=f"esign.E001.{name}",
+                )
+            )
+
+    for name in NON_NEGATIVE_INT_SETTINGS:
+        value = getattr(settings, name, None)
+        if value is None:
+            continue
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            messages.append(
+                Error(
+                    f"{name} must be an integer of at least 0, got {value!r}.",
                     hint=f"Set {name} in settings or the environment.",
                     id=f"esign.E001.{name}",
                 )
