@@ -57,18 +57,28 @@ templates need a module of their own, as 0039's implementation notes already say
 A template group is a key that organises templates: it exists so that a screen can
 find all the templates relevant to it (`TMP-03`). Each template is in one group.
 
-| Group | Screen | Users may add their own | Who may use it |
-| --- | --- | --- | --- |
-| `ORDER_TEXT` | the order text | yes | an order drafter, as today ([0039](0039-court-order.md)) |
-| `ADDITIONAL_DETAILS` | Additional details, in individual and bulk filing | yes | the filer |
-| `EFILING_AFFIDAVIT` | the Affidavit field | no | the filer |
-| `EFILING_PIP_AFFIDAVIT` | the PiP Affidavit field | no | the filer |
-| `EFILING_INTERIM_RELIEF` | the Interim Relief field | no | the filer |
-| `EFILING_FINAL_RELIEF` | the Final Relief field | no | the filer |
+A group is a text key, chosen by the screen that uses it. The server keeps no list
+of groups: a group exists as soon as a template is saved in it, whether from default
+data (#2.2) or by a user. A new screen needs no backend change, only its key and any
+default data. A key is capital letters, digits and underscores.
 
 A user's template is in the group of the screen it was created on, and an edit
-never changes it (`TMP-14`). Templates in the order text group keep the order
-text's formatting rules and size limit, since they are inserted into it.
+never changes it (`TMP-14`). Every template, in any group, has the same formatting
+rules and size limit, no looser than the order text's, since order-text templates
+are inserted into it.
+
+**Default data.** The keys in use when this is built:
+
+| Group | Screen | Templates for every user |
+| --- | --- | --- |
+| `ORDER_TEXT` | the order text | the default order-text templates (`TMP-28`) |
+| `ADDITIONAL_DETAILS` | Additional details, in individual and bulk filing | one default per case type (`TMP-13a`) |
+| `EFILING_AFFIDAVIT` | the Affidavit field | one per case type (`TMP-25`) |
+| `EFILING_PIP_AFFIDAVIT` | the PiP Affidavit field | one per case type (`TMP-25`) |
+| `EFILING_INTERIM_RELIEF` | the Interim Relief field | one per case type (`TMP-25`) |
+| `EFILING_FINAL_RELIEF` | the Final Relief field | one per case type (`TMP-25`) |
+
+The existing order-text templates are in `ORDER_TEXT`.
 
 ## 2. Data model
 
@@ -81,7 +91,7 @@ text's formatting rules and size limit, since they are inserted into it.
 | `code` | `CharField(64, unique=True, null=True)` | the configuration key of a template for every user; empty for a user's own |
 | `name` | `CharField(64)` | what the template is called up by (`TMP-01`) |
 | `body` | `TextField` | formatted text, sanitised HTML (`TMP-02`); variables are written in it as `{key}` (`TMP-08`) |
-| `group` | `CharField(32)` | one of #1 (`TMP-03`) |
+| `group` | `CharField(32)` | a text key, capital letters, digits and underscores; no fixed choices (#1, `TMP-03`) |
 | `case_type` | `CharField(32, blank=True)` | one case type, or empty for every case type (`TMP-09`) |
 
 - A name is unique per owner, ignoring case.
@@ -106,9 +116,9 @@ Under `/api/v1/`, signed in. The paths are the ones the order screen already cal
 
 | Method | Path | Does |
 | --- | --- | --- |
-| GET | `/templates/?group=&case_type=&search=` | the group's templates the caller is offered, with their text: their own and those for every user (`TMP-32`); with `case_type`, those for it and for every case type (`TMP-12`); not paginated |
+| GET | `/templates/?group=&case_type=&search=` | `group` is required; the group's templates the caller is offered, with their text: their own and those for every user (`TMP-32`); with `case_type`, those for it and for every case type (`TMP-12`); not paginated |
 | GET | `/templates/{id}/` | one template the caller is offered, as it is |
-| POST | `/templates/` | add one of the caller's own, in a group users may add to |
+| POST | `/templates/` | add one of the caller's own, in the group of the screen it is created on |
 | PATCH | `/templates/{id}/` | change the name, text or case type of the caller's own; never the group |
 | DELETE | `/templates/{id}/` | remove the caller's own |
 | GET | `/templates/variables/?case_type=` | the case type's variables (`TMP-22`) |
@@ -184,7 +194,6 @@ is kept instead.
 ```
 apps/text_templates/
 ├── apps.py                 # name = "apps.text_templates", label = "text_templates"
-├── enums.py                # the template groups (#1)
 ├── errors.py               # E15xxx (#5)
 ├── models.py               # TextTemplate (#2)
 ├── serializers.py
@@ -198,9 +207,8 @@ apps/text_templates/
 ```
 
 Resolution reads `apps.cases` (the case, its case type, its parties and details
-sections) and `apps.hearings` (the next hearing). Who may use a group, and how its
-text is cleaned, belong to the app that owns the group's screen; this module does
-not import those apps.
+sections) and `apps.hearings` (the next hearing). This module does not import the
+apps whose screens use templates.
 
 ## Open questions
 
@@ -209,4 +217,5 @@ not import those apps.
 3. **Which variable failed.** `errored` does not say which. If a screen must tell the user, resolve also returns the keys it could not fill.
 4. **Cheque and notice details** (amount, dates) are not part of the case's details sections, so they are not variables yet.
 5. **Template names.** Today a name is lower-case letters, digits and hyphens, which suits a typing shortcut. Does Additional details need freer names?
-6. **Feature flag.** The orders URLs are behind `FF_ALPHA_RELEASE`. Should the templates URLs be too, once e-filing uses them?
+6. **Order text: drafter only?** Today only an order drafter can use the order text's templates. With groups as free keys, any signed-in user can save their own template in any group; only they see it. Should the order text stay drafter-only?
+7. **Feature flag.** The orders URLs are behind `FF_ALPHA_RELEASE`. Should the templates URLs be too, once e-filing uses them?
