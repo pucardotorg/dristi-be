@@ -19,7 +19,7 @@ from apps.cases.models import (
 from apps.cases.services import filing, participants
 from apps.cases.services import services as case_services
 from apps.cases.services.case_types import CaseType, EvidenceType, get_config
-from apps.scrutiny import ports
+from apps.scrutiny import case_selectors, ports
 from apps.scrutiny.enums import (
     DocumentIssue,
     FlagStatus,
@@ -823,6 +823,24 @@ def test_removing_the_only_complainant_is_not_resubmitted(case, officer, filer):
 def test_delay_is_measured_against_today(case):
     set_cause_of_action(case, (timezone.localdate() - datetime.timedelta(days=40)).isoformat())
     assert ports.delay_alert(case)
+
+
+@pytest.mark.parametrize("reason", ["The accused asked for time to pay.", None])
+def test_a_condonation_reason_answers_the_delay(case, officer, reason):
+    """A late filing that gives its reason (JUR-12) raises no delay alert and needs nothing more (#3.4)."""
+    today = timezone.localdate()
+    set_cause_of_action(case, (today - datetime.timedelta(days=40)).isoformat())
+    if reason:
+        row = ports.detail(case)
+        row.jurisdiction_limitation = {**row.jurisdiction_limitation, "condonation_reason": reason}
+        row.save()
+
+    assert ports.delay_applicable(case)
+    assert ports.delay_alert(case) is (reason is None)
+    assert case_selectors.check_facts(case, today)["delay_prayer_present"] is bool(reason)
+    draft_field(case, officer, "PRY-2")
+    rounds.send_back(case.pk, officer)
+    assert ports.correction_scope(case)["required"] == ([] if reason else ["JUR-11", "JUR-12"])
 
 
 def test_date_chain_passes_through_missing_dates(case, officer):
