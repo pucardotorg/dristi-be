@@ -118,7 +118,7 @@ def test_computed_date_is_marked_through_the_chain_only(case, officer, ref):
     ("kwargs", "expected_code", "expected_field"),
     [
         (
-            {"target_type": FlagTarget.FIELD, "target_ref": "CHQ-3[5]", "note": "x"},
+            {"target_type": FlagTarget.FIELD, "target_ref": "CHQ-2[5]", "note": "x"},
             "E09003",
             "target_ref",
         ),
@@ -133,7 +133,7 @@ def test_computed_date_is_marked_through_the_chain_only(case, officer, ref):
             "target_ref",
         ),
         (
-            {"target_type": FlagTarget.FIELD, "target_ref": "CHQ-3[0]", "note": "  "},
+            {"target_type": FlagTarget.FIELD, "target_ref": "CHQ-2[0]", "note": "  "},
             "E09004",
             "note",
         ),
@@ -157,7 +157,7 @@ def test_save_both_links_and_withdraws_independently(case, officer, document):
     field_flag, issue = draft_field(
         case,
         officer,
-        "CHQ-3[0]",
+        "CHQ-2[0]",
         document_issue={"document_id": document.pk, "reason_code": DocumentIssue.BLURRY_UNREADABLE},
     )
     assert (issue.target_type, issue.linked_flag, field_flag.linked_flag) == (
@@ -213,7 +213,7 @@ def test_send_back_raises_drafts_and_opens_scope(case, officer):
 
 
 def test_correction_round_trip(case, officer, filer):
-    flag = draft_field(case, officer, "CHQ-3[0]")[0]
+    flag = draft_field(case, officer, "CHQ-2[0]")[0]
     rounds.send_back(case.pk, officer)
     with pytest.raises(BusinessError) as excinfo:
         responses.submit_correction(case.pk, filer)
@@ -244,7 +244,7 @@ def test_correction_round_trip(case, officer, filer):
 def test_correction_clears_the_signatures(case, officer, filer):
     signer = CaseParticipant.objects.get(case=case, role=ParticipantRole.COMPLAINANT)
     CaseParticipant.objects.filter(pk=signer.pk).update(has_signed=True)
-    flag = draft_field(case, officer, "CHQ-3[0]")[0]
+    flag = draft_field(case, officer, "CHQ-2[0]")[0]
     rounds.send_back(case.pk, officer)
     responses.explain(case.pk, flag.pk, filer, "The amount is right.")
     responses.submit_correction(case.pk, filer)
@@ -386,7 +386,7 @@ def test_document_replacement_answers_its_flag(case, officer, filer, document):
 
 
 def test_raise_again_needs_a_flag_sent_back_last_round(case, officer):
-    flag = draft_field(case, officer, "CHQ-3[0]")[0]
+    flag = draft_field(case, officer, "CHQ-2[0]")[0]
     with pytest.raises(BusinessError) as excinfo:
         flags.raise_again(case.pk, flag.pk, officer)
     assert code(excinfo) == "E09021"
@@ -549,7 +549,7 @@ def test_prefill_survives_a_further_scrutiny_send_back(
     second = add_courtroom(establishment, "Courtroom 2")
     rounds.forward(case.pk, officer, courtroom_id=second.pk)
     back_from_registration(case, registerer, filer)
-    draft_field(case, officer, "CHQ-3[0]")
+    draft_field(case, officer, "CHQ-2[0]")
     rounds.send_back(case.pk, officer)
     correct_amount(case, filer, 3)
     responses.submit_correction(case.pk, filer)
@@ -576,7 +576,7 @@ def test_register_at_scrutiny_uses_the_prefilled_courtroom(
 
 def test_nothing_prefilled_before_any_forward(case, officer, filer, establishment):
     add_courtroom(establishment, "Courtroom 1")
-    draft_field(case, officer, "CHQ-3[0]")
+    draft_field(case, officer, "CHQ-2[0]")
     rounds.send_back(case.pk, officer)
     correct_amount(case, filer)
     responses.submit_correction(case.pk, filer)
@@ -602,7 +602,7 @@ def test_prefilled_courtroom_deactivated_must_be_chosen_again(
 
 
 def test_no_flag_goes_past_scrutiny(case, officer, officer_registerer, registerer, filer):
-    flag = draft_field(case, officer, "CHQ-3[0]")[0]
+    flag = draft_field(case, officer, "CHQ-2[0]")[0]
     rounds.send_back(case.pk, officer)
     responses.explain(case.pk, flag.pk, filer, "The amount is right.")
     responses.submit_correction(case.pk, filer)
@@ -827,13 +827,13 @@ def test_unknown_flag_is_not_found(case, officer):
 
 
 def test_changes_outside_correction_are_ignored(case, filer, document):
-    assert responses.record_field_change(case.pk, "CHQ-3[0]", "CHQ", 1, 2, filer) is None
-    assert responses.record_field_change(uuid.uuid4(), "CHQ-3[0]", "CHQ", 1, 2, filer) is None
+    assert responses.record_field_change(case.pk, "CHQ-2[0]", "CHQ", 1, 2, filer) is None
+    assert responses.record_field_change(uuid.uuid4(), "CHQ-2[0]", "CHQ", 1, 2, filer) is None
     assert responses.record_document_replaced(case.pk, document.pk, document.pk, filer) is None
 
 
 def test_changes_to_unflagged_targets_are_not_answers(case, officer, filer, document):
-    draft_field(case, officer, "CHQ-3[0]")
+    draft_field(case, officer, "CHQ-2[0]")
     rounds.send_back(case.pk, officer)
     assert responses.record_field_change(case.pk, "LDN-1[0]", "LDN", 1, 2, filer) is None
     assert responses.record_field_change(case.pk, None, "LDN", None, None, filer) is None
@@ -843,7 +843,7 @@ def test_changes_to_unflagged_targets_are_not_answers(case, officer, filer, docu
 def test_explain_needs_a_known_case_and_flag(case, officer, filer):
     with pytest.raises(NotFound):
         responses.explain(uuid.uuid4(), uuid.uuid4(), filer, "Right.")
-    draft_field(case, officer, "CHQ-3[0]")
+    draft_field(case, officer, "CHQ-2[0]")
     rounds.send_back(case.pk, officer)
     with pytest.raises(NotFound):
         responses.explain(case.pk, uuid.uuid4(), filer, "Right.")

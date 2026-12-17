@@ -372,7 +372,7 @@ def test_a_poa_holder_flag_opens_the_holder(case, officer, filer):
 
 def test_an_evidence_write_does_not_answer_other_field_flags(case, officer, filer):
     # Only party sections are answered as a whole; a cheque keeps its field refs.
-    draft_field(case, officer, "CHQ-3[0]", note="Amount.")
+    draft_field(case, officer, "CHQ-2[0]", note="Amount.")
     flag = draft_field(case, officer, "LIT-4[0]", note="Name.")[0]
     rounds.send_back(case.pk, officer)
 
@@ -397,7 +397,7 @@ def test_a_flagged_affidavit_may_be_corrected(case, officer, filer):
 
 
 def test_an_unflagged_affidavit_is_closed_in_correction(case, officer, filer):
-    draft_field(case, officer, "CHQ-3[0]", note="Amount.")
+    draft_field(case, officer, "CHQ-2[0]", note="Amount.")
     rounds.send_back(case.pk, officer)
 
     # Saving it unchanged (an autosave) is not a change.

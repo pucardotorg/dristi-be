@@ -924,7 +924,7 @@ then filing number. Case columns come from one batched
   "sections": [
     { "id": "CHQ", "title": "Cheque Details", "groups": [
       { "title": "Cheque 1", "fields": [
-        { "ref": "CHQ-3[0]", "label": "Amount", "value": "₹ 52,05,000",
+        { "ref": "CHQ-2[0]", "label": "Amount", "value": "₹ 52,05,000",
           "source_document_id": "…", "source_note": "Cheque (front)",
           "reading": { "status": "MISMATCH", "value": "₹ 50,25,000" },
           "flaggable": true, "flag_id": null }
@@ -1052,7 +1052,7 @@ Mounted under `/api/v1/`, tags `scrutiny` and `registration`, owned by
 POST /api/v1/scrutiny/cases/{case_id}/flags/
 {
   "target_type": "FIELD",
-  "target_ref": "CHQ-3[0]",
+  "target_ref": "CHQ-2[0]",
   "note": "Amount on the cheque reads ₹50,25,000. Correct the figure or explain.",
   "document_issue": { "document_id": "…", "reason_code": "BLURRY_UNREADABLE", "note": "" }
 }

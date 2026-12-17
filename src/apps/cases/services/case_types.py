@@ -754,7 +754,7 @@ CASE_TYPES = {
         },
         correction_fields={
             (EvidenceType.CHEQUE, "cheque_date"): "CHQ-1",
-            (EvidenceType.CHEQUE, "amount"): "CHQ-3",
+            (EvidenceType.CHEQUE, "amount"): "CHQ-2",
             (EvidenceType.RETURN_MEMO, "presentation_date"): "CHQ-8",
             (EvidenceType.RETURN_MEMO, "return_date"): "CHQ-9",
             (EvidenceType.LEGAL_DEMAND_NOTICE, "nature_of_debt"): "LDN-1",

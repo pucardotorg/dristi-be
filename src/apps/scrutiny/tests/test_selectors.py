@@ -53,7 +53,7 @@ def list_rows(user, **kwargs):
 
 
 def send_back_and_resubmit(case, officer, filer, explain=True):
-    flag = draft_field(case, officer, "CHQ-3[0]", note="Amount reads ₹50,25,000.")[0]
+    flag = draft_field(case, officer, "CHQ-2[0]", note="Amount reads ₹50,25,000.")[0]
     rounds.send_back(case.pk, officer)
     if explain:
         responses.explain(case.pk, flag.pk, filer, "The amount is right.")
@@ -170,11 +170,11 @@ def test_rows_take_a_fixed_number_of_queries(officer, filer, establishment):
 
 
 def test_detail_marks_flagged_fields_and_actions(case, officer, officer_registerer, document):
-    flag = draft_field(case, officer, "CHQ-3[0]")[0]
+    flag = draft_field(case, officer, "CHQ-2[0]")[0]
     round_ = open_round(case)
     detail = selectors.scrutiny_detail(case, round_, officer)
     cheque = next(section for section in detail["sections"] if section["id"] == "CHQ")
-    amount = next(field for field in cheque["groups"][0]["fields"] if field["ref"] == "CHQ-3[0]")
+    amount = next(field for field in cheque["groups"][0]["fields"] if field["ref"] == "CHQ-2[0]")
     assert (cheque["groups"][0]["title"], amount["value"], amount["flag_id"]) == (
         "Cheque 1",
         5205000,
@@ -290,7 +290,7 @@ def test_history_tells_the_rounds(case, officer, filer):
     sent_back = next(entry for entry in found["entries"] if entry["kind"] == "SENT_BACK")
     [item] = sent_back["items"]
     # The workbench scrolls to the item by its ref, as on the flag.
-    assert item["target_ref"] == "CHQ-3[0]"
+    assert item["target_ref"] == "CHQ-2[0]"
     assert item["note"] == "Amount reads ₹50,25,000."
     assert item["value_at_flag"] == 5205000
     assert (item["answer"]["kind"], item["answer"]["note"]) == (
@@ -320,7 +320,7 @@ def _sent_back_answer(case):
 
 
 def test_history_items_read_their_answer_in_that_round(case, officer, filer):
-    flag = draft_field(case, officer, "CHQ-3[0]")[0]
+    flag = draft_field(case, officer, "CHQ-2[0]")[0]
     rounds.send_back(case.pk, officer)
     assert (_sent_back_answer(case)["kind"], _sent_back_answer(case)["text"]) == (
         None,
@@ -404,7 +404,7 @@ def test_cheque_without_its_return_memo_is_flaggable_not_a_broken_check(case, of
     second = next(group for group in cheque["groups"] if group["title"] == "Cheque 2")
     assert [(field["ref"], field["value"]) for field in second["fields"]] == [
         ("CHQ-1[1]", "2026-05-01"),
-        ("CHQ-3[1]", 100),
+        ("CHQ-2[1]", 100),
         ("CHQ-8[1]", None),
         ("CHQ-9[1]", None),
     ]
@@ -557,7 +557,7 @@ def test_history_through_registration(case, officer, registerer, filer, establis
 
 
 def test_corrections_show_only_items_sent_to_the_filer(case, officer):
-    withdrawn = draft_field(case, officer, "CHQ-3[0]")[0]
+    withdrawn = draft_field(case, officer, "CHQ-2[0]")[0]
     flags.withdraw(case.pk, withdrawn.pk, officer)
     draft_field(case, officer, "JUR-12")
     round_ = rounds.send_back(case.pk, officer)

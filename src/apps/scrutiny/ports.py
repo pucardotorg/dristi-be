@@ -268,7 +268,7 @@ class Field:
 # record per evidence item, matched by ordinal: cheque 1, its return memo, its notice.
 _EVIDENCE_FIELDS = {
     "CHQ-1": ("Date on cheque", EvidenceType.CHEQUE, "cheque_date"),
-    "CHQ-3": ("Cheque amount", EvidenceType.CHEQUE, "amount"),
+    "CHQ-2": ("Cheque amount", EvidenceType.CHEQUE, "amount"),
     "CHQ-8": ("Date of presentation", EvidenceType.RETURN_MEMO, "presentation_date"),
     "CHQ-9": ("Date of return", EvidenceType.RETURN_MEMO, "return_date"),
     "LDN-1": ("Nature of debt/liability", EvidenceType.LEGAL_DEMAND_NOTICE, "nature_of_debt"),
