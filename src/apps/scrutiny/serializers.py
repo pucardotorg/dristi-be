@@ -7,7 +7,7 @@ the business rules. Response serializers render the read models of
 
 from rest_framework import serializers
 
-from apps.cases.models import CaseStatus
+from apps.cases.models import CaseStatus, PhysicalSignReason
 
 from . import errors, selectors
 from .enums import DocumentIssue, FlagStatus, FlagTarget, ResponseKind, RoundDecision, RoundStage
@@ -341,6 +341,16 @@ class DetailFlagsSerializer(serializers.Serializer):
     raised_last_round = RaisedLastRoundSerializer(many=True)
 
 
+class PaperUploadSerializer(serializers.Serializer):
+    """Why the case was signed on a physically signed copy, and when (``SCR-15``)."""
+
+    reason = serializers.ChoiceField(choices=PhysicalSignReason.choices)
+    reason_note = serializers.CharField(
+        allow_blank=True, help_text="The filer's own words, mainly for Something else."
+    )
+    given_at = serializers.DateTimeField(help_text="When the signed copy was uploaded.")
+
+
 class ScrutinyDetailSerializer(serializers.Serializer):
     """GET /scrutiny/cases/{case_id}/."""
 
@@ -350,6 +360,9 @@ class ScrutinyDetailSerializer(serializers.Serializer):
     bundle = BundleItemSerializer(many=True)
     oaths = serializers.ListField(
         child=serializers.DictField(), required=False, help_text="Only where an oath is required."
+    )
+    paper_upload = PaperUploadSerializer(
+        required=False, help_text="Only when the case was signed on a physically signed copy."
     )
     checklist = serializers.ListField(child=serializers.CharField())
     alerts = AlertSerializer(many=True)

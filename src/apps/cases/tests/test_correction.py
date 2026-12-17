@@ -122,7 +122,7 @@ class TestMarkedScope:
     """``MARKED`` opens the flagged fields, sections and documents, and nothing else."""
 
     def test_a_flagged_field_is_corrected_and_announced(self, client, filing, user, sent):
-        send_back(filing["case"], fields=["CHQ-3[0]"])
+        send_back(filing["case"], fields=["CHQ-2[0]"])
 
         response = change_cheque(client, filing, amount=60000.0)
 
@@ -132,7 +132,7 @@ class TestMarkedScope:
                 "changed",
                 {
                     "case_id": uuid.UUID(filing["case"]),
-                    "field_ref": "CHQ-3[0]",
+                    "field_ref": "CHQ-2[0]",
                     "section": "CHQ",
                     "old": 50000.0,
                     "new": 60000.0,
@@ -144,7 +144,7 @@ class TestMarkedScope:
         assert scope_of(filing["case"])["changed"] is True
 
     def test_an_unflagged_field_is_refused(self, client, filing, sent):
-        send_back(filing["case"], fields=["CHQ-3[0]"])
+        send_back(filing["case"], fields=["CHQ-2[0]"])
 
         response = change_cheque(client, filing, amount=60000.0, cheque_number="111111")
 
@@ -155,7 +155,7 @@ class TestMarkedScope:
         assert "changed" not in scope_of(filing["case"])
 
     def test_a_write_that_changes_nothing_passes_silently(self, client, filing, sent):
-        send_back(filing["case"], fields=["CHQ-3[0]"])
+        send_back(filing["case"], fields=["CHQ-2[0]"])
 
         assert change_cheque(client, filing).status_code == 200
         assert sent == []
@@ -193,14 +193,14 @@ class TestMarkedScope:
         assert codes and all(found == ["E07029"] for found in codes.values())
 
     def test_relinking_evidence_needs_its_section(self, client, filing):
-        send_back(filing["case"], fields=["CHQ-3[0]"])
+        send_back(filing["case"], fields=["CHQ-2[0]"])
 
         response = client.patch(evidence_url(filing), {"case_document_id": None}, format="json")
 
         assert error_codes(response) == {"case_document_id": ["E07029"]}
 
     def test_adding_and_removing_need_the_section_open(self, client, filing, pdf):
-        send_back(filing["case"], fields=["CHQ-3[0]"])
+        send_back(filing["case"], fields=["CHQ-2[0]"])
         case_id = filing["case"]
         document_url = item_url("case-document-detail", filing["document"])
 
@@ -215,10 +215,15 @@ class TestMarkedScope:
         assert change_cheque(client, filing, cheque_number="111111").status_code == 200
         assert add_cheque(client, filing["case"]).status_code == 201
         assert [(kwargs["field_ref"], kwargs["section"]) for _, kwargs in sent] == [
-            (None, "CHQ"),
-            # The new cheque's own values, then the cheque as an item.
-            ("CHQ-3[1]", "CHQ"),
+            ("CHQ-3[0]", "CHQ"),
+            # The new cheque's own values in key order, then the cheque as an item.
+            ("CHQ-2[1]", "CHQ"),
+            ("CHQ-7a[1]", "CHQ"),
+            ("CHQ-7[1]", "CHQ"),
+            ("CHQ-6[1]", "CHQ"),
             ("CHQ-1[1]", "CHQ"),
+            ("CHQ-3[1]", "CHQ"),
+            ("CHQ-5[1]", "CHQ"),
             (None, "CHQ"),
         ]
 
@@ -233,7 +238,12 @@ class TestMarkedScope:
         )
 
         assert response.status_code == 201
-        assert [kwargs["field_ref"] for _, kwargs in sent] == ["CHQ-8[0]", "CHQ-9[0]", None]
+        assert [kwargs["field_ref"] for _, kwargs in sent] == [
+            "CHQ-8[0]",
+            "CHQ-9[0]",
+            "CHQ-10[0]",
+            None,
+        ]
         response = client.post(
             evidence_list,
             {"evidence_type": "LEGAL_DEMAND_NOTICE", "evidence_info": DEMAND_NOTICE_INFO},
@@ -565,7 +575,7 @@ class TestCauseOfAction:
         detail = Case.objects.get(pk=filing["case"]).cheque_bounce
         detail.jurisdiction_limitation = {**JURISDICTION, "cause_of_action_date": "2024-03-01"}
         detail.save()
-        send_back(filing["case"], fields=["CHQ-3[0]"])
+        send_back(filing["case"], fields=["CHQ-2[0]"])
 
         response = client.put(
             details_url(filing["case"], "jurisdiction_limitation"), JURISDICTION, format="json"

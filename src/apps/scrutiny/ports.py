@@ -23,6 +23,7 @@ Court access is not a stand-in: services check actions with
 import calendar
 import datetime
 import re
+from collections import defaultdict
 from dataclasses import dataclass
 
 from django.db import IntegrityError, transaction
@@ -47,7 +48,7 @@ from apps.cases.models import (
     Representation,
     SigningPackageStatus,
 )
-from apps.cases.services import correction, numbering
+from apps.cases.services import case_types, correction, numbering
 from apps.cases.services.case_types import (
     DocumentType,
     EvidenceType,
@@ -254,7 +255,7 @@ RECORD_SECTIONS = ("LIT", "ACC", "WIT")
 
 @dataclass(frozen=True)
 class Field:
-    """One flaggable field of a case, at one record index."""
+    """One field of a case shown to the officer, at one record index."""
 
     ref: str
     label: str
@@ -264,13 +265,21 @@ class Field:
     document_id: object = None
 
 
-# PRD field id -> (label, the evidence type it is read from and its key). One
-# record per evidence item, matched by ordinal: cheque 1, its return memo, its notice.
+# PRD field id -> (label, the evidence type it is read from and its key), in
+# the form's order. One record per evidence item, matched by ordinal: cheque 1,
+# its return memo, its notice. CHQ-4 (bank details same as the previous
+# cheque) is not stored: the bank is copied onto each cheque.
 _EVIDENCE_FIELDS = {
     "CHQ-1": ("Date on cheque", EvidenceType.CHEQUE, "cheque_date"),
-    "CHQ-3": ("Cheque amount", EvidenceType.CHEQUE, "amount"),
+    "CHQ-2": ("Amount", EvidenceType.CHEQUE, "amount"),
+    "CHQ-3": ("Cheque number", EvidenceType.CHEQUE, "cheque_number"),
+    "CHQ-5": ("IFSC code", EvidenceType.CHEQUE, "ifsc_code"),
+    "CHQ-6": ("Bank name", EvidenceType.CHEQUE, "bank_name"),
+    "CHQ-7": ("Bank branch", EvidenceType.CHEQUE, "bank_branch"),
+    "CHQ-7a": ("Bank account number", EvidenceType.CHEQUE, "bank_account_number"),
     "CHQ-8": ("Date of presentation", EvidenceType.RETURN_MEMO, "presentation_date"),
     "CHQ-9": ("Date of return", EvidenceType.RETURN_MEMO, "return_date"),
+    "CHQ-10": ("Return reason", EvidenceType.RETURN_MEMO, "return_reason"),
     "LDN-1": ("Nature of debt/liability", EvidenceType.LEGAL_DEMAND_NOTICE, "nature_of_debt"),
     "LDN-1a": (
         "Nature of debt/liability — other",
@@ -308,7 +317,7 @@ _EVIDENCE_SHOWN_WHEN = {
     "LDN-8": ("is_delivered", False),
     "LDN-11": ("payment_status", PaymentStatus.PART_PAYMENT),
 }
-_MEMO_FIELDS = ("CHQ-8", "CHQ-9")
+_MEMO_FIELDS = ("CHQ-8", "CHQ-9", "CHQ-10")
 # Where the cheque bounce case is heard and whether another complaint is
 # pending (PRD §11): field id -> (label, jurisdiction key, the key and value
 # it is shown for, or None when always shown).
@@ -401,27 +410,29 @@ def _evidence_field_shown(field_id, info):
 
 
 def fields(case, today=None):
-    """Return every flaggable field of the case that applies to it, by ref."""
+    """Return every field of the case that applies to it, by ref.
+
+    Not every one can be flagged on its own: see ``flaggable``.
+    """
     catalogue = {}
-    evidence = CaseEvidence.objects.active().filter(case=case).order_by("ordinal")
-    for item in evidence:
-        info = item.evidence_info
+    records = defaultdict(dict)
+    for item in CaseEvidence.objects.active().filter(case=case):
+        records[item.ordinal][item.evidence_type] = item
+    # Each record's fields in the form's order, whichever item a field is read from.
+    for ordinal in sorted(records):
+        record = records[ordinal]
         for field_id, (label, evidence_type, key) in _EVIDENCE_FIELDS.items():
-            if item.evidence_type != evidence_type or not _evidence_field_shown(field_id, info):
+            ref = f"{field_id}[{ordinal - 1}]"
+            item = record.get(evidence_type)
+            if item is None:
+                # A cheque filed without its return memo keeps the memo's
+                # fields, empty, so the officer can see them missing.
+                if field_id in _MEMO_FIELDS and EvidenceType.CHEQUE in record:
+                    catalogue[ref] = Field(ref, label, "CHQ")
                 continue
-            ref = f"{field_id}[{item.ordinal - 1}]"
-            section = field_id[:3]
-            value = info.get(key) if key else None
-            catalogue[ref] = Field(ref, label, section, value, item.case_document_id)
-    # A cheque filed without its return memo keeps the memo's dates, empty, so
-    # the officer can flag them as missing.
-    for item in evidence:
-        if item.evidence_type != EvidenceType.CHEQUE:
-            continue
-        for field_id in _MEMO_FIELDS:
-            ref = f"{field_id}[{item.ordinal - 1}]"
-            if ref not in catalogue:
-                catalogue[ref] = Field(ref, _EVIDENCE_FIELDS[field_id][0], "CHQ")
+            if _evidence_field_shown(field_id, item.evidence_info):
+                value = item.evidence_info.get(key)
+                catalogue[ref] = Field(ref, label, field_id[:3], value, item.case_document_id)
     row = detail(case)
     jurisdiction = getattr(row, "jurisdiction_limitation", {}) or {}
     for field_id, (label, key, shown_when) in _JURISDICTION_FIELDS.items():
@@ -446,9 +457,11 @@ def fields(case, today=None):
     catalogue["JUR-10"] = Field("JUR-10", "Filing date", "JUR", filed_on)
     if delay_applicable(case, today):
         catalogue["JUR-11"] = Field("JUR-11", "Delay", "JUR")
-    catalogue["JUR-12"] = Field(
-        "JUR-12", "Delay condonation prayer", "JUR", jurisdiction.get("condonation_reason")
-    )
+        # Shown only while delay applies (efiling JUR-12): a reason stored
+        # when it does not is left over from earlier dates.
+        catalogue["JUR-12"] = Field(
+            "JUR-12", "Delay condonation prayer", "JUR", jurisdiction.get("condonation_reason")
+        )
     for field in _party_fields(case):
         catalogue[field.ref] = field
     prayer = getattr(row, "adr_other_prayer", {}) or {}
@@ -473,7 +486,10 @@ AFFIDAVIT_FIELD = "PRY-4"
 INDIVIDUAL, INSTITUTION = "INDIVIDUAL", "INSTITUTION"
 MOBILE, EMAIL = ContactType.MOBILE_NUMBER, ContactType.EMAIL
 ADDRESS, PERMANENT = ContactType.ADDRESS, ContactType.PERMANENT_ADDRESS
-_ADDRESS_KEYS = ("line1", "city", "district", "state", "pincode", "police_station")
+# The PRD's address composite (efiling §5). The police station is not part of
+# it: it is a field of its own, per address, for an accused (ACC-13), an
+# accused's representative (ACC-23) and a witness (WIT-8).
+_ADDRESS_KEYS = ("line1", "city", "district", "state", "pincode")
 
 
 def _party_fields(case):
@@ -532,6 +548,15 @@ def _contacts(rows, contact_type):
         {key: getattr(row.address, key) for key in _ADDRESS_KEYS} if row.address_id else row.value
         for row in rows
         if row.contact_type == contact_type
+    ]
+
+
+def _police_stations(rows):
+    """Return the police station of each address in ``rows``, in the order ``_contacts`` lists them."""
+    return [
+        (row.address.police_station or None) if row.address_id else None
+        for row in rows
+        if row.contact_type == ADDRESS
     ]
 
 
@@ -650,6 +675,7 @@ def _accused(participant):
             ("ACC-6", "Mobile number", _contact(own, MOBILE), None),
             ("ACC-7", "Email address", _contact(own, EMAIL), None),
             ("ACC-8", "Addresses", _contacts(own, ADDRESS), None),
+            ("ACC-13", "Police stations", _police_stations(own), None),
         ]
     else:
         rows += [
@@ -658,6 +684,7 @@ def _accused(participant):
             ("ACC-6", "Mobile number", _contact(of_institution, MOBILE), None),
             ("ACC-7", "Email address", _contact(of_institution, EMAIL), None),
             ("ACC-8", "Addresses", _contacts(of_institution, ADDRESS), None),
+            ("ACC-13", "Police stations", _police_stations(of_institution), None),
         ]
         if participant.person_id:
             rows += [
@@ -666,6 +693,7 @@ def _accused(participant):
                 ("ACC-16", "Representative mobile number", _contact(own, MOBILE), None),
                 ("ACC-17", "Representative email address", _contact(own, EMAIL), None),
                 ("ACC-18", "Representative addresses", _contacts(own, ADDRESS), None),
+                ("ACC-23", "Representative police stations", _police_stations(own), None),
             ]
     rows.append(
         (
@@ -689,6 +717,7 @@ def _witness(participant):
         ("WIT-5", "Mobile number", _contact(own, MOBILE), None),
         ("WIT-6", "Email address", _contact(own, EMAIL), None),
         ("WIT-7", "Addresses", _contacts(own, ADDRESS), None),
+        ("WIT-8", "Police stations", _police_stations(own), None),
     ]
 
 
@@ -759,9 +788,15 @@ def delay_applicable(case, today=None):
     return today > add_months(datetime.date.fromisoformat(cause), _FILING_WINDOW_MONTHS)
 
 
+# When a demand notice was served: its delivery date, or its return date when
+# it was not delivered (efiling JUR-9).
+service_date = case_types.service_date
+
+
 def delay_prayer_present(case):
-    """Whether the filing prays for condonation of delay; the form has no such field yet."""
-    return False
+    """Whether the filing prays for condonation of delay: it gives a reason (``JUR-12``)."""
+    jurisdiction = getattr(detail(case), "jurisdiction_limitation", {}) or {}
+    return bool(jurisdiction.get("condonation_reason"))
 
 
 def delay_alert(case, today=None):
