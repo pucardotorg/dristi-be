@@ -443,6 +443,33 @@ def test_a_notice_is_served_when_delivered_or_returned(filer, establishment, del
     assert case_selectors.check_facts(case, today)["notice"]["served_on"] == served
 
 
+@pytest.mark.parametrize(
+    ("deposited", "basis"),
+    [
+        (True, {"bank_branch": "MG Road", "police_station": "Kochi South"}),
+        (False, {"bank_branch": None, "police_station": "Ernakulam Central"}),
+    ],
+)
+def test_summary_jurisdiction_follows_who_deposited_the_cheque(
+    filer, establishment, deposited, basis
+):
+    """The payee's branch when the payee deposited the cheque, else the drawer's (JUR-1)."""
+    case = make_case(filer, establishment)
+    row = ports.detail(case)
+    # Both bases stored, as when the filer changed the answer: only the one that applies is shown.
+    row.jurisdiction_limitation = {
+        **row.jurisdiction_limitation,
+        "cheque_deposited_by_payee": deposited,
+        "payee_bank_branch": "MG Road",
+        "payee_bank_police_station": "Kochi South",
+        "drawer_bank_police_station": "Ernakulam Central",
+    }
+    row.save()
+
+    summary = case_selectors.get_registration_summary(case)
+    assert summary["cause_of_action"]["jurisdiction"] == basis
+
+
 def test_rows_for_a_registration_send_back_and_a_registration(
     case, officer, registerer, filer, establishment
 ):
