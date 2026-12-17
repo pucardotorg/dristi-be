@@ -48,7 +48,7 @@ from apps.cases.models import (
     Representation,
     SigningPackageStatus,
 )
-from apps.cases.services import correction, numbering
+from apps.cases.services import case_types, correction, numbering
 from apps.cases.services.case_types import (
     DocumentType,
     EvidenceType,
@@ -784,6 +784,11 @@ def delay_applicable(case, today=None):
     if not cause:
         return False
     return today > add_months(datetime.date.fromisoformat(cause), _FILING_WINDOW_MONTHS)
+
+
+# When a demand notice was served: its delivery date, or its return date when
+# it was not delivered (efiling JUR-9).
+service_date = case_types.service_date
 
 
 def delay_prayer_present(case):

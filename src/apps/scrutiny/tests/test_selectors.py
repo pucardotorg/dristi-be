@@ -495,6 +495,26 @@ def test_timeline_has_no_qualifier_for_a_missing_date(officer, filer, establishm
     assert lines["COMPLAINT_FILED"]["qualifier"] == "within 1 month of the cause of action"
 
 
+@pytest.mark.parametrize("delivered", [True, False])
+def test_a_notice_is_served_when_delivered_or_returned(filer, establishment, delivered):
+    """The date of service is the delivery date, or the return date when undelivered (efiling JUR-9)."""
+    case = make_case(filer, establishment, delivered=delivered)
+    notice = CaseEvidence.objects.get(case=case, evidence_type=EvidenceType.LEGAL_DEMAND_NOTICE)
+    served = notice.evidence_info["delivery_date" if delivered else "return_date"]
+    if not delivered:
+        # Left from before the filer answered that the notice was not delivered.
+        notice.evidence_info["delivery_date"] = "2026-01-01"
+        notice.save()
+    today = timezone.localdate()
+
+    lines = {
+        line["step"]: line
+        for line in case_selectors.get_registration_timeline(case, None, None, today)
+    }
+    assert lines["NOTICE_SERVED"]["date"].isoformat() == served
+    assert case_selectors.check_facts(case, today)["notice"]["served_on"] == served
+
+
 def test_rows_for_a_registration_send_back_and_a_registration(
     case, officer, registerer, filer, establishment
 ):

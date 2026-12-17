@@ -325,8 +325,10 @@ rule's schemas by 0019 and again by this module.
 }
 ```
 
-`delay_prayer_present` is true when the filing gives a reason for condonation
-of delay (`JUR-12`).
+`notice.served_on` is when the notice was served: its delivery date, or its
+return date when it was not delivered (efiling `JUR-9`), the date the cause of
+action counts from. `delay_prayer_present` is true when the filing gives a
+reason for condonation of delay (`JUR-12`).
 
 `severity` ∈ `INFO`, `WARNING`. An alert is shown as a warning line under its
 field and in the *What to check* panel; the officer decides whether to mark the
@@ -993,7 +995,7 @@ then filing number. Case columns come from one batched
 
 * `summary` — from `apps.cases.selectors.get_registration_summary`: parties; cheque amount, number, drawee bank and branch; dishonour bank, branch and return reason; demand notice mode, tracking number and reply; jurisdiction under S.142(2); other complaints between the parties; prayer — compensation and interim compensation under S.143A;
 * `scrutiny` — cleared by, rounds (count of scrutiny-stage rounds), days taken from first entry into scrutiny to forward, and `rounds` for *Show rounds* (#7.5);
-* `timeline` — cheque dated, presented, returned, notice sent, notice served, cause of action, complaint filed, scrutiny, waiting, each with its date and a qualifier computed by the plugin: *within 3 months of the cheque date* (or *beyond 3 months of the cheque date* with `warning: true`, `SCR-08a`), *within 30 days of the return*, *beyond 1 month of the cause of action*. Multiple cheques give one line per cheque;
+* `timeline` — cheque dated, presented, returned, notice sent, notice served (on delivery, or on return when not delivered, as `notice.served_on` in #2.4), cause of action, complaint filed, scrutiny, waiting, each with its date and a qualifier computed by the plugin: *within 3 months of the cheque date* (or *beyond 3 months of the cheque date* with `warning: true`, `SCR-08a`), *within 30 days of the return*, *beyond 1 month of the cause of action*. Multiple cheques give one line per cheque;
 * `courtroom` (pre-filled with Forward's choice while it is active, else `null`; editable) and `courtrooms`, the establishment's active courtrooms (a single one means no choice is shown, `SCR-16`);
 * `registration_type` (pre-selected, editable) and `registration_types`;
 * `allowed_actions` — `register`, `send_back`;

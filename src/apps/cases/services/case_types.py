@@ -477,7 +477,7 @@ def _evidence_set_errors(evidence):
 CAUSE_OF_ACTION_DAYS_AFTER_SERVICE = 16
 
 
-def _service_date(info):
+def service_date(info):
     """Return when a demand notice was served: its delivery date, or its return date if undelivered.
 
     ``None`` when undecided or the date is missing; the notice's own check reports that.
@@ -499,7 +499,7 @@ def _earliest_service(evidence):
         (day, notice.ordinal)
         for notice in evidence
         if notice.evidence_type == EvidenceType.LEGAL_DEMAND_NOTICE
-        and (day := _service_date(notice.evidence_info))
+        and (day := service_date(notice.evidence_info))
     ]
     return min(served) if served else None
 

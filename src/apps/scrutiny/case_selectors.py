@@ -275,13 +275,14 @@ def check_facts(case, today):
     )
     institution = complainant.institution if complainant else None
     jurisdiction = getattr(ports.detail(case), "jurisdiction_limitation", {}) or {}
+    served = ports.service_date(notice)
     return {
         "case_type": case.case_type,
         "today": today.isoformat(),
         "cheques": cheques,
         "notice": {
             "dispatched_on": notice.get("dispatch_date"),
-            "served_on": notice.get("delivery_date"),
+            "served_on": served and served.isoformat(),
             "delivered": bool(notice.get("is_delivered")),
             "postal_receipt_uploaded": DocumentType.PROOF_OF_DISPATCH in uploaded,
             "delivery_proof_uploaded": DocumentType.PROOF_OF_DELIVERY_OF_DEMAND_NOTICE in uploaded,
@@ -418,7 +419,7 @@ def get_registration_timeline(case, scrutiny_entered_on, cleared_on, today):
                 ),
                 late_notice,
             ),
-            _line("NOTICE_SERVED", _date(notice.get("delivery_date")), index),
+            _line("NOTICE_SERVED", ports.service_date(notice), index),
         ]
     filed, cause = _local_date(case.filed_at), _date(jurisdiction.get("cause_of_action_date"))
     delayed = ports.delay_applicable(case, filed) if filed else False
