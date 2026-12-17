@@ -569,7 +569,7 @@ class TestCoreSeed:
     REST = {
         Language: 3,
         AdditionalAttribute: 2,
-        PublicConfiguration: 7,
+        PublicConfiguration: 8,
         PDFTemplate: 2,
         PDFTemplateVersion: 2,
         ApplicationType: 15,
@@ -590,13 +590,13 @@ class TestCoreSeed:
         assert not any(model.objects.exists() for model in self.REST)
 
         output = run(str(CORE_DIR), "--strict")
-        assert "created 31, unchanged 88, skipped 0" in output
+        assert "created 32, unchanged 88, skipped 0" in output
         expected = {**self.SESSION, **self.REST}
         assert {m: m.objects.count() for m in expected} == expected
         # The state code is each state's, seeded from its own folder.
         assert not Configuration.objects.exists()
 
-        assert "created 0, unchanged 119, skipped 0" in run(str(CORE_DIR), "--strict")
+        assert "created 0, unchanged 120, skipped 0" in run(str(CORE_DIR), "--strict")
 
 
 def test_migrations_carry_no_data():
@@ -756,16 +756,16 @@ class TestPunjabHaryanaSeed:
             == 2
         )
         # An address's pincode leads to its district's police stations.
-        for pincode, district in (
-            ("PIN_160017", "IN_CHANDIGARH_CHANDIGARH"),
-            ("PIN_134109", "IN_HARYANA_PANCHKULA"),
+        for pincode, district, stations in (
+            ("PIN_160017", "IN_CHANDIGARH_CHANDIGARH", 3),
+            ("PIN_134109", "IN_HARYANA_PANCHKULA", 7),
         ):
             assert Location.objects.get(code=pincode).parent.code == district
             assert (
                 Location.objects.filter(
                     parent__code=district, location_type="police_station"
                 ).count()
-                == 3
+                == stations
             )
         assert "skipped 0" in output
 
@@ -1195,11 +1195,23 @@ class TestPunjabHaryanaPoliceStations:
     def test_every_station_loads_under_its_district(self):
         output = run(str(PUNJAB_HARYANA_POLICE_STATIONS_FILE))
 
-        assert "created 6, unchanged 0, skipped 0" in output
+        assert "created 10, unchanged 0, skipped 0" in output
         stations = Location.objects.filter(location_type="police_station")
         assert set(stations.values_list("parent__code", flat=True)) == {
             "IN_CHANDIGARH_CHANDIGARH",
             "IN_HARYANA_PANCHKULA",
+        }
+        # The final Panchkula list (to be filled at the time of filing).
+        assert set(
+            stations.filter(parent__code="IN_HARYANA_PANCHKULA").values_list("name", flat=True)
+        ) == {
+            "SECTOR 5 PANCHKULA",
+            "SECTOR 7 PANCHKULA",
+            "SECTOR 14 PANCHKULA",
+            "SECTOR 20 PANCHKULA",
+            "MANSA DEVI COMPLEX",
+            "CHANDIMANDIR",
+            "RAIPUR RANI",
         }
         assert stations.get(code="99000006").additional_attributes == {
             "address": None,

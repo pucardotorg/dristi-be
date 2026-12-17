@@ -65,20 +65,20 @@ class TestCoreSeed:
     def seed(self):
         call_command("seed", str(CORE_PUBLIC_SEED), stdout=StringIO())
 
-    def test_seed_turns_it_on(self):
+    def test_seed_leaves_it_off(self):
         self.seed()
         row = PublicConfiguration.objects.get(
             config_set="ui_efiling", config_key="natively_digital_document_submission_on"
         )
         assert row.value_type == PublicConfiguration.ValueType.BOOLEAN
         assert row.is_active
-        assert conf.natively_digital_on() is True
+        assert conf.natively_digital_on() is False
 
     def test_reseed_keeps_a_state_override(self):
         self.seed()
-        PublicConfiguration.objects.filter(config_set="ui_efiling").update(config_value="false")
+        PublicConfiguration.objects.filter(config_set="ui_efiling").update(config_value="true")
         self.seed()
-        assert conf.natively_digital_on() is False
+        assert conf.natively_digital_on() is True
 
     def test_served_by_public_api(self):
         self.seed()
@@ -93,5 +93,35 @@ class TestCoreSeed:
             )
         )
         assert response.status_code == 200
-        assert response.json()["config_value"] == "true"
+        assert response.json()["config_value"] == "false"
         assert response.json()["value_type"] == "boolean"
+
+
+@pytest.mark.django_db
+class TestPaperSigningConfirmationOn:
+    def make(self, config_value, **kwargs):
+        return PublicConfiguration.objects.create(
+            config_set=conf.EFILING_UI_CONFIG_SET,
+            config_key=conf.PAPER_SIGNING_CONFIRMATION_KEY,
+            config_value=config_value,
+            value_type=PublicConfiguration.ValueType.BOOLEAN,
+            **kwargs,
+        )
+
+    def test_off_without_a_row(self):
+        assert conf.paper_signing_confirmation_on() is False
+
+    def test_on_when_true(self):
+        self.make("true")
+        assert conf.paper_signing_confirmation_on() is True
+
+    def test_off_when_inactive(self):
+        self.make("true", is_active=False)
+        assert conf.paper_signing_confirmation_on() is False
+
+    def test_the_core_seed_leaves_it_off(self):
+        call_command("seed", str(CORE_PUBLIC_SEED), stdout=StringIO())
+        assert PublicConfiguration.objects.filter(
+            config_set="ui_efiling", config_key="paper_signing_confirmation_on"
+        ).exists()
+        assert conf.paper_signing_confirmation_on() is False

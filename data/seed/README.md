@@ -94,8 +94,9 @@ seeded instead of shipped as data migrations:
   drop-down options the frontend reads from the public configuration API
   (spec 0034), seeded with Kerala's values.
   `ui_efiling.natively_digital_document_submission_on` shows the natively
-  digital question on e-filing documents; a state that does not need it sets
-  the row to `false` in the admin (re-seeding never overwrites it).
+  digital question on e-filing documents. It is seeded `false`; a state that
+  needs it sets the row to `true` in the admin (re-seeding never overwrites
+  it, so an environment seeded earlier keeps its value until changed there).
   The `*_drop_down` rows (entity types and the cheque bounce evidence lists)
   each mirror a backend enum; change both together
   (`apps/cases/tests/test_drop_down_seed.py` checks they match). Seeding is
@@ -181,8 +182,9 @@ python manage.py seed data/seed/punjab_haryana/
   and `districts.toml`, which therefore load on top unchanged.
 - `pincodes.toml` — a few Chandigarh and Panchkula pincodes, so an address
   there finds its district's police stations without the full pincode set.
-- `police_stations.toml` — demo Chandigarh and Panchkula police stations
-  (see "Loading police stations").
+- `police_stations.toml` — demo Chandigarh police stations and the final
+  list of Panchkula's seven, with placeholder codes (see "Loading police
+  stations").
 - `organizations.toml` — the High Court of Punjab and Haryana (`PH_HC`), the
   District Court, Panchkula (`PKL_DC`), the one court establishment
   (`RLE-00`), the **Special NI Act Court, Panchkula** (`PKL_NI_COURT`,
@@ -462,8 +464,9 @@ python manage.py seed states.toml districts.toml
 python manage.py seed data/seed/kerala/police_stations.toml
 ```
 
-`punjab_haryana/police_stations.toml` holds demo data for Chandigarh and
-Panchkula (under `IN_CHANDIGARH_CHANDIGARH` and `IN_HARYANA_PANCHKULA`). It
+`punjab_haryana/police_stations.toml` holds demo stations for Chandigarh and
+the final list of Panchkula's stations (under `IN_CHANDIGARH_CHANDIGARH` and
+`IN_HARYANA_PANCHKULA`). It
 loads with the rest of `punjab_haryana/`, whose `locations.toml` and
 `pincodes.toml` supply the districts and a few pincodes, so
 `seed data/seed/core/` then `seed data/seed/punjab_haryana/` is all it needs.
