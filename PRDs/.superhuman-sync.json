@@ -1819,34 +1819,34 @@
     "case-file.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-WBYZ9C_w-f",
       "title": "Case File",
-      "contentHash": "780a65d16de0",
-      "pageUpdatedAt": 1796038956.07,
+      "contentHash": "b995aad036ce",
+      "pageUpdatedAt": 1797500646.997,
       "calloutElementId": "cl-GBIPaWffYt",
       "sections": [
         {
           "key": "# Case File",
           "elementId": "cl-BmcOXCAhTU",
-          "hash": "61069d5fe230"
+          "hash": "c97ba0866bd0"
         },
         {
           "key": "# 1. Categories",
           "elementId": "cl-44omDt8lrJ",
-          "hash": "2d205729287c"
+          "hash": "81254154fd52"
         },
         {
           "key": "# 2. How the case file is ordered",
           "elementId": "cl-2tnyyODqED",
-          "hash": "85826ae8a5e1"
+          "hash": "301bafd26fbd"
         },
         {
           "key": "# 3. Viewing the case file",
           "elementId": "cl-PrkEvbhhIu",
-          "hash": "022ee847300a"
+          "hash": "91669f148e15"
         },
         {
           "key": "# 4. Marking as evidence",
           "elementId": "cl-qqtDx0H6Ej",
-          "hash": "a24003df7590"
+          "hash": "c5bd1c54f858"
         },
         {
           "key": "# 5. Downloading",
@@ -1856,15 +1856,20 @@
         {
           "key": "# 6. Configuration by state",
           "elementId": "cl-AyA3l929HR",
-          "hash": "8605dde96fd8"
+          "hash": "f044a59e60f8"
         },
         {
           "key": "# 7. Open questions",
           "elementId": "cl-GjEnJmGKJW",
-          "hash": "e25f1bfcb36e"
+          "hash": "71313616ed56"
+        },
+        {
+          "key": "## Change log",
+          "elementId": "cl-hx6RcBKUxo",
+          "hash": "4cc1c103f30e"
         }
       ],
-      "note": "Rebuilt 2026-11-25 at v32 (no comments on the page), overwriting an unidentified page edit by Sathyajith MS on 2026-11-23, on the owner's instruction. The Status line is split across two blocks (v34–v16 in the heading chunk's second block, v15 on in cl-S0Uf_LzTqU). Section elementIds are each chunk's first block. Patched 2026-11-27 at v34: Status and callout; §1 table row 16 added; one sentence each in §1.1 and §1.2; §6.2 requirements table (CFL-32–CFL-34) and its reason; §7 Future enhancements deleted; Open questions renumbered §7. Section hashes recomputed from the local file at v34. 2026-11-27: patched in place to v36 (Status, callout; §1.2 note block replaced as cl-yu45Zciael; CFL-07/09 cells in grid-VFNEX86UHK; CFL-22 cell in grid-EtYcnNJtbP; §6.1 setting row deleted; §6.2 Exhibits cell). sections hashes stale. 2026-11-29: patched in place to v37 (Status, callout; §3.1 Applications \"Documents submitted with it\" cell in grid-bc3wWfMtbv). sections hashes stale."
+      "note": "Rebuilt 2026-11-25 at v32 on the owner's instruction. Section elementIds are each chunk's first block. 2026-12-17: patched in place to v41 (callout, Status block replaced as cl-aW3mrxb5jE; CFL-35 row added to grid-VFNEX86UHK; §6.2 table replaced as grid-sA2XdcgdJZ; Change log added as cl-hx6RcBKUxo onward). Section hashes recomputed from the local file at v41."
     },
     "payment-settlement-systems-act.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-hEU_AKNZ_Z",
