@@ -217,3 +217,26 @@ class ProductionSettingsTests(SimpleTestCase):
     def test_a_code_with_the_flag_off_loads_in_production(self):
         result = load_production(OTP_FIXED_CODE_ENABLED="False", OTP_FIXED_CODE=FIXED)
         self.assertEqual(result.returncode, 0, result.stderr)
+
+
+class AdminBannerTests(OTPTestCase):
+    """A red badge in the admin header while the fixed code is on."""
+
+    def test_the_badge_is_added_to_the_header(self):
+        from django.contrib.admin import AdminSite
+
+        from config.urls import mark_fixed_otp
+
+        site = AdminSite()
+        mark_fixed_otp(site)
+
+        self.assertIn("OTP FIXED CODE ENABLED", str(site.site_header))
+        self.assertIn("Django administration", str(site.site_header))
+
+    def test_no_badge_when_off(self):
+        self.client.force_login(User.objects.create_superuser(mobile_number="+919811111111"))
+
+        response = self.client.get(reverse("admin:index"))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertNotContains(response, "OTP FIXED CODE ENABLED")
