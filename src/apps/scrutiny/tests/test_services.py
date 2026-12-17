@@ -425,7 +425,7 @@ def test_a_notice_shows_the_values_its_answers_call_for(case):
 def test_jurisdiction_shows_the_values_its_answers_call_for(case):
     set_cause_of_action(case, timezone.localdate().isoformat())
     shown = {ref for ref in ports.fields(case) if ref.startswith("JUR-")}
-    assert shown == {"JUR-1", "JUR-6a", "JUR-6b", "JUR-9", "JUR-10", "JUR-12"}
+    assert shown == {"JUR-1", "JUR-6a", "JUR-6b", "JUR-9", "JUR-10"}
 
     row = ports.detail(case)
     row.jurisdiction_limitation = {
@@ -445,7 +445,7 @@ def test_jurisdiction_shows_the_values_its_answers_call_for(case):
 
     catalogue = ports.fields(case)
     shown = {ref for ref in catalogue if ref.startswith("JUR-")}
-    assert shown == {f"JUR-{n}" for n in (1, 2, 3, 4, 5, "6b", 7, 8, 9, 10, 12)}
+    assert shown == {f"JUR-{n}" for n in (1, 2, 3, 4, 5, "6b", 7, 8, 9, 10)}
     assert catalogue["JUR-2"].value == "SBIN0001234"
     assert catalogue["JUR-7"].value == ["JMFC Kochi", "JMFC Aluva"]
     assert catalogue["JUR-8"].value == ["CC/12/2024", "CC/7/2025"]

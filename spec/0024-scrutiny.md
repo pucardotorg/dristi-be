@@ -588,6 +588,10 @@ When it is true and the filing carries no delay condonation prayer (`JUR-12`
 empty), the default checks rule returns `DELAY_WITHOUT_PRAYER` (#2.4). The rule only
 reports the fact; whether delay applies is the law, and stays in code.
 
+The delay (`JUR-11`) and the condonation prayer (`JUR-12`) are listed only while
+delay applies (efiling `JUR-12`: visible if delay exists). A reason stored while
+no delay applies is not shown, so it cannot be flagged.
+
 On send back the `JUR` delay fields are added to the scope as required
 (`REF-05`, `REF-06`), whether or not the officer flagged them. The added DCA fee
 is collected on resubmission through `case.balance_due` (`LIFE-12`).

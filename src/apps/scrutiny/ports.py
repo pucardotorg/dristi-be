@@ -457,9 +457,11 @@ def fields(case, today=None):
     catalogue["JUR-10"] = Field("JUR-10", "Filing date", "JUR", filed_on)
     if delay_applicable(case, today):
         catalogue["JUR-11"] = Field("JUR-11", "Delay", "JUR")
-    catalogue["JUR-12"] = Field(
-        "JUR-12", "Delay condonation prayer", "JUR", jurisdiction.get("condonation_reason")
-    )
+        # Shown only while delay applies (efiling JUR-12): a reason stored
+        # when it does not is left over from earlier dates.
+        catalogue["JUR-12"] = Field(
+            "JUR-12", "Delay condonation prayer", "JUR", jurisdiction.get("condonation_reason")
+        )
     for field in _party_fields(case):
         catalogue[field.ref] = field
     prayer = getattr(row, "adr_other_prayer", {}) or {}
