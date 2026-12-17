@@ -284,6 +284,29 @@ class BoardQuerySerializer(serializers.Serializer):
         return attrs
 
 
+class MineQuerySerializer(serializers.Serializer):
+    """Filters of ``GET /hearings/mine/`` (issue #438); both dates default to today."""
+
+    date_from = serializers.DateField(required=False)
+    date_to = serializers.DateField(required=False)
+    status = serializers.ListField(
+        child=serializers.ChoiceField(choices=HearingStatus.choices), required=False
+    )
+
+    def validate(self, attrs):
+        date_from, date_to = attrs.get("date_from"), attrs.get("date_to")
+        if date_from and date_to:
+            if date_to < date_from:
+                raise api_errors.INVALID.validation_error(
+                    {"date_to": "The end date must be on or after the start date."}
+                )
+            if (date_to - date_from).days + 1 > MAX_CALENDAR_DAYS:
+                raise api_errors.INVALID.validation_error(
+                    {"date_to": f"Ask for at most {MAX_CALENDAR_DAYS} days at a time."}
+                )
+        return attrs
+
+
 class CourtQuerySerializer(serializers.Serializer):
     court = serializers.UUIDField()
 
