@@ -202,6 +202,17 @@ class ESignSigningInterrupted(ESignError):  # noqa: N818
     default_message = "Signing was interrupted before it completed; please try again."
 
 
+class ESignSuperseded(ESignError):  # noqa: N818
+    """Recorded on a ``PENDING`` attempt its own signer replaced by starting again.
+
+    Never raised to a caller: initiation fails the abandoned attempt with this
+    code so a late callback for it is refused (``ESignNotProcessable``).
+    """
+
+    code = constants.ESIGN_SUPERSEDED
+    default_message = "A new signing attempt was started for this document."
+
+
 class ESignNotRetryable(ESignError):  # noqa: N818
     """Raised when a transaction is not in a retryable state."""
 

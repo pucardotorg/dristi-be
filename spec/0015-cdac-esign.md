@@ -714,6 +714,7 @@ Callback:   ESIGN_CALLBACK_MALFORMED, ESIGN_RESPONSE_UNTRUSTED,
             ESIGN_SIGNATURE_MISSING, ESIGN_SIGNATURE_INVALID,
             ESIGN_PDF_EMBED_FAILED, ESIGN_SIGNED_UPLOAD_FAILED,
             ESIGN_SIGNING_INTERRUPTED
+Initiation: ESIGN_SUPERSEDED (recorded on an attempt its own signer restarted)
 Retry:      ESIGN_NOT_RETRYABLE, ESIGN_MAX_ATTEMPTS_EXCEEDED,
             ESIGN_PLACEHOLDER_MISSING
 ```
@@ -756,6 +757,7 @@ Domain settings (`apps.esign`), `ESIGN_` prefix:
 | `ESIGN_CALLBACK_GRACE_PERIOD` | `300` s | late-callback tolerance |
 | `ESIGN_SIGNING_STUCK_TIMEOUT` | `300` s | reconciliation threshold |
 | `ESIGN_MAX_ATTEMPTS` | `3` | per source document |
+| `ESIGN_RESTART_COOLDOWN_SECONDS` | `30` s | how old a signer's own `PENDING` attempt must be before they may start again over it; `0` = at once |
 | `ESIGN_PLACEHOLDER_RETENTION` | `7` d | cleanup policy |
 | `ESIGN_UI_REDIRECT_URL` | `""` | server-side allow-listed redirect target |
 | `ESIGN_CALLBACK_THROTTLE_RATE` | `60/min` | public endpoint protection |
@@ -894,7 +896,7 @@ One endpoint opts out of the default gates: the ESP callback (0040 #2,
 | Part | Endpoints | Filing side | Complainant's advocate | Accused side | Accused's advocate | Clerk | Court | Refused with | PRD |
 | --- | --- | :-: | :-: | :-: | :-: | :-: | --- | --- | --- |
 | Read signing methods | `GET esign/methods/` | any user | any user | any user | any user | any user | any user | — | `SGM-05` |
-| Sign a case filing | `POST esign/_esign/` with `entity_type=CASE_FILING`, `entity_id` = the case | ✓ own unsigned slot only, while `PENDING_SIGN` | ✗ (✓ own slot once 0041 D11 lands) | ✗ | ✗ | ✗ (never, `ROLE-08`, even when the number entered for a party is the clerk's; ES-12) | ✗ | `404 E00105`; `403 E03005` | `SIG-03`, `ROLE-08`, efiling §18 |
+| Sign a case filing | `POST esign/_esign/` with `entity_type=CASE_FILING`, `entity_id` = the case | ✓ own unsigned slot only, while `PENDING_SIGN` | ✗ (✓ own slot once 0041 D11 lands) | ✗ | ✗ | ✗ (never, `ROLE-08`, even when the number entered for a party is the clerk's; ES-12) | ✗ | `404 E00105`; `403 E03005`; `409 E03011` (a signatory waiting for another signer) | `SIG-03`, `ROLE-08`, efiling §18 |
 | Sign an order | `POST esign/_esign/` with `entity_type=ORDER`; normally reached through `POST orders/{id}/sign/` (0039) | ✗ | ✗ | ✗ | ✗ | ✗ | `R + orders.sign` (orders) at the order's courtroom, while `SENT_FOR_SIGNING` or its Roznama awaits signature | `404 E00105`; `403 E03005`; `409 E03011` | `SGN-01`–`SGN-06`, `RLE-02b` |
 | Sign an application | `POST esign/_esign/` with `entity_type=APPLICATION`; normally through `POST applications/{id}/sign/` (0033) | ✓ raiser only (PiP) | ✓ raiser only | ✓ raiser only (PiP) | ✓ raiser only | ✗ (never, `ALC-28`) | ✗ | `404 E00105`; `403 E03005`; `409 E03011` | `ALC-28` |
 | Sign a process | `POST esign/_esign/` with `entity_type` `SUMMONS`, `WARRANT` or `NOTICE`; normally through `POST processes/{id}/sign/` (0028) | ✗ | ✗ | ✗ | ✗ | ✗ | `R + process.sign` (processes) for the process's type × channel, while `PENDING_SIGNATURE` | `404 E00105`; `403 E03005`; `409 E03011` | `SGN-03`, `RLE-09` |
@@ -909,7 +911,7 @@ One endpoint opts out of the default gates: the ESP callback (0040 #2,
   - an account whose `User.role` is `CLERK` signs nothing (`ROLE-08`);
   - the case's filer (`Case.created_by`) is never matched by mobile number. A filer signs only as a participant linked to their own account (`"self": true`, `FIL-04`), so a filer who is not a party signs nothing.
 
-  Filing also refuses, before signing starts, a complainant's or PoA holder's number that is the filer's or a clerk's (0021 #6.3, ES-12). For the rest, the server binds a party to the number entered for them, which the party proves by logging in with it (`SIG-05`). It cannot tell a party from someone else who holds that number, such as a second account the filer controls. Aadhaar e-sign shows the real signer's name on the certificate for scrutiny to check. An e-sign already in progress for the case is refused by the authorizer (`403`), before the `409 E03011` check is reached. One signer at a time, on the signing package's current file. The advocate column becomes `✓ own slot` when 0041 D11 adds advocate slots (`slots_of(package)`).
+  Filing also refuses, before signing starts, a complainant's or PoA holder's number that is the filer's or a clerk's (0021 #6.3, ES-12). For the rest, the server binds a party to the number entered for them, which the party proves by logging in with it (`SIG-05`). It cannot tell a party from someone else who holds that number, such as a second account the filer controls. Aadhaar e-sign shows the real signer's name on the certificate for scrutiny to check. The authorizer checks who may sign before anything in progress: anyone who is not an unsigned signatory of the case, on its current copy, gets `403 E03005` whether or not a signature is under way, and learns nothing about it. A signatory who may sign but must wait, because **another** signer's attempt is live or one is already `SIGNING`, gets `409 E03011` ("A signing request for this document is already in progress."). A signer's own `PENDING` attempt is not "another": having closed the ESP window, they may start again once it is `ESIGN_RESTART_COOLDOWN_SECONDS` old (`409 E03011` with the seconds left until then), and the earlier attempt is failed as `ESIGN_SUPERSEDED` (States). One signer at a time, on the signing package's current file. The advocate column becomes `✓ own slot` when 0041 D11 adds advocate slots (`slots_of(package)`).
 - **Application and process rows** describe the rules 0033 and 0028 state. `apps.applications` registers its authorizer. Until `apps.processes` registers one, the process row is refused for everyone (`403 E03005`, A-9).
 - **Retry** asks the authorizer again for the transaction's signer and its original `source_file_id`. A signer whose relationship has ended (A-4), whose action was withdrawn, or whose entity has moved on cannot start a new attempt. A retry is refused for an entity the signer can no longer see with `404 E00105`.
 - **Completion** (callback and `_complete`) does not ask the authorizer again (Design decisions). The signature has no effect until the owner records it (ES-6). For `_complete` this relies on the registered-DSC binding (Own certificate, below): the owner checks the account, the binding checks the certificate.
@@ -930,7 +932,7 @@ One endpoint opts out of the default gates: the ESP callback (0040 #2,
   - its `source_file_id` is the entity's current file;
   - that person may still sign under the live rule.
 - **No holder:** an entity type whose owning app is installed but registered no authorizer is reported by `esign.E009` (ES-5).
-- **States:** a live attempt on the same document is `409 E03011`; a terminal or wrong-provider transaction is `409 E03016`; a retry of a live, already retried or exhausted attempt is `400 E03023` or `E03024`. A retry whose placeholder is missing re-prepares it (#9). It is `400 E03025` only when the document cannot be rebuilt: the attempt has no `source_file_id`, or the source is gone from storage. The kill switch (`503 E03026`) is not an access rule.
+- **States:** a live attempt on the same document is `409 E03011`, unless every live attempt on it is the caller's own and `PENDING` and the newest is at least `ESIGN_RESTART_COOLDOWN_SECONDS` old (default 30; `0` = at once; before then `409 E03011` says how many seconds are left): then `POST esign/_esign/` starts a new one and fails those as `ESIGN_SUPERSEDED` (`E03033`, recorded on the row, never raised), once the new document is prepared, so a late callback for them is refused (`409`). A `SIGNING` attempt always blocks, its signer included. `_retry` never supersedes; a terminal or wrong-provider transaction is `409 E03016`; a retry of a live, already retried or exhausted attempt is `400 E03023` or `E03024`. A retry whose placeholder is missing re-prepares it (#9). It is `400 E03025` only when the document cannot be rebuilt: the attempt has no `source_file_id`, or the source is gone from storage. The kill switch (`503 E03026`) is not an access rule.
 - **No staff bypass:** nothing in `apps.esign` reads `is_staff`, `is_superuser` or groups (A-10). System admins read transactions in Django admin only.
 - **Open questions:** 7, 8, 9, 10.
 
