@@ -65,8 +65,9 @@ default data. A key is capital letters, digits and underscores.
 The group is sent by the screen when a template is saved or changed; the backend
 stores it as given. How a screen sets it is the screen's.
 
-Every template's text follows the same formatting rules and size limit as the order
-text, since order-text templates are inserted into it.
+Template text is formatted text, with formatting rules and a size limit broad enough
+that no screen is limited by them. When a template's text goes into a field, that
+field's own rules apply, as they do to anything typed there.
 
 **Default data.** The keys in use when this is built:
 
