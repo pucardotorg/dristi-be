@@ -1,0 +1,86 @@
+# Server 1 (<SERVER1_IP>): Frontend (:80), Backend API (:8000), SSE (:8001), Redis (:6379)
+# Deployed via doco-cd using ops/doco-cd/deploy/<env>/server1.yml
+
+services:
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - ${DATA_DIR:-/opt/dristi/data}/${ENV_NAME:-staging}/server1/redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  frontend:
+    image: ${FRONTEND_IMAGE:-ghcr.io/pucardotorg/dristi-fe}:${FRONTEND_TAG:-main}
+    restart: unless-stopped
+    ports:
+      - "80:80"
+
+  web:
+    image: ${BACKEND_IMAGE:-ghcr.io/pucardotorg/dristi-be}:${BACKEND_TAG:-main}
+    command: ["web"]
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.production
+      DATABASE_URL: postgres://dristi:${DB_PASSWORD}@${SERVER2_IP:?Set SERVER2_IP}:5432/dristi
+      REDIS_URL: redis://redis:6379/0
+      CACHE_URL: redis://redis:6379/1
+      STATE_CACHE_REDIS_URL: redis://redis:6379/3
+      DRAMATIQ_BROKER_URL: redis://${SERVER2_IP:?Set SERVER2_IP}:6379/2
+      NOTIFICATIONS_REDIS_URL: redis://${SERVER2_IP:?Set SERVER2_IP}:6379/4
+      S3_API_ENDPOINT: ${S3_API_ENDPOINT:-http://${STORAGE_SERVER_IP:?Set STORAGE_SERVER_IP}:9000}
+      S3_BUCKET: ${S3_BUCKET:-dristi-media}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+      SECRET_KEY: ${SECRET_KEY}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS}
+      CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
+      FF_ALPHA_RELEASE: ${FF_ALPHA_RELEASE:-False}
+    depends_on:
+      redis:
+        condition: service_healthy
+    deploy:
+      replicas: 2
+      restart_policy:
+        condition: on-failure
+
+  sse:
+    image: ${BACKEND_IMAGE:-ghcr.io/pucardotorg/dristi-be}:${BACKEND_TAG:-main}
+    command: ["sse"]
+    restart: unless-stopped
+    ports:
+      - "8001:8001"
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.production
+      DATABASE_URL: postgres://dristi:${DB_PASSWORD}@${SERVER2_IP:?Set SERVER2_IP}:5432/dristi
+      REDIS_URL: redis://redis:6379/0
+      CACHE_URL: redis://redis:6379/1
+      STATE_CACHE_REDIS_URL: redis://redis:6379/3
+      DRAMATIQ_BROKER_URL: redis://${SERVER2_IP:?Set SERVER2_IP}:6379/2
+      NOTIFICATIONS_REDIS_URL: redis://${SERVER2_IP:?Set SERVER2_IP}:6379/4
+      S3_API_ENDPOINT: ${S3_API_ENDPOINT:-http://${STORAGE_SERVER_IP:?Set STORAGE_SERVER_IP}:9000}
+      S3_BUCKET: ${S3_BUCKET:-dristi-media}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+      SECRET_KEY: ${SECRET_KEY}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS}
+      CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
+      FF_ALPHA_RELEASE: ${FF_ALPHA_RELEASE:-False}
+    depends_on:
+      redis:
+        condition: service_healthy
+    deploy:
+      replicas: 2
+      restart_policy:
+        condition: on-failure
+
+# Host data path: /opt/dristi/data/<staging|production>/server1/redis

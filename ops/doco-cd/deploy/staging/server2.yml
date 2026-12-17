@@ -1,0 +1,13 @@
+# doco-cd deploy config for Staging - Server 2 (<SERVER2_IP>)
+name: dristi-staging-server2
+
+compose_files:
+  - docker/vms/docker-compose.server2.yml
+
+env_files:
+  - docker/vms/env/staging/server2.env
+
+force_image_pull: true
+remove_orphans: true
+timeout: 10m
+reconciliation: false

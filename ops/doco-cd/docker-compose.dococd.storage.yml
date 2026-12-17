@@ -6,17 +6,19 @@ name: doco-cd
 services:
   doco-cd:
     container_name: doco-cd
-    image: ghcr.io/kimdre/doco-cd:latest
+    image: docker.io/venkatramireddyb/doco-cd:0.141
     restart: unless-stopped
     environment:
       TZ: ${TZ:-Asia/Kolkata}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       DEPLOY_CONFIG_FILE: ops/doco-cd/deploy/${ENV_NAME:-staging}/storage.yml
       POLL_CONFIG: |
-        - url: ${GIT_REPO_URL:-git@github.com:pucardotorg/dristi-be.git}
+        - url: ${GIT_REPO_URL:-https://github.com/pucardotorg/dristi-be.git}
           reference: ${DOCO_CD_BRANCH:-main}
           interval: ${POLL_INTERVAL:-60}
       GIT_ACCESS_TOKEN: ${GIT_ACCESS_TOKEN:-}
+      GIT_AUTH_DOMAINS: "${GIT_AUTH_DOMAINS:-- domains: [github.com]}"
+      SSH_PRIVATE_KEY: ${SSH_PRIVATE_KEY:-}
       SOPS_AGE_KEY: ${SOPS_AGE_KEY:?Set SOPS_AGE_KEY in ops/doco-cd/.env}
       DOCKER_AUTH_CONFIG: ${DOCKER_AUTH_CONFIG:-}
     volumes:

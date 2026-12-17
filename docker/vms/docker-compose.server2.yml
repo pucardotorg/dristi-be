@@ -1,0 +1,91 @@
+# Server 2 (<SERVER2_IP>): PostgreSQL (:5432), RedisQueue (:6379), Dramatiq Worker, Scheduler
+# Deployed via doco-cd using ops/doco-cd/deploy/<env>/server2.yml
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: dristi
+      POSTGRES_USER: dristi
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - ${DATA_DIR:-/opt/dristi/data}/${ENV_NAME:-staging}/server2/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dristi -d dristi"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    command: redis-server --appendonly yes
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - ${DATA_DIR:-/opt/dristi/data}/${ENV_NAME:-staging}/server2/redis_queue:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  worker:
+    image: ${BACKEND_IMAGE:-ghcr.io/pucardotorg/dristi-be}:${BACKEND_TAG:-main}
+    command: ["worker"]
+    restart: unless-stopped
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.production
+      DATABASE_URL: postgres://dristi:${DB_PASSWORD}@db:5432/dristi
+      REDIS_URL: redis://${SERVER1_IP:?Set SERVER1_IP}:6379/0
+      CACHE_URL: redis://${SERVER1_IP:?Set SERVER1_IP}:6379/1
+      STATE_CACHE_REDIS_URL: redis://${SERVER1_IP:?Set SERVER1_IP}:6379/3
+      DRAMATIQ_BROKER_URL: redis://redis:6379/2
+      NOTIFICATIONS_REDIS_URL: redis://redis:6379/4
+      S3_API_ENDPOINT: ${S3_API_ENDPOINT:-http://${STORAGE_SERVER_IP:?Set STORAGE_SERVER_IP}:9000}
+      S3_BUCKET: ${S3_BUCKET:-dristi-media}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+      SECRET_KEY: ${SECRET_KEY}
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    deploy:
+      replicas: 2
+      restart_policy:
+        condition: on-failure
+
+  scheduler:
+    image: ${BACKEND_IMAGE:-ghcr.io/pucardotorg/dristi-be}:${BACKEND_TAG:-main}
+    command: ["scheduler"]
+    restart: always
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.production
+      DATABASE_URL: postgres://dristi:${DB_PASSWORD}@db:5432/dristi
+      REDIS_URL: redis://${SERVER1_IP:?Set SERVER1_IP}:6379/0
+      CACHE_URL: redis://${SERVER1_IP:?Set SERVER1_IP}:6379/1
+      STATE_CACHE_REDIS_URL: redis://${SERVER1_IP:?Set SERVER1_IP}:6379/3
+      DRAMATIQ_BROKER_URL: redis://redis:6379/2
+      S3_API_ENDPOINT: ${S3_API_ENDPOINT:-http://${STORAGE_SERVER_IP:?Set STORAGE_SERVER_IP}:9000}
+      S3_BUCKET: ${S3_BUCKET:-dristi-media}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+      SECRET_KEY: ${SECRET_KEY}
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: any
+
+# Host data paths:
+#   /opt/dristi/data/<staging|production>/server2/postgres
+#   /opt/dristi/data/<staging|production>/server2/redis_queue
