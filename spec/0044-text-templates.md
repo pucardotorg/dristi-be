@@ -112,10 +112,17 @@ is added, and `owner` becomes optional. The existing rows are kept, in the
 Set up in configuration and loaded by `manage.py seed`, keyed by `code`. No user can
 change or remove one (`TMP-24`). A screen can let a user save a copy of one as their
 own template: that is an ordinary save (`POST /templates/`) with the default's text,
-and the backend does not record that it is a copy. Their texts are still to be written: the order-text
-defaults (`TMP-28`, `templates.md` `Q-8`), one Additional details default per case
-type (`TMP-13a`, `Q-2`), and the prefilled fields' templates from `efiling.md` §17
-and `payment-settlement-systems-act.md` §10 (`TMP-25`).
+and the backend does not record that it is a copy.
+
+Their texts are still to be written: the order-text defaults (`TMP-28`,
+`templates.md` `Q-8`), one Additional details default per case type (`TMP-13a`,
+`Q-2`), and the prefilled fields' templates from `efiling.md` §17 and
+`payment-settlement-systems-act.md` §10 (`TMP-25`).
+
+A screen that uses one fixed template is linked to it by its `code`: for example, the
+Affidavit field for a cheque-bounce case uses `AFFIDAVIT_CHEQUE_BOUNCE`. A code is
+unique, so the screen always gets exactly that template. Which code a screen uses
+for each case type is the screen's.
 
 ## 3. API
 
@@ -125,6 +132,7 @@ Under `/api/v1/`, signed in. The paths are the ones the order screen already cal
 | --- | --- | --- |
 | GET | `/templates/?group=&case_type=&search=` | Returns the templates in one group that the user can use: their own, plus those set up for all users. `group` must be given. If `case_type` is given, only templates for that case type, or for every case type, are returned. `search` matches the name. Each template comes with its full text. |
 | GET | `/templates/{id}/` | Returns one template with its text, exactly as saved. |
+| GET | `/templates/code/{code}/` | Returns the template set up for all users with that code, with its text. Screens that use one fixed template, such as the prefilled e-filing fields, fetch it this way. |
 | POST | `/templates/` | Saves a new template for the user, in the group the screen sends. |
 | PATCH | `/templates/{id}/` | Changes one of the user's own templates: its name, text, case type or group. |
 | DELETE | `/templates/{id}/` | Deletes one of the user's own templates. |
@@ -221,6 +229,5 @@ apps whose screens use templates.
 
 ## Open questions
 
-1. **Prefilled fields per case type.** There is one template per field and case type (`TMP-25`). Does a field fetch by a known id per case type, or list its group with `case_type`?
-2. **Bulk filing.** A filer writes Additional details once for a batch before the cases exist. Resolution needs a saved template and a case. Should resolve also take unsaved text and a row's values?
-3. **Template names.** Today a name is lower-case letters, digits and hyphens, which suits a typing shortcut. Does Additional details need freer names?
+1. **Bulk filing.** A filer writes Additional details once for a batch before the cases exist. Resolution needs a saved template and a case. Should resolve also take unsaved text and a row's values?
+2. **Template names.** Today a name is lower-case letters, digits and hyphens, which suits a typing shortcut. Does Additional details need freer names?
