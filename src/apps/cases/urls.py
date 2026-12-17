@@ -61,6 +61,11 @@ urlpatterns = [
         name="case-physical-sign-confirm",
     ),
     path(
+        "cases/<uuid:case_id>/physical-sign/filer-confirm/",
+        views.PhysicalSignFilerConfirmView.as_view(),
+        name="case-physical-sign-filer-confirm",
+    ),
+    path(
         "cases/<uuid:case_id>/return-to-draft/",
         views.ReturnToDraftView.as_view(),
         name="case-return-to-draft",

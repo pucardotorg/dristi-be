@@ -712,3 +712,96 @@ class TestPaperAsksTheFewestAdvocates:
         assert set(sent) == {*ids, str(a.pk)}
         # Every signatory's earlier code is revoked, B's included.
         assert b.user.mobile_number in revoked
+
+
+class TestPaperFilerEntersTheAdvocatesCode:
+    """Issue #511: the filer sends an advocate's code and types it in (SIG-05)."""
+
+    @pytest.fixture
+    def paper(self, client, user, draft, pdf, make_user):
+        """Two complainants; A covers both, B only complainant 1; the copy uploaded silently."""
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.db import connection
+
+        from apps.pdf.tests.factories import simple_pdf
+
+        ids, (a, b) = represented_case(client, draft, pdf, make_user)
+        assert submit(client, draft, "signing").status_code == 200
+        open_signing_package(user, draft)
+        assert client.post(reverse("case-signing-option-physical", args=[draft])).status_code == 200
+        start = len(connection.run_on_commit)
+        response = client.post(
+            reverse("case-physical-upload", args=[draft]),
+            {
+                "file": SimpleUploadedFile("s.pdf", simple_pdf(text="s"), "application/pdf"),
+                "reason": "OTP_NOT_RECEIVED",
+                "send_codes": "false",
+            },
+            format="multipart",
+        )
+        assert response.status_code == 200, response.json()
+        for _, callback, _ in connection.run_on_commit[start:]:
+            callback()
+        del connection.run_on_commit[start:]
+        rows = package(draft).signatories
+        slot_of = {r.get("advocate_id"): r["key"] for r in rows if r.get("kind") == "ADVOCATE"}
+        return ids, slot_of[str(a.pk)], slot_of[str(b.pk)], a
+
+    @staticmethod
+    def send_and_capture(client, draft, signatory_id):
+        """Send OTP on one row; return ``(response, {mobile: code})``."""
+        from unittest import mock
+
+        codes = {}
+
+        def capture(mobile_number, code, purpose, context=None, *, message_key=None):
+            codes[mobile_number] = code
+
+        with (
+            mock.patch("apps.users.services.otp._send_sms", side_effect=capture),
+            mock.patch("apps.users.services.otp.cache.add", return_value=True),
+        ):
+            response = client.post(
+                reverse("case-physical-sign-resend", args=[draft]),
+                {"signatory_id": signatory_id, "sms": "CODE_ONLY"},
+                format="json",
+            )
+        return response, codes
+
+    def test_the_advocates_code_goes_to_their_account_and_the_filer_enters_it(
+        self, client, draft, paper
+    ):
+        ids, a_slot, _, a = paper
+
+        response, codes = self.send_and_capture(client, draft, a_slot)
+
+        assert response.status_code == 202
+        assert set(codes) == {a.user.mobile_number}
+        confirmed = client.post(
+            reverse("case-physical-sign-filer-confirm", args=[draft]),
+            {"signatory_id": a_slot, "otp": codes[a.user.mobile_number]},
+            format="json",
+        )
+        assert confirmed.status_code == 200
+        assert a_slot in package(draft).physical_confirmed
+
+    def test_an_advocate_no_longer_needed_is_refused(self, client, draft, paper):
+        _, a_slot, b_slot, a = paper
+        _, codes = self.send_and_capture(client, draft, a_slot)
+        client.post(
+            reverse("case-physical-sign-filer-confirm", args=[draft]),
+            {"signatory_id": a_slot, "otp": codes[a.user.mobile_number]},
+            format="json",
+        )
+
+        # A covered every complainant, so B's code is neither sent nor taken.
+        response, _ = self.send_and_capture(client, draft, b_slot)
+        assert response.status_code == 409
+        assert error_codes(response) == {None: ["E07054"]}
+        response = client.post(
+            reverse("case-physical-sign-filer-confirm", args=[draft]),
+            {"signatory_id": b_slot, "otp": "123456"},
+            format="json",
+        )
+        assert response.status_code == 409
+        assert error_codes(response) == {None: ["E07054"]}

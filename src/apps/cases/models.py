@@ -67,6 +67,19 @@ class SigningOption(models.TextChoices):
     PHYSICAL = "PHYSICAL", "Upload a physically signed copy"
 
 
+class SignConfirmSms(models.TextChoices):
+    """How a paper-signing code goes out (issue #511; efiling SIG-05).
+
+    ``LINK``: the code and the signatory's own link, to confirm on their device.
+    ``CODE_ONLY``: the code alone, which the signatory reads out and the filer
+    enters. Either way it is the same code, so either confirms through either
+    endpoint.
+    """
+
+    LINK = "LINK", "Code and link"
+    CODE_ONLY = "CODE_ONLY", "Code only"
+
+
 class PhysicalSignReason(models.TextChoices):
     """Why digital signing did not work, asked before an upload (efiling ``SIG-10``)."""
 
