@@ -223,6 +223,4 @@ apps whose screens use templates.
 
 1. **Prefilled fields per case type.** There is one template per field and case type (`TMP-25`). Does a field fetch by a known id per case type, or list its group with `case_type`?
 2. **Bulk filing.** A filer writes Additional details once for a batch before the cases exist. Resolution needs a saved template and a case. Should resolve also take unsaved text and a row's values?
-3. **Which variable failed.** `errored` does not say which. If a screen must tell the user, resolve also returns the keys it could not fill.
-4. **Template names.** Today a name is lower-case letters, digits and hyphens, which suits a typing shortcut. Does Additional details need freer names?
-5. **Feature flag.** The orders URLs are behind `FF_ALPHA_RELEASE`. Should the templates URLs be too, once e-filing uses them?
+3. **Template names.** Today a name is lower-case letters, digits and hyphens, which suits a typing shortcut. Does Additional details need freer names?
