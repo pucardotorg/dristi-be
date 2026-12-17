@@ -1,7 +1,8 @@
 """Stand-ins for the ``apps.cases`` selectors scrutiny reads (spec 0024 #1.1).
 
 ``get_case_summaries``, ``get_filing_view``, ``get_bundle``,
-``get_registration_summary``, ``plugin.checklist`` and ``plugin.check_facts``
+``get_registration_summary``, ``paper_upload_reason``, ``plugin.checklist`` and
+``plugin.check_facts``
 are not exposed by ``apps.cases`` yet. These build the same shapes from the
 case's rows, so the read models of #7 work now; each is replaced by the
 cases function of the same name when it lands. Writes stay in ``ports``.
@@ -19,8 +20,10 @@ from apps.cases.models import (
     CaseDocument,
     CaseEvidence,
     CaseParticipant,
+    ComplaintSigningPackage,
     ParticipantRole,
     Representation,
+    SigningPackageStatus,
 )
 from apps.cases.services.case_types import DocumentType, EvidenceType
 
@@ -184,6 +187,26 @@ def get_bundle(case):
         for document in documents
     ]
     return [{"no": number, **item} for number, item in enumerate(generated + uploads, start=1)]
+
+
+def paper_upload_reason(case):
+    """Return why the case was signed on paper and when, or None if it was signed digitally.
+
+    Read from the last completed signing, so a case signed digitally after a
+    correction no longer shows an earlier paper upload (``SCR-15``, ``SIG-10``).
+    """
+    package = (
+        ComplaintSigningPackage.objects.filter(case=case, status=SigningPackageStatus.COMPLETE)
+        .order_by("-signing_round")
+        .first()
+    )
+    if package is None or package.physical_uploaded_at is None:
+        return None
+    return {
+        "reason": package.physical_reason,
+        "reason_note": package.physical_reason_note,
+        "given_at": package.physical_uploaded_at,
+    }
 
 
 def checklist(case):

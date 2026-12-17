@@ -178,7 +178,7 @@ Rules:
 | `selectors.establishment(case_id)` | the court establishment the case was filed in |
 | `selectors.registration_types(establishment_id)` | the state's registration types (`SCR-13`) |
 | `selectors.oath_required(case_id)`, `selectors.oaths(case_id)` | whether the state requires an oath; each oath with complainant, recorded by, recorded at, and the round it was recorded in (`SCR-14`, `OTH-2`) |
-| `selectors.paper_upload_reason(case_id)` | the reason given for not e-signing and when (`SCR-15`, `SIG-10`) |
+| `selectors.paper_upload_reason(case_id)` | the reason given for not signing digitally and when (`SCR-15`, `SIG-10`) |
 | `correction.open_for_correction(case, scope, round_id)` / `close_correction(case)` / `get_scope(case)` | correction scope (#5) |
 | `filing.return_to_signing(case, oaths_to_record)` | *Submit correction* (#5.3): moves the corrected case from `PENDING_CORRECTION` to `PENDING_SIGN` and clears every signature in one step (`LIFE-13`, `SIG-07`); asks again at signing for the oaths in `oaths_to_record` only, sends the *with oath* signing SMS only to those complainants (efiling §18.3), and does not let the case leave `PENDING_SIGN` until they are recorded (`OTH-5`, `SIG-06`); every other oath carries over. Scrutiny decides when and which oaths; cases owns how |
 | `services.register_case(case_id, registration_type, actor)` | records the final registration type, assigns the case number from that type's series and `registered_at`; dispatches `CASE_REGISTERED` |
@@ -941,7 +941,7 @@ then filing number. Case columns come from one batched
     { "id": "…", "complainant": "Prateek Agrawal", "recorded_by": { "name": "Prateek Agrawal", "capacity": "COMPLAINANT" },
       "recorded_at": "2026-07-04T11:02:00+05:30", "carried_over": false, "flag_id": null }
   ],
-  "paper_upload": { "reason": "Complainant has no Aadhaar-linked mobile number", "given_at": "2026-07-03T18:40:00+05:30" },
+  "paper_upload": { "reason": "OTHER", "reason_note": "Complainant has no Aadhaar-linked mobile number", "given_at": "2026-07-03T18:40:00+05:30" },
   "checklist": ["Names match across cheque, ID and notice", "…"],
   "alerts": [
     { "code": "PRESENTED_AFTER_VALIDITY", "severity": "WARNING", "field_refs": ["CHQ-8[0]"],
@@ -967,7 +967,7 @@ then filing number. Case columns come from one batched
 * `checklist` is display only; nothing is stored against it.
 * `flags.draft` are this round's drafts; a raised-again one has `carried_from`. `flags.raised_last_round` are the flags the previous round sent back, each with its responses and `raised_again_flag_id` — its draft here, or `null` (#4.5).
 * `oaths` is present only where the state requires an oath: one per complainant, with who recorded it and when; `carried_over` is true when it was not recorded again in a later round (`SCR-14`). Selecting one plays the video in the centre panel.
-* `paper_upload` is present only when the case was signed by uploading a physically signed copy (`SCR-15`).
+* `paper_upload` is present only when the case was signed by uploading a physically signed copy (`SCR-15`), read from its last completed signing: a case signed digitally after a correction no longer has it. `reason` is the code the filer picked (`SIG-10`: `OTP_NOT_RECEIVED`, `DSC_NOT_WORKING`, `OTHER_PARTY_CANNOT_SIGN`, `SERVICE_NOT_RESPONDING`, `OTHER`), `reason_note` their own words, and `given_at` when the copy was uploaded.
 * `alerts` are the `CHECKS` rule's output for today (#2.4), shown as a warning line under each field in `field_refs`; advisory only (`SCR-05a`).
 * `courtrooms` lists the establishment's active courtrooms for the Forward / Register choice; a single courtroom means no choice is shown (`SCR-16`). `courtroom` is the pre-filled one (#2.5): `null` at a first scrutiny, or when the earlier choice is no longer active. `registration_types` lists the state's types; one type means no choice is shown (`SCR-13`).
 * `allowed_actions` combine the workflow's available transitions and the roles the caller holds at the establishment: *Forward* for a Scrutiny officer only, *Register* for one who also holds Case registerer (`SCR-11`).

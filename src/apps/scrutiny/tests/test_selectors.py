@@ -7,6 +7,7 @@ from django.contrib.auth.models import AnonymousUser
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
+from rest_framework import serializers
 from rest_framework.exceptions import NotFound
 
 from apps.api.errors import BusinessError
@@ -15,8 +16,11 @@ from apps.cases.models import (
     CaseEvidence,
     CaseParticipant,
     CaseStatus,
+    ComplaintSigningPackage,
     ParticipantRole,
+    PhysicalSignReason,
     Representation,
+    SigningPackageStatus,
 )
 from apps.cases.services.case_types import EvidenceType
 from apps.cases.signals import case_oath_recorded
@@ -25,6 +29,7 @@ from apps.scrutiny import case_selectors, permissions, ports, selectors
 from apps.scrutiny import court_actions as actions
 from apps.scrutiny.enums import FlagStatus, FlagTarget, ResponseKind, RoundStage, RoutingReason
 from apps.scrutiny.models import ScrutinyFlag, ScrutinyRound
+from apps.scrutiny.serializers import ScrutinyDetailSerializer
 from apps.scrutiny.services import flags, responses, rounds
 from apps.users.models import AdvocateProfile, ApprovalStatus
 
@@ -190,6 +195,33 @@ def test_detail_marks_flagged_fields_and_actions(case, officer, officer_register
     assert detail["allowed_actions"] == ["start", "flag", "send_back", "forward"]
     as_both = selectors.scrutiny_detail(case, round_, officer_registerer)["allowed_actions"]
     assert "register" in as_both and "forward" not in as_both
+
+
+def test_detail_shows_why_the_case_was_signed_on_paper(case, officer):
+    def paper_upload():
+        detail = selectors.scrutiny_detail(case, open_round(case), officer)
+        return ScrutinyDetailSerializer(detail).data.get("paper_upload")
+
+    assert paper_upload() is None
+    uploaded_at = timezone.now()
+    ComplaintSigningPackage.objects.create(
+        case=case,
+        signing_round=1,
+        status=SigningPackageStatus.COMPLETE,
+        physical_reason=PhysicalSignReason.OTHER,
+        physical_reason_note="Complainant has no Aadhaar-linked mobile number",
+        physical_uploaded_at=uploaded_at,
+    )
+    assert paper_upload() == {
+        "reason": "OTHER",
+        "reason_note": "Complainant has no Aadhaar-linked mobile number",
+        "given_at": serializers.DateTimeField().to_representation(uploaded_at),
+    }
+    # Signed digitally after a correction: the earlier paper upload no longer applies.
+    ComplaintSigningPackage.objects.create(
+        case=case, signing_round=2, status=SigningPackageStatus.COMPLETE
+    )
+    assert paper_upload() is None
 
 
 def test_detail_shows_every_cheque_value_in_the_forms_order(case, officer):
