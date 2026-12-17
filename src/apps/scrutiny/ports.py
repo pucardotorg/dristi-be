@@ -760,8 +760,9 @@ def delay_applicable(case, today=None):
 
 
 def delay_prayer_present(case):
-    """Whether the filing prays for condonation of delay; the form has no such field yet."""
-    return False
+    """Whether the filing prays for condonation of delay: it gives a reason (``JUR-12``)."""
+    jurisdiction = getattr(detail(case), "jurisdiction_limitation", {}) or {}
+    return bool(jurisdiction.get("condonation_reason"))
 
 
 def delay_alert(case, today=None):

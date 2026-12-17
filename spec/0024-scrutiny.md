@@ -325,6 +325,9 @@ rule's schemas by 0019 and again by this module.
 }
 ```
 
+`delay_prayer_present` is true when the filing gives a reason for condonation
+of delay (`JUR-12`).
+
 `severity` ∈ `INFO`, `WARNING`. An alert is shown as a warning line under its
 field and in the *What to check* panel; the officer decides whether to mark the
 field (`SCR-02`, `SCR-05a`). No alert blocks an action.
