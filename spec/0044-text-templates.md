@@ -40,7 +40,7 @@ templates need a module of their own, as 0039's implementation notes already say
 ## Goals
 
 - One table for every template, with its group, case type and users.
-- Templates for every user, set up in configuration; a user can change one for themselves, as their own version.
+- Templates for every user, set up in configuration and never changed by a user; a user can save a copy as their own.
 - A screen lists its group's templates offered to the caller, or fetches one.
 - A user creates, changes and removes their own templates.
 - The variables of a case type, and resolution of a template for one case.
@@ -98,34 +98,21 @@ The existing order-text templates are in `ORDER_TEXT`.
 | `body` | `TextField` | formatted text, sanitised HTML (`TMP-02`); variables are written in it as `{key}` (`TMP-08`) |
 | `group` | `CharField(32)` | a text key, capital letters, digits and underscores; no fixed choices (#1, `TMP-03`) |
 | `case_type` | `CharField(32, blank=True)` | one case type, or empty for every case type (`TMP-09`) |
-| `based_on` | `FK(TextTemplate, null=True)` | for a user's changed version of a template for every user: that template; empty otherwise (`TMP-34`) |
 
 - A name is unique per owner, ignoring case.
 - A template has either an `owner` or a `code`, never both.
-- A user has at most one version of each template for every user (`owner`, `based_on` unique).
 - Every change is kept in history, with the user (`BaseAuditableModel`), as today.
 
 Compared with today's table in `apps.orders`: `group` replaces `screens`, `code`
-and `based_on` are added, and `owner` becomes optional. The existing rows are kept, in the
+is added, and `owner` becomes optional. The existing rows are kept, in the
 `ORDER_TEXT` group.
 
 ### 2.2 Templates for every user
 
 Set up in configuration and loaded by `manage.py seed`, keyed by `code`. No user can
-create or delete one (`TMP-24`).
-
-**Changing one for yourself** (`TMP-34`, `TMP-35`). When a user changes a template
-for every user, the template itself is not changed. Instead the user's version is
-saved as their own template, with `based_on` set to it. From then on, that user is
-offered their version in its place; everyone else still sees the original. If the
-user deletes their version, they are offered the original again. When a default is
-updated in configuration, users who have not changed it see the update; users with
-their own version keep theirs.
-
-Whether a screen lets users change a default is the screen's: the order text and
-Additional details do; the prefilled e-filing fields do not (`templates.md` §1.2).
-
-Their texts are still to be written: the order-text
+change or remove one (`TMP-24`). A screen can let a user save a copy of one as their
+own template: that is an ordinary save (`POST /templates/`) with the default's text,
+and the backend does not record that it is a copy. Their texts are still to be written: the order-text
 defaults (`TMP-28`, `templates.md` `Q-8`), one Additional details default per case
 type (`TMP-13a`, `Q-2`), and the prefilled fields' templates from `efiling.md` §17
 and `payment-settlement-systems-act.md` §10 (`TMP-25`).
@@ -136,11 +123,11 @@ Under `/api/v1/`, signed in. The paths are the ones the order screen already cal
 
 | Method | Path | What it does |
 | --- | --- | --- |
-| GET | `/templates/?group=&case_type=&search=` | Returns the templates in one group that the user can use: their own, plus those set up for all users, except any the user has their own version of. `group` must be given. If `case_type` is given, only templates for that case type, or for every case type, are returned. `search` matches the name. Each template comes with its full text. |
+| GET | `/templates/?group=&case_type=&search=` | Returns the templates in one group that the user can use: their own, plus those set up for all users. `group` must be given. If `case_type` is given, only templates for that case type, or for every case type, are returned. `search` matches the name. Each template comes with its full text. |
 | GET | `/templates/{id}/` | Returns one template with its text, exactly as saved. |
 | POST | `/templates/` | Saves a new template for the user, in the group the screen sends. |
-| PATCH | `/templates/{id}/` | Changes one of the user's own templates: its name, text, case type or group. If the template is one set up for all users, the changes are saved as the user's own version of it instead, and that version is returned. |
-| DELETE | `/templates/{id}/` | Deletes one of the user's own templates. Deleting their version of a template for all users brings the original back for them. A template for all users cannot be deleted. |
+| PATCH | `/templates/{id}/` | Changes one of the user's own templates: its name, text, case type or group. |
+| DELETE | `/templates/{id}/` | Deletes one of the user's own templates. |
 | GET | `/templates/variables/?case_type=` | Returns the list of variables that can be used in templates for that case type. |
 | POST | `/templates/{id}/resolve/` | Fills in a template's variables with one case's details, and returns the filled text. It also says whether any variable couldn't be filled. |
 
@@ -155,8 +142,7 @@ The list returns every matching template in one response; it is not split into p
   "body": "<p>…</p>",
   "group": "ORDER_TEXT",
   "case_type": "",
-  "for_all_users": false,
-  "based_on": null
+  "for_all_users": false
 }
 ```
 
@@ -201,7 +187,7 @@ Domain `15` ([0000](0000-api-coding-spec.md) #9.2).
 | Code | Name | Status | When |
 | --- | --- | --- | --- |
 | `E15001` | `TEMPLATE_NAME_TAKEN` | 409 | the caller already has a template with that name; `field = name` |
-| `E15002` | `TEMPLATE_FOR_ALL_USERS` | 403 | deleting a template for every user |
+| `E15002` | `TEMPLATE_FOR_ALL_USERS` | 403 | changing or removing a template for every user |
 | `E15003` | `TEMPLATE_VARIABLES_NEED_CASE_TYPE` | 400 | variables in a template for every case type; `field = body` |
 | `E15004` | `TEMPLATE_CASE_TYPE_MISMATCH` | 409 | resolving a template for another case type; `field = case_id` |
 | `E15005` | `TEMPLATE_TOO_LARGE` | 400 | a body over the size limit; `field = body` |
