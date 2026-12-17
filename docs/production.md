@@ -92,27 +92,35 @@ used the earlier Django permissions (`view_payment_collection`,
 nobody can record money taken at the counter, its requests expire, and a late
 record is flagged and never credited.
 
-The court actions are declared one release before the switch (spec 0017
-Access PY-8), so the steps below can run while the counter still works:
+This release declares the court actions and switches the desk to them at
+once; spec 0017 Access PY-8's two-release split was skipped because no
+deployment offered offline payment at the time. From the deploy until the
+steps below are done, the desk refuses everyone, so run them immediately after
+deploying:
 
 1. Users admin: select each counter account and run "Convert to employee
    account". A court role is held only by an employee account. A citizen
    account cannot be converted; replace it with a new employee account.
-2. Court roles: add the four actions to a court role, either an existing title
+2. Users admin: tick `is_staff` on each counter account. A converted account
+   keeps the one it had, but a new employee account has none, and the
+   "Collection requests" admin page needs it. This departs from spec 0042's
+   default that employees do not use the admin, for counter staff only, until
+   a counter screen uses the collection APIs. `is_staff` also lets the account
+   see every request in `dristi_requests` (spec 0042).
+3. Court roles: add the four actions to a court role, either an existing title
    or a new Fee collector role.
-3. Assign that role to each counter account at the establishment.
-4. Run the database checks and confirm that `payments.W001` is no longer
+4. Assign that role to each counter account at the establishment.
+5. Run the database checks and confirm that `payments.W001` is no longer
    reported:
 
    ```bash
    docker compose -f docker/docker-compose.prod.yml exec web python manage.py check --database default
    ```
 
-Only then deploy the release that switches the desk to court actions. After
-it, remove the old permissions and the `payments` model permissions from the
-group that held them (`FEE_COLLECTOR`). Counter staff keep `is_staff` and work
-in the "Collection requests" admin page; the `Payment`, `Demand` and
-`PaymentAttestation` admins show full payer data and stay with system admins.
+Then remove the old permissions and the `payments` model permissions from the
+group that held them (`FEE_COLLECTOR`). Counter staff work in the "Collection
+requests" admin page; the `Payment`, `Demand` and `PaymentAttestation` admins
+show full payer data and stay with system admins.
 
 ## Notes
 

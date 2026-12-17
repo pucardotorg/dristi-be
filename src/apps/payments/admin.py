@@ -17,6 +17,7 @@ court action.
 from django import forms
 from django.contrib import admin, messages
 from django.core.exceptions import PermissionDenied
+from django.db.models.constants import LOOKUP_SEP
 from django.http import Http404, HttpResponseRedirect
 from django.template.response import TemplateResponse
 from django.urls import path, reverse
@@ -362,6 +363,10 @@ class CollectionItemInline(admin.TabularInline):
         return False
 
 
+# The fields the collection desk may filter on: those of its ``list_filter``.
+_COLLECTION_FILTER_FIELDS = frozenset({"status", "provider"})
+
+
 @admin.register(CollectionPayment)
 class CollectionAdmin(admin.ModelAdmin):
     """The collection desk in the admin: record and cancel attested requests (spec 0032 #10).
@@ -443,6 +448,21 @@ class CollectionAdmin(admin.ModelAdmin):
 
     def get_search_results(self, request, queryset, search_term):
         return _search_references(super(), request, queryset, search_term)
+
+    def lookup_allowed(self, lookup, value, request=None):
+        """Only the desk's own filters.
+
+        Django allows any lookup on a local field, so ``?payer__phone__startswith=``
+        would let the desk test the hidden payer data one prefix at a time.
+        """
+
+        field = lookup.split(LOOKUP_SEP, 1)[0]
+        if (
+            field not in _COLLECTION_FILTER_FIELDS
+            and lookup != AwaitingCollectionFilter.parameter_name
+        ):
+            return False
+        return super().lookup_allowed(lookup, value, request)
 
     def history_view(self, request, object_id, extra_context=None):
         """No history page: it would show changes beyond what the desk may see."""

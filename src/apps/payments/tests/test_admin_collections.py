@@ -465,6 +465,34 @@ def test_never_shows_the_payers_email_address_or_phone(pending, staff):
         assert "9876543210" not in page, path
 
 
+@pytest.mark.parametrize(
+    "lookup",
+    [
+        "payer__phone__startswith",
+        "payer__email__startswith",
+        "payer__address__icontains",
+        "created_by",
+        "updated_by",
+        "id",
+    ],
+)
+def test_hidden_fields_cannot_be_filtered_on(pending, staff, lookup):
+    Payment.objects.filter(pk=pending.pk).update(payer={"name": "Asha", "phone": "+919876543210"})
+    client = browser(staff())  # view only
+    assert client.get(CHANGELIST, {lookup: "x"}).status_code == 400
+
+
+def test_the_desks_own_filters_are_allowed(pending, staff):
+    client = browser(staff())
+    for params in (
+        {"awaiting_collection": "yes"},
+        {"status__exact": PaymentStatus.PENDING},
+        {"provider": "counter"},
+        {"q": "x"},
+    ):
+        assert client.get(CHANGELIST, params).status_code == 200, params
+
+
 def test_has_no_history_page(pending, staff):
     client = browser(staff(*ALL))
     history = reverse("admin:payments_collectionpayment_history", args=[pending.pk])

@@ -461,7 +461,8 @@ also needs `is_staff` and no `payments` model permission. Django permissions,
 groups and superuser status grant no collection action.
 
 When upgrading from a release that used the `*_payment_collection` Django
-permissions, grant the court role first and check that
+permissions: this release switches the desk, so grant the court role (and
+`is_staff` for the admin page) immediately after deploying, and check that
 `python manage.py check --database default` no longer reports `payments.W001`
 (see `docs/production.md`, "The collection desk on court roles").
 
