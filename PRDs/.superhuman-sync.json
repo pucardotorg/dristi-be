@@ -14,8 +14,8 @@
     "efiling.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-O7TYrxMn-4",
       "title": "E-Filing",
-      "contentHash": "3d9f34c7f1ca",
-      "pageUpdatedAt": 1797044575.32,
+      "contentHash": "bbcbad7af1b7",
+      "pageUpdatedAt": 1797514872.319,
       "calloutElementId": "cl-ta4Ur_Zfek",
       "sections": [
         {
@@ -219,7 +219,7 @@
           "hash": "8d13a48b0320"
         }
       ],
-      "note": "2026-12-12: patched in place (no rebuild, no comments touched): Status line shortened, version history/decisions log moved to a Change log appended at the end, callout updated. Some Status blocks were deleted and re-inserted because replace_element_text misplaces edits in long formatted blocks. `sections` not recomputed; element IDs there may be stale."
+      "note": "2026-12-17: patched in place (no rebuild); Status, callout, changed text/cells and a change-log entry."
     },
     "case-numbers.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-w5J9rG6X75",
@@ -752,8 +752,8 @@
     "order-generation.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-TBFFzPbig0",
       "title": "Order Generation",
-      "contentHash": "fa5763fd712a",
-      "pageUpdatedAt": 1796859773.663,
+      "contentHash": "c3d7966e39e3",
+      "pageUpdatedAt": 1797514948.979,
       "calloutElementId": "cl-QZ1zi-xF5i",
       "sections": [
         {
@@ -857,7 +857,7 @@
           "hash": "9e1da0487ee1"
         }
       ],
-      "note": "2026-11-03: patched in place to v8.6 (status, callout, §1/§6/§5.2 text; changed tables replaced whole — 1.1, out of scope, §3, §4, §5, 5.1, 5.2+5.3, 6.1, §7, §8, §9, 10.1, §11, §13, §14+14.1–14.3; §16 Enhancements and §17 Open questions added). Live view: Pending tasks (Court Side) — Order generation, table-PXd-K2TdnW, untouched. `sections` not refreshed. 2026-11-03 later: TXT-03 cell in grid-nro-qgW8LW and status patched. 2026-11-06: patched in place to v8.7 (status, callout, §10.1 intro; HRG-10 and CLS-06 cells updated; CLS-14 row added to grid-uCDhnjzU0v, its ID cell carries a trailing zero-width italic character so the ID stays monospace). `sections` still not refreshed. 2026-11-10: patched in place to v8.8 (Status line, callout, §1.1 Order items cell); comments kept. 2026-11-20: patched in place to v8.9 (Status line, callout; NXT table grid-QthE4Gb6jz: NXT-12 reworded, italic reason row and NXT-12a added, NXT-13–15 shifted down by rewriting rows). `sections` still not refreshed. 2026-11-27: v8.10 patched in place (ORD-09, ITM-04 cells; Status and callout by text replace). 2026-11-27: patched in place for the catalogue's (26)-(27) round (table cells via table_rows_manage, changed blocks replaced, Status and callout by text replace). 2026-11-27: patched in place to v8.16 (Status line, callout, §5.1 heading, §4 sketch line, ROL-01, TXT-03; §5.1 grid-M2dJ5FrQ5E: SHC-01/04/05 rewritten, SHC-03/06/06a/07/08 rows deleted; SHC-05 Templates written unbolded since one bold mark is stored literally). 2026-12-01: patched in place to v8.17 (status, callout, ORD-13 cell in grid-zXqS8IMZCA). 2026-12-09: patched in place to v8.18 (history blocks under the title deleted, new Status, callout recreated; ORD-11 cell in grid-zXqS8IMZCA, CLS-03/CLS-07 cells in grid-uCDhnjzU0v; Change log appended at the end as two blocks). sections hashes not recomputed. 2026-12-10: patched in place to v8.19 (Status and callout by text replace; SGN-03 and SGN-05 cells in grid-r464fBUIvV, SGN-07 row added with a trailing zero-width italic character in its ID cell; v8.19 change log line inserted after the Change log heading). sections hashes stale."
+      "note": "2026-12-17: patched in place (no rebuild); Status, callout, changed text/cells and a change-log entry."
     },
     "application-lifecycle.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-yA8zFlV5mk",
@@ -1400,8 +1400,8 @@
     "bulk-filing.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-HQEZP10hYG",
       "title": "Bulk Filing",
-      "contentHash": "e976ff016a42",
-      "pageUpdatedAt": 1797045108.394,
+      "contentHash": "50c18b5a0012",
+      "pageUpdatedAt": 1797514903.598,
       "calloutElementId": "cl-Td-uD_VGJm",
       "sections": [
         {
@@ -1470,7 +1470,7 @@
           "hash": "9f6e78de9644"
         }
       ],
-      "note": "2026-12-07: rebuilt from scratch at v8.51 (owner approved; page had no comments). Sections recorded per chunk; the Status line is split into chunks 0-2. 2026-12-12: patched in place (no rebuild, no comments touched): Status line shortened, version history/decisions log moved to a Change log appended at the end, callout updated. Some Status blocks were deleted and re-inserted because replace_element_text misplaces edits in long formatted blocks. `sections` not recomputed; element IDs there may be stale."
+      "note": "2026-12-17: patched in place (no rebuild); Status, callout, changed text/cells and a change-log entry."
     },
     "evidence-marking.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-uJ7EU__l31",
@@ -1874,8 +1874,8 @@
     "payment-settlement-systems-act.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-hEU_AKNZ_Z",
       "title": "Payment and Settlement Systems Act Cases",
-      "contentHash": "a5eac136f8ed",
-      "pageUpdatedAt": 1797044734.879,
+      "contentHash": "7cd075029235",
+      "pageUpdatedAt": 1797514898.683,
       "calloutElementId": "cl-8kTOmx76kL",
       "sections": [
         {
@@ -1979,7 +1979,7 @@
           "hash": null
         }
       ],
-      "note": "2026-12-12: patched in place (no rebuild, no comments touched): Status line shortened, version history/decisions log moved to a Change log appended at the end, callout updated. Some Status blocks were deleted and re-inserted because replace_element_text misplaces edits in long formatted blocks. `sections` not recomputed; element IDs there may be stale. Owner approved overwriting Nishika Yadav's page edit of 2026-12-08; it could not be identified (all prose and grids matched HEAD~1 except '© Upon trial' in §10, set back to '(c)')."
+      "note": "2026-12-17: patched in place (no rebuild); Status, callout, changed text/cells and a change-log entry."
     },
     "e-post.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-mzCQ8BW4Ux",
@@ -2069,10 +2069,27 @@
     "templates.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-ISt6MTvg0y",
       "title": "Templates",
-      "contentHash": "ce0893248a99",
-      "pageUpdatedAt": 1797044509.195,
-      "note": "2026-11-27: created (callout, two markdown chunks, four live views). The PRDs columns of the master tables have no `templates` option yet, so the views match nothing. `sections` not recorded. 2026-12-12: patched in place (no rebuild, no comments touched): Status line shortened, version history/decisions log moved to a Change log appended at the end, callout updated. Some Status blocks were deleted and re-inserted because replace_element_text misplaces edits in long formatted blocks. `sections` not recomputed; element IDs there may be stale.",
-      "calloutElementId": "cl-dAojEGnxi_"
+      "contentHash": "bf1db80a3f10",
+      "pageUpdatedAt": 1797514615.248,
+      "note": "2026-12-17: patched in place (no rebuild); templates v3.0: §5–§9 reinserted after the §4 table, change log replaced.",
+      "calloutElementId": "cl-dAojEGnxi_",
+      "sections": [
+        {
+          "key": "# Templates",
+          "elementId": "cl-BLFWUVc4b6",
+          "hash": "6fe6c70496b7"
+        },
+        {
+          "key": "## 5. Creating and editing templates",
+          "elementId": "cl-KcNehr3Mb0",
+          "hash": "2404a4f1c674"
+        },
+        {
+          "key": "## Change log",
+          "elementId": "cl-W0jbk40Xhn",
+          "hash": "96a3f68447c9"
+        }
+      ]
     },
     "state-configuration.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-UzQW1tmB2Z",
