@@ -484,7 +484,10 @@ AFFIDAVIT_FIELD = "PRY-4"
 INDIVIDUAL, INSTITUTION = "INDIVIDUAL", "INSTITUTION"
 MOBILE, EMAIL = ContactType.MOBILE_NUMBER, ContactType.EMAIL
 ADDRESS, PERMANENT = ContactType.ADDRESS, ContactType.PERMANENT_ADDRESS
-_ADDRESS_KEYS = ("line1", "city", "district", "state", "pincode", "police_station")
+# The PRD's address composite (efiling §5). The police station is not part of
+# it: it is a field of its own, per address, for an accused (ACC-13), an
+# accused's representative (ACC-23) and a witness (WIT-8).
+_ADDRESS_KEYS = ("line1", "city", "district", "state", "pincode")
 
 
 def _party_fields(case):
@@ -543,6 +546,15 @@ def _contacts(rows, contact_type):
         {key: getattr(row.address, key) for key in _ADDRESS_KEYS} if row.address_id else row.value
         for row in rows
         if row.contact_type == contact_type
+    ]
+
+
+def _police_stations(rows):
+    """Return the police station of each address in ``rows``, in the order ``_contacts`` lists them."""
+    return [
+        (row.address.police_station or None) if row.address_id else None
+        for row in rows
+        if row.contact_type == ADDRESS
     ]
 
 
@@ -661,6 +673,7 @@ def _accused(participant):
             ("ACC-6", "Mobile number", _contact(own, MOBILE), None),
             ("ACC-7", "Email address", _contact(own, EMAIL), None),
             ("ACC-8", "Addresses", _contacts(own, ADDRESS), None),
+            ("ACC-13", "Police stations", _police_stations(own), None),
         ]
     else:
         rows += [
@@ -669,6 +682,7 @@ def _accused(participant):
             ("ACC-6", "Mobile number", _contact(of_institution, MOBILE), None),
             ("ACC-7", "Email address", _contact(of_institution, EMAIL), None),
             ("ACC-8", "Addresses", _contacts(of_institution, ADDRESS), None),
+            ("ACC-13", "Police stations", _police_stations(of_institution), None),
         ]
         if participant.person_id:
             rows += [
@@ -677,6 +691,7 @@ def _accused(participant):
                 ("ACC-16", "Representative mobile number", _contact(own, MOBILE), None),
                 ("ACC-17", "Representative email address", _contact(own, EMAIL), None),
                 ("ACC-18", "Representative addresses", _contacts(own, ADDRESS), None),
+                ("ACC-23", "Representative police stations", _police_stations(own), None),
             ]
     rows.append(
         (
@@ -700,6 +715,7 @@ def _witness(participant):
         ("WIT-5", "Mobile number", _contact(own, MOBILE), None),
         ("WIT-6", "Email address", _contact(own, EMAIL), None),
         ("WIT-7", "Addresses", _contacts(own, ADDRESS), None),
+        ("WIT-8", "Police stations", _police_stations(own), None),
     ]
 
 
