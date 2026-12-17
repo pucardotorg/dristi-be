@@ -62,10 +62,11 @@ of groups: a group exists as soon as a template is saved in it, whether from def
 data (#2.2) or by a user. A new screen needs no backend change, only its key and any
 default data. A key is capital letters, digits and underscores.
 
-A user's template is in the group of the screen it was created on, and an edit
-never changes it (`TMP-14`). Every template, in any group, has the same formatting
-rules and size limit, no looser than the order text's, since order-text templates
-are inserted into it.
+The group is sent by the screen when a template is saved or changed; the backend
+stores it as given. How a screen sets it is the screen's.
+
+Every template's text follows the same formatting rules and size limit as the order
+text, since order-text templates are inserted into it.
 
 **Default data.** The keys in use when this is built:
 
@@ -118,8 +119,8 @@ Under `/api/v1/`, signed in. The paths are the ones the order screen already cal
 | --- | --- | --- |
 | GET | `/templates/?group=&case_type=&search=` | `group` is required; the group's templates the caller is offered, with their text: their own and those for every user (`TMP-32`); with `case_type`, those for it and for every case type (`TMP-12`); not paginated |
 | GET | `/templates/{id}/` | one template the caller is offered, as it is |
-| POST | `/templates/` | add one of the caller's own, in the group of the screen it is created on |
-| PATCH | `/templates/{id}/` | change the name, text or case type of the caller's own; never the group |
+| POST | `/templates/` | add one of the caller's own, in the group sent |
+| PATCH | `/templates/{id}/` | change the name, text, case type or group of the caller's own |
 | DELETE | `/templates/{id}/` | remove the caller's own |
 | GET | `/templates/variables/?case_type=` | the case type's variables (`TMP-22`) |
 | POST | `/templates/{id}/resolve/` | the template filled for one case (`TMP-20`, `TMP-23`) |
