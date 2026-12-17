@@ -333,7 +333,7 @@ account is linked (#7):
 
 | Slot | Users |
 | --- | --- |
-| Participant (complainant without a PoA, PoA holder, institution representative) | `person.user` if linked; else every **active** account whose mobile equals the participant's primary mobile on this case (`signer_q`'s rule); else none yet |
+| Participant (complainant without a PoA, PoA holder, institution representative) | `person.user` if linked; else every **active** account whose mobile equals the participant's primary mobile on this case (`signer_q`'s rule, which matches neither a clerk nor, by number, the case's filer; [0015](0015-cdac-esign.md) ES-12); else none yet |
 | Advocate (one per active advocate of a complainant-side litigant, D11) | `advocate.user` |
 
 - **No clerk is ever a user** (`ROLE-08`).

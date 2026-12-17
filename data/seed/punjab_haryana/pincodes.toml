@@ -1,0 +1,50 @@
+# A few Chandigarh and Panchkula pincodes, so an address in one of them finds
+# its district's police stations (police_stations.toml): the address form reads
+# a pincode's district, then that district's stations.
+#
+# Not the full list: the full pincode set (pincodes.toml in
+# dristi-be-experiments) uses the same codes and names, so loading it later
+# leaves these rows unchanged. The districts come from locations.toml, which
+# loads first.
+[seed]
+model = "locations.Location"
+
+# IN_CHANDIGARH_CHANDIGARH
+
+[[rows]]
+code = "PIN_160001"
+name = "160001"
+location_type = "pincode"
+parent = "IN_CHANDIGARH_CHANDIGARH"
+
+[[rows]]
+code = "PIN_160017"
+name = "160017"
+location_type = "pincode"
+parent = "IN_CHANDIGARH_CHANDIGARH"
+
+[[rows]]
+code = "PIN_160101"
+name = "160101"
+location_type = "pincode"
+parent = "IN_CHANDIGARH_CHANDIGARH"
+
+# IN_HARYANA_PANCHKULA
+
+[[rows]]
+code = "PIN_134107"
+name = "134107"
+location_type = "pincode"
+parent = "IN_HARYANA_PANCHKULA"
+
+[[rows]]
+code = "PIN_134109"
+name = "134109"
+location_type = "pincode"
+parent = "IN_HARYANA_PANCHKULA"
+
+[[rows]]
+code = "PIN_134113"
+name = "134113"
+location_type = "pincode"
+parent = "IN_HARYANA_PANCHKULA"

@@ -755,6 +755,18 @@ class TestPunjabHaryanaSeed:
             ).count()
             == 2
         )
+        # An address's pincode leads to its district's police stations.
+        for pincode, district in (
+            ("PIN_160017", "IN_CHANDIGARH_CHANDIGARH"),
+            ("PIN_134109", "IN_HARYANA_PANCHKULA"),
+        ):
+            assert Location.objects.get(code=pincode).parent.code == district
+            assert (
+                Location.objects.filter(
+                    parent__code=district, location_type="police_station"
+                ).count()
+                == 3
+            )
         assert "skipped 0" in output
 
         again = run(str(PUNJAB_HARYANA_DIR), "--strict")
@@ -1155,3 +1167,41 @@ class TestKeralaPoliceStations:
         output = run(str(POLICE_STATIONS_FILE))
 
         assert "created 0, unchanged 517, skipped 0" in output
+
+
+PUNJAB_HARYANA_POLICE_STATIONS_FILE = (
+    settings.BASE_DIR.parent / "data" / "seed" / "punjab_haryana" / "police_stations.toml"
+)
+
+
+@pytest.mark.django_db
+class TestPunjabHaryanaPoliceStations:
+    """The Chandigarh and Panchkula stations load onto their districts."""
+
+    @pytest.fixture(autouse=True)
+    def districts(self, tmp_path):
+        """Seed the core attribute definitions and the two states and districts."""
+        rows = '[seed]\nmodel = "locations.Location"\n\n[[rows]]\ncode = "IN"\nname = "India"\n'
+        rows += 'location_type = "country"\n'
+        for state, district in (("CHANDIGARH", "CHANDIGARH"), ("HARYANA", "PANCHKULA")):
+            rows += (
+                f'\n[[rows]]\ncode = "IN_{state}"\nname = "{state.title()}"\n'
+                f'location_type = "state"\nparent = "IN"\n'
+                f'\n[[rows]]\ncode = "IN_{state}_{district}"\nname = "{district.title()}"\n'
+                f'location_type = "district"\nparent = "IN_{state}"\n'
+            )
+        run(str(ATTRIBUTES_FILE), write(tmp_path, "districts.toml", rows))
+
+    def test_every_station_loads_under_its_district(self):
+        output = run(str(PUNJAB_HARYANA_POLICE_STATIONS_FILE))
+
+        assert "created 6, unchanged 0, skipped 0" in output
+        stations = Location.objects.filter(location_type="police_station")
+        assert set(stations.values_list("parent__code", flat=True)) == {
+            "IN_CHANDIGARH_CHANDIGARH",
+            "IN_HARYANA_PANCHKULA",
+        }
+        assert stations.get(code="99000006").additional_attributes == {
+            "address": None,
+            "police_district": "PANCHKULA",
+        }
