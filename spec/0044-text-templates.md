@@ -65,6 +65,9 @@ default data. A key is capital letters, digits and underscores.
 The group is sent by the screen when a template is saved or changed; the backend
 stores it as given. How a screen sets it is the screen's.
 
+The backend does not check who may use a group. Who uses a group's templates follows
+from who can open its screen: today only an order drafter has the order text.
+
 Template text is formatted text, with formatting rules and a size limit broad enough
 that no screen is limited by them. When a template's text goes into a field, that
 field's own rules apply, as they do to anything typed there.
@@ -181,7 +184,7 @@ user's — is `404 E00105`, never `403`.
 | `case_number` | the case's active number |
 | `next_hearing_date` | the date of the case's next scheduled hearing |
 | `complainant_name`, `accused_name` | the first complainant's and the first accused's name |
-| `<section>.<field>` | each field of the case type's e-filing details that holds one piece of plain text: a date, a choice or a short text |
+| `<section>.<field>` | each field of the case type's e-filing flow that holds one piece of plain text: a date, a choice or a short text. This includes the cheque and notice details, which the backend keeps apart from the case's details sections today |
 
 What a user sees for each key is the screen's.
 
@@ -235,7 +238,5 @@ apps whose screens use templates.
 1. **Prefilled fields per case type.** There is one template per field and case type (`TMP-25`). Does a field fetch by a known id per case type, or list its group with `case_type`?
 2. **Bulk filing.** A filer writes Additional details once for a batch before the cases exist. Resolution needs a saved template and a case. Should resolve also take unsaved text and a row's values?
 3. **Which variable failed.** `errored` does not say which. If a screen must tell the user, resolve also returns the keys it could not fill.
-4. **Cheque and notice details** (amount, dates) are not part of the case's details sections, so they are not variables yet.
-5. **Template names.** Today a name is lower-case letters, digits and hyphens, which suits a typing shortcut. Does Additional details need freer names?
-6. **Order text: drafter only?** Today only an order drafter can use the order text's templates. With groups as free keys, any signed-in user can save their own template in any group; only they see it. Should the order text stay drafter-only?
-7. **Feature flag.** The orders URLs are behind `FF_ALPHA_RELEASE`. Should the templates URLs be too, once e-filing uses them?
+4. **Template names.** Today a name is lower-case letters, digits and hyphens, which suits a typing shortcut. Does Additional details need freer names?
+5. **Feature flag.** The orders URLs are behind `FF_ALPHA_RELEASE`. Should the templates URLs be too, once e-filing uses them?
