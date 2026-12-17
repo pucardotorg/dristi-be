@@ -1479,3 +1479,11 @@ None had variables. Combination rule 2 read: "**Cognizance and Dismiss case** ca
 ### navigation.md — `Q-26` (2026-12-10)
 
 `Q-26` If email and SMS are both down, nobody can get a sign-in code. What is the person told? Removed from navigation.md: it is about signing in, not the navigation panel.
+
+### templates.md — part of `TMP-14` (2026-12-17)
+
+`TMP-14` (second sentence) The user does not choose a template's group. Dropped: the backend stores the group a screen sends; whether a screen sets it or lets the user pick it is the screen's.
+
+### templates.md — `TMP-34`, `TMP-35` (2026-12-17)
+
+`TMP-34` On the order text and in Additional details, a user can change a template for all users for themselves; their changed version is saved as their own and offered in its place. `TMP-35` Deleting their version brings back the template for all users. Dropped the same day: too much overhead. A user can save a copy of a default as their own instead (`TMP-24`).

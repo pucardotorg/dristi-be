@@ -1,6 +1,6 @@
 # Templates
 
-**Status:** v3.0 — 2026-12-17; templates and template resolution are two parts, and the prefilled e-filing fields now come from templates. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v3.1 — 2026-12-17; a user can save a copy of a default template as their own. What changed in each version is in the [change log](#change-log) at the end.
 
 ## 1. Context
 
@@ -100,9 +100,9 @@ Template resolution fills a template for one case.
 
 | ID | Requirement |
 | --- | --- |
-| `TMP-24` | **[OWNER]** A template for all users is set up in configuration, not by a user. No user can create, change or delete one. |
+| `TMP-24` | **[OWNER]** A template for all users is set up in configuration, not by a user. No user can create, change or delete one. A user can save a copy of one as their own template. |
 | `TMP-13` | **[OWNER]** A user can create, change and delete their own templates on the screens where §1.2 allows it. A user's own template is seen and used only by them, on any device. |
-| `TMP-14` | **[OWNER]** A template a user creates is in the template group of the screen they create it on. The user does not choose a template's group. |
+| `TMP-14` | **[OWNER]** A template a user creates is in the template group of the screen they create it on. |
 
 ### 5.1 Templates set up for all users
 
@@ -163,7 +163,7 @@ their own. The rows below say what that needs to become.
 |---|---|---|---|
 | `GET templates/?group=…&case_type=…` | Returns, with their text, the templates in one template group that the caller is offered (`TMP-31`, `TMP-32`): those for all users and the caller's own, for the given case type or for all case types (`TMP-12`). | The order text, when the order screen opens; Additional details, to list the templates the filer can pick | Exists, but returns only the caller's own templates and filters by `screen` instead of template group |
 | `GET templates/{id}/` | Returns one template, with its text, as it is. | The prefilled fields of e-filing, when the draft is first made and on reset (`TMP-21`, `TMP-27`) | New |
-| `POST templates/`, `PATCH templates/{id}/`, `DELETE templates/{id}/` | Create, change and delete the caller's own templates (`TMP-13`). The group is the screen's, not chosen by the user (`TMP-14`). A template for all users cannot be changed or deleted (`TMP-24`). | The order text's template editing; the Additional details template creation screen | Exists for the order text only |
+| `POST templates/`, `PATCH templates/{id}/`, `DELETE templates/{id}/` | Create, change and delete the caller's own templates (`TMP-13`). The group is sent by the screen (`TMP-14`). A template for all users cannot be changed or deleted (`TMP-24`). | The order text's template editing; the Additional details template creation screen | Exists for the order text only |
 | `GET templates/variables/?case_type=…` | Returns the list of variables for one case type (`TMP-22`), so a user writing a template can insert them. | The Additional details template creation screen | New |
 | `POST templates/{id}/resolve/` with a case | Fills the template for that case (`TMP-23`, `TMP-30`) and returns `{ text, errored }`: the filled text and a flag that is true if any variable could not be filled (`TMP-20`). | Additional details, when the filer picks a template and on reset (`TMP-18`, `TMP-19`, `TMP-27`) | New |
 
@@ -219,6 +219,7 @@ filter: PRDs.Contains("templates")
 
 ## Change log
 
+- v3.1 — 2026-12-17; **a user can save a copy of a template for all users as their own** (`TMP-24`). `TMP-14` no longer says the user does not choose a template's group: how a screen sets the group is the screen's. §9's create, change and delete row says the group is sent by the screen.
 - v3.0 — 2026-12-17; **rewritten around two parts, templates and template resolution.** §9 (new) sets out possible endpoints, as a proposal for engineering, not a requirement. §1 sets out the uses (text that starts filled in, typing shortcuts, templates the user picks and has filled for the case) and how one mechanism serves them (§1.1, new). §1.2 says, for each screen, how its templates are created and edited and how the screen uses them; the prefilled e-filing fields (Affidavit, PiP Affidavit, Interim Relief, Final Relief) now come from templates (`TMP-21`, `TMP-25`, new). §2 onwards is restructured: a template's attributes (§2; `TMP-33` ID, new, which users do not see; `TMP-03` is now Template group; `TMP-29` Users, new), variables (§3), template resolution (§4, new; `TMP-30`, new), creating and editing templates (§5, with the templates set up for all users in §5.1) and using templates on a screen (§6; `TMP-31`, `TMP-32`, new). **Decisions:** variables include the case name, case number and next hearing date (`TMP-06`) and are written between curly brackets (`TMP-08`); template resolution holds each case type's variables and fills a template only for a case of its case type (`TMP-22`, `TMP-23`, new); a template belongs to one user or to all users, and templates for all users are set up in configuration and locked (`TMP-13`, `TMP-24`, new); Additional details templates are for one case type, with one default for each case type (`TMP-18`, `TMP-19`, `TMP-13a`); order drafters get default templates (`TMP-28`, new); the order text takes a template as it is, without template resolution, and inserting one does not wait for the server (`TMP-17`); a screen is offered the templates in its template group, and bulk and individual Additional details use the same group (`TMP-31`); a field filled from a template can be reset (`TMP-27`, new). `TMP-10` is withdrawn, folded into `TMP-06` and `TMP-22`. The case number variable is the case's active number (`TMP-06`). `Q-8` added as a to-do. Enhancements: more variables, court-defined processes and application templates.
 - v2.9 — 2026-12-12; version history moved from the Status line to this change log, word for word. No requirement changed.
 - v2.8 — 2026-11-27; `Q-1` answered: the feature keeps the name **template**.
