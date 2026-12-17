@@ -71,19 +71,9 @@ Without Docker, drop and recreate the database, then run `python manage.py migra
 and `python manage.py seed ../data/seed/core/ ../data/seed/kerala/configurations.toml`. Reload any other data you use
 (locations, `example/`) afterwards.
 
-On a local or test stack, also make your superuser a bar-ID approver so
-bar-ID update requests can be routed. Create the superuser with mobile number
-`+919999999999`, then:
-
-```bash
-docker compose -f docker/docker-compose.yml exec web python manage.py seed /data/seed/local/
-```
-
-Then sign in as the superuser and accept the current terms
-(`POST /api/v1/users/me/terms/` with `{"terms_accepted": true}`). Approvers
-pass the same API gates as everyone (spec 0010 RQ-1), and `createsuperuser`
-records no terms, so its approval queue is refused (`E01007`) until it does.
-Advocate and clerk registrations are approved by court staff instead (see
+Advocate and clerk registration requests are routed by the court action
+`requests.approve_registration`: give it (and `requests.reject_registration`)
+to a court role and assign that role to an employee account in admin (see
 `data/seed/README.md`, *Registration approvers*).
 
 ### Loading location data (pincode pre-fill)

@@ -38,11 +38,11 @@ class TestDocumentsAreStoredByAppsFiles:
     """Successful uploads create apps.files records with the right metadata."""
 
     def test_upload_creates_file_records(
-        self, auth_client, lawyer_bar_type, requester, bar_approver, pdf_file
+        self, auth_client, document_type, requester, document_approver, pdf_file
     ):
         response = submit(
             auth_client(requester),
-            "LAWYER_BAR_UPDATE",
+            "DOCUMENTED",
             {"name": "Jane", "bar_number": "KAR/1"},
             [pdf_file("cert.pdf")],
         )
@@ -55,9 +55,7 @@ class TestDocumentsAreStoredByAppsFiles:
         assert stored.file_type == FileType.PDF
         assert stored.user == requester
         assert stored.file_size == len(b"%PDF-1.4 fake")
-        assert sorted(tag.name for tag in stored.tags.all()) == sorted(
-            [DOCUMENT_TAG, "lawyer_bar_update"]
-        )
+        assert sorted(tag.name for tag in stored.tags.all()) == sorted([DOCUMENT_TAG, "documented"])
 
     def test_images_are_stored_as_image_type(
         self, auth_client, simple_type, requester, approver_one, pdf_file
@@ -77,11 +75,11 @@ class TestDocumentsAreStoredByAppsFiles:
         assert types == {FileType.IMAGE}
 
     def test_response_exposes_file_id_and_metadata(
-        self, auth_client, lawyer_bar_type, requester, bar_approver, pdf_file
+        self, auth_client, document_type, requester, document_approver, pdf_file
     ):
         response = submit(
             auth_client(requester),
-            "LAWYER_BAR_UPDATE",
+            "DOCUMENTED",
             {"name": "Jane", "bar_number": "KAR/1"},
             [pdf_file("cert.pdf")],
         )
@@ -208,12 +206,12 @@ class TestFailedSubmissionLeavesNothingBehind:
     """
 
     def test_routing_failure_removes_uploaded_files(
-        self, lawyer_bar_type, requester, pdf_file, files_storage
+        self, document_type, requester, pdf_file, files_storage
     ):
-        # BAR_ID_APPROVER has no members here, so routing fails after upload.
+        # DOCUMENT_APPROVER has no members here, so routing fails after upload.
         with pytest.raises(ApprovalRoutingError):
             services.create_request(
-                request_type=lawyer_bar_type,
+                request_type=document_type,
                 requester=requester,
                 data={"name": "Jane", "bar_number": "KAR/1"},
                 files=[pdf_file("cert.pdf")],
@@ -225,11 +223,11 @@ class TestFailedSubmissionLeavesNothingBehind:
         assert files_storage.listdir("")[1] == []
 
     def test_routing_failure_over_api_is_409_and_clean(
-        self, auth_client, lawyer_bar_type, requester, pdf_file, files_storage
+        self, auth_client, document_type, requester, pdf_file, files_storage
     ):
         response = submit(
             auth_client(requester),
-            "LAWYER_BAR_UPDATE",
+            "DOCUMENTED",
             {"name": "Jane", "bar_number": "KAR/1"},
             [pdf_file("cert.pdf")],
         )
@@ -238,7 +236,7 @@ class TestFailedSubmissionLeavesNothingBehind:
         assert File.objects.count() == 0
 
     def test_cleanup_failure_does_not_mask_the_original_error(
-        self, monkeypatch, lawyer_bar_type, requester, pdf_file
+        self, monkeypatch, document_type, requester, pdf_file
     ):
         def broken_delete(file_id):
             raise RuntimeError("storage unreachable")
@@ -247,7 +245,7 @@ class TestFailedSubmissionLeavesNothingBehind:
 
         with pytest.raises(ApprovalRoutingError):
             services.create_request(
-                request_type=lawyer_bar_type,
+                request_type=document_type,
                 requester=requester,
                 data={"name": "Jane", "bar_number": "KAR/1"},
                 files=[pdf_file()],

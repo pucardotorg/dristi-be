@@ -271,7 +271,7 @@ def test_a_step_names_a_decision_action_and_no_group(court_type, approver):
         step.full_clean()
 
     step.court_action = APPROVE.code
-    step.approver_role = "BAR_ID_APPROVER"
+    step.approver_role = "LEVEL_ONE"
     step.full_clean()
     assert step.approver_role == ""
     assert step.approver_group is None
@@ -320,20 +320,18 @@ def test_a_step_switches_to_a_court_action_only_once_someone_holds_it(establishm
 
 
 def test_seeded_registrations_are_decided_by_the_court_action():
-    """Advocate and clerk registrations route by the action; bar-ID updates keep the group."""
+    """Every seeded step, the advocate and clerk registrations, routes by the action."""
     steps = {
         step.request_type.code: step
         for step in ApprovalStep.objects.select_related("request_type", "approver_group")
     }
+    assert set(steps) == {"ADVOCATE_REGISTRATION", "CLERK_REGISTRATION"}
     for step in steps.values():
         # Seeding skips ``clean()``, so a seeded code must decide something.
-        assert not step.court_action or step.court_action in court_actions.DECISION_ACTIONS
-    for code in ("ADVOCATE_REGISTRATION", "CLERK_REGISTRATION"):
-        assert steps[code].court_action == APPROVE.code
-        assert steps[code].approver_group is None
-        assert steps[code].approver_role == ""
-    assert steps["LAWYER_BAR_UPDATE"].approver_group.name == "BAR_ID_APPROVER"
-    assert steps["LAWYER_BAR_UPDATE"].court_action == ""
+        assert step.court_action in court_actions.DECISION_ACTIONS
+        assert step.court_action == APPROVE.code
+        assert step.approver_group is None
+        assert step.approver_role == ""
 
 
 # -- courtrooms (spec 0029 #5.4: an establishment action held through a courtroom) ------

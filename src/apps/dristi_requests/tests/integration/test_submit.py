@@ -19,12 +19,12 @@ pytestmark = pytest.mark.django_db
 
 @pytest.mark.scenario("REQ-SUBMIT-1")
 def test_submit_stores_documents_and_routes(
-    auth_client, requester, bar_approver, lawyer_bar_type, pdf_file, files_storage
+    auth_client, requester, document_approver, document_type, pdf_file, files_storage
 ):
     """A valid submission is pending, numbered KL-REQ-00001, documents in upload order."""
     response = submit(
         auth_client(requester),
-        lawyer_bar_type,
+        document_type,
         {"name": "Advocate One", "bar_number": "K/123/2020"},
         documents=[pdf_file(), pdf_file("enrollment-letter.pdf")],
     )
@@ -43,7 +43,7 @@ def test_submit_stores_documents_and_routes(
     approval = body["approvals"][0]
     assert approval["status"] == "pending"
     assert approval["step_order"] == 0
-    assert approval["approver"]["id"] == str(bar_approver.pk)
+    assert approval["approver"]["id"] == str(document_approver.pk)
 
     # The uploads really went through apps.files: rows and stored objects exist.
     assert File.objects.count() == 2
@@ -65,12 +65,12 @@ def test_request_numbers_are_sequential(auth_client, requester, approver_one, si
 
 @pytest.mark.scenario("REQ-SUBMIT-3")
 def test_invalid_attributes_store_nothing(
-    auth_client, requester, bar_approver, lawyer_bar_type, pdf_file, files_storage
+    auth_client, requester, document_approver, document_type, pdf_file, files_storage
 ):
     """Attributes failing the type schema are a 400 on attributes; nothing is kept."""
     response = submit(
         auth_client(requester),
-        lawyer_bar_type,
+        document_type,
         {"name": "Advocate One"},  # bar_number is required
         documents=[pdf_file()],
     )
@@ -84,12 +84,12 @@ def test_invalid_attributes_store_nothing(
 
 @pytest.mark.scenario("REQ-SUBMIT-4")
 def test_missing_documents_store_nothing(
-    auth_client, requester, bar_approver, lawyer_bar_type, files_storage
+    auth_client, requester, document_approver, document_type, files_storage
 ):
     """Fewer documents than min_documents are a 400 on documents; nothing is kept."""
     response = submit(
         auth_client(requester),
-        lawyer_bar_type,
+        document_type,
         {"name": "Advocate One", "bar_number": "K/123/2020"},
     )
 
@@ -102,13 +102,13 @@ def test_missing_documents_store_nothing(
 
 @pytest.mark.scenario("REQ-SUBMIT-5")
 def test_a_document_whose_bytes_do_not_match_is_refused(
-    auth_client, requester, bar_approver, lawyer_bar_type, files_storage
+    auth_client, requester, document_approver, document_type, files_storage
 ):
     """A .pdf whose bytes are not %PDF- is refused by content, naming the file."""
     forged = SimpleUploadedFile("forged.pdf", b"not really a pdf", content_type="application/pdf")
     response = submit(
         auth_client(requester),
-        lawyer_bar_type,
+        document_type,
         {"name": "Advocate One", "bar_number": "K/123/2020"},
         documents=[forged],
     )
@@ -140,14 +140,14 @@ def test_unresolvable_approver_discards_the_documents(
 
 @pytest.mark.scenario("REQ-SUBMIT-7")
 def test_unconfigured_numbering_discards_the_documents(
-    auth_client, requester, bar_approver, lawyer_bar_type, pdf_file, files_storage
+    auth_client, requester, document_approver, document_type, pdf_file, files_storage
 ):
     """Without tenant.state_code the submission is a 503 and leaves nothing behind."""
     Configuration.objects.filter(config_set="tenant", config_key="state_code").delete()
 
     response = submit(
         auth_client(requester),
-        lawyer_bar_type,
+        document_type,
         {"name": "Advocate One", "bar_number": "K/123/2020"},
         documents=[pdf_file()],
     )

@@ -31,7 +31,9 @@ lawyer bar updates, etc.), this module provides one generic engine: a single
 `Request` model with type-specific data in a JSON field, lazy per-step
 approval routing, and a pluggable hook registered per request type.
 
-The first request type built on this module is `LAWYER_BAR_UPDATE`.
+The first request type built on this module was `LAWYER_BAR_UPDATE` (§6). It
+has since been removed (Q-8); the types in use are the advocate and clerk
+registrations, which `apps.users` raises (0005 §7).
 
 ## Goals
 
@@ -133,8 +135,8 @@ what allows routing to depend on the specific request's data.
 
 `ApprovalStep.court_action` routes a step to every holder of that court
 action at the establishment (Access). `approver_role` / `approver_group`
-remain only for group steps: `LAWYER_BAR_UPDATE` (Q-8) and the registrations
-of a deployment that has moved them to the group in admin (Access, RQ-3). An approval opened on a
+remain only for group steps: the registrations of a deployment not yet
+switched (Access, RQ-3). An approval opened on a
 court-action step has `RequestApproval.establishment_id` set to the
 establishment it belongs to, and `RequestApproval.approver` is empty while it is pending and
 holds the decider afterwards. An approval opened on a group step has
@@ -362,7 +364,7 @@ against the request's `data`, `request_type`, and `requester` at the moment
 each step is needed — not all at submission time. A step with a court action
 is offered to every holder of it at the establishment (Access). The
 `approver_role` / `approver_group` routing remains only for group steps
-(Access, Group steps) until Q-8 and Q-10 are answered.
+(Access, Group steps) until Q-10 is answered.
 
 #### Steps decided by a court action (spec 0029 #10.2)
 
@@ -371,8 +373,7 @@ group: one of the actions `apps/dristi_requests/court_actions.py` lists in
 `DECISION_ACTIONS` (today `requests.approve_registration`, paired with
 `requests.reject_registration`). `ApprovalStep.clean()` refuses any other code,
 and clears a role or group beside it. The seeded `ADVOCATE_REGISTRATION` and
-`CLERK_REGISTRATION` steps use it; `LAWYER_BAR_UPDATE` keeps the
-`BAR_ID_APPROVER` group.
+`CLERK_REGISTRATION` steps use it. No seeded step is routed by a group.
 
 - **Placement.** When the step opens, the request is placed at the court
   establishment where cases go: the one the bound scrutiny `ROUTING` rule
@@ -476,13 +477,16 @@ def run_post_approval_hooks(request: Request):
 Each request type registers independently — adding a new type never
 requires editing the core approval engine.
 
-### 6. First request type: `LAWYER_BAR_UPDATE`
+### 6. First request type: `LAWYER_BAR_UPDATE` (removed)
 
-> **As built:** the type and its approval step are seeded, but
-> `apply_bar_update` below was never registered; it appears only as an
-> example in the `apps/dristi_requests/hooks.py` docstring. Approving a
-> `LAWYER_BAR_UPDATE` changes only the request's status. Whether to build the
-> hook or remove the type is Q-8.
+> **Removed (Q-8):** no PRD asks for it, and `REG-18` sends an advocate's
+> edits through the registration request. `apply_bar_update` below was never
+> registered, so approving one only changed the request's status. The type,
+> its approval step and the `BAR_ID_APPROVER` group are no longer seeded
+> (`data/seed/core/`), and `data/seed/local/bar_id_approvers.toml` is gone.
+> Seeding never deletes, so an environment seeded before then deactivates the
+> type in `RequestTypeAdmin` (`data/seed/README.md`). The section is kept as a
+> worked example of adding a type.
 
 **Schema** (validated against `Request.data`):
 
@@ -824,6 +828,11 @@ No endpoint opts out of the default gates (0040 #2).
 The table above is the target. Today's code differs as follows. Each change
 lands with this section (0040 #8).
 
+> Q-8 is answered since these were written: `LAWYER_BAR_UPDATE` and the
+> `BAR_ID_APPROVER` group are removed, and the core seed already routes the
+> registrations by court action. RQ-3, RQ-4 and RQ-7 below still name the type
+> as the open type and keep the group; revise them before implementing.
+
 - **RQ-1, default gates:** remove `permission_classes = [IsAuthenticated]` from the four views. It replaces the default gates and skips gates 2 to 4 (0040 #2, A-9). From then on every approver must also hold the current terms, or gate 4 refuses them (`403 E01007`), including their approval queue. This affects every deployment, not only local stacks: an existing approver (a `BAR_ID_APPROVER` member, and an action holder once a deployment switches) who never accepted the current terms is locked out of approvals until they do. They accept through the client's terms screen (`next_step` returns `"terms"`) or `POST /api/v1/users/me/terms/` with `{"terms_accepted": true}`. `docs/production.md` notes this for operators. The local superuser approver is covered under RQ-3.
 - **RQ-2, no staff bypass:** remove the `is_staff` / `is_superuser` branches in `RequestViewSet.get_queryset`, `_get_own_request` and `services.can_access_request` (A-10). Remove `requester.groups` and `requester.is_staff` from the routing context in `conditions.py`; no seeded condition uses them (0040 #10, isolation test). The one group read left is `candidate_approvers` routing a group step (see Group steps); the isolation test lists it as a temporary exception until Q-8 and Q-10 are answered.
 - **RQ-3, court-action routing.** This overrides spec 0029 #10.2 on two points. 0029 is left unchanged, and this section is the one to follow:
@@ -970,6 +979,11 @@ lands with this section (0040 #8).
    Remove it (recommended: 0029 #3.3, a feature no PRD asks for is removed),
    leaving no open type, or keep it and name the profiles that may raise it
    and the action that approves it?
+
+   **Answered: removed** (§6). No type is open. The Access section's changes
+   still describe it as the one open type (Group steps, RQ-3, RQ-4, RQ-7) and
+   keep the `BAR_ID_APPROVER` group for local stacks and Kerala; they are
+   revised before they land.
 9. Which establishment a registration belongs to once a deployment has more
    than one (0029 P-3). This spec uses the establishment the scrutiny
    `ROUTING` rule names, the deployment's single establishment (`RLE-00`).

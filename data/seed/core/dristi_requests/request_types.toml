@@ -1,27 +1,11 @@
-# Request types: lawyer bar details update, and the advocate and clerk
-# registration checks. Each has one approval step (approval_steps.toml).
+# Request types: the advocate and clerk registration checks. Each has one
+# approval step (approval_steps.toml).
 # CLERK_REGISTRATION needs no document: only some clerks are asked for a bar ID.
 # api_submittable: whether users raise the type through POST /dristi-requests/
 # (spec 0010 Access, RQ-4). The registrations are raised by apps.users only.
 
 [seed]
 model = "dristi_requests.RequestType"
-
-[[rows]]
-code = "LAWYER_BAR_UPDATE"
-name = "Lawyer bar details update"
-description = "Update a lawyer's name and bar registration number."
-min_documents = 1
-api_submittable = true
-is_active = true
-
-[rows.schema]
-type = "object"
-required = ["name", "bar_number"]
-
-[rows.schema.properties]
-name = { type = "string", minLength = 1 }
-bar_number = { type = "string", minLength = 1 }
 
 [[rows]]
 code = "ADVOCATE_REGISTRATION"

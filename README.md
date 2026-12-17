@@ -46,18 +46,8 @@ A Django-based API project template using:
    Advocate and clerk registrations are approved by court staff allowed
    `requests.approve_registration` at the court establishment: give that action (and
    `requests.reject_registration`) to a role, and the role to an employee account, in
-   admin (see `data/seed/README.md`, *Registration approvers*).
-
-   To let bar-ID update requests be approved, create the superuser with
-   mobile number `+919999999999` and add it to the `BAR_ID_APPROVER` group:
-   ```bash
-   docker compose --env-file .env -f docker/docker-compose.yml exec web python manage.py seed /data/seed/local/
-   ```
-   Then sign in as the superuser and accept the current terms
-   (`POST /api/v1/users/me/terms/` with `{"terms_accepted": true}`):
-   approvers pass the same API gates as everyone, and `createsuperuser`
-   records no terms, so its approval queue is refused (`E01007`) until it does.
-   A requester is never their own approver, so register with a different mobile number.
+   admin (see `data/seed/README.md`, *Registration approvers*). A requester is
+   never their own approver, so register with a different account.
 
 4. **Access the application:**
 

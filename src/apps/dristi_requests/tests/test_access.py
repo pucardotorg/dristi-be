@@ -170,8 +170,8 @@ def test_any_user_reads_the_request_types(auth_client, make_user, holder, role):
     listed = client.get(reverse("request-type-list"))
     assert listed.status_code == 200
     rows = {row["code"]: row for row in listed.json()["results"]}
-    assert rows["LAWYER_BAR_UPDATE"]["api_submittable"] is True
     assert rows["ADVOCATE_REGISTRATION"]["api_submittable"] is False
+    assert rows["CLERK_REGISTRATION"]["api_submittable"] is False
 
     inactive = RequestType.objects.create(code="RETIRED", name="Retired", is_active=False)
     response = client.get(reverse("request-type-detail", args=[inactive.pk]))
