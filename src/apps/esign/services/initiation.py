@@ -6,6 +6,7 @@ once the row exists, a failure is recorded on it as ``FAILURE`` and the prepared
 document is kept for a retry.
 """
 
+import math
 import re
 from dataclasses import dataclass
 
@@ -36,6 +37,7 @@ from ..exceptions import (
     ESignMethodNotEnabled,
     ESignNotAPDF,
     ESignRequestBuildFailed,
+    ESignSuperseded,
 )
 from ..log import log_event
 from ..models import ESignTransaction
@@ -92,7 +94,13 @@ def initiate_esign(
     sign_placeholder: dict | None = None,
     signing_method: str = "",
 ) -> InitiationResult:
-    """Start a signing transaction for ``file_id`` and return the ESP form."""
+    """Start a signing transaction for ``file_id`` and return the ESP form.
+
+    A signer who abandoned their own ``PENDING`` attempt (closed the ESP window)
+    may start again at once: that attempt is failed as ``ESIGN_SUPERSEDED`` when
+    the new one is created, so a late callback for it is refused. Anyone else's
+    live attempt, and any ``SIGNING`` one, still blocks (``reject_if_in_progress``).
+    """
 
     if not conf.is_enabled():
         raise ESignDisabled()
@@ -108,7 +116,9 @@ def initiate_esign(
         file_id=file_id,
     )
 
-    reject_if_in_progress(file_id=file_id, entity_type=entity_type, entity_id=entity_id)
+    abandoned = reject_if_in_progress(
+        file_id=file_id, entity_type=entity_type, entity_id=entity_id, user=user
+    )
 
     prepared = prepare_document(file_id=file_id, sign_placeholder=placeholder)
     placeholder_file_id = store_placeholder(
@@ -120,23 +130,35 @@ def initiate_esign(
         organization_id=organization_id,
     )
 
-    transaction = ESignTransaction.objects.create(
-        organization_id=organization_id,
-        module=module,
-        entity_type=entity_type,
-        entity_id=entity_id,
-        signer=user if _is_persisted_user(user) else None,
-        provider=provider.name,
-        source_file_id=str(file_id),
-        placeholder_file_id=placeholder_file_id,
-        sign_placeholder=placeholder,
-        document_hash=prepared.document_hash,
-        signature_field_name=prepared.field_name,
-        status=ESignStatus.PENDING.value,
-        expires_at=timezone.now() + conf.transaction_ttl(),
-        created_by=user if _is_persisted_user(user) else None,
-        updated_by=user if _is_persisted_user(user) else None,
-    )
+    # The abandoned attempt is replaced only now, once the new document is
+    # ready: a preparation or storage failure above leaves it untouched, and
+    # failing it and creating its successor commit together.
+    with db_transaction.atomic():
+        superseded = _supersede(abandoned, user)
+        transaction = ESignTransaction.objects.create(
+            organization_id=organization_id,
+            module=module,
+            entity_type=entity_type,
+            entity_id=entity_id,
+            signer=user if _is_persisted_user(user) else None,
+            provider=provider.name,
+            source_file_id=str(file_id),
+            placeholder_file_id=placeholder_file_id,
+            sign_placeholder=placeholder,
+            document_hash=prepared.document_hash,
+            signature_field_name=prepared.field_name,
+            status=ESignStatus.PENDING.value,
+            expires_at=timezone.now() + conf.transaction_ttl(),
+            created_by=user if _is_persisted_user(user) else None,
+            updated_by=user if _is_persisted_user(user) else None,
+        )
+    for old in superseded:
+        log_event(
+            EVENT_ESIGN_FAILED,
+            old,
+            failure_code=old.failure_code,
+            superseded_by=str(transaction.pk),
+        )
 
     initiation = build_provider_request(transaction, provider=provider)
 
@@ -150,7 +172,9 @@ def initiate_esign(
     return InitiationResult(transaction=transaction, initiation=initiation)
 
 
-def reject_if_in_progress(*, file_id: str, entity_type: str, entity_id: str) -> None:
+def reject_if_in_progress(
+    *, file_id: str, entity_type: str, entity_id: str, user=None
+) -> list[str]:
     """Refuse a fresh initiation while the document is already being signed.
 
     Checked before any PDF work so a duplicate call stores nothing. A retry of
@@ -159,19 +183,75 @@ def reject_if_in_progress(*, file_id: str, entity_type: str, entity_id: str) -> 
     a live one. It is an application-level check, so the narrow window between
     two simultaneous initiations is not closed here — the common case it targets
     is a client calling ``_esign`` repeatedly.
+
+    With ``user`` (initiation only), live attempts that are all ``PENDING`` and
+    all that user's own do not block once the newest is older than
+    ``ESIGN_RESTART_COOLDOWN_SECONDS``: their ids are returned, for initiation
+    to supersede once the new attempt is ready. Inside the cooldown the restart
+    is refused, saying how long is left. A ``SIGNING`` attempt (the ESP has
+    answered), or anyone else's, still raises. Without ``user`` (``_retry``),
+    every live attempt blocks and the list is always empty.
     """
 
-    if (
+    live = list(
         ESignTransaction.objects.filter(
             source_file_id=str(file_id),
             entity_type=entity_type,
             entity_id=entity_id,
             status__in=ACTIVE_STATUSES,
-        )
-        .only("id")
-        .exists()
-    ):
+        ).values_list("pk", "status", "signer_id", "created_at")
+    )
+    if not live:
+        return []
+    own = _is_persisted_user(user) and all(
+        status == ESignStatus.PENDING.value and signer_id == user.pk
+        for _, status, signer_id, _ in live
+    )
+    if not own:
         raise ESignAlreadyInProgress()
+    wait = restart_wait(max(created_at for *_, created_at in live))
+    if wait:
+        raise ESignAlreadyInProgress(
+            f"A signing request for this document is already in progress. "
+            f"You can start again in {wait} seconds."
+        )
+    return [pk for pk, *_ in live]
+
+
+def restart_wait(started_at, now=None) -> int:
+    """Whole seconds left before a signer may restart an attempt started at ``started_at``.
+
+    0 once ``ESIGN_RESTART_COOLDOWN_SECONDS`` has passed (or is 0).
+    """
+
+    now = now or timezone.now()
+    remaining = (started_at + conf.restart_cooldown() - now).total_seconds()
+    return max(0, math.ceil(remaining))
+
+
+def _supersede(pks: list[str], user) -> list[ESignTransaction]:
+    """Fail ``user``'s own abandoned ``PENDING`` attempts, under row locks.
+
+    Each row is checked again once locked: if its callback has meanwhile moved
+    it to ``SIGNING``, or it is no longer this user's, the restart is refused
+    rather than throwing away a signature in flight. A row that has meanwhile
+    become terminal needs nothing. Must run inside a transaction.
+    """
+
+    superseded = []
+    if not pks:
+        return superseded
+    for row in ESignTransaction.objects.select_for_update().filter(pk__in=pks).order_by("pk"):
+        if row.status != ESignStatus.PENDING.value:
+            if row.status == ESignStatus.SIGNING.value:
+                raise ESignAlreadyInProgress()
+            continue
+        if row.signer_id != user.pk:
+            raise ESignAlreadyInProgress()
+        error = ESignSuperseded()
+        row.mark_failed(error.code, error.message)
+        superseded.append(row)
+    return superseded
 
 
 def prepare_document(*, file_id: str, sign_placeholder: dict) -> PreparedDocument:

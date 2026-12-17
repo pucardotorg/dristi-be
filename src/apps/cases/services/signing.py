@@ -19,7 +19,8 @@ from dataclasses import dataclass
 
 from django.db.models import OuterRef, Q, Subquery
 
-from apps.esign.constants import ACTIVE_STATUSES, EntityType
+from apps.esign.constants import ACTIVE_STATUSES, EntityType, ESignStatus
+from apps.esign.exceptions import ESignAlreadyInProgress
 from apps.esign.models import ESignTransaction
 
 from ..models import (
@@ -41,6 +42,14 @@ def can_sign_case_filing(*, user, entity_type, entity_id, organization_id=None, 
     signing package's current file, ``user`` is a signer of the case
     (``SIGNING_ROLES``) who has not signed yet, and no other e-sign of the
     case is in progress.
+
+    Anyone who is not such a signer gets ``False`` (``403 E03005``) whatever
+    is in progress, so they learn nothing about another signature. A signer
+    who may sign but must wait for another signer's live attempt, or for one
+    already ``SIGNING`` (the ESP has answered), gets ``ESignAlreadyInProgress``
+    (``409 E03011``) instead. Their own ``PENDING`` attempt is not "another"
+    e-sign: having closed the ESP window, they may start again, and
+    ``apps.esign`` supersedes it (after ``ESIGN_RESTART_COOLDOWN_SECONDS``).
     """
     package = (
         ComplaintSigningPackage.objects.filter(
@@ -61,11 +70,18 @@ def can_sign_case_filing(*, user, entity_type, entity_id, organization_id=None, 
     )
     if not unsigned.filter(signer_q(user)).exists():
         return False
-    return not ESignTransaction.objects.filter(
-        status__in=ACTIVE_STATUSES,
-        entity_type=EntityType.CASE_FILING.value,
-        entity_id=str(package.case_id),
-    ).exists()
+    # Only now, for someone who may sign this copy: one signer at a time.
+    if (
+        ESignTransaction.objects.filter(
+            status__in=ACTIVE_STATUSES,
+            entity_type=EntityType.CASE_FILING.value,
+            entity_id=str(package.case_id),
+        )
+        .exclude(status=ESignStatus.PENDING.value, signer_id=getattr(user, "pk", None))
+        .exists()
+    ):
+        raise ESignAlreadyInProgress()
+    return True
 
 
 def signer_q(user):

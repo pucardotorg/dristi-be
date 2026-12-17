@@ -1,15 +1,20 @@
 """Initiation service tests (spec 0015 #2, #9, #14)."""
 
+from datetime import timedelta
 from unittest.mock import patch
 
 from django.test import SimpleTestCase, override_settings
+from django.utils import timezone
 
 from apps.esign import permissions
+from apps.esign.checks import check_esign_settings
 from apps.esign.constants import (
+    ACTIVE_STATUSES,
     ESIGN_FILE_STORAGE_REJECTED,
     ESIGN_FILE_STORAGE_UNAVAILABLE,
     ESIGN_PDF_PREPARATION_FAILED,
     ESIGN_REQUEST_BUILD_FAILED,
+    ESIGN_SUPERSEDED,
     ESignStatus,
 )
 from apps.esign.exceptions import (
@@ -20,15 +25,17 @@ from apps.esign.exceptions import (
     ESignInvalidPlaceholder,
     ESignNotAPDF,
     ESignNotPermitted,
+    ESignNotProcessable,
     ESignPDFError,
     ESignRequestBuildFailed,
     ESignSourceNotFound,
 )
 from apps.esign.models import ESignTransaction
 from apps.esign.providers.base import ESignInitiation
-from apps.esign.services import initiate_esign
+from apps.esign.services import initiate_esign, process_callback, retry_transaction
+from apps.esign.services.initiation import restart_wait
 
-from .base import PLACEHOLDER, SOURCE_PDF, ESignTestCase
+from .base import PLACEHOLDER, SOURCE_PDF, ESignTestCase, registered_user
 from .fakes import PREPARED_MARKER
 
 
@@ -291,8 +298,11 @@ class InProgressGuardTests(ESignTestCase):
         return initiate_esign(**kwargs)
 
     def test_second_initiation_while_pending_is_refused(self):
-        """A live PENDING attempt blocks a new one, and nothing is stored."""
-        self.initiate_service()
+        """Another signer's live PENDING attempt blocks a new one, and nothing is stored.
+
+        The signer's own PENDING attempt does not block: see RestartOwnAttemptTests.
+        """
+        self.initiate_service(user=registered_user("+919812345678"))
         uploads_before = len(self.files.uploads)
 
         with self.assertRaises(ESignAlreadyInProgress):
@@ -338,6 +348,205 @@ class InProgressGuardTests(ESignTestCase):
 
         result = self.initiate_service(entity_type="JUDGEMENT", entity_id="different")
         self.assertEqual(result.transaction.entity_type, "JUDGEMENT")
+
+
+@override_settings(ESIGN_RESTART_COOLDOWN_SECONDS=0)
+class RestartOwnAttemptTests(ESignTestCase):
+    """A signer who abandoned their own PENDING attempt may start again.
+
+    The earlier attempt is failed as ``ESIGN_SUPERSEDED`` so a late callback for
+    it is refused. Anyone else, and any SIGNING attempt, still blocks. The
+    cooldown is off here; ``RestartCooldownTests`` covers it.
+    """
+
+    initiate_service = InProgressGuardTests.initiate_service
+
+    def live(self):
+        return ESignTransaction.objects.filter(status__in=ACTIVE_STATUSES)
+
+    def test_the_signers_own_pending_attempt_is_superseded(self):
+        first = self.initiate_service().transaction
+
+        second = self.initiate_service().transaction
+
+        first.refresh_from_db()
+        self.assertEqual(first.status, ESignStatus.FAILURE.value)
+        self.assertEqual(first.failure_code, ESIGN_SUPERSEDED)
+        self.assertEqual(second.status, ESignStatus.PENDING.value)
+        self.assertEqual(list(self.live()), [second])
+        # A fresh attempt, not a retry: it neither links to nor counts against the old one.
+        self.assertIsNone(second.retry_of)
+        self.assertEqual(second.attempt_count, 1)
+
+    def test_it_can_restart_again_and_again(self):
+        attempts = [self.initiate_service().transaction for _ in range(3)]
+
+        self.assertEqual(list(self.live()), [attempts[-1]])
+        for old in attempts[:-1]:
+            old.refresh_from_db()
+            self.assertEqual(old.failure_code, ESIGN_SUPERSEDED)
+
+    def test_another_signers_pending_attempt_still_blocks(self):
+        other = self.create_transaction(signer=registered_user("+919812345678"))
+        uploads_before = len(self.files.uploads)
+
+        with self.assertRaises(ESignAlreadyInProgress):
+            self.initiate_service()
+
+        other.refresh_from_db()
+        self.assertEqual(other.status, ESignStatus.PENDING.value)
+        self.assertEqual(len(self.files.uploads), uploads_before)
+
+    def test_the_signers_own_signing_attempt_still_blocks(self):
+        """Once the ESP has answered, the signature in flight is never thrown away."""
+        own = self.create_transaction()
+        own.mark_signing()
+
+        with self.assertRaises(ESignAlreadyInProgress):
+            self.initiate_service()
+
+        own.refresh_from_db()
+        self.assertEqual(own.status, ESignStatus.SIGNING.value)
+
+    def test_an_attempt_with_no_signer_still_blocks(self):
+        orphan = self.create_transaction(signer=None)
+
+        with self.assertRaises(ESignAlreadyInProgress):
+            self.initiate_service()
+
+        orphan.refresh_from_db()
+        self.assertEqual(orphan.status, ESignStatus.PENDING.value)
+
+    def test_a_failed_restart_leaves_the_earlier_attempt_live(self):
+        """Superseding waits for the new document, so a PDF failure costs nothing."""
+        first = self.initiate_service().transaction
+        self.pdf.fail_prepare = ESignPDFError()
+
+        with self.assertRaises(ESignPDFError):
+            self.initiate_service()
+
+        first.refresh_from_db()
+        self.assertEqual(first.status, ESignStatus.PENDING.value)
+        self.assertEqual(list(self.live()), [first])
+
+    def test_it_turns_signing_between_the_check_and_the_lock(self):
+        """The callback won the race: the restart is refused and the signature kept."""
+        first = self.initiate_service().transaction
+        real_prepare = self.pdf.prepare_for_signing
+
+        def answer_meanwhile(*args, **kwargs):
+            ESignTransaction.objects.filter(pk=first.pk).update(status=ESignStatus.SIGNING.value)
+            return real_prepare(*args, **kwargs)
+
+        with (
+            patch.object(self.pdf, "prepare_for_signing", side_effect=answer_meanwhile),
+            self.assertRaises(ESignAlreadyInProgress),
+        ):
+            self.initiate_service()
+
+        first.refresh_from_db()
+        self.assertEqual(first.status, ESignStatus.SIGNING.value)
+        self.assertEqual(ESignTransaction.objects.count(), 1)
+
+    def test_a_late_callback_for_the_superseded_attempt_is_refused(self):
+        first = self.initiate_service().transaction
+        second = self.initiate_service().transaction
+
+        with self.assertRaises(ESignNotProcessable):
+            process_callback(self.callback_payload(first))
+
+        first.refresh_from_db()
+        self.assertEqual(first.signed_file_id, "")
+        # The new attempt is unaffected and completes as normal.
+        outcome = process_callback(self.callback_payload(second))
+        self.assertEqual(outcome.status, ESignStatus.SUCCESS.value)
+
+    def test_a_retry_never_supersedes(self):
+        """``_retry`` keeps its own rule: refused while any attempt is live."""
+        dead = self.create_transaction(status=ESignStatus.EXPIRED.value)
+        self.initiate_service()
+
+        with self.assertRaises(ESignAlreadyInProgress):
+            retry_transaction(dead, user=self.user)
+
+    def test_another_document_of_the_signer_is_left_alone(self):
+        other_file = self.files.add(SOURCE_PDF)
+        elsewhere = self.initiate_service(file_id=other_file).transaction
+
+        self.initiate_service()
+
+        elsewhere.refresh_from_db()
+        self.assertEqual(elsewhere.status, ESignStatus.PENDING.value)
+
+
+@override_settings(ESIGN_RESTART_COOLDOWN_SECONDS=30)
+class RestartCooldownTests(ESignTestCase):
+    """A signer restarts their own attempt only once it is ESIGN_RESTART_COOLDOWN_SECONDS old."""
+
+    initiate_service = InProgressGuardTests.initiate_service
+
+    def age(self, transaction, seconds):
+        """Make ``transaction`` look ``seconds`` old."""
+        ESignTransaction.objects.filter(pk=transaction.pk).update(
+            created_at=timezone.now() - timedelta(seconds=seconds)
+        )
+
+    def test_inside_the_cooldown_the_restart_is_refused_with_the_wait(self):
+        first = self.initiate_service().transaction
+        self.age(first, 10)
+        uploads_before = len(self.files.uploads)
+
+        with self.assertRaises(ESignAlreadyInProgress) as caught:
+            self.initiate_service()
+
+        self.assertIn("You can start again in 20 seconds", caught.exception.message)
+        first.refresh_from_db()
+        self.assertEqual(first.status, ESignStatus.PENDING.value)
+        # Refused before any PDF work, like any other in-progress refusal.
+        self.assertEqual(len(self.files.uploads), uploads_before)
+
+    def test_once_the_cooldown_has_passed_the_restart_is_allowed(self):
+        first = self.initiate_service().transaction
+        self.age(first, 30)
+
+        second = self.initiate_service().transaction
+
+        first.refresh_from_db()
+        self.assertEqual(first.failure_code, ESIGN_SUPERSEDED)
+        self.assertEqual(second.status, ESignStatus.PENDING.value)
+
+    def test_the_cooldown_counts_from_the_latest_restart(self):
+        first = self.initiate_service().transaction
+        self.age(first, 60)
+        self.initiate_service()
+
+        with self.assertRaises(ESignAlreadyInProgress):
+            self.initiate_service()
+
+    def test_the_wait_is_rounded_up_to_a_whole_second(self):
+        now = timezone.now()
+        with override_settings(ESIGN_RESTART_COOLDOWN_SECONDS=30):
+            self.assertEqual(restart_wait(now - timedelta(seconds=29.2), now=now), 1)
+            self.assertEqual(restart_wait(now - timedelta(seconds=30), now=now), 0)
+            self.assertEqual(restart_wait(now - timedelta(seconds=45), now=now), 0)
+        with override_settings(ESIGN_RESTART_COOLDOWN_SECONDS=0):
+            self.assertEqual(restart_wait(now, now=now), 0)
+
+    def test_another_signer_gets_the_plain_message_with_no_wait(self):
+        """The cooldown is the owner's: someone else waits for the attempt to finish."""
+        first = self.initiate_service(user=registered_user("+919812345678")).transaction
+        self.age(first, 60)
+
+        with self.assertRaises(ESignAlreadyInProgress) as caught:
+            self.initiate_service()
+
+        self.assertEqual(caught.exception.message, ESignAlreadyInProgress.default_message)
+
+    def test_the_setting_must_be_a_non_negative_integer(self):
+        for value, valid in ((0, True), (30, True), (-1, False), (True, False), ("30", False)):
+            with self.subTest(value=value), override_settings(ESIGN_RESTART_COOLDOWN_SECONDS=value):
+                ids = {message.id for message in check_esign_settings(None)}
+                self.assertEqual("esign.E001.ESIGN_RESTART_COOLDOWN_SECONDS" not in ids, valid, ids)
 
 
 class CachingExclusionTests(ESignTestCase):
