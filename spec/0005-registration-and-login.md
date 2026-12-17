@@ -655,8 +655,9 @@ are not.
 | `ADVOCATE` | `ADVOCATE_REGISTRATION` | `bar_registration_id` | required |
 | `CLERK` | `CLERK_REGISTRATION` | `clerk_registration_number` | required |
 
-Both request types are seeded by a users migration with one approval step,
-routed to the `BAR_ID_APPROVER` group. The request's `data` is the profile
+Both request types are seeded (`data/seed/core/dristi_requests/`) with one
+approval step, decided by the court action `requests.approve_registration`
+(0010, spec 0029 #10.2). The request's `data` is the profile
 `name` and the number verified.
 
 `approval_status` moves as follows:

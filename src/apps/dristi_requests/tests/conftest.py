@@ -130,15 +130,32 @@ def two_step_type(db):
 
 
 @pytest.fixture
-def lawyer_bar_type(db):
-    """The seeded LAWYER_BAR_UPDATE request type."""
-    return RequestType.objects.get(code="LAWYER_BAR_UPDATE")
+def document_type(db):
+    """A request type needing one document, routed to the DOCUMENT_APPROVER group."""
+    request_type = RequestType.objects.create(
+        code="DOCUMENTED",
+        name="Documented request",
+        description="Update a name and bar number, with proof attached.",
+        schema={
+            "type": "object",
+            "required": ["name", "bar_number"],
+            "properties": {
+                "name": {"type": "string", "minLength": 1},
+                "bar_number": {"type": "string", "minLength": 1},
+            },
+        },
+        min_documents=1,
+    )
+    ApprovalStep.objects.create(
+        request_type=request_type, order=0, approver_role="DOCUMENT_APPROVER"
+    )
+    return request_type
 
 
 @pytest.fixture
-def bar_approver(make_user):
-    """An approver in the seeded bar ID approver group."""
-    return make_user("bar@example.com", groups=["BAR_ID_APPROVER"])
+def document_approver(make_user):
+    """An approver in the DOCUMENT_APPROVER group."""
+    return make_user("documents@example.com", groups=["DOCUMENT_APPROVER"])
 
 
 @pytest.fixture

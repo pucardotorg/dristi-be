@@ -11,14 +11,11 @@ side effect to its own models::
     from apps.dristi_requests.hooks import register_hook
 
 
-    @register_hook("LAWYER_BAR_UPDATE")
-    def apply_bar_update(request):
-        profile = request.requester.profile
-        profile.bar_number = request.data["bar_number"]
-        profile.bar_id_status = profile.BarIdStatus.VERIFIED
-        # Persist the file_id (spec 0014), not the RequestDocument row.
-        profile.bar_certificate_file_id = request.documents.first().file_id
-        profile.save()
+    @register_hook("ADVOCATE_REGISTRATION")
+    def accept_registration(request):
+        profile = request.requester.advocate_profile
+        profile.approval_status = ApprovalStatus.ACCEPTED
+        profile.save(update_fields=["approval_status", "updated_at"])
 
 Register hooks at import time and import the module from the owning app's
 ``AppConfig.ready()`` so registration happens exactly once::

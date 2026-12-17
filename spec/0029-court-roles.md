@@ -742,7 +742,7 @@ approver there receives every registration. So:
 * `REG-23a` gives the task to **every** approver, so the approval names no approver. `RequestApproval` records `court_action` and `establishment_id`; the approvals queue lists it to everyone allowed either action there, and whoever decides is saved as `approver`. Routing still fails with `E02003` when no one holds the actions.
 * Approving and rejecting are checked separately with `selectors.can`, refusing with the module's own `403 E02009`. Which role holds the actions is data: each state's `court_role_actions.toml` gives them to the title `PRDs/court-roles.md` §3 names (`SCRUTINY_OFFICER` in Gujarat, `AHLMAD` in Punjab & Haryana; Kerala names none yet); a court may give them to any role.
 * `ApprovalStep.court_action` takes only an action `apps/dristi_requests/court_actions.py` lists in `DECISION_ACTIONS`, which pairs each with its reject action.
-* `LAWYER_BAR_UPDATE` keeps the `BAR_ID_APPROVER` group: a bar-ID update is not a registration (#11 step 5 named it; left for its own change).
+* `LAWYER_BAR_UPDATE` kept the `BAR_ID_APPROVER` group: a bar-ID update is not a registration (#11 step 5 named it). Both have since been removed (0010 Q-8).
 
 #### 10.3 `apps.cases`
 
