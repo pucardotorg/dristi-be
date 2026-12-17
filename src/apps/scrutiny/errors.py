@@ -23,10 +23,6 @@ GENERATED_DOCUMENT_NOT_FLAGGABLE = define(
 COMPUTED_FIELD_NOT_FLAGGABLE = define(
     "E09024", "This date is worked out from the filing; flag the date it comes from instead."
 )
-# Shown, but the filer cannot yet correct it on its own (``ports.READ_ONLY_FIELDS``).
-FIELD_NOT_FLAGGABLE = define(
-    "E09025", "This field cannot be flagged on its own; flag its section or document instead."
-)
 OATH_NOT_REQUIRED = define("E09016", "This state does not require an oath.")
 # Raise again takes a raised or answered flag of the previous round, sent back
 # at Scrutiny (#4.5).

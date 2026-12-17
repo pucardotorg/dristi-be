@@ -368,10 +368,6 @@ DATE_CHAIN = {
 # The filer cannot correct one, so it is marked only through the chain, by
 # flagging the date it comes from (#3.3).
 COMPUTED_FIELDS = ("JUR-9", "JUR-10", "JUR-11")
-# Shown to the officer but not yet flaggable on their own: the filer cannot
-# correct them one at a time until the case type maps them in
-# ``correction_fields``. Flag their section or document instead.
-READ_ONLY_FIELDS = ("CHQ-3", "CHQ-5", "CHQ-6", "CHQ-7", "CHQ-7a", "CHQ-10")
 # A PRD field id may carry a letter (``LIT-18a``), then the record index.
 _REF = re.compile(r"^(?P<id>[A-Z]{3}-\d+[a-z]?)(?:\[(?P<index>\d+)\])?$")
 # A complaint is filed within a month of the cause of action (S.142(1)(b)).
@@ -387,16 +383,10 @@ def split_ref(ref):
     return match.group("id"), None if index is None else int(index)
 
 
-def computed(ref):
-    """Whether field ``ref`` is a computed date, marked only through the date chain."""
-    parts = split_ref(ref)
-    return parts is not None and parts[0] in COMPUTED_FIELDS
-
-
 def flaggable(ref):
-    """Whether the officer may flag field ``ref`` directly: not computed, not read-only."""
+    """Whether the officer may flag field ``ref`` directly: not a computed date."""
     parts = split_ref(ref)
-    return parts is not None and parts[0] not in (*COMPUTED_FIELDS, *READ_ONLY_FIELDS)
+    return parts is not None and parts[0] not in COMPUTED_FIELDS
 
 
 def detail(case):

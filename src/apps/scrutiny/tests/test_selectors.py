@@ -246,14 +246,14 @@ def test_detail_shows_every_cheque_value_in_the_forms_order(case, officer):
     assert shown == [
         ("CHQ-1[0]", "Date on cheque", "2026-05-01", on_cheque, True),
         ("CHQ-2[0]", "Amount", 5205000, on_cheque, True),
-        ("CHQ-3[0]", "Cheque number", "123456", on_cheque, False),
-        ("CHQ-5[0]", "IFSC code", "SBIN0001234", on_cheque, False),
-        ("CHQ-6[0]", "Bank name", "SBI", on_cheque, False),
-        ("CHQ-7[0]", "Bank branch", "Kochi", on_cheque, False),
-        ("CHQ-7a[0]", "Bank account number", "30012345678", on_cheque, False),
+        ("CHQ-3[0]", "Cheque number", "123456", on_cheque, True),
+        ("CHQ-5[0]", "IFSC code", "SBIN0001234", on_cheque, True),
+        ("CHQ-6[0]", "Bank name", "SBI", on_cheque, True),
+        ("CHQ-7[0]", "Bank branch", "Kochi", on_cheque, True),
+        ("CHQ-7a[0]", "Bank account number", "30012345678", on_cheque, True),
         ("CHQ-8[0]", "Date of presentation", "2026-05-02", on_memo, True),
         ("CHQ-9[0]", "Date of return", "2026-05-05", on_memo, True),
-        ("CHQ-10[0]", "Return reason", "FUNDS_INSUFFICIENT", on_memo, False),
+        ("CHQ-10[0]", "Return reason", "FUNDS_INSUFFICIENT", on_memo, True),
     ]
 
 

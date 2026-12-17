@@ -215,10 +215,15 @@ class TestMarkedScope:
         assert change_cheque(client, filing, cheque_number="111111").status_code == 200
         assert add_cheque(client, filing["case"]).status_code == 201
         assert [(kwargs["field_ref"], kwargs["section"]) for _, kwargs in sent] == [
-            (None, "CHQ"),
-            # The new cheque's own values, then the cheque as an item.
+            ("CHQ-3[0]", "CHQ"),
+            # The new cheque's own values in key order, then the cheque as an item.
             ("CHQ-2[1]", "CHQ"),
+            ("CHQ-7a[1]", "CHQ"),
+            ("CHQ-7[1]", "CHQ"),
+            ("CHQ-6[1]", "CHQ"),
             ("CHQ-1[1]", "CHQ"),
+            ("CHQ-3[1]", "CHQ"),
+            ("CHQ-5[1]", "CHQ"),
             (None, "CHQ"),
         ]
 
@@ -233,7 +238,12 @@ class TestMarkedScope:
         )
 
         assert response.status_code == 201
-        assert [kwargs["field_ref"] for _, kwargs in sent] == ["CHQ-8[0]", "CHQ-9[0]", None]
+        assert [kwargs["field_ref"] for _, kwargs in sent] == [
+            "CHQ-8[0]",
+            "CHQ-9[0]",
+            "CHQ-10[0]",
+            None,
+        ]
         response = client.post(
             evidence_list,
             {"evidence_type": "LEGAL_DEMAND_NOTICE", "evidence_info": DEMAND_NOTICE_INFO},

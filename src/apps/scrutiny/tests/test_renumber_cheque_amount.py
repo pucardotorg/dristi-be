@@ -3,7 +3,7 @@
 from io import StringIO
 
 import pytest
-from django.core.management import CommandError, call_command
+from django.core.management import call_command
 
 from apps.cases.services.correction import SCOPE_KEY
 from apps.scrutiny import ports
@@ -20,7 +20,9 @@ def flagged_before_the_renumber(case, officer):
     """Send the amount back as it was stored before the renumber: ``CHQ-3[0]``."""
     flag = draft_field(case, officer, "CHQ-2[0]", note="Amount differs.")[0]
     rounds.send_back(case.pk, officer)
-    ScrutinyFlag.objects.filter(pk=flag.pk).update(target_ref="CHQ-3[0]")
+    ScrutinyFlag.objects.filter(pk=flag.pk).update(
+        target_ref="CHQ-3[0]", target_label="Cheque amount"
+    )
     row = ports.detail(case)
     scope = row.additional_details[SCOPE_KEY]
     scope["fields"] = ["CHQ-3[0]", "LDN-2[0]"]
@@ -66,7 +68,9 @@ def test_dry_run_saves_nothing(case, officer):
     assert (flag.target_ref, scope_of(case)["fields"]) == ("CHQ-3[0]", ["CHQ-3[0]", "LDN-2[0]"])
 
 
-def test_refuses_once_the_cheque_number_can_be_flagged(monkeypatch):
-    monkeypatch.setattr(ports, "READ_ONLY_FIELDS", ())
-    with pytest.raises(CommandError):
-        run()
+def test_leaves_a_cheque_number_flag_alone(case, officer):
+    flag = draft_field(case, officer, "CHQ-3[0]", note="Number differs.")[0]
+    rounds.send_back(case.pk, officer)
+    assert "Rewrote 0 flag(s) and 0 correction scope(s)" in run()
+    flag.refresh_from_db()
+    assert (flag.target_ref, scope_of(case)["fields"]) == ("CHQ-3[0]", ["CHQ-3[0]"])

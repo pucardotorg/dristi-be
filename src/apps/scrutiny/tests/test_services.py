@@ -114,12 +114,47 @@ def test_computed_date_is_marked_through_the_chain_only(case, officer, ref):
     assert (code(excinfo), field(excinfo)) == ("E09024", "target_ref")
 
 
-@pytest.mark.parametrize("ref", ["CHQ-3[0]", "CHQ-10[0]"])
-def test_read_only_field_cannot_be_flagged_on_its_own(case, officer, ref):
+def correct_evidence(case, filer, evidence_type, **values):
+    """Change the first record's ``evidence_type`` item as the filer would, through apps.cases."""
+    item = CaseEvidence.objects.active().get(case=case, evidence_type=evidence_type, ordinal=1)
+    case_services.update_evidence(item, filer, evidence_info={**item.evidence_info, **values})
+
+
+@pytest.mark.parametrize(
+    ("ref", "evidence_type", "key", "value"),
+    [
+        ("CHQ-3[0]", EvidenceType.CHEQUE, "cheque_number", "654321"),
+        ("CHQ-10[0]", EvidenceType.RETURN_MEMO, "return_reason", "ACCOUNT_CLOSED"),
+    ],
+)
+def test_cheque_value_is_flagged_and_corrected_on_its_own(
+    case, officer, filer, ref, evidence_type, key, value
+):
+    flag = draft_field(case, officer, ref, note="Does not match the document.")[0]
+    rounds.send_back(case.pk, officer)
+    correct_evidence(case, filer, evidence_type, **{key: value})
+    response = ScrutinyFlagResponse.objects.get(flag=flag)
+    assert (response.kind, response.value_after, response.flag.status) == (
+        ResponseKind.CORRECTED,
+        value,
+        FlagStatus.RESPONDED,
+    )
+
+
+def test_flagged_ifsc_opens_the_bank_name_and_branch_it_fills(case, officer, filer):
+    draft_field(case, officer, "CHQ-5[0]", note="Wrong branch.")
+    rounds.send_back(case.pk, officer)
+    correct_evidence(
+        case,
+        filer,
+        EvidenceType.CHEQUE,
+        ifsc_code="CNRB0001234",
+        bank_name="Canara Bank",
+        bank_branch="Ernakulam",
+    )
     with pytest.raises(BusinessError) as excinfo:
-        draft_field(case, officer, ref)
-    assert (code(excinfo), field(excinfo)) == ("E09025", "target_ref")
-    assert not case.scrutiny_rounds.get().flags.exists()
+        correct_evidence(case, filer, EvidenceType.CHEQUE, bank_account_number="30098765432")
+    assert (code(excinfo), field(excinfo)) == ("E07029", "evidence_info.bank_account_number")
 
 
 @pytest.mark.parametrize(
@@ -307,16 +342,10 @@ def test_a_refused_change_answers_nothing(case, officer, filer):
 
 
 def test_field_catalogue_matches_the_case_type():
-    """Every value scrutiny can flag is one a write in apps.cases maps back to the same ref.
-
-    A read-only field is not mapped yet: the filer could not correct it on its own.
-    """
+    """Every value scrutiny reads is one a write in apps.cases maps back to the same ref."""
     config = get_config(CaseType.CHEQUE_BOUNCE)
     for field_id, (_label, evidence_type, key) in ports._EVIDENCE_FIELDS.items():
-        if field_id in ports.READ_ONLY_FIELDS:
-            assert (evidence_type, key) not in config.correction_fields
-        else:
-            assert config.correction_fields[(evidence_type, key)] == field_id
+        assert config.correction_fields[(evidence_type, key)] == field_id
     for field_id, (_label, key, _shown_when) in ports._JURISDICTION_FIELDS.items():
         assert config.correction_fields[("jurisdiction_limitation", key)] == field_id
     jurisdiction = "jurisdiction_limitation"

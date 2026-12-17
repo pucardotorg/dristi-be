@@ -333,8 +333,8 @@ A cheque filed without its dishonour details (no return memo, or a memo
 missing its presentation date, return date or reason) cannot be checked, so it
 is left out of the input rather than breaking the contract for the whole case.
 Code adds a `DISHONOUR_DETAILS_MISSING` warning for it under `CHQ-8[i]`,
-`CHQ-9[i]` and `CHQ-10[i]`; those fields are shown empty, and the two dates can
-be flagged as missing (the return reason is read-only for now, #7.2).
+`CHQ-9[i]` and `CHQ-10[i]`; those fields are shown empty, and each can be
+flagged as missing.
 
 The checks the national default ships with:
 
@@ -959,7 +959,7 @@ then filing number. Case columns come from one batched
 
 * `sections` follow the filing form — `LIT`, `ADV`, `ACC`, `CHQ`, `LDN`, `JUR`, `PRY`, `WIT`, `AFF` — and a section the case has nothing in is left out (no `ADV` when every complainant is a party-in-person). Values are what the filer entered, as printed in the complaint (`DOC-01`): a contact is the primary one, an address an object (`line1`, `city`, `district`, `state`, `pincode`, `police_station`), an accused's or witness's addresses a list, rich text as stored. Each record is a group: *Complainant 1*, *Advocate 1*, *Accused 2*, *Witness 1*, *Cheque 1*, *Notice 1*; a section without records is one group named after it. A party's name, age and address carry their identity proof as `source_document_id`; an advocate's fields, the vakalatnama.
 * Every value the filer files is shown, under its PRD field id ([`efiling.md`](efiling.md)), in the form's order within its record. A value deliberately left out is listed, with the reason, next to the test that enforces this (`test_every_filed_value_is_shown_to_scrutiny`). `CHQ-4` (bank details same as the previous cheque) is not stored, since the bank is copied onto each cheque, so it is not shown.
-* `flaggable` is false for a computed date (`JUR-9…11`), marked only through the date chain (#3.3), and for a field shown but not yet flaggable on its own: the cheque number, IFSC, bank name, bank branch and account number (`CHQ-3`, `CHQ-5`, `CHQ-6`, `CHQ-7`, `CHQ-7a`) and the return reason (`CHQ-10`). The filer cannot correct those one at a time until the case type maps them in `correction_fields`; until then the officer flags the `CHQ` section or the document (`400 E09025` on a direct flag). Which of them become flaggable is still to be decided (issue #524).
+* `flaggable` is false only for a computed date (`JUR-9…11`), marked only through the date chain (#3.3); every other field can be flagged on its own (`SCR-02`). Each cheque value is mapped in the case type's `correction_fields`, so a flag on it opens just that value for correction; a flag on the IFSC, bank name or branch (`CHQ-5…7`) opens all three, since the IFSC lookup fills in the other two.
 * The four Fields tabs group the sections: *Parties* `LIT`, `ADV`, `ACC`, `WIT`; *Case details* `JUR`, `PRY`; *Evidence* `CHQ`, `LDN`; *Affidavit* `AFF`.
 * `reading` is present only when a reading module has supplied one: `MATCH`, `MISMATCH`, `UNREADABLE`, `NOT_IN_DOCUMENT`. It is advisory and never gates an action.
 * Notes for missing proof (*No postal receipt uploaded*, *No delivery proof uploaded*) come from the plugin, from the filing's own data.
@@ -1132,7 +1132,6 @@ Domain prefix `09` in `apps.api.errors.DOMAINS`, recorded in
 | `E09022` | `FLAGS_UNANSWERED` | 409 | resubmission with a flag sent back and not answered; carries the flag ids |
 | `E09023` | `RERECORD_NOT_FOR_TARGET` | 400 | choosing to record again on a flag that is not on an oath |
 | `E09024` | `COMPUTED_FIELD_NOT_FLAGGABLE` | 400 | flagging or raising again a computed date (`JUR-9…11`) directly; `field = target_ref` or `flag_id` |
-| `E09025` | `FIELD_NOT_FLAGGABLE` | 400 | flagging or raising again a field shown but not flaggable on its own (#7.2); `field = target_ref` or `flag_id` |
 
 Workflow errors (`E08xxx`) from [`0011`](0011-case-workflows.md) pass through
 unchanged — a stale version is `412 E08005`.
