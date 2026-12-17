@@ -310,11 +310,18 @@ def _required_when(field, value, fields):
 
 
 def _dependencies(schema):
-    """Return ``schema``'s ``_required_when`` rules as ``(answer key, value, keys)``."""
+    """Return ``schema``'s ``_required_when`` rules as ``(answer key, value, keys)``.
+
+    Any other ``allOf`` rule declares no dependency and is skipped.
+    """
     found = []
     for rule in schema.get("allOf", ()):
-        ((answer, test),) = rule["if"]["properties"].items()
-        found.append((answer, test["const"], tuple(rule["then"]["required"])))
+        properties = rule.get("if", {}).get("properties", {})
+        keys = rule.get("then", {}).get("required")
+        if len(properties) != 1 or not keys or "const" not in [*properties.values()][0]:
+            continue
+        ((answer, test),) = properties.items()
+        found.append((answer, test["const"], tuple(keys)))
     return found
 
 
