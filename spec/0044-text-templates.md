@@ -176,6 +176,32 @@ Domain `15` ([0000](0000-api-coding-spec.md) #9.2).
 `E15001` replaces orders' `E14018`. If `E14018` has been released to a client, it
 is kept instead.
 
+## 6. Suggested module layout
+
+> **Note:** this section is AI-generated and has not been reviewed by hand. It is a
+> starting point; engineering decides the layout.
+
+```
+apps/text_templates/
+├── apps.py                 # name = "apps.text_templates", label = "text_templates"
+├── enums.py                # the template groups (#1)
+├── errors.py               # E15xxx (#5)
+├── models.py               # TextTemplate (#2)
+├── serializers.py
+├── views.py                # the API (#3)
+├── urls.py
+├── services/
+│   ├── templates.py        # list, get, create, update, delete
+│   └── resolution.py       # variables of a case type; fill a template for a case
+├── migrations/
+└── tests/
+```
+
+Resolution reads `apps.cases` (the case, its case type, its parties and details
+sections) and `apps.hearings` (the next hearing). Who may use a group, and how its
+text is cleaned, belong to the app that owns the group's screen; this module does
+not import those apps.
+
 ## Open questions
 
 1. **Prefilled fields per case type.** There is one template per field and case type (`TMP-25`). Does a field fetch by a known id per case type, or list its group with `case_type`?
