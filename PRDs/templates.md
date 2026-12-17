@@ -1,83 +1,130 @@
 # Templates
 
-**Status:** v2.9 — 2026-12-12; version history moved from here to the change log; no requirement changed. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v3.0 — 2026-12-17; templates and template resolution are two parts, and the prefilled e-filing fields now come from templates. What changed in each version is in the [change log](#change-log) at the end.
 
 ## 1. Context
 
-People type the same text again and again: an order drafter writing orders, a filer writing
-the Additional details of a case. A **template** is a piece of text they save once and
-insert wherever it applies. It can contain variables, which are filled from the case.
+People type the same text again and again, and the system meets this in several places:
 
-This document owns what a template is, its variables and its scope. What each screen does
-with a template is set by the PRD that owns the screen.
+- **Text that starts filled in.** Some fields start with standard text that the user then
+  edits, such as the affidavit and the reliefs in e-filing. Later, this text may also
+  contain variables, and users may keep their own versions of it, which would make it much
+  like the third use below.
+- **Typing shortcuts.** On the order text, the order drafter calls up saved text by its name
+  without leaving the keyboard.
+- **Templates the user picks, filled in for the case.** In Additional details, the filer
+  picks one of the texts offered (a default, or one they saved). Before it goes into the
+  field, the system replaces each variable in it with this case's details, such as the
+  accused's name or the cheque amount.
 
-### 1.1 Where templates are used
+More will follow, such as processes defined by the court and applications (§7).
 
-Each screen gets, in this version, the part of templates it needs most.
+These are all the same thing: a piece of text saved once, offered on a screen, and sometimes
+filled with the case's values. Instead of building each of them separately, one mechanism,
+**templates** and **template resolution** (§1.1), serves all of them. Each screen uses it in
+the way it needs, and how it looks and works on that screen is for the screen's design.
 
-| ID | Screen | Used by | Owning PRD | Case type | Variables | Typing shortcut |
+A **template** is a piece of text saved once and used wherever it applies. It can contain
+variables, which are filled from the case.
+
+This document owns what a template is, its variables, its scope and how a template is
+filled for a case. What each screen does with a template is set by the PRD that owns the
+screen.
+
+### 1.1 How templates work
+
+There are two parts.
+
+1. **Templates.** Each template is a named piece of text, with the template group it is in, its
+   case type and the users it belongs to (§2, §5). A template is only text. A variable is
+   part of that text, written between delimiters (`TMP-08`), for example
+   `{Full Name}`. Nothing records separately which variables a template uses.
+2. **Template resolution.** It holds the list of variables each case type has (§3, §4).
+   Given a template and a case, it reads the text, finds each variable by its delimiters,
+   and replaces it with that case's value. It returns the filled text together with
+   a flag that says whether any variable could not be filled (`TMP-20`).
+
+A screen asks for the templates in its template group. It then either uses a template's text as
+it is, or has template resolution fill it for the case first. §1.2 says which each screen
+does.
+
+### 1.2 Where templates are used
+
+| ID | Screen | Used by | Owning PRD | Case type | How templates are created and edited | How the screen uses templates |
 | --- | --- | --- | --- | --- | --- | --- |
-| `TMP-17` | Order text | Order drafter | [`order-generation.md`](order-generation.md) §5.1 | All, or one | No | Yes |
-| `TMP-18` | Additional details, bulk filing | Filer | [`bulk-filing.md`](bulk-filing.md) §3.5 | All, or one | Yes, in a template for one case type (`TMP-11`) | No |
-| `TMP-19` | Additional details, individual filing | Filer | [`efiling.md`](efiling.md) §12, `PRY-1` | All, or one | Yes, in a template for one case type (`TMP-11`) | No |
+| `TMP-17` | Order text | Order drafter | [`order-generation.md`](order-generation.md) §5.1 | All, or one | A set of default order-text templates for all users is set up in configuration (`TMP-28`). Each order drafter can also create, edit and delete their own templates, which only they see. | While typing, the order drafter calls up a template by its name with a typing shortcut (`TMP-15`), and its text goes in as it is, without template resolution. All the templates offered to the order drafter, with their text, are loaded when the order screen opens, so inserting one does not wait for the server. |
+| `TMP-18` | Additional details, bulk filing | Filer | [`bulk-filing.md`](bulk-filing.md) §3.5 | One | A default template for all users, for each case type, is set up in configuration (`TMP-13a`). Each filer can also create, edit and delete their own templates, which only they see. | The filer picks a template once for the batch, or writes a new one. Template resolution fills it for each case. |
+| `TMP-19` | Additional details, individual filing | Filer | [`efiling.md`](efiling.md) §12, `PRY-1` | One | A default template for all users, for each case type, is set up in configuration (`TMP-13a`). Each filer can also create, edit and delete their own templates, which only they see. | The filer picks a template, and template resolution fills it for the case before it goes into the field. The filer can reset the field: it is cleared, template resolution fills the chosen template for the case again, and the result goes into the field. |
+| `TMP-21` | The prefilled fields of e-filing (§5.1): Affidavit (`PRY-4`), PiP Affidavit (`LIT-27`), Interim Relief (`PRY-2`) and Final Relief (`PRY-3`) | Filer | [`efiling.md`](efiling.md) §17 | One | One template for each field and case type, for all users, is set up in configuration (`TMP-25`). No user can create or edit these templates. | The field starts with its template's text as it is, without template resolution. The filer can reset the field: it is cleared, the template is fetched again, and its text goes into the field (`TMP-27`). |
 
-*In Additional details, the filer writes one text for many cases, so a template is only useful if each case's own values are filled in: variables are the point of it there. The filer chooses the template once for the batch, so inserting it by typing adds little.*
+*In Additional details, the same text is reused across cases: once for a whole batch in bulk filing, and from one filing to the next in individual filing. It is only useful if each case's own details are filled in, so variables are the point of a template there. A template there is therefore for one case type, since only a template for one case type can have variables (`TMP-11`).*
 
-*On the order text, the order drafter writes for one case, with that case in front of them. What saves time is calling up text quickly without leaving the keyboard. Variables there would take the build a step further, since the system would have to look up each value in the case as the template is inserted, and they add more that can break, for less gain.*
+*On the order text, the order drafter writes for one case, with that case in front of them. What saves time is calling up text quickly without leaving the keyboard. Filling in the case's details would add less there, and going through template resolution would add a step that can fail while the drafter is typing. In this version, the order text therefore uses a template's text as it is; variables there are a later enhancement (§4).*
 
 ## 2. A template
 
 | ID | Attribute | Detail |
 | --- | --- | --- |
+| `TMP-33` | ID | Identifies the template uniquely. Users do not see or use it. |
 | `TMP-01` | Name | The name the user calls the template up by. |
-| `TMP-02` | Text | Formatted text. It can contain variables (§2.1). |
-| `TMP-03` | Scope | The case types, users and screens the template applies to (§3). |
+| `TMP-02` | Text | Formatted text. Any variables are part of it (§3). |
+| `TMP-03` | Template group | A key that organises templates into groups. It is only a way of grouping them: it exists so that a screen can find all the templates relevant to it. Each template is in one group (§6). |
+| `TMP-09` | Case type | All case types, or one case type. |
+| `TMP-29` | Users | All users, or one user (§5). |
 
-### 2.1 Variables
-
-| ID | Requirement |
-| --- | --- |
-| `TMP-06` | A variable stands for a field of the e-filing flow. Where the template is used, it is replaced by that case's value for the field. |
-| `TMP-07` | A variable is identified by two things: the name of the field's section in [`efiling.md`](efiling.md), and the field's own name within that section, for example the Accused Details section and Full Name (`ACC-2`). |
-| `TMP-08` | A variable is written in the text in one specific format; all other text is plain text. The format, for example the field's name in curly brackets (`{Full Name}`) or in square brackets (`[Full Name]`), is settled by engineering when it is built. |
-| `TMP-20` | **[OWNER]** Where a variable cannot be filled, because the case has no value for it or more than one (two accused, two cheques), it is left in the text as written. Filling a template reports whether one or more of its variables could not be filled, so that the screen using it can act on that. |
-
-### 2.2 Typing shortcuts
+## 3. Variables
 
 | ID | Requirement |
 | --- | --- |
-| `TMP-15` | **[OWNER]** On the screens that have them (§1.1), while typing, the user can insert a template with a **typing shortcut**: a specific key followed by the template's name fills in the template's text. A typing shortcut is only a way to insert a template, not a separate thing the user saves. |
+| `TMP-06` | **[OWNER]** A variable stands for a value of the case. In this version, a variable can refer to the case name, the case number, which is the case's active number ([`case-numbers.md`](case-numbers.md)), the next hearing date or any field of the e-filing flow of the case type. |
+| `TMP-07` | A variable for an e-filing field is identified by two things: the name of the field's section in [`efiling.md`](efiling.md), and the field's own name within that section, for example the Accused Details section and Full Name (`ACC-2`). |
+| `TMP-08` | **[OWNER]** A variable is written in the text between curly brackets, for example `{Full Name}`. All other text is plain text. |
+| `TMP-11` | **[OWNER]** A template for all case types has no variables. Only a template for one case type can have them. |
 
-## 3. Scope
-
-A template's scope has three parts: the case types it can be used in, the users it belongs
-to, and the screens it is offered on.
-
-### 3.1 Case type
-
-| ID | Requirement |
-| --- | --- |
-| `TMP-09` | A template applies either to **all case types** or to **one case type**. |
-| `TMP-10` | A template for one case type can use any field of that case type as a variable. |
-| `TMP-11` | **[OWNER]** A template that is common to all case types has no variables. |
-| `TMP-12` | A template is offered only in a case whose case type is in its scope. |
+*This holds for this version only. In a later version, a template for all case types may have variables that apply across case types (§7).*
 
 *With two case types, a filer who wants the same text with variables in both can save one template for each case type. That is simpler than the system tracking which sections are exactly the same across case types, and keeping that up to date as case types are added.*
 
-### 3.2 Users
+## 4. Template resolution
+
+Template resolution fills a template for one case.
 
 | ID | Requirement |
 | --- | --- |
-| `TMP-13` | A template belongs to the user who created it. Only they see, use and maintain it, on any device. |
-| `TMP-13a` | **[OWNER]** Every filer is given one default Additional details template. The same template is added for every filer, and each filer's template belongs to them. Its text is still to be written (`Q-2`). |
+| `TMP-22` | **[OWNER]** Template resolution holds the list of variables for each case type (`TMP-06`). Wherever a user writes a template that can have variables, they are offered the variables of the template's case type from this list. |
+| `TMP-23` | **[OWNER]** Template resolution fills a template only for a case of the template's case type. |
+| `TMP-30` | **[OWNER]** Template resolution finds each variable in the text by its curly brackets and replaces it with the case's value. It does not change any other text. |
+| `TMP-20` | **[OWNER]** Where a variable cannot be filled, because the case has no value for it or more than one (two accused, two cheques), it is left in the text as written. Template resolution returns the text together with a flag that says whether any variable could not be filled, so that the screen using it can act on that. |
 
-### 3.3 Screens
+## 5. Creating and editing templates
 
 | ID | Requirement |
 | --- | --- |
-| `TMP-14` | In this version, templates are offered on the screens in §1.1. The user does not choose screens for a template. |
+| `TMP-24` | **[OWNER]** A template for all users is set up in configuration, not by a user. No user can create, change or delete one. |
+| `TMP-13` | **[OWNER]** A user can create, change and delete their own templates on the screens where §1.2 allows it. A user's own template is seen and used only by them, on any device. |
+| `TMP-14` | **[OWNER]** A template a user creates is in the template group of the screen they create it on. The user does not choose a template's group. |
 
-## 4. Enhancements
+### 5.1 Templates set up for all users
+
+| ID | Requirement |
+| --- | --- |
+| `TMP-28` | **[OWNER]** On the order text: a set of default templates. Their texts are still to be written (`Q-8`). |
+| `TMP-13a` | **[OWNER]** In Additional details: one default template for each case type. Its text is still to be written (`Q-2`). |
+| `TMP-25` | **[OWNER]** On the prefilled fields of e-filing (`TMP-21`): one template for each field and case type. These are the only templates on those fields. Their texts are those in [`efiling.md`](efiling.md) §17, and for a Section 25 PSS Act case those in [`payment-settlement-systems-act.md`](payment-settlement-systems-act.md) §10. |
+
+## 6. Using templates on a screen
+
+What each screen does with its templates is in §1.2. These rules apply to every screen.
+
+| ID | Requirement |
+| --- | --- |
+| `TMP-31` | **[OWNER]** A screen is offered only the templates in its template group. In this version, the groups are the order text, Additional details, and one for each prefilled field of e-filing (`TMP-21`). The Additional details field in bulk filing and in individual filing uses the same group, so the same templates are offered in both. |
+| `TMP-12` | A template is offered only in a case of its case type, or in any case if it is for all case types. |
+| `TMP-32` | **[OWNER]** A user is offered the templates for all users and their own. |
+| `TMP-15` | **[OWNER]** On the order text, while typing, the user can insert a template with a **typing shortcut**: a specific key followed by the template's name fills in the template's text. A typing shortcut is only a way to insert a template, not a separate thing the user saves. |
+| `TMP-27` | **[OWNER]** Where a field is filled from a template (`TMP-19`, `TMP-21`), the filer can reset it: the field is cleared and filled again from the template, in the same way as when it was first filled. What the filer has typed in the field is replaced. |
+
+## 7. Enhancements
 
 - **Sharing.** In a later version, the owner can share a template with others, for example
   with their office or with everyone in their courtroom.
@@ -85,19 +132,52 @@ to, and the screens it is offered on.
   offered on. On the court side, templates may come to other screens where text is typed,
   such as the deposition screen. On the filer's side, a template may be limited to the
   Additional details field or to one type of application.
-- **Variables and typing shortcuts on every screen.** In a later version, the restrictions
-  of §1.1 are removed: templates on the order text can carry variables, and typing
-  shortcuts work in the Additional details field.
+- **Variables and typing shortcuts on every screen.** In a later version, templates on the
+  order text can carry variables, and typing shortcuts work in the Additional details field.
 - **Variables common to every case type.** In a later version, a template that is common
   to all case types can use fields from the sections that are exactly the same in every case type.
-- **Variables beyond e-filing.** In a later version, a variable can also stand for data
-  that is not an e-filing field, such as the case number.
+- **More variables.** In a later version, the list of variables (`TMP-22`) grows beyond the
+  case name, the case number, the next hearing date and the e-filing fields.
+- **Court-defined processes.** In a later version, court staff define their own templates
+  for processes such as summons and warrants. They use the same templates and template
+  resolution; where and how they are set up may look different.
+- **Application templates.** In a later version, users can save templates for
+  applications, and some may be given by default. They use the same templates and template
+  resolution.
 
-## 5. Open questions
+## 8. Open questions
 
 | ID | Question | Blocking |
 | --- | --- | --- |
-| `Q-2` | To do: write the default Additional details template every filer is given (`TMP-13a`). | No |
+| `Q-2` | To do: write the default Additional details template for each case type (`TMP-13a`). | No |
+| `Q-8` | To do: write the default order-text templates (`TMP-28`). | No |
+
+## 9. Possible endpoints
+
+A proposal for how the backend could serve §1 to §6, kept here for now. It is not a
+requirement: engineering decides the final design. dristi-be already has the order text's
+templates (`templates/` in `apps/orders`): a user can list, create, change and delete
+their own. The rows below say what that needs to become.
+
+| Endpoint | What it does | Used by | Today |
+|---|---|---|---|
+| `GET templates/?group=…&case_type=…` | Returns, with their text, the templates in one template group that the caller is offered (`TMP-31`, `TMP-32`): those for all users and the caller's own, for the given case type or for all case types (`TMP-12`). | The order text, when the order screen opens; Additional details, to list the templates the filer can pick | Exists, but returns only the caller's own templates and filters by `screen` instead of template group |
+| `GET templates/{id}/` | Returns one template, with its text, as it is. | The prefilled fields of e-filing, when the draft is first made and on reset (`TMP-21`, `TMP-27`) | New |
+| `POST templates/`, `PATCH templates/{id}/`, `DELETE templates/{id}/` | Create, change and delete the caller's own templates (`TMP-13`). The group is the screen's, not chosen by the user (`TMP-14`). A template for all users cannot be changed or deleted (`TMP-24`). | The order text's template editing; the Additional details template creation screen | Exists for the order text only |
+| `GET templates/variables/?case_type=…` | Returns the list of variables for one case type (`TMP-22`), so a user writing a template can insert them. | The Additional details template creation screen | New |
+| `POST templates/{id}/resolve/` with a case | Fills the template for that case (`TMP-23`, `TMP-30`) and returns `{ text, errored }`: the filled text and a flag that is true if any variable could not be filled (`TMP-20`). | Additional details, when the filer picks a template and on reset (`TMP-18`, `TMP-19`, `TMP-27`) | New |
+
+Points for engineering:
+
+- **Fetching a prefilled field's template.** Each prefilled field has one template for each
+  case type (`TMP-25`), so the field needs the one for its case's case type. Either each
+  field and case type gets a known ID, or the field asks `GET templates/` for its group and
+  case type and gets exactly one.
+- **Bulk filing.** In bulk filing, the filer may write a new text for the batch instead of
+  picking a saved template, and the rows are not cases until the batch is filed. Resolve
+  may need to accept text instead of an ID, and a row's values instead of a case.
+- **Which variable failed.** `errored` says only that something could not be filled. If a
+  screen needs to tell the user which variable, resolve would also return a list of them.
 
 ## Linked records
 
@@ -139,6 +219,7 @@ filter: PRDs.Contains("templates")
 
 ## Change log
 
+- v3.0 — 2026-12-17; **rewritten around two parts, templates and template resolution.** §9 (new) sets out possible endpoints, as a proposal for engineering, not a requirement. §1 sets out the uses (text that starts filled in, typing shortcuts, templates the user picks and has filled for the case) and how one mechanism serves them (§1.1, new). §1.2 says, for each screen, how its templates are created and edited and how the screen uses them; the prefilled e-filing fields (Affidavit, PiP Affidavit, Interim Relief, Final Relief) now come from templates (`TMP-21`, `TMP-25`, new). §2 onwards is restructured: a template's attributes (§2; `TMP-33` ID, new, which users do not see; `TMP-03` is now Template group; `TMP-29` Users, new), variables (§3), template resolution (§4, new; `TMP-30`, new), creating and editing templates (§5, with the templates set up for all users in §5.1) and using templates on a screen (§6; `TMP-31`, `TMP-32`, new). **Decisions:** variables include the case name, case number and next hearing date (`TMP-06`) and are written between curly brackets (`TMP-08`); template resolution holds each case type's variables and fills a template only for a case of its case type (`TMP-22`, `TMP-23`, new); a template belongs to one user or to all users, and templates for all users are set up in configuration and locked (`TMP-13`, `TMP-24`, new); Additional details templates are for one case type, with one default for each case type (`TMP-18`, `TMP-19`, `TMP-13a`); order drafters get default templates (`TMP-28`, new); the order text takes a template as it is, without template resolution, and inserting one does not wait for the server (`TMP-17`); a screen is offered the templates in its template group, and bulk and individual Additional details use the same group (`TMP-31`); a field filled from a template can be reset (`TMP-27`, new). `TMP-10` is withdrawn, folded into `TMP-06` and `TMP-22`. The case number variable is the case's active number (`TMP-06`). `Q-8` added as a to-do. Enhancements: more variables, court-defined processes and application templates.
 - v2.9 — 2026-12-12; version history moved from the Status line to this change log, word for word. No requirement changed.
 - v2.8 — 2026-11-27; `Q-1` answered: the feature keeps the name **template**.
 - v2.7 — 2026-11-27; `Q-3` answered: a variable that cannot be filled is left as written, and filling a template reports that one or more variables could not be filled, so the screen can act on it (`TMP-20`, new, §2.1).

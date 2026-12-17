@@ -1,6 +1,6 @@
 # Payment and Settlement Systems Act Cases
 
-**Status:** v1.53 — 2026-12-12; version history moved from here to the change log; no requirement changed. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v1.54 — 2026-12-17; the prefilled texts are the starting texts of this case type's templates. What changed in each version is in the [change log](#change-log) at the end.
 **Audience:** developers and agents adding the Payment and Settlement Systems Act case type
 
 A complaint under Section 25 of the Payment and Settlement Systems Act, 2007 (PSS Act) is
@@ -317,7 +317,8 @@ from it means nothing. Every name, number, amount and date in it is invented.
 
 All prefilled rich-text fields are **editable; the blanks (`___`) are for the user to
 fill.** Templates 2 (party-in-person affidavit) and 3 (missing contact details) are as in
-`efiling.md` §17.
+`efiling.md` §17. Each text below is the starting text of that field's template for this
+case type ([`templates.md`](templates.md) §5.1).
 
 **1. Affidavit** (→ `PRY-4`):
 
@@ -421,6 +422,7 @@ filter: PRDs.Contains("payment-settlement-systems-act")
 
 ## Change log
 
+- v1.54 — 2026-12-17; §10: each prefilled text is the starting text of that field's template for this case type ([`templates.md`](templates.md) §5.1).
 - v1.53 — 2026-12-12; version history moved from the Status line to this change log, word for word. No requirement changed.
 - v1.52 — 2026-12-04; `Q-11` closed: the cause of action (`JUR-9`) stays the date of service + 16 days.
 - v1.51 — 2026-12-04; cover page variables: the case number is the case's active number (`efiling.md` §16.5).

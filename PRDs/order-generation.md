@@ -1,6 +1,6 @@
 # Order generation
 
-**Status:** v8.19 — 2026-12-10; orders can also be signed by uploading a signed copy, one order at a time. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v8.20 — 2026-12-17; `SHC-01` links to templates §3 for variables. What changed in each version is in the [change log](#change-log) at the end.
 
 Scope is the generation of a single order — typing it, filling its order data, signing
 it, and triggering its workflows. A judgement is drafted on this same screen, like
@@ -208,7 +208,7 @@ number of them, and sees the controls for every role they hold.
 
 | ID | Requirement |
 |---|---|
-| `SHC-01` | The order drafter can insert their **templates** into the order text. For what a template is and its scope (the case types, users and screens it applies to), see [`templates.md`](templates.md). On the order text, a template has no template variables (templates §2.1) and can be inserted while typing with a typing shortcut (templates `TMP-15`, `TMP-17`). |
+| `SHC-01` | The order drafter can insert their **templates** into the order text. For what a template is and its scope (the case types, users and screens it applies to), see [`templates.md`](templates.md). On the order text, a template has no template variables (templates §3) and can be inserted while typing with a typing shortcut (templates `TMP-15`, `TMP-17`). |
 | `SHC-04` | A template has no workflow and no order data. It saves typing and nothing else. |
 | `SHC-05` | The order drafter can add, edit and delete their templates from a **Templates** dialog on the screen. |
 
@@ -565,6 +565,7 @@ outside the core team.
 
 ## Change log
 
+- v8.20 — 2026-12-17; `SHC-01`: the link to template variables points to [`templates.md`](templates.md) §3, after a restructure there. No requirement changed.
 - v8.19 — 2026-12-10; `SGN-05`: orders can also be signed by uploading a signed copy, and DSC setup and linking link to signing-methods.md §8; `SGN-07` (new): a signed copy is uploaded for one order at a time; `SGN-03`: signing several orders with a DSC is up to the maximum in signing-methods.md `SGM-21`.
 - v8.18 — 2026-12-09; `ORD-11`, `CLS-03`, `CLS-07`: the case stage links to case-lifecycle.md §3, which owns the stages. Version history moved from the top of the document to this change log.
 - v8.17 — 2026-11-30; `ORD-13`: the order's heading is the court heading for the state, set in state-configuration.md §2.

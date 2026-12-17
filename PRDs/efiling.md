@@ -1,6 +1,6 @@
 # E-Filing
 
-**Status:** v50.61 — 2026-12-12; the owner decisions log is merged into the change log. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v50.62 — 2026-12-17; the prefilled fields come from templates. What changed in each version is in the [change log](#change-log) at the end.
 
 **Date:** 2026-10-19
 **Audience:** developers and agents building the e-filing module (front end and backend)
@@ -244,7 +244,7 @@ Repeats per complainant. Individual vs Institution branches the section.
 | LIT-25 | Authorised Representative Email | Email | Valid; optional | Visible when `LIT-2` is Institution |
 | LIT-25a | Authorised Representative Designation | Text | — | Visible when `LIT-2` is Institution |
 | LIT-26 | Authorised Representative Address | Address composite | — | Visible when `LIT-2` is Institution |
-| LIT-27 | PiP Affidavit | Rich text, pre-populated (§17 template 2), editable | — | Visible when `LIT-1` is Yes |
+| LIT-27 | PiP Affidavit | Rich text, pre-populated from its template ([`templates.md`](templates.md) §5.1; starting text §17 template 2), editable, can be reset | — | Visible when `LIT-1` is Yes |
 
 ---
 
@@ -398,9 +398,9 @@ Application.*
 | --- | --- | --- | --- |
 | PRY-5 | Would you like to settle the case outside the court through alternative methods of dispute resolution? | Radio Yes/No/Maybe | — |
 | PRY-1 | Additional details (Other Details) | **Rich text**. **[OWNER]** The filer can insert one of their templates ([`templates.md`](templates.md)); its variables are filled from this case | Optional |
-| PRY-2 | Interim Relief | Rich text, pre-populated (§17 template 4), editable | — |
-| PRY-3 | Final Relief | Rich text, pre-populated (§17 template 5), editable | — |
-| PRY-4 | Affidavit | Rich text, pre-populated (§17 template 1), editable — **[OWNER]** rendered as its **own screen** (§5) | — |
+| PRY-2 | Interim Relief | Rich text, pre-populated from its template ([`templates.md`](templates.md) §5.1; starting text §17 template 4), editable, can be reset | — |
+| PRY-3 | Final Relief | Rich text, pre-populated from its template ([`templates.md`](templates.md) §5.1; starting text §17 template 5), editable, can be reset | — |
+| PRY-4 | Affidavit | Rich text, pre-populated from its template ([`templates.md`](templates.md) §5.1; starting text §17 template 1), editable, can be reset — **[OWNER]** rendered as its **own screen** (§5) | — |
 
 ---
 
@@ -849,7 +849,8 @@ from, which is the point of them.
 # 17. Prefilled text templates (verbatim, `Templates (1).pdf`)
 
 **[OWNER]** All prefilled rich-text fields are **editable; the blanks (`___`) are for
-the user to fill.**
+the user to fill.** Texts 1, 2, 4 and 5 are each the starting text of that field's
+template, one for all users ([`templates.md`](templates.md) §5.1).
 
 **1. Affidavit** (→ `PRY-4`, the Affidavit screen):
 
@@ -1280,6 +1281,7 @@ on 2026-09-03 and now matches it.
 
 ## Change log
 
+- v50.62 — 2026-12-17; **the prefilled fields come from templates** ([`templates.md`](templates.md) §5.1): `LIT-27`, `PRY-2`, `PRY-3` and `PRY-4` are pre-populated from their template and can be reset; §17's texts 1, 2, 4 and 5 are the starting text of each template.
 - v50.61 — 2026-12-12; the owner decisions log (was §20.2) is merged into this change log: each decision is its own entry, by date, with its batch number; batches 2–4 have no date and sit after batch 1. §20 is now Pending tasks, notifications and events. The scrutiny and registration decisions are in the change log of [`scrutiny-registration.md`](scrutiny-registration.md#change-log). No decision was reworded.
 - v50.60 — 2026-12-10; §16.5: the case title reads **Untitled case** while neither side has a name, and a blank line stands in for a side whose name is not entered yet. Version history moved from the Status line to this change log.
 - v50.59 — 2026-12-04; `Q-6` answered: the oath is required in Gujarat only (`OTH-2`).

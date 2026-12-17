@@ -1,6 +1,6 @@
 # Bulk Filing
 
-**Status:** v8.52 — 2026-12-12; version history moved from here to the change log; no requirement changed. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v8.53 — 2026-12-17; the link to later versions of templates points to templates §7. What changed in each version is in the [change log](#change-log) at the end.
 **Date:** 2026-10-24
 **Audience:** developers and agents building bulk filing (front end and backend)
 
@@ -411,7 +411,7 @@ separately. This section sets out how the bulk filing flow works for a batch sen
 # 6. Enhancements
 
 - **Templates.** Later versions of templates, such as sharing them, are in
-  [`templates.md`](templates.md) §4.
+  [`templates.md`](templates.md) §7.
 
 # 7. Open questions
 
@@ -423,6 +423,7 @@ separately. This section sets out how the bulk filing flow works for a batch sen
 
 ## Change log
 
+- v8.53 — 2026-12-17; §6: the link to later versions of templates points to [`templates.md`](templates.md) §7, its Enhancements section after a restructure. No requirement changed.
 - v8.52 — 2026-12-12; version history moved from the Status line to this change log, word for word. No requirement changed.
 - v8.51 — 2026-12-07; **`BLK-08`: the cases of a batch move through the steps together.** The batch is at one step at a time and goes on once every case has finished the current step, and goes back to a step that a case has to go through again, such as after an edit to a signed case; within a step, cases can be at different points, such as some signed and others not. The one exception: each case moves between Fix & check and Add documents on its own. Until it is filed, a case can be taken out at any step and becomes an individual filing at the step it had reached, no longer deleted. A batch ends when every case has left it.
 - v8.50 — 2026-12-07; **`BLK-08` no longer sets how far a batch's cases can move apart**: design and engineering settle it, aiming for the simplest approach with the fewest edge cases, and every restriction must have a reason; the questions it must answer are listed, with a suggested approach in which the batch moves together and a case can be removed, and deleted, at any step until it is filed. `BLK-08b` (a batch with every case removed no longer exists) is folded into it. The §3 opening no longer says each case moves on its own. `Q-19` is removed, answered by `BLK-08`.

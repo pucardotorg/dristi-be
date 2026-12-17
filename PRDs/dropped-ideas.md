@@ -1150,6 +1150,43 @@ steps in a hearing, offered alongside the order items — are not being built.
 
 ---
 
+## Any field as a variable, as its own rule (templates.md `TMP-10`)
+
+**Dropped 2026-12-17.** Folded into the list of variables: a variable is any value on template resolution's list for the case type, which includes every e-filing field and also the case name, case number and next hearing date.
+
+**Now:** `TMP-06` and `TMP-22` of [`templates.md`](templates.md).
+
+### From templates.md §3.1
+
+> | `TMP-10` | A template for one case type can use any field of that case type as a variable. |
+
+---
+
+## Additional details templates for all case types (templates.md `TMP-18`, `TMP-19`)
+
+**Dropped 2026-12-17.** Additional details templates are for one case type, so that they can have variables; the default is one for each case type.
+
+**Now:** `TMP-18`, `TMP-19` and `TMP-13a` of [`templates.md`](templates.md).
+
+### From templates.md §1.2
+
+> Case type of an Additional details template, in bulk and individual filing: **All, or one**. It has variables only in a template for one case type (`TMP-11`).
+
+---
+
+## A copy of the default template for each filer (templates.md `TMP-13`, `TMP-13a`)
+
+**Dropped 2026-12-17.** A template now belongs to one user or to all users. A default is one template for all users, set up in configuration; a filer who wants different text saves their own.
+
+**Now:** `TMP-13`, `TMP-13a` and `TMP-24` of [`templates.md`](templates.md).
+
+### From templates.md §3.2
+
+> | `TMP-13` | A template belongs to the user who created it. Only they see, use and maintain it, on any device. |
+> | `TMP-13a` | **[OWNER]** Every filer is given one default Additional details template. The same template is added for every filer, and each filer's template belongs to them. Its text is still to be written (`Q-2`). |
+
+---
+
 ## P or D at marking, and numbering per side (evidence-marking.md `DSB-13`, `DSB-14`)
 
 **Dropped 2026-11-27.** The exhibit number now comes from a numbering sequence chosen at marking. A sequence has no meaning of its own; each state configures its sequences, and each numbered witness on the case gives one too.
