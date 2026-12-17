@@ -116,15 +116,17 @@ and `payment-settlement-systems-act.md` §10 (`TMP-25`).
 
 Under `/api/v1/`, signed in. The paths are the ones the order screen already calls.
 
-| Method | Path | Does |
+| Method | Path | What it does |
 | --- | --- | --- |
-| GET | `/templates/?group=&case_type=&search=` | `group` is required; the group's templates the caller is offered, with their text: their own and those for every user (`TMP-32`); with `case_type`, those for it and for every case type (`TMP-12`); not paginated |
-| GET | `/templates/{id}/` | one template the caller is offered, as it is |
-| POST | `/templates/` | add one of the caller's own, in the group sent |
-| PATCH | `/templates/{id}/` | change the name, text, case type or group of the caller's own |
-| DELETE | `/templates/{id}/` | remove the caller's own |
-| GET | `/templates/variables/?case_type=` | the case type's variables (`TMP-22`) |
-| POST | `/templates/{id}/resolve/` | the template filled for one case (`TMP-20`, `TMP-23`) |
+| GET | `/templates/?group=&case_type=&search=` | Returns the templates in one group that the user can use: their own, plus those set up for all users. `group` must be given. If `case_type` is given, only templates for that case type, or for every case type, are returned. `search` matches the name. Each template comes with its full text. |
+| GET | `/templates/{id}/` | Returns one template with its text, exactly as saved. |
+| POST | `/templates/` | Saves a new template for the user, in the group the screen sends. |
+| PATCH | `/templates/{id}/` | Changes one of the user's own templates: its name, text, case type or group. |
+| DELETE | `/templates/{id}/` | Deletes one of the user's own templates. |
+| GET | `/templates/variables/?case_type=` | Returns the list of variables that can be used in templates for that case type. |
+| POST | `/templates/{id}/resolve/` | Fills in a template's variables with one case's details, and returns the filled text. It also says whether any variable couldn't be filled. |
+
+The list returns every matching template in one response; it is not split into pages.
 
 **A template:**
 
