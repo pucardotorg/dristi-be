@@ -122,11 +122,13 @@ on access rules.
 Authenticated users. This is the *published* board (`CLS-*`), so no per-case
 visibility filter — but strictly the public column set.
 
-### Open question
-Is the advocate cause list identical to the public board, or filtered to the
-advocate's own matters when opened from "my" context? The issue says
-"read-only cause list … public board without staff-only fields" → treat as the
-**full public board**. Confirm with owner before building a "mine-only" filter.
+### Decision — full public board (resolved)
+The advocate cause list is the **full public board** for the date/court, not
+filtered to the advocate's own matters. A cause list is by definition the
+court's published board (spec 0023 lists public cause-list publishing + the PDF
+as future scope, §105 — this is that work). The advocate's *own* matters are
+already served by API 1 (`GET /hearings/mine/`), so a "mine-only" cause list
+would duplicate it. No per-advocate filter is built.
 
 ### Tests
 Non-staff can read; payload has no staff-only keys; ordering matches the staff
@@ -147,19 +149,14 @@ board; `?format=pdf` returns a PDF; unknown court → 404.
 (`views.py:576`, docstring: "parties read when to report"). So the "current
 date" half already works for advocates today.
 
-### Design
-Open **read-only** sittings/slots to advocates. Two options from the issue:
-
-1. **Open the existing `GET /courts/{id}/calendar/` to advocates** by removing
-   `"calendar"` from `employee_actions` and returning a trimmed serializer for
-   non-staff. Risk: `CalendarDaySerializer` carries capacity/load/per-purpose
-   splits that may be staff-only.
-2. **Add a public variant** `GET /courts/{id}/calendar/public/` that returns only
-   sitting-day + slot/time info (no capacity/load internals).
-
-**Recommendation:** option 2 — a dedicated `PublicCalendarDaySerializer`
-(date, is_sitting, slots/time windows) keeps the staff calendar's internals from
-leaking and avoids conditional-field logic in one serializer.
+### Design — public variant (resolved)
+Add a **public variant** `GET /courts/{id}/calendar/public/` with a dedicated
+`PublicCalendarDaySerializer` (date, sitting, slots/time windows). This is
+chosen over un-gating the staff `GET /courts/{id}/calendar/`: the staff
+`CalendarDaySerializer` exposes `capacity`/`listed`/`provisional`/`by_purpose`
+— operational internals. A separate endpoint keeps those from leaking and
+avoids conditional-field logic in one serializer. `business_date` needs no
+change (already open to parties).
 
 ### Permissions
 Authenticated users; court must exist. `business_date` needs no change.
@@ -181,32 +178,40 @@ Independent. **Small.**
 **No video/join-link field exists** on `Hearing` (`hearings/models.py:215`) or
 anywhere in the codebase. This needs a data source, not just an endpoint.
 
-### Design (needs an owner decision on the link source)
-1. **Model/source:** where does the VC link come from? Options:
-   - a `video_link`/`vc_url` field on `Hearing` (or on the court for a
-     per-court standing room), set when the hearing is listed/started; or
-   - generated on demand from an external VC integration.
-   This is the **key open question** — do not assume. Likely MVP: a nullable
-   `video_link` on `Hearing`, populated by court staff at listing/start.
+### Design — stored link on the hearing (resolved)
+1. **Model/source:** a nullable `video_link` on `Hearing`, populated by court
+   staff when the hearing is listed/confirmed or started. This deliberately
+   serves *whatever link was stored*, so it works for both a per-hearing link
+   and a per-court standing room (the room link is copied onto the hearing) —
+   and so the endpoint **does not depend on the VC-provider choice**. The
+   provider integration itself (who issues links, per hearing vs per court)
+   stays a spec-0023 open question (§1401) and out of 0023's scope (§105,
+   §1417); this endpoint only reads. The hearing's `mode`
+   (`IN_PERSON`/`VIDEO`/`HYBRID`) already exists.
 2. **Endpoint:** `@action(detail=True, url_path="join-link")` on
-   `HearingViewSet` (the single-hearing routes are already **not** gated —
+   `HearingViewSet` (single-hearing routes are already **not** gated —
    `retrieve` uses `permissions.visible_hearing`). Reuse
    `permissions.visible_hearing(user, pk)`: a party/advocate on the case, or
    court staff, gets the link; anyone else → `404` (existing idiom).
-3. Optionally restrict to hearings that are **live now** (status `IN_PROGRESS`)
-   per the "live now" UI; otherwise return the link with the hearing's status so
-   the FE decides.
+3. **Join semantics (resolved):** return the link for a hearing on the court's
+   business date in status `SCHEDULED` or `IN_PROGRESS`, with `live: true` only
+   when `IN_PROGRESS`. The FE's "Join a hearing" shows live ones; returning
+   scheduled-today as well lets the UI offer "starts soon" without a second
+   call. Past/future-dated or concluded hearings return `404` for the link.
 
 ### Errors
-New code in domain `10` if a hearing has no link yet (e.g. `E10xxx` "no video
-link for this hearing").
+New code in domain `10` when a video hearing on-date has no link stored yet
+(e.g. `E10xxx` "no video link for this hearing") — allocate the next free
+sequence in `apps.hearings.errors` at build time.
 
 ### Tests
-Party on case gets link; non-party → 404; hearing without link → defined error;
-(if gated) non-live hearing behaviour.
+Party on case gets link; non-party → 404; video hearing without a stored link →
+defined error; `live` true only for `IN_PROGRESS`; off-date hearing → 404.
 
 ### Dependencies / effort
-Blocked on the link-source decision. **Small** once decided (field + one action).
+**Small** (one nullable field + one action). The VC-provider integration that
+*populates* the field is a separate spec-0023 track and not a blocker for this
+read endpoint.
 
 ---
 
@@ -362,18 +367,30 @@ Independent to build, but it **unblocks** the `office` scope in API 1 and task
 1. **API 3** (calendar read) and **API 1** (my hearings) — small, immediate value,
    reuse existing hearings code.
 2. **API 2** (cause list + PDF) — medium.
-3. **API 4** (join link) — small, but **start with the owner decision** on the
-   link source.
+3. **API 4** (join link) — small.
 4. **API 6** (office management) — large; unblocks office scoping.
 5. **API 5** (pending tasks, spec 0041) — large epic; phase 5a then 5b.
 
-## Open questions for the owner (do not assume)
+## Resolved decisions
 
-- **API 2:** full public board, or filtered to the advocate's own matters?
-- **API 4:** where does the virtual-hearing link come from (field on hearing vs
-  external VC integration)? Is "join" limited to live hearings?
-- **API 3:** open the existing calendar endpoint vs add a public variant
-  (plan recommends the public variant).
-- **API 6:** confirm the model shape against the latest `OFC-*` version before
-  migrating off the placeholder; sequence the ports rewrite to avoid breaking
-  current access control.
+- **API 2 — full public board.** The cause list is the court's published board
+  for the date/court, not a per-advocate filter; the advocate's own matters are
+  served by API 1. (See API 2.)
+- **API 3 — public calendar variant.** Add `GET /courts/{id}/calendar/public/`
+  with a trimmed serializer rather than un-gating the staff calendar, so
+  capacity/load internals cannot leak. (See API 3.)
+- **API 4 — stored `video_link` on the hearing; "join" for today's
+  scheduled/in-progress hearings.** The endpoint serves whatever link staff
+  stored, so it is independent of the VC-provider choice. The provider
+  integration that *populates* the link stays a spec-0023 open question (§1401,
+  §1417) and is a separate track, not a blocker for this read. (See API 4.)
+- **API 5.2 — no generic `/complete/`.** Completion stays module-driven (spec
+  0041 §20.1, PR #468); the FE uses the task `link` + `action_label`. `/respond/`
+  (5.3) is deferred until a task type has no natural module page. (See API 5.)
+- **API 6 — adopt `office-management-handover.md` v5 (2026-10-21), the latest.**
+  Per-person membership (advocate ↔ member, role from the account) + one access
+  grant per person: `ALL` (every current + future case incl. drafts,
+  `OFC-24`/`OFC-25a`) or `SPECIFIC` (a fixed picked set, `OFC-25`); access
+  immediate, no acceptance step (`OFC-07`); members see only shared cases
+  (`OFC-03`). The ports rewrite (6.2) ships with the model (6.1) so current
+  access-control tests stay green. (See API 6.)

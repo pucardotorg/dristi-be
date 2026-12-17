@@ -125,13 +125,15 @@ No change. **200:** `{ "business_date": "2026-12-18", "sits_today": true, "repor
 
 ## API 4 — Virtual hearing link
 
-> **Blocked on an owner decision:** where the link comes from (a `video_link`
-> field on `Hearing`, a standing per-court room, or an external VC
-> integration). Spec below assumes a nullable `Hearing.video_link` set at
-> listing/start.
+> **Resolved:** the endpoint serves a nullable `Hearing.video_link` set by court
+> staff at listing/start — it reads whatever link was stored, so it is
+> independent of the VC-provider choice (that integration stays a spec-0023
+> open item, §1401/§1417, and populates the field on a separate track).
 
 ### `GET /api/v1/hearings/{hearing_id}/join-link/`
-The video link for a party/advocate on the case, or court staff.
+The video link for a party/advocate on the case, or court staff. Returned only
+for a hearing on the court's business date in status `SCHEDULED` or
+`IN_PROGRESS`; `live` is true only when `IN_PROGRESS`. Off-date/concluded → 404.
 
 **200:**
 
@@ -263,10 +265,18 @@ and must keep the existing access-control tests green.
 
 ---
 
-## Open questions (carried from the plan)
+## Resolved decisions (carried from the plan)
 
-1. **API 2** — full public board, or filtered to the advocate's own matters?
-2. **API 4** — source of the video link; is "join" limited to live hearings?
-3. **API 3** — public variant (specced above) vs opening the staff endpoint.
-4. **API 5.2** — confirm no generic `/complete/` is needed.
-5. **API 6** — confirm the model shape against the latest `OFC-*` before migrating.
+1. **API 2 — full public board** for the date/court; no per-advocate filter
+   (the advocate's own matters are served by API 1).
+2. **API 4 — stored `video_link` on the hearing**, served for today's
+   `SCHEDULED`/`IN_PROGRESS` hearings (`live` true only for `IN_PROGRESS`); the
+   endpoint is independent of the VC-provider integration (spec-0023 track).
+3. **API 3 — public variant** `GET /courts/{id}/calendar/public/` with a
+   trimmed serializer; the staff calendar stays gated.
+4. **API 5.2 — no generic `/complete/`**; completion is module-driven (0041
+   §20.1). `/respond/` deferred until a task type needs it.
+5. **API 6 — adopt `office-management-handover.md` v5 (2026-10-21):** one access
+   grant per person, `ALL` (incl. future + drafts) or `SPECIFIC`; access
+   immediate (`OFC-07`); members see only shared cases (`OFC-03`). The ports
+   rewrite ships with the model so access-control tests stay green.
