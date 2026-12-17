@@ -3,9 +3,24 @@
 from django.conf import settings
 from django.contrib import admin
 from django.urls import include, path
+from django.utils.html import format_html
 from health_check.views import HealthCheckView
 
 from apps.core.views import index
+
+
+def mark_fixed_otp(site):
+    """Put a red warning badge next to the admin header (every admin page, login too)."""
+    site.site_header = format_html(
+        '{} <span style="background:#ba2121;color:#fff;padding:2px 8px;margin-left:10px;">'
+        "⚠ OTP FIXED CODE ENABLED</span>",
+        site.site_header,
+    )
+
+
+# Registration and sign-in accept one shared code; make that impossible to miss.
+if settings.OTP_FIXED_CODE_ENABLED:
+    mark_fixed_otp(admin.site)
 
 urlpatterns = [
     path("", index),
