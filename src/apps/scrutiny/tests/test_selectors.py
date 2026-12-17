@@ -192,6 +192,39 @@ def test_detail_marks_flagged_fields_and_actions(case, officer, officer_register
     assert "register" in as_both and "forward" not in as_both
 
 
+def test_detail_shows_every_cheque_value_in_the_forms_order(case, officer):
+    detail = selectors.scrutiny_detail(case, open_round(case), officer)
+    cheque = next(section for section in detail["sections"] if section["id"] == "CHQ")
+    (first,) = cheque["groups"]
+    scans = {
+        item.evidence_type: item.case_document_id
+        for item in CaseEvidence.objects.active().filter(case=case, ordinal=1)
+    }
+    on_cheque, on_memo = scans[EvidenceType.CHEQUE], scans[EvidenceType.RETURN_MEMO]
+    shown = [
+        (
+            field["ref"],
+            field["label"],
+            field["value"],
+            field["source_document_id"],
+            field["flaggable"],
+        )
+        for field in first["fields"]
+    ]
+    assert shown == [
+        ("CHQ-1[0]", "Date on cheque", "2026-05-01", on_cheque, True),
+        ("CHQ-2[0]", "Amount", 5205000, on_cheque, True),
+        ("CHQ-3[0]", "Cheque number", "123456", on_cheque, False),
+        ("CHQ-5[0]", "IFSC code", "SBIN0001234", on_cheque, False),
+        ("CHQ-6[0]", "Bank name", "SBI", on_cheque, False),
+        ("CHQ-7[0]", "Bank branch", "Kochi", on_cheque, False),
+        ("CHQ-7a[0]", "Bank account number", "30012345678", on_cheque, False),
+        ("CHQ-8[0]", "Date of presentation", "2026-05-02", on_memo, True),
+        ("CHQ-9[0]", "Date of return", "2026-05-05", on_memo, True),
+        ("CHQ-10[0]", "Return reason", "FUNDS_INSUFFICIENT", on_memo, False),
+    ]
+
+
 def test_detail_shows_last_rounds_answers_and_what_is_raised_again(case, officer, filer):
     flag = send_back_and_resubmit(case, officer, filer)
     detail = selectors.scrutiny_detail(case, open_round(case), officer)
@@ -392,7 +425,7 @@ def test_cheque_without_its_return_memo_is_flaggable_not_a_broken_check(case, of
     missing = [alert for alert in detail["alerts"] if alert["code"] == "DISHONOUR_DETAILS_MISSING"]
     assert [(alert["field_refs"], alert["message"]) for alert in missing] == [
         (
-            ["CHQ-8[1]", "CHQ-9[1]"],
+            ["CHQ-8[1]", "CHQ-9[1]", "CHQ-10[1]"],
             "Cheque 2 is missing its date of presentation, date of return and return reason; "
             "the checks on its dishonour were skipped.",
         )
@@ -405,8 +438,15 @@ def test_cheque_without_its_return_memo_is_flaggable_not_a_broken_check(case, of
     assert [(field["ref"], field["value"]) for field in second["fields"]] == [
         ("CHQ-1[1]", "2026-05-01"),
         ("CHQ-2[1]", 100),
+        ("CHQ-3[1]", None),
+        ("CHQ-5[1]", None),
+        ("CHQ-6[1]", None),
+        ("CHQ-7[1]", None),
+        ("CHQ-7a[1]", None),
+        # The return memo's fields, empty: the cheque has none.
         ("CHQ-8[1]", None),
         ("CHQ-9[1]", None),
+        ("CHQ-10[1]", None),
     ]
     flag = draft_field(case, officer, "CHQ-8[1]", note="No return memo for cheque 2.")[0]
     assert (flag.target_label, flag.value_at_flag) == ("Date of presentation", None)

@@ -277,7 +277,10 @@ class FieldSerializer(serializers.Serializer):
     value = serializers.JSONField(allow_null=True)
     source_document_id = serializers.UUIDField(allow_null=True)
     flaggable = serializers.BooleanField(
-        help_text="False for a computed date, marked only through the date chain (#3.3)."
+        help_text=(
+            "False for a computed date, marked only through the date chain (#3.3), "
+            "and for a field shown but not yet flaggable on its own."
+        )
     )
     flag_id = serializers.UUIDField(allow_null=True)
 

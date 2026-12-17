@@ -278,8 +278,8 @@ def missing_facts_alerts(case):
     """Return a ``DISHONOUR_DETAILS_MISSING`` alert for each cheque the checks had to skip.
 
     Raised here rather than by the rule, which never sees such a cheque. It
-    sits under the cheque's presentation and return dates, which the officer
-    can flag (#2.4, #3.2).
+    sits under the cheque's presentation date, return date and return reason,
+    shown empty (#2.4, #3.2).
     """
     alerts = []
     for cheque in _cheque_facts(_evidence(case)):
@@ -294,7 +294,7 @@ def missing_facts_alerts(case):
             {
                 "code": "DISHONOUR_DETAILS_MISSING",
                 "severity": "WARNING",
-                "field_refs": [f"CHQ-8[{index}]", f"CHQ-9[{index}]"],
+                "field_refs": [f"CHQ-8[{index}]", f"CHQ-9[{index}]", f"CHQ-10[{index}]"],
                 "message": f"Cheque {index + 1} is missing its {listed}; "
                 "the checks on its dishonour were skipped.",
             }

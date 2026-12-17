@@ -114,6 +114,14 @@ def test_computed_date_is_marked_through_the_chain_only(case, officer, ref):
     assert (code(excinfo), field(excinfo)) == ("E09024", "target_ref")
 
 
+@pytest.mark.parametrize("ref", ["CHQ-3[0]", "CHQ-10[0]"])
+def test_read_only_field_cannot_be_flagged_on_its_own(case, officer, ref):
+    with pytest.raises(BusinessError) as excinfo:
+        draft_field(case, officer, ref)
+    assert (code(excinfo), field(excinfo)) == ("E09025", "target_ref")
+    assert not case.scrutiny_rounds.get().flags.exists()
+
+
 @pytest.mark.parametrize(
     ("kwargs", "expected_code", "expected_field"),
     [
@@ -299,10 +307,15 @@ def test_a_refused_change_answers_nothing(case, officer, filer):
 
 
 def test_field_catalogue_matches_the_case_type():
-    """Every value scrutiny reads is one a write in apps.cases maps back to the same ref."""
+    """Every value scrutiny can flag is one a write in apps.cases maps back to the same ref.
+
+    A read-only field is not mapped yet: the filer could not correct it on its own.
+    """
     config = get_config(CaseType.CHEQUE_BOUNCE)
     for field_id, (_label, evidence_type, key) in ports._EVIDENCE_FIELDS.items():
-        if key is not None:
+        if field_id in ports.READ_ONLY_FIELDS:
+            assert (evidence_type, key) not in config.correction_fields
+        else:
             assert config.correction_fields[(evidence_type, key)] == field_id
     for field_id, (_label, key, _shown_when) in ports._JURISDICTION_FIELDS.items():
         assert config.correction_fields[("jurisdiction_limitation", key)] == field_id
@@ -311,6 +324,43 @@ def test_field_catalogue_matches_the_case_type():
     assert config.correction_fields[(jurisdiction, "other_complaints.case_number")] == "JUR-8"
     assert config.correction_fields[("jurisdiction_limitation", "cause_of_action_date")] == "JUR-9"
     assert set(config.correction_sections.values()) == set(ports.SECTIONS)
+
+
+# Filed values ``ports.fields`` shows outside its field tables, with their field ids.
+SHOWN_OUTSIDE_THE_TABLES = {
+    # One list of pending complaints, shown as its courts and its case numbers.
+    ("jurisdiction_limitation", "other_complaints"): ("JUR-7", "JUR-8"),
+    ("jurisdiction_limitation", "cause_of_action_date"): ("JUR-9",),
+    # JUR-10 is read from the case's filing date, which this mirrors.
+    ("jurisdiction_limitation", "complaint_filing_date"): ("JUR-10",),
+    ("jurisdiction_limitation", "condonation_reason"): ("JUR-12",),
+}
+# Filed values deliberately not shown to scrutiny, with the reason. None today;
+# CHQ-4 (same bank as the previous cheque) is not stored at all.
+NOT_SHOWN = {}
+
+
+def test_every_filed_value_is_shown_to_scrutiny():
+    """A value the filing form stores is a scrutiny field, or is listed in ``NOT_SHOWN``.
+
+    Fails when a field is added to the form and not to ``ports``, as the cheque
+    number, bank and return reason once were (issue #524).
+    """
+    config = get_config(CaseType.CHEQUE_BOUNCE)
+    shown = {(evidence_type, key) for _label, evidence_type, key in ports._EVIDENCE_FIELDS.values()}
+    shown |= {
+        ("jurisdiction_limitation", key) for _l, key, _s in ports._JURISDICTION_FIELDS.values()
+    }
+    shown |= {("adr_other_prayer", key) for _label, key in ports._PRAYER_FIELDS.values()}
+    shown |= set(SHOWN_OUTSIDE_THE_TABLES)
+    filed = {
+        (part, key)
+        for schemas in (config.evidence_schemas, config.section_schemas)
+        for part, schema in schemas.items()
+        for key in schema["properties"]
+    }
+    assert filed - shown - set(NOT_SHOWN) == set()
+    assert set(NOT_SHOWN) | set(SHOWN_OUTSIDE_THE_TABLES) <= filed
 
 
 def notice_of(case):
