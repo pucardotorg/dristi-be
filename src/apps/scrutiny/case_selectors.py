@@ -361,10 +361,7 @@ def get_registration_summary(case):
             for record in records
         ],
         "cause_of_action": {
-            "jurisdiction": {
-                "bank_branch": jurisdiction.get("payee_bank_branch"),
-                "police_station": jurisdiction.get("bank_police_station"),
-            },
+            "jurisdiction": _jurisdiction_basis(jurisdiction),
             "other_complaints_pending": jurisdiction.get("other_complaints_pending"),
         },
         "prayer": {
@@ -372,6 +369,21 @@ def get_registration_summary(case):
             "interim_relief": prayer.get("interim_relief"),
         },
     }
+
+
+def _jurisdiction_basis(jurisdiction):
+    """Return the branch and police station that ground jurisdiction under s.142(2).
+
+    The payee's branch when the payee deposited the cheque, otherwise the
+    drawer's bank's police station (efiling ``JUR-1``). A value stored for the
+    other basis no longer applies, so it is not shown.
+    """
+    if jurisdiction.get("cheque_deposited_by_payee"):
+        return {
+            "bank_branch": jurisdiction.get("payee_bank_branch"),
+            "police_station": jurisdiction.get("payee_bank_police_station"),
+        }
+    return {"bank_branch": None, "police_station": jurisdiction.get("drawer_bank_police_station")}
 
 
 def get_registration_timeline(case, scrutiny_entered_on, cleared_on, today):
