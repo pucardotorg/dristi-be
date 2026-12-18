@@ -78,7 +78,7 @@ def test_a_signatory_whose_sms_was_lost_is_resent_it_and_confirms(client, draft,
     sent = {}
     gateway = {"down": failure == "gateway"}
 
-    def deliver(mobile_number, code, purpose, context=None):
+    def deliver(mobile_number, code, purpose, context=None, *, message_key=None):
         if gateway["down"] and mobile_number == SECOND_MOBILE:
             raise RuntimeError("SMS gateway down")
         sent[mobile_number] = (code, context)
