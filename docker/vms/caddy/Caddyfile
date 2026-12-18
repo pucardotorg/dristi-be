@@ -1,0 +1,41 @@
+# Host-installed Caddy config for Webserver (<WEBSERVER_IP>, Public IP: <PUBLIC_IP>)
+# Replace __SERVER1_IP__ and __STORAGE_SERVER_IP__ before reloading caddy, e.g.:
+#   sed -e "s/__SERVER1_IP__/<SERVER1_IP>/g" -e "s/__STORAGE_SERVER_IP__/<STORAGE_SERVER_IP>/g" docker/vms/caddy/Caddyfile | sudo tee /etc/caddy/Caddyfile >/dev/null
+# (Remove http:// from the site addresses if Caddy should terminate TLS/HTTPS directly.)
+
+# Frontend + RustFS S3 API
+http://fe.domain.com, http://be.domain.com {
+    request_body {
+        max_size 50MB
+    }
+
+    # RustFS S3 API proxy (strips /rustfs prefix before forwarding to :9000)
+    handle_path /rustfs/* {
+        reverse_proxy __STORAGE_SERVER_IP__:9000 {
+            flush_interval -1
+        }
+    }
+
+    handle {
+        reverse_proxy __SERVER1_IP__:80
+    }
+}
+
+# Backend only (API, Admin, Static, SSE)
+http://fe.domain.com, http://be.domain.com {
+    request_body {
+        max_size 20MB
+    }
+
+    # Server-Sent Events stream (flush immediately)
+    handle /api/v1/notifications/subscribe/ {
+        reverse_proxy __SERVER1_IP__:8001 {
+            flush_interval -1
+        }
+    }
+
+    # Django Backend API, Admin, and Static files
+    handle {
+        reverse_proxy __SERVER1_IP__:8000
+    }
+}
