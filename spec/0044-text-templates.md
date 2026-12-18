@@ -99,7 +99,9 @@ The existing order-text templates are in `ORDER_TEXT`.
 | `group` | `CharField(32)` | a text key, capital letters, digits and underscores; no fixed choices (#1, `TMP-03`) |
 | `case_type` | `CharField(32, blank=True)` | one case type, or empty for every case type (`TMP-09`) |
 
-- A name is unique per owner, ignoring case.
+- A name is unique per owner, ignoring case. A user's template also cannot have the
+  name of a template for every user in the same group, so that a typing shortcut never
+  matches two templates.
 - A template has either an `owner` or a `code`, never both.
 - Every change is kept in history, with the user (`BaseAuditableModel`), as today.
 
@@ -112,7 +114,9 @@ is added, and `owner` becomes optional. The existing rows are kept, in the
 Set up in configuration and loaded by `manage.py seed`, keyed by `code`. No user can
 change or remove one (`TMP-24`). A screen can let a user save a copy of one as their
 own template: that is an ordinary save (`POST /templates/`) with the default's text,
-and the backend does not record that it is a copy.
+and the backend does not record that it is a copy. Since the copy cannot keep the
+default's name, the screen names it with a prefix, such as "Copy of" and the default's
+name.
 
 Their texts are still to be written: the order-text defaults (`TMP-28`,
 `templates.md` `Q-8`), one Additional details default per case type (`TMP-13a`,
@@ -163,7 +167,11 @@ user's — is `404 E00105`, never `403`.
 { "text": "<p>…</p>", "errored": false }
 ```
 
-**Variables** returns `{"variables": ["case_name", "case_number", …]}`.
+**Variables** returns each variable's key and a label to show the user:
+
+```json
+{ "variables": [ { "key": "case_name", "label": "Case name" }, … ] }
+```
 
 ## 4. Variables and resolution
 
@@ -177,16 +185,18 @@ user's — is `404 E00105`, never `403`.
 | `case_name` | the case's title |
 | `case_number` | the case's active number |
 | `next_hearing_date` | the date of the case's next scheduled hearing |
-| `complainant_name`, `accused_name` | the first complainant's and the first accused's name |
+| `complainant_name`, `accused_name` | the complainant's and the accused's name |
 | `<section>.<field>` | each field of the case type's e-filing flow that holds one piece of plain text: a date, a choice or a short text. This includes the cheque and notice details, which the backend keeps apart from the case's details sections today |
 
-What a user sees for each key is the screen's.
+Each variable has a label: for an e-filing field, the field's own label; for the
+others, a fixed label such as "Case name".
 
 **Rules.**
 
 - A template for every case type cannot have variables (`TMP-11`).
 - Resolution needs a template the caller is offered and a case they can read, and the template's case type must be the case's or empty.
 - Each variable with a value is replaced by it, as text, never markup. A variable with no value is left as written, and `errored` is `true`.
+- A variable that can have more than one value in a case, such as the accused's name or a cheque's details, is filled only when the case has exactly one. With more than one, it is left as written and `errored` is `true` (`TMP-20`).
 
 ## 5. Errors
 
@@ -194,7 +204,7 @@ Domain `15` ([0000](0000-api-coding-spec.md) #9.2).
 
 | Code | Name | Status | When |
 | --- | --- | --- | --- |
-| `E15001` | `TEMPLATE_NAME_TAKEN` | 409 | the caller already has a template with that name; `field = name` |
+| `E15001` | `TEMPLATE_NAME_TAKEN` | 409 | the caller already has a template with that name, or a template for every user in that group has it; `field = name` |
 | `E15002` | `TEMPLATE_FOR_ALL_USERS` | 403 | changing or removing a template for every user |
 | `E15003` | `TEMPLATE_VARIABLES_NEED_CASE_TYPE` | 400 | variables in a template for every case type; `field = body` |
 | `E15004` | `TEMPLATE_CASE_TYPE_MISMATCH` | 409 | resolving a template for another case type; `field = case_id` |
@@ -230,4 +240,4 @@ apps whose screens use templates.
 ## Open questions
 
 1. **Bulk filing.** A filer writes Additional details once for a batch before the cases exist. Resolution needs a saved template and a case. Should resolve also take unsaved text and a row's values?
-2. **Template names.** Today a name is lower-case letters, digits and hyphens, which suits a typing shortcut. Does Additional details need freer names?
+2. **Template names.** Today a name is lower-case letters, digits and hyphens, which suits a typing shortcut. Does Additional details need freer names? A copy named "Copy of" and the default's name would not fit today's format either.
