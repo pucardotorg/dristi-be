@@ -1,6 +1,6 @@
 # Order item catalogue
 
-**Status:** 2026-12-12 (37) — version history moved from here to the change log; no requirement changed. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** 2026-12-18 (40) — direction to bank for KYC details listed among possible order items not added; no requirement changed. What changed in each version is in the [change log](#change-log) at the end.
 
 Source: `Untitled spreadsheet.xlsx` (Sheet2) · 2026-09-07. Combination restrictions and
 workflow order: `Composite Order.pdf` (old system PRD).
@@ -18,6 +18,23 @@ How an order is drafted from this configuration is owned by
   (`ORD-01`–`ORD-03` of [`order-generation.md`](order-generation.md)).
 - **Workflow** — what the system does once the order is signed, because an order item is
   in it. A workflow is a property of the order item, not an order item itself.
+
+**Which things are order items.** A guideline for deciding whether a new order item is
+needed, not a requirement. Something in an order is an order item if either of these holds:
+
+1. **It triggers a workflow.** Once the order is signed, the system does something because
+   the order item is in it: it creates a task for a party or the court, issues a process,
+   schedules or reschedules a hearing, or allots or changes an exhibit or witness number.
+   Its variables are what the workflow needs.
+2. **It marks the order as an event the system has to know about.** The system cannot read
+   the order text, so an event that something else depends on needs an order item. What
+   depends on it may be the case stage (cognizance ends Pending Cognizance), a register
+   (the long pending register, the record room), which order items are offered later
+   (Cognizance is offered only until cognizance is taken or the case is dismissed), or the
+   case's outcome (the judgement's result, the disposal type). Its variables are the facts
+   that whatever depends on it needs.
+
+Anything else the judge directs is written in the order text and is not an order item.
 
 ---
 
@@ -348,6 +365,18 @@ submission deadline.
 
 ---
 
+## Possible order items not added
+
+Order items that have been suggested but are not in the catalogue, either because they were
+rejected or because they need further evaluation against *Which things are order items*.
+
+| Order item | What it does | Status | Reason |
+|---|---|---|---|
+| Close evidence | Records in the order that one side's evidence, the complainant's or the defence's, is over, closed either by the party's own statement or by court order. | Needs further evaluation | It does not trigger a workflow. It is an order item only if the system has to know that the evidence was closed, for example to end the Complainant Evidence or Defence Evidence stage ([`case-lifecycle.md`](case-lifecycle.md) §3). |
+| Direction to bank for KYC details | Directs the bank holding the account the cheque was drawn on to report the accused's latest KYC details, when process to the accused keeps coming back unserved. The address the bank gives is used for the next process. | Needs further evaluation | It does not trigger a workflow, and nothing in the system needs to know about it. It becomes an order item if a workflow is attached to it, such as sending the court's letter to the bank and recording its reply. It may also be added if the system comes to record what happened at each hearing, to show whether a hearing was substantive, and this direction is one of the things recorded; how that is recorded is not yet decided. |
+
+---
+
 ## Open questions
 
 | ID | Question | Blocking |
@@ -358,6 +387,9 @@ submission deadline.
 
 ## Change log
 
+- 2026-12-18 (40) — *Possible order items not added* gains **Direction to bank for KYC details**, needing further evaluation: it becomes an order item if a workflow is attached to it, or if the system comes to record what happened at each hearing and this direction is one of the things recorded. No requirement changed.
+- 2026-12-18 (39) — new section **Possible order items not added**, for suggested order items that were rejected or need further evaluation. Close evidence is listed there, needing further evaluation. No requirement changed.
+- 2026-12-18 (38) — *Terminology* gains a guideline, not a requirement, for deciding whether something is an order item: it triggers a workflow, or it marks the order as an event the system has to know about; anything else is order text. No requirement changed.
 - 2026-12-12 (37) — version history moved from the Status line to this change log, word for word. No requirement changed.
 - 2026-12-09 (36) — Cognizance (#14) cannot be ordered again once cognizance is taken or the case is dismissed, and cannot be repeated in one order (combination rule 2).
 - 2026-12-09 (35) — the note that case stage changes are not workflows links to case-lifecycle.md §3, which sets the order items that change the stage.
