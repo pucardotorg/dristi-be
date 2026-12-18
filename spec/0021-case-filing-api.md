@@ -1629,7 +1629,7 @@ Client calls this before attempting to submit for signing. Invalid cases cannot 
 
 Draft creation sets `status = 'DRAFT_IN_PROGRESS'`. Moving through the lifecycle requires additional endpoints.
 
-**Only drafts can be changed.** Every write by the filing side (§9.6) (uploading, replacing or removing a document, adding, changing or removing evidence or a party, saving a details section) is refused with `409 Conflict` and code `E07001` once the case has left `DRAFT_IN_PROGRESS`, except inside the correction scope of a case sent back (below), so what is signed, paid for and reviewed cannot change underneath it. In `PENDING_SIGN` the filer changes the filing by calling `return-to-draft` first (efiling §4, §18; `LIFE-13`: every signature is cleared); in `PENDING_PAYMENT` the efiling PRD allows only Delete Draft or Pay. A write never moves the case back to draft by itself. Reads are unaffected.
+**Only drafts can be changed.** Every write by the filing side (§9.6) (uploading, replacing or removing a document, adding, changing or removing evidence or a party, saving a details section) is refused with `409 Conflict` and code `E07001` once the case has left `DRAFT_IN_PROGRESS`, except inside the correction scope of a case sent back (below), so what is signed, paid for and reviewed cannot change underneath it. In `PENDING_SIGN` the filer changes the filing by calling `return-to-draft` first (efiling §4, §18; `LIFE-13`: every signature is cleared); a case filed before (`filed_at` set, re-signing after a correction) returns to `PENDING_CORRECTION` instead and keeps its correction scope (spec 0011 §10.2, `edit_during_resigning`), and a filed case is never a draft again. In `PENDING_PAYMENT` the efiling PRD allows only Delete Draft or Pay. A write never moves the case back to draft by itself. Reads are unaffected.
 
 **Correction.** A case the court sent back (`PENDING_CORRECTION`, spec 0024 #5) also takes writes, but only inside the correction scope stored on it by `services.correction.open_for_correction`. The case type maps each part of the filing to the court's section code (`correction_sections`: evidence type, details section, participant role, documents, advocates, the affidavit) and each value the court flags on its own to its field id (`correction_fields`: `CHEQUE.amount` → `CHQ-3`, indexed by record as `CHQ-3[0]`; `adr_other_prayer.interim_relief` → `PRY-2`; the affidavit, `PUT /cases/{id}/affidavit`, → `PRY-4` in section `AFF`). With `mode = ALL` everything is open. With `mode = MARKED`:
 
@@ -2336,7 +2336,8 @@ row.
   them from the accused side is open (0040 #4 C-2).
 - **States:** writes only in `DRAFT_IN_PROGRESS`, and in `PENDING_CORRECTION`
   inside the scope the court opened (§7). In `PENDING_SIGN` the filer calls
-  `return-to-draft` first; from `PENDING_PAYMENT` on, writes are refused.
+  `return-to-draft` first (back to `PENDING_CORRECTION` if it was filed
+  before); from `PENDING_PAYMENT` on, writes are refused.
 - **Open:** a clerk's access waits for office access (`ROLE-02` vs `OFC-03`,
   0040 Q-1).
 
