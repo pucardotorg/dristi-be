@@ -47,6 +47,8 @@ from .serializers import (
     CalendarEntryCreateSerializer,
     CalendarEntrySerializer,
     CalendarQuerySerializer,
+    CauseListQuerySerializer,
+    CauseListRowSerializer,
     CountsSerializer,
     CourtQuerySerializer,
     EndSerializer,
@@ -497,12 +499,33 @@ class CourtHearingsViewSet(EmployeeOnlyMixin, HearingsViewMixin, viewsets.Generi
     lookup_value_regex = UUID_PATTERN
     serializer_class = CalendarDaySerializer
     pagination_class = None
-    unpaginated_actions = {"calendar"}
+    unpaginated_actions = {"calendar", "cause_list"}
 
-    SERIALIZERS = {"business_date": BusinessDateSerializer, "entries": CalendarEntrySerializer}
+    SERIALIZERS = {
+        "business_date": BusinessDateSerializer,
+        "entries": CalendarEntrySerializer,
+        "cause_list": CauseListRowSerializer,
+    }
 
     def get_serializer_class(self):
         return self.SERIALIZERS.get(self.action, CalendarDaySerializer)
+
+    @extend_schema(
+        parameters=[CauseListQuerySerializer],
+        responses={200: CauseListRowSerializer(many=True)},
+    )
+    @action(detail=True, methods=["get"], url_path="cause-list")
+    def cause_list(self, request, court_id=None):
+        """The public cause list for a date: the court's board without staff-only fields (#10.3).
+
+        Open to any registered user — the published board (``CLS-*``), ordered by
+        status then serial number. ``date`` defaults to the court's business date.
+        """
+        _court(court_id)
+        query = _valid(CauseListQuerySerializer, request.query_params)
+        date = query.get("date") or calendar.business_date()
+        views = queries.hearing_views(queries.board(court_id, {"date": [date]}), access=None)
+        return Response(CauseListRowSerializer(views, many=True).data)
 
     @extend_schema(
         parameters=[CalendarQuerySerializer],
