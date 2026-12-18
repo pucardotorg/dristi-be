@@ -68,15 +68,18 @@ Add a **detail-less collection action** scoped to the caller, not a court.
   - render through existing `queries.hearing_views(page, access=None)` so a
     party gets **no `allowed_actions`** (already handled: `access=None`).
 - Week strip: the response already carries `hearing_date` + status + the case
-  view with queue position (`hearing_view` → `_case_view`). The FE can bucket by
-  day; optionally add a lightweight `GET /hearings/mine/counts/?date_from=&date_to=`
-  returning `{date: {hearings, tasks_due}}` (tasks part depends on API 5).
+  view. The FE can bucket by day; optionally add a lightweight
+  `GET /hearings/mine/counts/?date_from=&date_to=` returning
+  `{date: {hearings, tasks_due}}` (tasks part depends on API 5).
+- **Queue position / "N before you" is not in the current representation**
+  (`_case_view` carries no such field) — it is a computed add-on scoped to
+  **API 1b**, not part of this endpoint. Shipped in PR #529.
 
 ### Serializer
 Reuse `HearingSerializer` (it is already the party-safe shape used by
-`CaseHearingsViewSet`). Confirm it exposes status, cause-list serial number,
-court, and queue position; it does — no staff-only fields leak because
-`allowed_actions` is omitted when `access` is falsy.
+`CaseHearingsViewSet`). It exposes status, cause-list serial number (`sequence`)
+and court — no staff-only fields leak because `allowed_actions` is omitted when
+`access` is falsy.
 
 ### Permissions
 No court-staff check. Any authenticated user; results are naturally limited to
@@ -149,20 +152,25 @@ board; `?format=pdf` returns a PDF; unknown court → 404.
 (`views.py:576`, docstring: "parties read when to report"). So the "current
 date" half already works for advocates today.
 
-### Design — public variant (resolved)
+### Design — public variant (resolved, shipped in PR #530)
 Add a **public variant** `GET /courts/{id}/calendar/public/` with a dedicated
-`PublicCalendarDaySerializer` (date, sitting, slots/time windows). This is
+`PublicCalendarDaySerializer` exposing only `date` and `sitting`. This is
 chosen over un-gating the staff `GET /courts/{id}/calendar/`: the staff
 `CalendarDaySerializer` exposes `capacity`/`listed`/`provisional`/`by_purpose`
 — operational internals. A separate endpoint keeps those from leaking and
 avoids conditional-field logic in one serializer. `business_date` needs no
 change (already open to parties).
 
+> **Correction:** there is **no per-day time-slot model** — a day is only
+> sitting / not sitting. The court's single sitting time is already on the
+> party-open `business-date` endpoint (`sitting_time`), so "slots/time" is met
+> there, not on the calendar.
+
 ### Permissions
 Authenticated users; court must exist. `business_date` needs no change.
 
 ### Tests
-Advocate reads sitting days + slots; capacity/load fields absent; `business_date`
+Advocate reads which days sit; capacity/load fields absent; `business_date`
 unchanged for parties.
 
 ### Dependencies / effort

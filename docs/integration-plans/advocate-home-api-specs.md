@@ -36,7 +36,9 @@ day board and week strip.
 
 Provisional/released hearings are never returned (`PUB-07`).
 
-**200** — paginated list of the party-safe `HearingSerializer` shape:
+**200** — paginated (`{count, next, previous, results, meta}`) list of the
+party-safe `HearingSerializer` shape (as `GET /cases/{id}/hearings/` already
+returns it):
 
 ```json
 {
@@ -44,19 +46,26 @@ Provisional/released hearings are never returned (`PUB-07`).
   "court": "uuid",
   "hearing_date": "2026-12-18",
   "sequence": 7,
-  "status": "scheduled",
-  "mode": "in_person",
-  "purpose": { "code": "EVIDENCE", "name": "Evidence" },
+  "status": "SCHEDULED",
+  "mode": "IN_PERSON",
+  "purpose": { "code": "EVIDENCE", "label": "Evidence" },
   "case": {
-    "case_id": "uuid", "case_number": "…", "title": "…",
-    "stage": "…", "queue_position": 3, "ahead": 2
+    "id": "uuid", "display_number": "…", "title": "…",
+    "stage": { "key": "…", "label": "…" },
+    "days_since_filing": 42, "beyond_trial_target": false
   },
   "advocates": [ { "id": "uuid", "name": "…", "side": "COMPLAINANT" } ],
   "original_date": "2026-12-10"
 }
 ```
 
-`allowed_actions` is **omitted** (party context). No new error codes.
+`allowed_actions` is **omitted** (party context). `sequence` is the cause-list
+serial number. No new error codes.
+
+> **Correction:** the current hearing representation has **no** queue-position /
+> "N ahead" field (`_case_view` / `CaseRefSerializer` do not carry one). "N
+> before you" is scoped to **API 1b** (a computed field), not shipped with this
+> endpoint. Implemented in PR #529.
 
 ### `GET /api/v1/hearings/mine/counts/` *(optional, for the week strip)*
 Same query params. **200**:
@@ -105,16 +114,21 @@ No `allowed_actions`, attendance, reason codes or other staff-only fields.
 ## API 3 — Court calendar read access for advocates
 
 ### `GET /api/v1/courts/{court_id}/calendar/public/`
-Sitting days and slots for the date picker — **no capacity/load internals**
+Which days the court sits, for the date picker — **no capacity/load internals**
 (those stay on the staff `GET /courts/{id}/calendar/`).
 
 **Query:** `from` (date, default today), `to` (date, default +30d, max 92 days).
 
-**200:**
+**200** (wrapped `{data, meta}`):
 
 ```json
-[ { "date": "2026-12-18", "sitting": true, "slots": [ { "from": "10:30", "to": "13:00" }, { "from": "14:00", "to": "16:30" } ] } ]
+[ { "date": "2026-12-18", "sitting": true } ]
 ```
+
+> **Correction:** the calendar has **no per-day time-slot model** — a day is
+> only sitting / not sitting. The court's single sitting time is already on the
+> party-open `GET /courts/{id}/business-date/` (`sitting_time`), so "slots/time"
+> is met there, not here. Implemented in PR #530.
 
 ### `GET /api/v1/courts/{court_id}/business-date/` *(already exists, already open to parties)*
 No change. **200:** `{ "business_date": "2026-12-18", "sits_today": true, "report_time": "10:30" }`.
