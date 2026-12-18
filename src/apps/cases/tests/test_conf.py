@@ -76,7 +76,9 @@ class TestCoreSeed:
 
     def test_reseed_keeps_a_state_override(self):
         self.seed()
-        PublicConfiguration.objects.filter(config_set="ui_efiling").update(config_value="true")
+        PublicConfiguration.objects.filter(
+            config_set=conf.EFILING_UI_CONFIG_SET, config_key=conf.NATIVELY_DIGITAL_KEY
+        ).update(config_value="true")
         self.seed()
         assert conf.natively_digital_on() is True
 

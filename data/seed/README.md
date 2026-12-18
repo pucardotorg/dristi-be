@@ -97,6 +97,12 @@ seeded instead of shipped as data migrations:
   digital question on e-filing documents. It is seeded `false`; a state that
   needs it sets the row to `true` in the admin (re-seeding never overwrites
   it, so an environment seeded earlier keeps its value until changed there).
+  `ui_efiling.paper_signing_confirmation_on` decides whether each signer of a
+  paper-signed complaint confirms it by OTP (efiling SIG-05). It is seeded
+  `false`, and a missing row also counts as off: uploading the signed copy
+  then signs the complaint and moves the case to payment, with no SMS. A state
+  that needs the OTP confirmation (Kerala, for example) sets the row to `true`
+  in the admin after seeding; the frontend reads the same row.
   The `*_drop_down` rows (entity types and the cheque bounce evidence lists)
   each mirror a backend enum; change both together
   (`apps/cases/tests/test_drop_down_seed.py` checks they match). Seeding is

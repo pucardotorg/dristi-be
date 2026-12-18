@@ -32,7 +32,7 @@ from apps.esign.models import ESignTransaction
 from apps.files.models import File
 from apps.pdf.tests.factories import simple_pdf
 
-from .conftest import error_codes
+from .conftest import error_codes, set_paper_signing_confirmation
 from .test_complaint_pdf import add_second_complainant, prepare, read
 from .test_filing import SECOND_MOBILE, make_complete_case
 from .test_participants import MOBILE
@@ -60,15 +60,7 @@ def fresh_otp_state():
 @pytest.fixture(autouse=True)
 def confirmation_on():
     """Signers confirm by OTP (the switch on); ``TestWithoutConfirmation`` turns it off."""
-    from apps.cases import conf
-    from apps.core.models import PublicConfiguration
-
-    PublicConfiguration.objects.create(
-        config_set=conf.EFILING_UI_CONFIG_SET,
-        config_key=conf.PAPER_SIGNING_CONFIRMATION_KEY,
-        config_value="true",
-        value_type=PublicConfiguration.ValueType.BOOLEAN,
-    )
+    set_paper_signing_confirmation(True)
 
 
 @pytest.fixture
@@ -815,17 +807,20 @@ class TestWithoutConfirmation:
 
         assert error_codes(response) == {None: ["E07004"]}
 
-    def test_an_inactive_row_counts_as_off(self, client, draft, physical, sent):
-        from apps.cases import conf
-        from apps.core.models import PublicConfiguration
+    def test_the_uploader_is_recorded_on_the_move_to_payment(
+        self, client, user, draft, physical, sent
+    ):
+        # Whoever last saved the case before the upload must not be credited.
+        Case.objects.filter(pk=draft).update(updated_by=None)
 
-        PublicConfiguration.objects.create(
-            config_set=conf.EFILING_UI_CONFIG_SET,
-            config_key=conf.PAPER_SIGNING_CONFIRMATION_KEY,
-            config_value="true",
-            value_type=PublicConfiguration.ValueType.BOOLEAN,
-            is_active=False,
-        )
+        upload_copy(client, draft)
+
+        latest = Case.objects.get(pk=draft).history.first()
+        assert latest.status == CaseStatus.PENDING_PAYMENT
+        assert latest.updated_by_id == user.pk
+
+    def test_an_inactive_row_counts_as_off(self, client, draft, physical, sent):
+        set_paper_signing_confirmation(True, is_active=False)
 
         upload_copy(client, draft)
 
@@ -834,21 +829,12 @@ class TestWithoutConfirmation:
 
     def test_codes_sent_for_an_earlier_copy_are_revoked(self, client, draft, physical, sent):
         """A copy uploaded while confirmation was on, then the switch turned off."""
-        from apps.core.models import PublicConfiguration
-
-        PublicConfiguration.objects.create(
-            config_set="ui_efiling",
-            config_key="paper_signing_confirmation_on",
-            config_value="true",
-            value_type=PublicConfiguration.ValueType.BOOLEAN,
-        )
         from apps.users.services.otp import Purpose, verify_and_consume_otp
 
+        set_paper_signing_confirmation(True)
         old_file = upload_copy(client, draft).json()["current_file_id"]
         old_code = sent[MOBILE][0]
-        PublicConfiguration.objects.filter(config_key="paper_signing_confirmation_on").update(
-            config_value="false"
-        )
+        set_paper_signing_confirmation(False)
         sent.clear()
 
         upload_copy(client, draft)

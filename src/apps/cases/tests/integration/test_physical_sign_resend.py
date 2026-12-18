@@ -18,14 +18,21 @@ from django.urls import reverse
 
 from apps.cases.models import Case, CaseStatus, ComplaintSigningPackage
 
+from ..conftest import set_paper_signing_confirmation
 from ..test_complaint_pdf import add_second_complainant, prepare
 from ..test_filing import SECOND_MOBILE, make_complete_case
 from ..test_participants import MOBILE
-from ..test_physical_sign import confirm, confirmation_on, submit, upload_copy  # noqa: F401
+from ..test_physical_sign import confirm, submit, upload_copy
 
 pytestmark = pytest.mark.django_db
 
 TEMPLATE_SEED = settings.BASE_DIR.parent / "data" / "seed" / "core" / "pdf"
+
+
+@pytest.fixture(autouse=True)
+def confirmation_on():
+    """Signers confirm by OTP: this flow only exists with the switch on."""
+    set_paper_signing_confirmation(True)
 
 
 @pytest.fixture(autouse=True)
