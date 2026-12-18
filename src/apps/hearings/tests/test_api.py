@@ -70,6 +70,10 @@ def test_routes():
     assert reverse("hearing-purpose-list") == "/api/v1/hearing-purposes/"
     assert reverse("court-hearings-calendar", args=[cid]) == f"/api/v1/courts/{cid}/calendar/"
     assert (
+        reverse("court-hearings-calendar-public", args=[cid])
+        == f"/api/v1/courts/{cid}/calendar/public/"
+    )
+    assert (
         reverse("court-hearings-business-date", args=[cid])
         == f"/api/v1/courts/{cid}/business-date/"
     )
@@ -719,5 +723,44 @@ def test_schema_documents_the_hearings_errors(stranger):
         for method, op in item.items()
         if method in ("get", "post", "put", "delete")
     ]
-    assert len(hearings_ops) == 23
+    assert len(hearings_ops) == 24
     assert all(op["tags"] == ["hearings"] for op in hearings_ops)
+
+
+class TestPublicCalendar:
+    """GET /courts/{id}/calendar/public/ — the advocate-facing sitting-day calendar (issue #438)."""
+
+    def test_any_registered_user_reads_sitting_days(self, courtroom, stranger):
+        response = client_for(stranger).get(
+            reverse("court-hearings-calendar-public", args=[courtroom.pk])
+        )
+        assert response.status_code == 200
+        days = {day["date"]: day for day in response.json()["data"]}
+        assert days[TODAY.isoformat()]["sitting"] is True
+        assert days[SUN.isoformat()]["sitting"] is False
+
+    def test_no_staff_internals(self, courtroom, stranger):
+        day = (
+            client_for(stranger)
+            .get(reverse("court-hearings-calendar-public", args=[courtroom.pk]))
+            .json()["data"][0]
+        )
+        assert set(day) == {"date", "sitting"}
+        for staff_only in ("capacity", "listed", "provisional", "by_purpose", "entry"):
+            assert staff_only not in day
+
+    def test_defaults_to_thirty_days(self, courtroom, stranger):
+        response = client_for(stranger).get(
+            reverse("court-hearings-calendar-public", args=[courtroom.pk])
+        )
+        assert len(response.json()["data"]) == 30
+
+    def test_unknown_court(self, stranger):
+        response = client_for(stranger).get(
+            reverse("court-hearings-calendar-public", args=[uuid.uuid4()])
+        )
+        assert (response.status_code, errors_of(response)) == (404, [("E00105", None)])
+
+    def test_requires_authentication(self, courtroom):
+        response = client_for().get(reverse("court-hearings-calendar-public", args=[courtroom.pk]))
+        assert response.status_code in (401, 403)
