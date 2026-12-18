@@ -269,6 +269,10 @@ services:
     depends_on:
       redis:
         condition: service_healthy
+    volumes:
+      - ${DATA_DIR:-/var/dristi}/${ENV_NAME:-staging}/server1/sse/phhc-secrets:/root/dristi-be-ph
+      - ${DATA_DIR:-/var/dristi}/${ENV_NAME:-staging}/secrets/hcpc_asp_keystore.p12:/run/secrets/hcpc_asp_keystore.p12:ro
+      - ${DATA_DIR:-/var/dristi}/${ENV_NAME:-staging}/secrets/egras-response.dev.key:/run/secrets/egras-response.dev.key:ro
     deploy:
       replicas: 1
       restart_policy:

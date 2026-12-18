@@ -250,6 +250,9 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    volumes:
+      - ${DATA_DIR:-/var/dristi}/${ENV_NAME:-staging}/secrets/hcpc_asp_keystore.p12:/run/secrets/hcpc_asp_keystore.p12:ro
+      - ${DATA_DIR:-/var/dristi}/${ENV_NAME:-staging}/secrets/egras-response.dev.key:/run/secrets/egras-response.dev.key:ro
     deploy:
       replicas: 2
       restart_policy:
@@ -266,6 +269,9 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    volumes:
+      - ${DATA_DIR:-/var/dristi}/${ENV_NAME:-staging}/secrets/hcpc_asp_keystore.p12:/run/secrets/hcpc_asp_keystore.p12:ro
+      - ${DATA_DIR:-/var/dristi}/${ENV_NAME:-staging}/secrets/egras-response.dev.key:/run/secrets/egras-response.dev.key:ro
     deploy:
       replicas: 1
       restart_policy:
