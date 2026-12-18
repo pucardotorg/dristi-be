@@ -239,5 +239,5 @@ apps whose screens use templates.
 
 ## Open questions
 
-1. **Bulk filing.** A filer writes Additional details once for a batch before the cases exist. Resolution needs a saved template and a case. Should resolve also take unsaved text and a row's values?
+1. **Bulk filing.** A filer writes Additional details once for a batch before the cases exist. Resolution needs a saved template and a case. Should resolve also take unsaved text and a row's values? Suggestion: the batch's text is filled inside the backend when the batch creates the cases (`BLK-10g`), so the screen needs no call for it. Only the per-case preview before the cases exist would then need more, and `BLK-10e` allows it to be dropped.
 2. **Template names.** Today a name is lower-case letters, digits and hyphens, which suits a typing shortcut. Does Additional details need freer names? A copy named "Copy of" and the default's name would not fit today's format either.
