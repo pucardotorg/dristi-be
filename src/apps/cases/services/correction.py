@@ -185,9 +185,13 @@ def check_write(case, actor, part, changed=(), *, whole=False, field=None, recor
 
 
 def _open_refs(config, scope):
-    """Return the field refs ``scope`` opens, with the rest of each one's group (``correction_groups``)."""
+    """Return the field refs ``scope`` opens, with the rest of each one's group.
+
+    The groups are the schemas' conditions (``condition_groups``) and any
+    others the case type lists (``correction_groups``).
+    """
     refs = {*scope.get("fields", ()), *scope.get("required", ())}
-    for group in config.correction_groups:
+    for group in (*config.condition_groups(), *config.correction_groups):
         for ref in list(refs):
             field_id, bracket, index = ref.partition("[")
             if field_id in group:
