@@ -2069,25 +2069,25 @@
     "templates.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-ISt6MTvg0y",
       "title": "Templates",
-      "contentHash": "d7c28e7248fa",
-      "pageUpdatedAt": 1797522352.734,
-      "note": "2026-12-17: patched in place (no rebuild); templates v3.0: §5–§9 reinserted after the §4 table, change log replaced.",
+      "contentHash": "29fe1121b0b1",
+      "pageUpdatedAt": 1797565099.225,
+      "note": "2026-12-18: patched in place; v3.2",
       "calloutElementId": "cl-dAojEGnxi_",
       "sections": [
         {
           "key": "# Templates",
           "elementId": "cl-BLFWUVc4b6",
-          "hash": "85509708de0d"
+          "hash": "5d959228294b"
         },
         {
           "key": "## 5. Creating and editing templates",
           "elementId": "cl-KcNehr3Mb0",
-          "hash": "c710977bae44"
+          "hash": "54900addff38"
         },
         {
           "key": "## Change log",
           "elementId": "cl-W0jbk40Xhn",
-          "hash": "f725cb275a1e"
+          "hash": "d7aa503407bb"
         }
       ]
     },
