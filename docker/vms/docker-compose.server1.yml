@@ -8,7 +8,7 @@ services:
     ports:
       - "6379:6379"
     volumes:
-      - ${DATA_DIR:-/opt/dristi/data}/${ENV_NAME:-staging}/server1/redis:/data
+      - ${DATA_DIR:-/var/dristi}/${ENV_NAME:-staging}/server1/redis:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -19,7 +19,7 @@ services:
     image: ${FRONTEND_IMAGE:-ghcr.io/pucardotorg/dristi-fe}:${FRONTEND_TAG:-main}
     restart: unless-stopped
     ports:
-      - "80:80"
+      - "80:3000"
 
   web:
     image: ${BACKEND_IMAGE:-ghcr.io/pucardotorg/dristi-be}:${BACKEND_TAG:-main}
@@ -48,7 +48,7 @@ services:
       redis:
         condition: service_healthy
     deploy:
-      replicas: 2
+      replicas: 1
       restart_policy:
         condition: on-failure
 
@@ -79,7 +79,7 @@ services:
       redis:
         condition: service_healthy
     deploy:
-      replicas: 2
+      replicas: 1
       restart_policy:
         condition: on-failure
 

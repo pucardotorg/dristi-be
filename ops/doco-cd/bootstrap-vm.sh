@@ -155,21 +155,73 @@ prompt_if_empty() {
   fi
 }
 
-while [[ ! "$ENV_NAME" =~ ^(staging|production)$ ]]; do
-  if [[ -n "$ENV_NAME" ]]; then
-    echo "Invalid environment '$ENV_NAME'. Must be 'staging' or 'production'." >&2
-    ENV_NAME=""
-  fi
-  prompt_if_empty ENV_NAME "Environment (staging/production)" "$DEFAULT_ENV"
-done
+select_from_menu() {
+  local var_name="$1"
+  local title="$2"
+  local default_idx="$3"
+  shift 3
+  local options=("$@")
+  local i choice
 
-while [[ ! "$VM_ROLE" =~ ^(server1|server2|storage)$ ]]; do
-  if [[ -n "$VM_ROLE" ]]; then
-    echo "Invalid VM role '$VM_ROLE'. Must be 'server1', 'server2', or 'storage'." >&2
-    VM_ROLE=""
-  fi
-  prompt_if_empty VM_ROLE "VM role (server1/server2/storage)" "$DEFAULT_ROLE"
-done
+  echo ""
+  echo "$title"
+  for i in "${!options[@]}"; do
+    local num=$((i + 1))
+    local label="${options[$i]}"
+    if [[ "$num" -eq "$default_idx" ]]; then
+      echo "  $num) $label (default)"
+    else
+      echo "  $num) $label"
+    fi
+  done
+
+  while true; do
+    read -r -p "Select option [$default_idx]: " choice
+    choice="${choice:-$default_idx}"
+    if [[ "$choice" =~ ^[0-9]+$ ]] && (( choice >= 1 && choice <= ${#options[@]} )); then
+      printf -v "$var_name" '%s' "${options[$((choice - 1))]%% *}"
+      return 0
+    fi
+    # Also allow typing the name directly (e.g. "staging", "server1")
+    for opt in "${options[@]}"; do
+      local key="${opt%% *}"
+      if [[ "$choice" == "$key" ]]; then
+        printf -v "$var_name" '%s' "$key"
+        return 0
+      fi
+    done
+    echo "Invalid selection '$choice'. Enter 1-${#options[@]}." >&2
+  done
+}
+
+if [[ -n "$ENV_NAME" && ! "$ENV_NAME" =~ ^(staging|production)$ ]]; then
+  echo "Invalid environment '$ENV_NAME'. Must be 'staging' or 'production'." >&2
+  ENV_NAME=""
+fi
+if [[ -z "$ENV_NAME" ]]; then
+  default_env_idx=1
+  [[ "$DEFAULT_ENV" == "production" ]] && default_env_idx=2
+  select_from_menu ENV_NAME "Select Target Environment:" "$default_env_idx" \
+    "staging" \
+    "production"
+fi
+
+if [[ -n "$VM_ROLE" && ! "$VM_ROLE" =~ ^(server1|server2|storage)$ ]]; then
+  echo "Invalid VM role '$VM_ROLE'. Must be 'server1', 'server2', or 'storage'." >&2
+  VM_ROLE=""
+fi
+if [[ -z "$VM_ROLE" ]]; then
+  default_role_idx=3
+  case "$DEFAULT_ROLE" in
+    server1) default_role_idx=1 ;;
+    server2) default_role_idx=2 ;;
+    storage) default_role_idx=3 ;;
+  esac
+  select_from_menu VM_ROLE "Select Target VM Role:" "$default_role_idx" \
+    "server1  - App Server 1 (Frontend)" \
+    "server2  - App Server 2 (Backend / DB / Redis)" \
+    "storage  - Storage VM (RustFS)"
+fi
 
 while [[ -z "$REMOTE_HOST" ]]; do
   prompt_if_empty REMOTE_HOST "Remote SSH target (e.g. ubuntu@xx.xx.xx.xx)" "$DEFAULT_REMOTE_HOST"
@@ -434,6 +486,11 @@ EOF
 fi
 
 # Stage 4: Prepare host data dirs and launch doco-cd on remote VM
+HOST_DATA_DIR="/var/dristi"
+if [[ "$VM_ROLE" == "storage" ]]; then
+  HOST_DATA_DIR="/data/dristi"
+fi
 echo ""
-echo "[STAGE 4/4] Create /opt/dristi/data/$ENV_NAME and launch doco-cd on $REMOTE_HOST"
-run_cmd ssh "${SSH_OPTS[@]}" "$REMOTE_HOST" "mkdir -p /opt/dristi/data/${ENV_NAME}/${VM_ROLE} /opt/dristi/data/${ENV_NAME}/doco-cd && cd ${REMOTE_DOCO_DIR} && docker compose --env-file .env up -d && docker compose ps"
+echo "[STAGE 4/4] Create ${HOST_DATA_DIR}/$ENV_NAME and launch doco-cd on $REMOTE_HOST"
+run_remote_sudo "mkdir -p ${HOST_DATA_DIR}/${ENV_NAME}/${VM_ROLE} ${HOST_DATA_DIR}/${ENV_NAME}/doco-cd && chown -R \${SUDO_UID}:\${SUDO_GID} ${HOST_DATA_DIR}"
+run_cmd ssh "${SSH_OPTS[@]}" "$REMOTE_HOST" "cd ${REMOTE_DOCO_DIR} && docker compose --env-file .env up -d && docker compose ps"

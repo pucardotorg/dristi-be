@@ -12,7 +12,7 @@ services:
       POSTGRES_USER: dristi
       POSTGRES_PASSWORD: ${DB_PASSWORD}
     volumes:
-      - ${DATA_DIR:-/opt/dristi/data}/${ENV_NAME:-staging}/server2/postgres:/var/lib/postgresql/data
+      - ${DATA_DIR:-/var/dristi}/${ENV_NAME:-staging}/server2/postgres:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U dristi -d dristi"]
       interval: 10s
@@ -26,7 +26,7 @@ services:
     ports:
       - "6379:6379"
     volumes:
-      - ${DATA_DIR:-/opt/dristi/data}/${ENV_NAME:-staging}/server2/redis_queue:/data
+      - ${DATA_DIR:-/var/dristi}/${ENV_NAME:-staging}/server2/redis_queue:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s

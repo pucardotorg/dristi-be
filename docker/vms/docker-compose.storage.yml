@@ -6,8 +6,8 @@ services:
     image: alpine:latest
     user: "0:0"
     volumes:
-      - ${DATA_DIR:-/opt/dristi/data}/${ENV_NAME:-staging}/storage/rustfs_data:/fix_path/data
-      - ${DATA_DIR:-/opt/dristi/data}/${ENV_NAME:-staging}/storage/rustfs_logs:/fix_path/logs
+      - ${DATA_DIR:-/data/dristi}/${ENV_NAME:-staging}/storage/rustfs_data:/fix_path/data
+      - ${DATA_DIR:-/data/dristi}/${ENV_NAME:-staging}/storage/rustfs_logs:/fix_path/logs
     command: chown -R 10001:10001 /fix_path
     restart: "no"
 
@@ -22,8 +22,8 @@ services:
       - "9000:9000" # S3-compatible API
       - "9001:9001" # Web console
     volumes:
-      - ${DATA_DIR:-/opt/dristi/data}/${ENV_NAME:-staging}/storage/rustfs_data:/data
-      - ${DATA_DIR:-/opt/dristi/data}/${ENV_NAME:-staging}/storage/rustfs_logs:/var/log/rustfs
+      - ${DATA_DIR:-/data/dristi}/${ENV_NAME:-staging}/storage/rustfs_data:/data
+      - ${DATA_DIR:-/data/dristi}/${ENV_NAME:-staging}/storage/rustfs_logs:/var/log/rustfs
     environment:
       RUSTFS_ADDRESS: ":9000"
       RUSTFS_CONSOLE_ADDRESS: ":9001"
