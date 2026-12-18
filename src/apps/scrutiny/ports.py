@@ -22,7 +22,6 @@ Court access is not a stand-in: services check actions with
 """
 
 import calendar
-import datetime
 import re
 from dataclasses import dataclass
 
@@ -48,7 +47,7 @@ from apps.cases.models import (
     Representation,
     SigningPackageStatus,
 )
-from apps.cases.services import correction, numbering
+from apps.cases.services import correction, fees, numbering
 from apps.cases.services.case_types import DocumentType, EvidenceType, get_config
 from apps.cases.services.contacts import contacts_of, load_contacts
 from apps.cases.services.filing import return_to_signing
@@ -334,8 +333,6 @@ DATE_CHAIN = {
 COMPUTED_FIELDS = ("JUR-9", "JUR-10", "JUR-11")
 # A PRD field id may carry a letter (``LIT-18a``), then the record index.
 _REF = re.compile(r"^(?P<id>[A-Z]{3}-\d+[a-z]?)(?:\[(?P<index>\d+)\])?$")
-# A complaint is filed within a month of the cause of action (S.142(1)(b)).
-_FILING_WINDOW_MONTHS = 1
 
 
 def split_ref(ref):
@@ -723,14 +720,9 @@ def downstream(case, ref, catalogue):
     return found
 
 
-def delay_applicable(case, today=None):
-    """Whether the filing month after the cause of action has passed, against today (``REF-04``)."""
-    today = today or timezone.localdate()
-    jurisdiction = getattr(detail(case), "jurisdiction_limitation", {}) or {}
-    cause = jurisdiction.get("cause_of_action_date")
-    if not cause:
-        return False
-    return today > add_months(datetime.date.fromisoformat(cause), _FILING_WINDOW_MONTHS)
+# Whether the filing month after the cause of action has passed, against today
+# (``REF-04``): the rule cases bills the condonation fee by.
+delay_applicable = fees.delay_condonation_applies
 
 
 def delay_prayer_present(case):
