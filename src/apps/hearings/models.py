@@ -299,6 +299,13 @@ class Hearing(BaseModel, BaseAuditableModel):
         max_length=32, choices=CancellationReason.choices, blank=True
     )
     release_reason = models.CharField(max_length=32, choices=ReleaseReason.choices, blank=True)
+    video_link = models.URLField(
+        max_length=512,
+        blank=True,
+        default="",
+        help_text="The video-hearing join link, set by court staff when the hearing is held "
+        "by video. Served to parties through the join-link endpoint (issue #438).",
+    )
 
     class Meta:
         """Meta options."""

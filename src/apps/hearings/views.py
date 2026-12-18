@@ -32,6 +32,7 @@ from apps.organizations.models import Organization
 from apps.users.services.permissions import EmployeeOnlyMixin
 
 from . import conf, errors, permissions, queries
+from .enums import HearingStatus
 from .models import BulkRescheduleJob, HearingPurpose
 from .serializers import (
     AttendanceInputSerializer,
@@ -53,6 +54,7 @@ from .serializers import (
     HearingDetailSerializer,
     HearingMovedSerializer,
     HearingSerializer,
+    JoinLinkSerializer,
     NextHearingSerializer,
     PurposeSerializer,
     QueueItemSerializer,
@@ -162,6 +164,7 @@ class HearingViewSet(EmployeeOnlyMixin, HearingsViewMixin, viewsets.GenericViewS
         "counts": CountsSerializer,
         "scheduling_queue": QueueItemSerializer,
         "bulk_action": BulkActionResultSerializer,
+        "join_link": JoinLinkSerializer,
     }
 
     def get_serializer_class(self):
@@ -197,6 +200,36 @@ class HearingViewSet(EmployeeOnlyMixin, HearingsViewMixin, viewsets.GenericViewS
         """
         hearing, access = permissions.visible_hearing(request.user, pk)
         return Response(HearingDetailSerializer(queries.hearing_detail(hearing, access)).data)
+
+    @extend_schema(responses={200: JoinLinkSerializer, **error_responses(errors.NO_VIDEO_LINK)})
+    @action(detail=True, methods=["get"], url_path="join-link")
+    def join_link(self, request, pk=None):
+        """The video-hearing join link for a party or staff on the case (issue #438).
+
+        Returned only for a hearing on the court's business date in status
+        scheduled or in progress; ``live`` is true only while it is in progress.
+        Any other date or status is not available (``404``); a joinable hearing
+        with no link stored yet is ``409 E10026``.
+        """
+        hearing, _access = permissions.visible_hearing(request.user, pk)
+        joinable_now = hearing.hearing_date == calendar.business_date() and hearing.status in (
+            HearingStatus.SCHEDULED,
+            HearingStatus.IN_PROGRESS,
+        )
+        if not joinable_now:
+            raise NotFound("No join link for this hearing.")
+        if not hearing.video_link:
+            raise BusinessError(errors.NO_VIDEO_LINK)
+        return Response(
+            JoinLinkSerializer(
+                {
+                    "hearing_id": hearing.pk,
+                    "status": hearing.status,
+                    "video_link": hearing.video_link,
+                    "live": hearing.status == HearingStatus.IN_PROGRESS,
+                }
+            ).data
+        )
 
     def _act(self, request, pk, action_name, service, **kwargs):
         hearing, access = permissions.actionable_hearing(request.user, pk, action_name)
