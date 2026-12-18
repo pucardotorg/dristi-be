@@ -29,6 +29,8 @@ EXPECTED = {
     "expire_hearing_linked_applications": "35 18 * * *",
     "close_objection_windows": "35 18 * * *",
     "sweep_stranded_runs": "*/5 * * * *",
+    # spec 0010 RQ-7
+    "route_unrouted_requests": "*/15 * * * *",
 }
 
 

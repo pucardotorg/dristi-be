@@ -96,14 +96,24 @@ def initiate_esign(
 ) -> InitiationResult:
     """Start a signing transaction for ``file_id`` and return the ESP form.
 
+    The entity's authorizer is asked first (spec 0015 Access): the file is
+    looked up, the document prepared and anything stored only for a caller it
+    allows, so file errors never reach anyone else (ES-11).
+
     A signer who abandoned their own ``PENDING`` attempt (closed the ESP window)
-    may start again at once: that attempt is failed as ``ESIGN_SUPERSEDED`` when
-    the new one is created, so a late callback for it is refused. Anyone else's
-    live attempt, and any ``SIGNING`` one, still blocks (``reject_if_in_progress``).
+    may start again once it is ``ESIGN_RESTART_COOLDOWN_SECONDS`` old: that
+    attempt is failed as ``ESIGN_SUPERSEDED`` when the new one is created, so a
+    late callback for it is refused. Anyone else's live attempt, and any
+    ``SIGNING`` one, still blocks (``reject_if_in_progress``).
     """
 
     if not conf.is_enabled():
         raise ESignDisabled()
+
+    if not entity_type or not entity_id:
+        # Who may sign is decided per entity, so there is no signing without
+        # one (Access, ES-2); the endpoint's serializer refuses it as a 400 too.
+        raise ESignError("An entity type and an entity id are required to sign.")
 
     provider = resolve_initiation_provider(signing_method)
     placeholder = dict(sign_placeholder or {})
@@ -170,6 +180,22 @@ def initiate_esign(
         attempt_count=transaction.attempt_count,
     )
     return InitiationResult(transaction=transaction, initiation=initiation)
+
+
+def own_signer_name(sign_placeholder: dict, user) -> dict:
+    """Return the placement with the signer's own name as the visible signer (ES-10).
+
+    "Digitally signed by …" identifies the signer, so wherever the placement
+    comes from the client it is taken from the account, never the request: a
+    signer allowed to sign an entity cannot make the signed PDF show someone
+    else's name. Without a name on the account the line is left out.
+    """
+
+    placeholder = {key: value for key, value in sign_placeholder.items() if key != "signer_name"}
+    name = (getattr(user, "name", "") or "").strip()
+    if name:
+        placeholder["signer_name"] = name
+    return placeholder
 
 
 def reject_if_in_progress(

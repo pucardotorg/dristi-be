@@ -1,9 +1,13 @@
-"""Who may e-sign a case filing (spec 0015 #6.1, efiling.md §18).
+"""Who may e-sign a case filing (spec 0015 Access, efiling.md §18).
 
 Registered with ``apps.esign`` as the ``CASE_FILING`` authorizer, so it runs
 before any request goes to the ESP. A signer may start a transaction only on
 the complaint PDF their case is waiting for, one signer at a time, so each
 signature lands on the copy the previous signer produced.
+
+A clerk never signs (``ROLE-08``), and a filer signs only as a participant
+linked to their own account (``FIL-04``), never by the number they entered for
+someone else (spec 0015 ES-12).
 
 Each party signs for themselves (efiling.md §18): "each party must log in with
 the phone number entered for them in order to sign -- creating their account".
@@ -18,13 +22,16 @@ import uuid
 from dataclasses import dataclass
 
 from django.db.models import OuterRef, Q, Subquery
+from rest_framework.exceptions import NotFound
 
 from apps.esign.constants import ACTIVE_STATUSES, EntityType, ESignStatus
 from apps.esign.exceptions import ESignAlreadyInProgress
 from apps.esign.models import ESignTransaction
+from apps.users.models import Role
 
 from ..models import (
     SIGNING_ROLES,
+    Case,
     CaseContact,
     CaseParticipant,
     CaseStatus,
@@ -38,22 +45,44 @@ from ..models import SigningPackageStatus as Status
 def can_sign_case_filing(*, user, entity_type, entity_id, organization_id=None, file_id=None):
     """Whether ``user`` may e-sign ``file_id`` as the filing of case ``entity_id``.
 
-    True only while the case is pending signature, ``file_id`` is the open
-    signing package's current file, ``user`` is a signer of the case
-    (``SIGNING_ROLES``) who has not signed yet, and no other e-sign of the
-    case is in progress.
+    Raises ``NotFound`` (``404 E00105``, spec 0040 A-1) for an unknown case, or
+    a caller who neither sees it (``case_ids_visible_to``) nor signs as one of
+    its active signatories (``signer_q`` in ``SIGNING_ROLES``): a party with no
+    account signs from the account of their number, which no ``Person.user``
+    links to the case. Anyone else it refuses gets ``False`` (``403 E03005``).
 
-    Anyone who is not such a signer gets ``False`` (``403 E03005``) whatever
-    is in progress, so they learn nothing about another signature. A signer
-    who may sign but must wait for another signer's live attempt, or for one
-    already ``SIGNING`` (the ESP has answered), gets ``ESignAlreadyInProgress``
-    (``409 E03011``) instead. Their own ``PENDING`` attempt is not "another"
-    e-sign: having closed the ESP window, they may start again, and
+    True only while the case is pending signature, ``file_id`` is the open
+    signing package's current file, ``user`` is a signer of the case who has
+    not signed yet, and no other e-sign of the case is in progress. Compares
+    ids only and never reads storage (spec 0015 ES-11).
+
+    A signer who may sign but must wait for another signer's live attempt, or
+    for one already ``SIGNING`` (the ESP has answered), gets
+    ``ESignAlreadyInProgress`` (``409 E03011``) instead of ``False``: only
+    such a signer reaches that check, so anyone else refused learns nothing
+    about a signature in progress. Their own ``PENDING`` attempt is not
+    "another" e-sign: having closed the ESP window, they may start again, and
     ``apps.esign`` supersedes it (after ``ESIGN_RESTART_COOLDOWN_SECONDS``).
     """
+    # Imported here: the selectors import the services, which import this module.
+    from ..selectors import case_ids_visible_to
+
+    case_id = _uuid_or_none(entity_id)
+    case = (
+        Case.objects.filter(pk=case_id).exclude(status=CaseStatus.DELETED).only("pk").first()
+        if case_id is not None
+        else None
+    )
+    signatories = CaseParticipant.objects.active().filter(case=case, role__in=SIGNING_ROLES)
+    if case is None or not (
+        case_ids_visible_to(user).filter(pk=case.pk).exists()
+        or signatories.filter(signer_q(user)).exists()
+    ):
+        raise NotFound("Case not found.")
+
     package = (
         ComplaintSigningPackage.objects.filter(
-            case_id=_uuid_or_none(entity_id),
+            case=case,
             case__status=CaseStatus.PENDING_SIGN,
             status=Status.OPEN,
         )
@@ -65,10 +94,7 @@ def can_sign_case_filing(*, user, entity_type, entity_id, organization_id=None, 
     )
     if package is None or not file_id or str(file_id) != str(package.current_file_id):
         return False
-    unsigned = CaseParticipant.objects.active().filter(
-        case_id=package.case_id, role__in=SIGNING_ROLES, has_signed=False
-    )
-    if not unsigned.filter(signer_q(user)).exists():
+    if not signatories.filter(has_signed=False).filter(signer_q(user)).exists():
         return False
     # Only now, for someone who may sign this copy: one signer at a time.
     if (
@@ -91,7 +117,19 @@ def signer_q(user):
     signs from the account registered to their primary mobile number on the
     case (the first ``MOBILE_NUMBER`` contact, efiling ``LIT-3``/``LIT-13``),
     which logging in with that number creates (§18).
+
+    Two accounts never match (spec 0015 ES-12), checked here so the e-sign
+    authorizer, ``record_signature`` and the signing package agree:
+
+    * a clerk's matches nothing: a clerk never signs (``ROLE-08``);
+    * the case's filer is never matched by number: they sign only as a
+      participant whose person is theirs (``"self": true``, ``FIL-04``).
+
+    Both are checked against accounts as they stand at signing, since a number
+    or a role can change after the filing was validated.
     """
+    if getattr(user, "role", None) == Role.CLERK:
+        return Q(pk__in=[])
     own_mobile = (
         CaseContact.objects.active()
         .filter(
@@ -101,8 +139,9 @@ def signer_q(user):
         .order_by("ordinal")
         .values("value")[:1]
     )
-    return Q(person__user=user) | Q(
-        person__user__isnull=True, pk__in=_participants_with_mobile(user, own_mobile)
+    return Q(person__user=user) | (
+        Q(person__user__isnull=True, pk__in=_participants_with_mobile(user, own_mobile))
+        & ~Q(case__created_by=user)
     )
 
 

@@ -32,7 +32,7 @@ from apps.esign.models import ESignTransaction
 from apps.files.models import File
 from apps.pdf.tests.factories import simple_pdf
 
-from .conftest import error_codes
+from .conftest import error_codes, set_paper_signing_confirmation
 from .test_complaint_pdf import add_second_complainant, prepare, read
 from .test_filing import SECOND_MOBILE, make_complete_case
 from .test_participants import MOBILE
@@ -55,6 +55,12 @@ def fresh_otp_state():
     cache.clear()
     yield
     cache.clear()
+
+
+@pytest.fixture(autouse=True)
+def confirmation_on():
+    """Signers confirm by OTP (the switch on); ``TestWithoutConfirmation`` turns it off."""
+    set_paper_signing_confirmation(True)
 
 
 @pytest.fixture
@@ -763,3 +769,78 @@ class TestDigitalStepsRefusePhysicalCases:
 
         assert response.status_code == 409
         assert error_codes(response) == {None: ["E07044"]}
+
+
+class TestWithoutConfirmation:
+    """With ``ui_efiling.paper_signing_confirmation_on`` off, the upload signs the complaint."""
+
+    @pytest.fixture(autouse=True)
+    def confirmation_on(self):
+        """No row: a missing switch counts as off, the default."""
+
+    def test_the_upload_signs_and_moves_the_case_to_payment(self, client, draft, physical, sent):
+        from apps.cases.models import FilingDemand
+
+        response = upload_copy(client, draft, content=simple_pdf(text="wet signed"))
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["status"] == SigningPackageStatus.COMPLETE
+        assert all(row["confirmed"] for row in body["signatories"])
+        participants = {
+            physical["first"]["case_participant_id"],
+            physical["second"]["case_participant_id"],
+        }
+        assert set(body["physical_upload"]["confirmed_participant_ids"]) == participants
+        for participant in CaseParticipant.objects.filter(pk__in=participants):
+            assert participant.has_signed
+            assert str(participant.signature_document_id) == body["current_file_id"]
+        assert Case.objects.get(pk=draft).status == CaseStatus.PENDING_PAYMENT
+        assert FilingDemand.objects.filter(case_id=draft).count() == 1
+        # No code goes to anyone.
+        assert sent == {}
+
+    def test_uploading_again_is_refused(self, client, draft, physical, sent):
+        upload_copy(client, draft)
+
+        response = upload_copy(client, draft)
+
+        assert error_codes(response) == {None: ["E07004"]}
+
+    def test_the_uploader_is_recorded_on_the_move_to_payment(
+        self, client, user, draft, physical, sent
+    ):
+        # Whoever last saved the case before the upload must not be credited.
+        Case.objects.filter(pk=draft).update(updated_by=None)
+
+        upload_copy(client, draft)
+
+        latest = Case.objects.get(pk=draft).history.first()
+        assert latest.status == CaseStatus.PENDING_PAYMENT
+        assert latest.updated_by_id == user.pk
+
+    def test_an_inactive_row_counts_as_off(self, client, draft, physical, sent):
+        set_paper_signing_confirmation(True, is_active=False)
+
+        upload_copy(client, draft)
+
+        assert Case.objects.get(pk=draft).status == CaseStatus.PENDING_PAYMENT
+        assert sent == {}
+
+    def test_codes_sent_for_an_earlier_copy_are_revoked(self, client, draft, physical, sent):
+        """A copy uploaded while confirmation was on, then the switch turned off."""
+        from apps.users.services.otp import Purpose, verify_and_consume_otp
+
+        set_paper_signing_confirmation(True)
+        old_file = upload_copy(client, draft).json()["current_file_id"]
+        old_code = sent[MOBILE][0]
+        set_paper_signing_confirmation(False)
+        sent.clear()
+
+        upload_copy(client, draft)
+
+        assert sent == {}
+        assert Case.objects.get(pk=draft).status == CaseStatus.PENDING_PAYMENT
+        assert not verify_and_consume_otp(
+            MOBILE, old_code, Purpose.CASE_SIGN_CONFIRM, scope=f"{draft}:{old_file}"
+        )

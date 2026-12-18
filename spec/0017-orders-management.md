@@ -5,8 +5,14 @@
 Implemented (`apps.payments`). Where it differs from the text below, and the
 choices it made for open questions, see [Implementation notes](#implementation-notes).
 
-The [Access](#access) section is proposed: the code changes it lists (PY-1 to
-PY-9) are not built yet.
+The [Access](#access) section is built, except PY-5's switch to the cases
+module's rule, which waits for C-1: of PY-5, only the exclusion of `DELETED`
+cases is built. `CollectionPayment` gets an empty history table, since
+`BaseAuditableModel`'s inherited history applies to a proxy too. PY-8's two
+releases shipped as one: no deployment offered offline payment (none had it as
+default, selectable, registered, or with `PENDING` requests), so no counter
+could lose the desk in the gap. `docs/production.md` says to grant the role
+immediately after deploying instead.
 
 ## References
 

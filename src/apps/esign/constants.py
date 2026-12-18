@@ -56,6 +56,20 @@ class EntityType(models.TextChoices):
     OTHER = "OTHER", "Other"
 
 
+# The app label of the module that owns each signable entity type and registers
+# its authorizer (spec 0015 Access). ``esign.E009`` reports an owner that is
+# installed but registered none. App labels only, never imports: this module
+# does not depend on its owners. An owner is added in the same change that
+# builds its signing (``processes`` for SUMMONS/WARRANT/NOTICE with spec 0028),
+# not before, or installing it would fail ``manage.py check``. Types with no
+# owner (JUDGEMENT, VAKALATNAMA, OTHER) are refused at runtime instead.
+ENTITY_TYPE_OWNERS = {
+    EntityType.CASE_FILING.value: "cases",
+    EntityType.ORDER.value: "orders",
+    EntityType.APPLICATION.value: "applications",
+}
+
+
 # ---------------------------------------------------------------------------
 # Failure codes (spec 0015 #10)
 # ---------------------------------------------------------------------------

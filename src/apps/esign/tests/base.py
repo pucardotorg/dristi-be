@@ -3,11 +3,13 @@
 import base64
 from unittest.mock import patch
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
+from apps.esign import permissions
 from apps.esign.constants import ESignStatus
 from apps.esign.models import ESignTransaction
 from apps.esign.providers import reset_provider_cache
@@ -33,15 +35,32 @@ PKCS7_BASE64 = base64.b64encode(PKCS7_BLOB).decode()
 
 
 def registered_user(mobile_number="+919876543210", **extra):
-    """Create an account that has finished the registration wizard."""
+    """Create an account that passes the default gates (spec 0040 #2).
 
-    return get_user_model().objects.create_user(
-        mobile_number=mobile_number,
-        name="Presiding Officer",
-        role=Role.LITIGANT.value,
-        registration_status=RegistrationStatus.COMPLETE.value,
+    Registration finished and the current terms accepted.
+    """
+
+    fields = {
+        "name": "Presiding Officer",
+        "role": Role.LITIGANT.value,
+        "registration_status": RegistrationStatus.COMPLETE.value,
+        "terms_version_accepted": settings.CURRENT_TERMS_VERSION,
         **extra,
+    }
+    return get_user_model().objects.create_user(mobile_number=mobile_number, **fields)
+
+
+def allow_entity_type(test, entity_type, authorizer=None):
+    """Register ``authorizer`` (default: allow everyone) for the test's duration."""
+
+    previous = permissions.resolve_authorizer(entity_type)
+    permissions.register_entity_authorizer(
+        entity_type, authorizer or (lambda *, file_id=None, **kwargs: True)
     )
+    if previous is None:
+        test.addCleanup(permissions.unregister_entity_authorizer, entity_type)
+    else:
+        test.addCleanup(permissions.register_entity_authorizer, entity_type, previous)
 
 
 class ESignTestCase(APITestCase):
@@ -55,7 +74,6 @@ class ESignTestCase(APITestCase):
         self.pdf = FakePDFClient()
         for target in (
             "apps.esign.clients.get_file_client",
-            "apps.esign.serializers.get_file_client",
             "apps.esign.services.initiation.get_file_client",
             "apps.esign.services.callback.get_file_client",
             "apps.esign.services.recovery.get_file_client",
@@ -75,6 +93,10 @@ class ESignTestCase(APITestCase):
         self.user = registered_user()
         self.source_file_id = self.files.add(SOURCE_PDF)
         self.client.force_authenticate(user=self.user)
+
+        # OTHER has no owning module, so nobody may sign it (spec 0015 Access,
+        # ES-2); the suite signs it through a permissive authorizer instead.
+        allow_entity_type(self, "OTHER")
 
     # -- helpers ------------------------------------------------------------
     def initiate_payload(self, **overrides):

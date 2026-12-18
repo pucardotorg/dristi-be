@@ -5,10 +5,11 @@ management command, so a container with a misconfigured eSign module fails fast
 instead of failing on a user's first signature.
 """
 
+from django.apps import apps
 from django.conf import settings
 from django.core.checks import Error, register
 
-from . import conf, constants
+from . import conf, constants, permissions
 from .exceptions import ESignProviderNotConfigured
 from .providers import Completion, get_provider, names
 from .providers import get as get_provider_by_name
@@ -84,6 +85,27 @@ def _check_registry():
     return messages
 
 
+def _check_entity_authorizers():
+    """Every installed owner of a signable entity type registered its authorizer.
+
+    Signing fails closed (spec 0040 A-9), so a missing authorizer would refuse
+    every signature of that type at runtime instead (spec 0015 Access, ES-5).
+    """
+
+    registered = permissions.registered_entity_types()
+    return [
+        Error(
+            f"The {app_label!r} app is installed but registered no e-sign authorizer "
+            f"for {entity_type}, so nobody can sign one.",
+            hint="Call apps.esign.permissions.register_entity_authorizer() in the "
+            "app's AppConfig.ready().",
+            id="esign.E009",
+        )
+        for entity_type, app_label in constants.ENTITY_TYPE_OWNERS.items()
+        if apps.is_installed(f"apps.{app_label}") and entity_type not in registered
+    ]
+
+
 def is_production_settings() -> bool:
     """Whether the process is running on the production settings module."""
 
@@ -95,6 +117,9 @@ def check_esign_settings(app_configs, **kwargs):
     """Validate the domain settings and the production guards."""
 
     messages = []
+
+    # Not under the kill switch: who may sign is wrong whether or not signing is on.
+    messages.extend(_check_entity_authorizers())
 
     for name in POSITIVE_INT_SETTINGS:
         value = getattr(settings, name, None)

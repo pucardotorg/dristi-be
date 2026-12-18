@@ -86,3 +86,8 @@ COLLECTOR_IS_PAYER = define(
 COLLECTION_REJECTED = define(
     "E06028", "The payment provider refused this collection record.", status=422
 )
+# Spec 0017 Access PY-3: the collection desk is checked with court actions at
+# the request's court, never with Django permissions.
+COLLECTION_ACTION_REQUIRED = define(
+    "E06029", "Your court role does not allow this collection action.", status=403
+)

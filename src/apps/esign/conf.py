@@ -148,9 +148,3 @@ def system_actor_id() -> str:
     """Actor recorded against uploads when no signer is set (spec 0015 #4.2)."""
 
     return getattr(settings, "ESIGN_SYSTEM_ACTOR_ID", "system") or "system"
-
-
-def entity_authorizers() -> dict:
-    """Mapping of ``EntityType`` value to a dotted path authorizer callable."""
-
-    return dict(getattr(settings, "ESIGN_ENTITY_AUTHORIZERS", {}) or {})

@@ -96,8 +96,15 @@ seeded instead of shipped as data migrations:
   drop-down options the frontend reads from the public configuration API
   (spec 0034), seeded with Kerala's values.
   `ui_efiling.natively_digital_document_submission_on` shows the natively
-  digital question on e-filing documents; a state that does not need it sets
-  the row to `false` in the admin (re-seeding never overwrites it).
+  digital question on e-filing documents. It is seeded `false`; a state that
+  needs it sets the row to `true` in the admin (re-seeding never overwrites
+  it, so an environment seeded earlier keeps its value until changed there).
+  `ui_efiling.paper_signing_confirmation_on` decides whether each signer of a
+  paper-signed complaint confirms it by OTP (efiling SIG-05). It is seeded
+  `false`, and a missing row also counts as off: uploading the signed copy
+  then signs the complaint and moves the case to payment, with no SMS. A state
+  that needs the OTP confirmation (Kerala, for example) sets the row to `true`
+  in the admin after seeding; the frontend reads the same row.
   The `*_drop_down` rows (entity types and the cheque bounce evidence lists)
   each mirror a backend enum; change both together
   (`apps/cases/tests/test_drop_down_seed.py` checks they match). Seeding is
@@ -112,7 +119,9 @@ seeded instead of shipped as data migrations:
 - `core/dristi_requests/` — the request types (advocate and clerk
   registration) and their approval steps, decided by a court action. Court
   access is not groups: scrutiny, orders, hearings and registration approval
-  read court roles assigned per court (spec 0029).
+  read court roles assigned per court (spec 0029). Neither type is
+  `api_submittable`: `apps.users` raises the registrations, and users cannot
+  raise them through `POST /dristi-requests/` (`E02010`, spec 0010 Access, RQ-4).
 - `core/hearings/hearing_purposes.toml` — the hearing purposes.
 - `core/applications/` — the application types offered in every state (spec
   0033 #3.1). Types offered in only some states, and each state's numbers, fee
@@ -181,8 +190,9 @@ python manage.py seed data/seed/punjab_haryana/
   and `districts.toml`, which therefore load on top unchanged.
 - `pincodes.toml` — a few Chandigarh and Panchkula pincodes, so an address
   there finds its district's police stations without the full pincode set.
-- `police_stations.toml` — demo Chandigarh and Panchkula police stations
-  (see "Loading police stations").
+- `police_stations.toml` — demo Chandigarh police stations and the final
+  list of Panchkula's seven, with placeholder codes (see "Loading police
+  stations").
 - `organizations.toml` — the High Court of Punjab and Haryana (`PH_HC`), the
   District Court, Panchkula (`PKL_DC`), the one court establishment
   (`RLE-00`), the **Special NI Act Court, Panchkula** (`PKL_NI_COURT`,
@@ -271,12 +281,20 @@ establishment or one of its courtrooms (see *Court levels, roles and
 assignments* below). Each state's `court_role_actions.toml` gives them to the
 title its PRD names: `SCRUTINY_OFFICER` in Gujarat, `AHLMAD` in Punjab &
 Haryana. Kerala names no holder yet, so a stack seeded with Kerala's roles (as
-below) gives the two actions to a role in admin first. A request is refused (`E02003`) while the `ROUTING` rule names no
-active court establishment, or no one there is allowed the actions.
+below) gives the two actions to a role in admin first. While the `ROUTING` rule
+names no active court establishment, or no one there other than the registrant
+holds `requests.approve_registration`, a registration is not refused: it waits
+unrouted, in nobody's queue, and the `route_unrouted_requests` schedule (every
+15 minutes) opens its step once someone does (spec 0010 RQ-7).
+`manage.py check --database default` warns about it (`dristi_requests.W001`).
 
 Seeding is insert-only: on an environment seeded before this change, edit the
 two steps in admin (Approval steps): set `court_action` to
-`requests.approve_registration` and clear the approver role and group.
+`requests.approve_registration`; the approver role and group are cleared on
+save. The admin refuses the change until an employee holds the action at the
+establishment. Approvals already pending stay with the group member they were
+assigned to, who still decides them; only approvals opened afterwards go to the
+court action.
 
 The `LAWYER_BAR_UPDATE` request type and the `BAR_ID_APPROVER` group are no
 longer seeded (spec 0010 Q-8). Seeding never deletes, so an environment seeded
@@ -449,8 +467,9 @@ python manage.py seed states.toml districts.toml
 python manage.py seed data/seed/kerala/police_stations.toml
 ```
 
-`punjab_haryana/police_stations.toml` holds demo data for Chandigarh and
-Panchkula (under `IN_CHANDIGARH_CHANDIGARH` and `IN_HARYANA_PANCHKULA`). It
+`punjab_haryana/police_stations.toml` holds demo stations for Chandigarh and
+the final list of Panchkula's stations (under `IN_CHANDIGARH_CHANDIGARH` and
+`IN_HARYANA_PANCHKULA`). It
 loads with the rest of `punjab_haryana/`, whose `locations.toml` and
 `pincodes.toml` supply the districts and a few pincodes, so
 `seed data/seed/core/` then `seed data/seed/punjab_haryana/` is all it needs.

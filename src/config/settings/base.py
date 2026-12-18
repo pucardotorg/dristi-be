@@ -355,6 +355,12 @@ SPECTACULAR_SETTINGS = {
         "FlagResponseKindEnum": "apps.scrutiny.enums.ResponseKind",
         "ModeEnum": [("MARKED", "MARKED"), ("ALL", "ALL")],
         "PaymentStatusEnum": "apps.payments.enums.PaymentStatus",
+        # Hearings and payments each have an `allowed_actions` choice list; the
+        # hearing's existing name is pinned so it does not change.
+        "AllowedActionsEnum": "apps.hearings.serializers.ACTIONS",
+        "DemandAllowedActionsEnum": "apps.payments.access.DEMAND_ACTIONS",
+        "PaymentAllowedActionsEnum": "apps.payments.access.PAYMENT_ACTIONS",
+        "CollectionAllowedActionsEnum": "apps.payments.access.COLLECTION_ACTIONS",
         # Otherwise named after the generic `supports` field.
         "LanguageSupportEnum": "apps.core.models.Language.LanguageSupport",
     },
@@ -670,9 +676,8 @@ ESIGN_CALLBACK_MAX_BODY_BYTES = env.int("ESIGN_CALLBACK_MAX_BODY_BYTES", default
 # Actor recorded against uploads made on the callback leg, which has no
 # authenticated request user, when the transaction has no signer.
 ESIGN_SYSTEM_ACTOR_ID = env("ESIGN_SYSTEM_ACTOR_ID", default="system")
-# Optional map of EntityType value -> dotted path of an authorizer callable
-# owned by the module that owns that entity (spec 0015 #6.1).
-ESIGN_ENTITY_AUTHORIZERS = {}
+# Who may sign each EntityType is registered in code by its owning app
+# (apps.esign.permissions), never configured per deployment (spec 0015 ES-4).
 
 
 # ---------------------------------------------------------------------------

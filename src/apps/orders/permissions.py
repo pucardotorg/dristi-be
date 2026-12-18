@@ -161,19 +161,20 @@ def actionable_order(user, order_id, action):
 
 
 def can_sign_via_esign(*, user, entity_type, entity_id, organization_id=None, file_id=None):
-    """The ``ORDER`` authorizer for ``apps.esign`` (#8.1): a signer, on an order awaiting signing.
+    """The ``ORDER`` authorizer for ``apps.esign`` (#8.1; spec 0015 Access): a signer, on an order awaiting signing.
 
-    A direct call to ``/esign/_esign`` for an order is refused unless the user is
-    allowed ``orders.sign`` in its courtroom and the order is ``SENT_FOR_SIGNING`` — or,
-    in Gujarat, is a triggered order whose Roznama awaits its signature (#8.4).
-    ``file_id`` must be the document the order (or its Roznama) is about to sign.
+    An unknown order, or one the orders read rule hides from the caller (staff
+    of another courtroom included, ``RLE-02b``), is ``NotFound`` (``404 E00105``).
+    A visible order is refused (``False``, ``403 E03005``) unless the user is
+    allowed ``orders.sign`` in its courtroom and the order is
+    ``SENT_FOR_SIGNING`` — or, in Gujarat, is a triggered order whose Roznama
+    awaits its signature (#8.4). ``file_id`` must be the document the order (or
+    its Roznama) is about to sign. Compares ids only.
     """
-    order = (
-        Order.objects.select_related("roznama").filter(pk=str(entity_id)).first()
-        if _is_uuid(entity_id)
-        else None
-    )
-    if order is None or not permits(held_actions(user, order.court_id), "sign"):
+    if not _is_uuid(entity_id):
+        raise NotFound("Order not found.")
+    order, held, staff = visible_order(user, str(entity_id))
+    if not staff or not permits(held, "sign"):
         return False
     roznama = getattr(order, "roznama", None)
     if order.status == OrderStatus.SENT_FOR_SIGNING:
