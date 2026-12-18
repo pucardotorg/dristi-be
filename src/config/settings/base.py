@@ -661,6 +661,9 @@ ESIGN_TRANSACTION_TTL = env.int("ESIGN_TRANSACTION_TTL", default=900)
 ESIGN_CALLBACK_GRACE_PERIOD = env.int("ESIGN_CALLBACK_GRACE_PERIOD", default=300)
 ESIGN_SIGNING_STUCK_TIMEOUT = env.int("ESIGN_SIGNING_STUCK_TIMEOUT", default=300)
 ESIGN_MAX_ATTEMPTS = env.int("ESIGN_MAX_ATTEMPTS", default=3)
+# Seconds a signer waits before starting again over their own abandoned
+# PENDING attempt (closed the ESP window). 0 lets them restart at once.
+ESIGN_RESTART_COOLDOWN_SECONDS = env.int("ESIGN_RESTART_COOLDOWN_SECONDS", default=30)
 ESIGN_PLACEHOLDER_RETENTION = env.int("ESIGN_PLACEHOLDER_RETENTION", default=7)
 # Taking the redirect target from the request would make a public endpoint an
 # open redirect, so it is server-side configuration only.

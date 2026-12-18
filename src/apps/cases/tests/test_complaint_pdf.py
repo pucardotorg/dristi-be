@@ -781,7 +781,143 @@ class TestSigning:
 
         busy = self.initiate(client_for(second_user), draft, current, second_box)
 
-        assert busy.status_code == 403
+        # A signer who must wait is told why (not "not permitted").
+        assert busy.status_code == 409
+        assert error_codes(busy) == {None: ["E03011"]}
+        assert busy.json()["errors"][0]["message"] == (
+            "A signing request for this document is already in progress."
+        )
+
+    def test_someone_who_may_not_sign_learns_nothing_of_a_signature_in_progress(
+        self, client_for, make_user, draft, signers
+    ):
+        """Not a signer of this case: the same refusal whether or not anyone is signing.
+
+        Someone who sees the case but may not sign this (here a signatory
+        asking for a file that is not the copy to sign) is "not permitted"; a
+        stranger who cannot see the case at all is told it does not exist
+        (spec 0040 A-1). Neither answer changes while someone else is signing.
+        """
+        (first_user, _, first_box), (second_user, _, second_box) = signers
+        current = ComplaintSigningPackage.objects.get(case_id=draft).current_file_id
+        onlooker = client_for(first_user)
+        stranger = client_for(make_user())
+
+        def refusals():
+            return (
+                self.initiate(onlooker, draft, "another-file", first_box),
+                self.initiate(stranger, draft, current, first_box),
+            )
+
+        idle = refusals()
+        assert self.initiate(client_for(second_user), draft, current, second_box).status_code == 201
+        busy = refusals()
+
+        for not_permitted, not_found in (idle, busy):
+            assert not_permitted.status_code == 403
+            assert error_codes(not_permitted) == {None: ["E03005"]}
+            assert not_found.status_code == 404
+            assert error_codes(not_found) == {None: ["E00105"]}
+
+    def test_a_signer_who_already_signed_is_not_permitted_not_waiting(
+        self, client_for, draft, signers
+    ):
+        """Nothing left to sign: "not permitted", even while someone else signs."""
+        (first_user, first, first_box), (second_user, _, second_box) = signers
+        CaseParticipant.objects.filter(pk=first["case_participant_id"]).update(has_signed=True)
+        current = ComplaintSigningPackage.objects.get(case_id=draft).current_file_id
+        assert self.initiate(client_for(second_user), draft, current, second_box).status_code == 201
+
+        again = self.initiate(client_for(first_user), draft, current, first_box)
+
+        assert again.status_code == 403
+        assert error_codes(again) == {None: ["E03005"]}
+
+    def test_a_signer_who_closed_the_esp_window_starts_again(
+        self, client_for, draft, signers, settings
+    ):
+        """Complainant 1 restarts their own pending attempt; complainant 2 stays blocked."""
+        settings.ESIGN_RESTART_COOLDOWN_SECONDS = 0
+        (first_user, _, first_box), (second_user, _, second_box) = signers
+        first_client, second_client = client_for(first_user), client_for(second_user)
+        current = ComplaintSigningPackage.objects.get(case_id=draft).current_file_id
+        abandoned = self.initiate(first_client, draft, current, first_box)
+        assert abandoned.status_code == 201
+        assert self.initiate(second_client, draft, current, second_box).status_code == 409
+
+        restarted = self.initiate(first_client, draft, current, first_box)
+
+        assert restarted.status_code == 201, restarted.json()
+        old = ESignTransaction.objects.get(pk=abandoned.json()["transaction_id"])
+        assert (old.status, old.failure_code) == (ESignStatus.FAILURE.value, "ESIGN_SUPERSEDED")
+        # Still one signer at a time: the restarted attempt blocks complainant 2.
+        assert self.initiate(second_client, draft, current, second_box).status_code == 409
+
+    def test_the_restarted_attempt_signs_and_is_recorded(
+        self, client_for, signing_esp, draft, signers, settings
+    ):
+        """The new attempt completes as any other; then complainant 2 signs in turn."""
+        settings.ESIGN_RESTART_COOLDOWN_SECONDS = 0
+        (first_user, first, first_box), (second_user, second, second_box) = signers
+        first_client = client_for(first_user)
+        current = self.current_file(first_client, draft)
+        abandoned = self.initiate(first_client, draft, current, first_box).json()
+        restarted = self.initiate(first_client, draft, current, first_box).json()
+
+        signed = self.complete(first_client, signing_esp, restarted["transaction_id"])
+        recorded = first_client.post(
+            reverse("case-participant-sign", args=[draft, first["case_participant_id"]]),
+            {"signature_document_id": signed.signed_file_id},
+            format="json",
+        )
+
+        assert recorded.status_code == 200, recorded.json()
+        # The abandoned attempt can no longer complete: its late callback is refused.
+        old = ESignTransaction.objects.get(pk=abandoned["transaction_id"])
+        late = first_client.post(
+            reverse("esign-callback"),
+            {"txn": old.provider_transaction_id, "status": "1", "signature": "AAAA"},
+            format="multipart",
+        )
+        assert late.status_code == 409
+        old.refresh_from_db()
+        assert (old.status, old.signed_file_id) == (ESignStatus.FAILURE.value, "")
+        second_client = client_for(second_user)
+        turn = self.initiate(
+            second_client, draft, self.current_file(second_client, draft), second_box
+        )
+        assert turn.status_code == 201, turn.json()
+
+    def test_a_restart_inside_the_cooldown_is_told_to_wait(
+        self, client_for, draft, signers, settings
+    ):
+        settings.ESIGN_RESTART_COOLDOWN_SECONDS = 30
+        (first_user, _, first_box), _ = signers
+        first_client = client_for(first_user)
+        current = ComplaintSigningPackage.objects.get(case_id=draft).current_file_id
+        assert self.initiate(first_client, draft, current, first_box).status_code == 201
+
+        again = self.initiate(first_client, draft, current, first_box)
+
+        assert again.status_code == 409
+        assert error_codes(again) == {None: ["E03011"]}
+        assert "You can start again in" in again.json()["errors"][0]["message"]
+
+    def test_no_restart_once_the_esp_has_answered(self, client_for, draft, signers):
+        """A SIGNING attempt is a signature in flight: even its own signer waits."""
+        (first_user, _, first_box), _ = signers
+        first_client = client_for(first_user)
+        current = ComplaintSigningPackage.objects.get(case_id=draft).current_file_id
+        started = self.initiate(first_client, draft, current, first_box).json()
+        ESignTransaction.objects.get(pk=started["transaction_id"]).mark_signing()
+
+        again = self.initiate(first_client, draft, current, first_box)
+
+        assert again.status_code == 409
+        assert error_codes(again) == {None: ["E03011"]}
+        assert ESignTransaction.objects.get(pk=started["transaction_id"]).status == (
+            ESignStatus.SIGNING.value
+        )
 
     def test_a_signature_on_an_older_copy_is_refused(self, client_for, signing_esp, draft, signers):
         esp = signing_esp
