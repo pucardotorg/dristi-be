@@ -7,7 +7,7 @@ engineering's.
 
 ## References
 
-- PRD: `templates.md` v3.0 (`TMP-`), on the `prds` branch
+- PRD: `templates.md` v3.2 (`TMP-`), on the `prds` branch
 - Issue #513 — *[Feature] Templates and template resolution*
 - [0039 — Court Orders](0039-court-order.md) — the order text's templates, built in `apps.orders` (#3.6)
 - [0021 — Case filing](0021-case-filing-api.md) — the case, its case type and its details sections, which variables are read from
