@@ -264,8 +264,8 @@
     "order-template-catalogue.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-kK7FwGLrKj",
       "title": "Order Item Catalogue",
-      "contentHash": "0ccbfc148073",
-      "pageUpdatedAt": 1797044822.978,
+      "contentHash": "32836b9091c9",
+      "pageUpdatedAt": 1797584715.015,
       "sections": [
         {
           "key": "# Order item catalogue",
@@ -319,7 +319,7 @@
         }
       ],
       "calloutElementId": "cl--FeemPAxJA",
-      "note": "2026-12-12: patched in place (no rebuild, no comments touched): Status line shortened, version history/decisions log moved to a Change log appended at the end, callout updated. Some Status blocks were deleted and re-inserted because replace_element_text misplaces edits in long formatted blocks. `sections` not recomputed; element IDs there may be stale."
+      "note": "2026-12-12: patched in place (no rebuild, no comments touched): Status line shortened, version history/decisions log moved to a Change log appended at the end, callout updated. Some Status blocks were deleted and re-inserted because replace_element_text misplaces edits in long formatted blocks. `sections` not recomputed; element IDs there may be stale. 2026-12-18: patched in place (no rebuild): callout, Status line, Terminology guideline, new section Possible order items not added (after Future enhancements), change log v38-v40. `sections` still not recomputed; element IDs and hashes there may be stale."
     },
     "join-a-case.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-WxtSmHU5wu",
