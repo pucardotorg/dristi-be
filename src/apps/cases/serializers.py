@@ -42,6 +42,7 @@ from .models import (
     PhysicalSignReason,
     PoaMandate,
     Representation,
+    SignConfirmSms,
     SigningOption,
     UpfrontProcessType,
     Witness,
@@ -1658,6 +1659,14 @@ class PhysicalUploadRequestSerializer(serializers.Serializer):
     reason_note = serializers.CharField(
         max_length=500, required=False, allow_blank=True, default=""
     )
+    send_codes = serializers.BooleanField(
+        required=False,
+        default=True,
+        help_text=(
+            "Text every signatory a code now (default). `false`: text nobody; the filer "
+            "sends each code with `physical-sign/resend` when that signer is ready."
+        ),
+    )
 
     def validate_file(self, upload):
         """Accept a real PDF within the size limit: the signed copy of the complaint PDF."""
@@ -1694,6 +1703,15 @@ class PhysicalSignResendSerializer(serializers.Serializer):
 
     signatory_id = serializers.UUIDField(required=False)
     case_participant_id = serializers.UUIDField(required=False)
+    sms = serializers.ChoiceField(
+        choices=SignConfirmSms.choices,
+        required=False,
+        default=SignConfirmSms.LINK,
+        help_text=(
+            "`LINK` (default): the code and the signatory's own link. `CODE_ONLY`: the code "
+            "alone, for the signatory to read out and the filer to enter (`filer-confirm`)."
+        ),
+    )
 
     def validate(self, attrs):
         """Name the signatory once, by either field."""
@@ -1715,4 +1733,28 @@ class PhysicalSignResendSerializer(serializers.Serializer):
 class PhysicalSignConfirmSerializer(PhysicalSignCodeSerializer):
     """Body of POST /cases/{id}/physical-sign/confirm: a signatory's code."""
 
+    otp = serializers.CharField(max_length=12)
+
+
+class PhysicalSignResendResponseSerializer(serializers.Serializer):
+    """Response of POST /cases/{id}/physical-sign/resend."""
+
+    detail = serializers.CharField()
+    expires_at = serializers.DateTimeField(help_text="When the code sent stops working.")
+
+
+class PhysicalSignFilerConfirmResponseSerializer(serializers.Serializer):
+    """Response of POST /cases/{id}/physical-sign/filer-confirm: what the backend recorded."""
+
+    case = CaseSerializer()
+    signing_package = ComplaintSigningPackageSerializer()
+
+
+class PhysicalSignFilerConfirmSerializer(PhysicalSignResendSerializer):
+    """Body of POST /cases/{id}/physical-sign/filer-confirm: the code a signatory read out.
+
+    The signatory as for ``resend`` (``signatory_id`` or ``case_participant_id``).
+    """
+
+    sms = None
     otp = serializers.CharField(max_length=12)

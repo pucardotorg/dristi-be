@@ -11,7 +11,7 @@ settled a detail the plan left open, #19 records it.
   - `efiling-handover.md` v49:
     - `SIG-03`: required signatories are every complainant (or their PoA holder) **and one advocate for each complainant**;
     - `SIG-04`: every party, advocates included, signs the same way;
-    - `SIG-05`: every signatory's mobile is verified, and in upload mode each confirms by OTP on their own device;
+    - `SIG-05`: every signatory's mobile is verified, and in upload mode each confirms by OTP, the filer entering it on their own screen (v50.51, issue #511);
     - `SIG-06`: no signing order;
     - `SIG-07`: re-signing after a send-back is the same step;
     - `SIG-09`: placement follows the method;
@@ -510,8 +510,9 @@ complainant".
 
 ## 9. Physical signing (`SIG-05`)
 
-Advocates confirm a paper copy by OTP on their own device, like every signatory.
-`SIG-05` says "each required party confirms".
+Advocates confirm a paper copy by OTP, like every signatory: the code goes to
+the advocate's own account number, and is confirmed from their link or entered
+by the filer (issue #511, `SIG-05` v50.51: "entered on the uploader's screen").
 
 | Piece | Change |
 | --- | --- |
@@ -681,7 +682,7 @@ Assert codes and fields, not messages (AGENTS.md). Run once on PostgreSQL
 | D5 | A separate `representations/{id}/sign/` endpoint | Overloading `participants/{id}/sign/` | Requested. An advocate is not a participant. The path names the representation that gives the right to sign. |
 | D6 | One `round_state` for every reader | Per-reader checks | The fully-signed check, the authorizer, paper, the list and the tasks cannot disagree, as 0041 #3 requires of slots. |
 | D7 | Advocates are matched by account only | Mobile matching (`signer_q`) | An advocate is a registered, approved account. Mobile matching exists only for parties without accounts (efiling §18), and is refused for clerks and the filer (ES-12). |
-| D8 | Advocates confirm paper by OTP | Exempting advocates | `SIG-05`: every required party confirms on their own device. |
+| D8 | Advocates confirm paper by OTP | Exempting advocates | `SIG-05`: every required party confirms by OTP to their own number (entered by the filer since #511). |
 
 ## 17. Open questions
 

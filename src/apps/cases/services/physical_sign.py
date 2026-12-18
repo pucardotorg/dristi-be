@@ -53,6 +53,7 @@ from ..models import (
     CaseStatus,
     ContactType,
     Representation,
+    SignConfirmSms,
     SigningOption,
     SigningPackageStatus,
 )
@@ -74,6 +75,9 @@ logger = logging.getLogger(__name__)
 
 # Each signatory's own link carries a token naming them (spec 0021 §8.1).
 CONFIRM_PATH = "/cases/{case_id}/physical-sign?token={token}"
+
+# The template of a ``SignConfirmSms.CODE_ONLY`` code: no link (issue #511).
+CODE_ONLY_SMS = "CASE_FILING_SIGN_CONFIRM_CODE_SMS"
 
 
 def _signer(case_id):
@@ -170,16 +174,18 @@ def switch_to_physical(case_id, user):
     return case
 
 
-def upload_signed_copy(case_id, user, upload, reason, reason_note=""):
-    """Store the physically signed copy and send the signatories a confirmation code.
+def upload_signed_copy(case_id, user, upload, reason, reason_note="", send_codes=True):
+    """Store the physically signed copy and, with ``send_codes``, send the signatories a code.
 
     Every party gets one; of the advocates, only the fewest that cover every
-    complainant (``_first_asked``, #471).
+    complainant (``_first_asked``, #471). Without ``send_codes`` nobody is
+    texted: the filer sends each code when that signer is ready
+    (``resend_code``, issue #511).
 
     ``upload`` has passed the PDF upload check. Replaces an earlier upload and
     resets every confirmation. Once the upload commits, the previous scan is
-    deleted, every code sent for it is revoked and new codes are sent; a
-    failure there is logged and never undoes the committed upload.
+    deleted and every code sent for it is revoked, whatever ``send_codes``
+    says; a failure there is logged and never undoes the committed upload.
 
     With paper-signing confirmation off, no code is sent: every signatory is
     confirmed and the case moves to payment in the same transaction.
@@ -222,6 +228,10 @@ def upload_signed_copy(case_id, user, upload, reason, reason_note=""):
             if previous:
                 transaction.on_commit(lambda: delete_documents([previous]), robust=True)
             if confirmation_on:
+                # Without ``send_codes`` nobody is asked, but the earlier
+                # copy's codes are still revoked (issue #511).
+                if not send_codes:
+                    asked = set()
                 transaction.on_commit(
                     lambda: _send_codes(case, signers, str(stored), previous, asked=asked),
                     robust=True,
@@ -254,14 +264,18 @@ def send_code(case_id, case_participant_id):
     return package
 
 
-def resend_code(case_id, user, case_participant_id, field="case_participant_id"):
-    """Send one signatory their confirmation SMS again, at the filing side's request.
+def resend_code(
+    case_id, user, case_participant_id, field="case_participant_id", sms=SignConfirmSms.LINK
+):
+    """Send one signatory a fresh code at the filing side's request; return when it expires.
 
-    For a signatory who has no link to ask from (``send_code``): the first SMS
-    never arrived, or was lost. The same SMS as at upload, their own link and
-    a fresh code for the current copy, to the number entered for them, so they
-    still confirm on their own device (``SIG-05``); nothing else changes, not
-    the copy nor anyone's confirmation. ``ResendTooSoonError`` inside the
+    ``sms=CODE_ONLY`` is the filer's "Send OTP" (issue #511): the code alone,
+    which the signatory reads out for the filer to enter (``filer_confirm``).
+    ``LINK`` (default) is the SMS sent at upload, their own link and a code, for
+    a signatory whose first SMS never arrived, so they confirm on their own
+    device. Either way the code is for the current copy and goes to the number
+    entered for them; nothing else changes, not the copy nor anyone's
+    confirmation. ``ResendTooSoonError`` inside the
     number's cooldown, as ``send_code``. A signatory with no mobile number on
     the case is refused (``SIGNATORY_HAS_NO_MOBILE``): nothing could be sent,
     and the filer is told so rather than that it was.
@@ -274,29 +288,47 @@ def resend_code(case_id, user, case_participant_id, field="case_participant_id")
     mobile = _mobile_of(row)
     if not mobile:
         raise BusinessError(errors.SIGNATORY_HAS_NO_MOBILE)
-    _send_code(case, row, mobile, scope=_code_scope(case, package.current_file_id))
+    expires_at = _send_code(
+        case, row, mobile, scope=_code_scope(case, package.current_file_id), sms=sms
+    )
     # Never the code, nor the link: they are the signatory's alone.
     logger.info(
-        "event=PHYSICAL_SIGN_CODE_RESENT case=%s participant=%s by=%s",
+        "event=PHYSICAL_SIGN_CODE_RESENT case=%s participant=%s by=%s sms=%s",
         case.pk,
         case_participant_id,
         user.pk,
+        sms,
     )
-    return package
+    return expires_at
 
 
 def confirm(case_id, case_participant_id, otp):
+    """Confirm a signatory's signature from their own link (``token``); see ``_confirm``."""
+    return _confirm(case_id, case_participant_id, otp, field="token")
+
+
+def filer_confirm(case_id, user, case_participant_id, otp, field="case_participant_id"):
+    """The filing side enters the code a signatory read out to them (issue #511, SIG-05).
+
+    Only the filing side (``404`` otherwise); then exactly as ``confirm``.
+    """
+    require_case_editor(case_id, user, editable=False)
+    return _confirm(case_id, case_participant_id, otp, field=field)
+
+
+def _confirm(case_id, case_participant_id, otp, *, field):
     """Confirm a signatory's signature on the uploaded copy with their code.
 
     The last confirmation marks every signatory signed, completes the signing
     package and moves the case to ``PENDING_PAYMENT``, in one transaction.
-    Returns ``(case, package)``.
+    Returns ``(case, package)``. ``field`` names where the request said who the
+    signatory is, for the error on an unknown one.
 
     A code goes to a number, so it confirms every signatory with that number:
     the same person signing in two roles, or a PoA holder sharing a
     co-complainant's number (LIT-3), holds one code for all of them.
     """
-    case, package, row = _signatory(case_id, case_participant_id)
+    case, package, row = _signatory(case_id, case_participant_id, field=field)
     if case_participant_id in package.physical_confirmed:
         raise BusinessError(errors.ALREADY_CONFIRMED)
     _refuse_not_needed(package, case_participant_id)
@@ -487,19 +519,21 @@ def _revoke_codes(case, signers, file_id):
         revoke_otp(mobile, Purpose.CASE_SIGN_CONFIRM, scope=_code_scope(case, file_id))
 
 
-def _send_code(case, row, mobile=None, *, scope):
+def _send_code(case, row, mobile=None, *, scope, sms=SignConfirmSms.LINK):
+    """Send ``row``'s signatory a code; return when it expires, or ``None`` with no number."""
     mobile = mobile or _mobile_of(row)
     if not mobile:
-        return
-    link = settings.FRONTEND_URL.rstrip("/") + CONFIRM_PATH.format(
+        return None
+    context = {"case_number": case.case_number or case.filing_number or str(case.pk)[:8]}
+    if sms == SignConfirmSms.CODE_ONLY:
+        return issue_otp(
+            mobile,
+            Purpose.CASE_SIGN_CONFIRM,
+            scope=scope,
+            context=context,
+            message_key=CODE_ONLY_SMS,
+        )
+    context["link"] = settings.FRONTEND_URL.rstrip("/") + CONFIRM_PATH.format(
         case_id=case.pk, token=signatory_token(case.pk, row["key"])
     )
-    issue_otp(
-        mobile,
-        Purpose.CASE_SIGN_CONFIRM,
-        scope=scope,
-        context={
-            "case_number": case.case_number or case.filing_number or str(case.pk)[:8],
-            "link": link,
-        },
-    )
+    return issue_otp(mobile, Purpose.CASE_SIGN_CONFIRM, scope=scope, context=context)
