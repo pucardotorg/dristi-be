@@ -460,6 +460,35 @@ def test_filer_corrects_through_the_filing_endpoints(case, officer, filer, docum
     assert (response.status_code, error_codes(response)) == (409, {None: ["E07001"]})
 
 
+def test_filer_returning_to_edit_while_re_signing_stays_in_correction(case, officer, filer):
+    """Return to draft after a correction goes back to correction, not to draft (0011 §10.2)."""
+    cheque = CaseEvidence.objects.get(case=case, evidence_type=EvidenceType.CHEQUE)
+    flag = draft_field(case, officer, "CHQ-3[0]")[0]
+    client_for(officer).post(url(case, "send-back"))
+    client = client_for(filer)
+    evidence_url = f"/api/v1/cases/{case.pk}/case-evidence/{cheque.pk}/"
+
+    def change(**info):
+        cheque.refresh_from_db()
+        body = {"evidence_info": {**cheque.evidence_info, **info}}
+        return client.patch(evidence_url, body, format="json")
+
+    assert change(amount=5025000).status_code == 200
+    response = client.post(filer_url(case, "corrections", "submit"))
+    assert response.json()["case_status"] == CaseStatus.PENDING_SIGN
+
+    response = client.post(filer_url(case, "return-to-draft"), {"reason": "Edit."}, format="json")
+
+    assert (response.status_code, response.json()["status"]) == (200, CaseStatus.PENDING_CORRECTION)
+    response = change(cheque_number="654321")
+    assert error_codes(response) == {"evidence_info.cheque_number": ["E07029"]}
+    assert change(amount=5030000).status_code == 200
+    flag.refresh_from_db()
+    assert flag.status == FlagStatus.RESPONDED
+    response = client.post(filer_url(case, "corrections", "submit"))
+    assert (response.status_code, response.json()["case_status"]) == (200, CaseStatus.PENDING_SIGN)
+
+
 def test_filer_corrects_anything_after_a_registration_send_back(case, officer, registerer, filer):
     client_for(officer).post(url(case, "forward"), {}, format="json")
     client_for(registerer).post(
