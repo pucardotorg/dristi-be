@@ -13,10 +13,11 @@ x-app-env: &app-env
   SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-}
   CSRF_COOKIE_SECURE: ${CSRF_COOKIE_SECURE:-}
   FF_ALPHA_RELEASE: ${FF_ALPHA_RELEASE:-False}
-  PH_SECRETS_DIR: ${PH_SECRETS_DIR:-}
+  PH_SECRETS_DIR: ${PH_SECRETS_DIR:-/root/dristi-be-ph}
   FRONTEND_URL: ${FRONTEND_URL:-}
 
   # Database & Redis
+  DB_HOST: ${DB_HOST:-db}
   POSTGRES_HOST: ${POSTGRES_HOST:-}
   POSTGRES_DB: ${POSTGRES_DB:-}
   POSTGRES_USER: ${POSTGRES_USER:-}
@@ -251,8 +252,7 @@ services:
       redis:
         condition: service_healthy
     volumes:
-      - ${DATA_DIR:-/var/dristi}/${ENV_NAME:-staging}/secrets/hcpc_asp_keystore.p12:/run/secrets/hcpc_asp_keystore.p12:ro
-      - ${DATA_DIR:-/var/dristi}/${ENV_NAME:-staging}/secrets/egras-response.dev.key:/run/secrets/egras-response.dev.key:ro
+      - ${PH_SECRETS_DIR:-${DATA_DIR:-/var/dristi}/${ENV_NAME:-staging}/secrets}:/run/secrets:ro
     deploy:
       replicas: 2
       restart_policy:
@@ -270,8 +270,7 @@ services:
       redis:
         condition: service_healthy
     volumes:
-      - ${DATA_DIR:-/var/dristi}/${ENV_NAME:-staging}/secrets/hcpc_asp_keystore.p12:/run/secrets/hcpc_asp_keystore.p12:ro
-      - ${DATA_DIR:-/var/dristi}/${ENV_NAME:-staging}/secrets/egras-response.dev.key:/run/secrets/egras-response.dev.key:ro
+      - ${PH_SECRETS_DIR:-${DATA_DIR:-/var/dristi}/${ENV_NAME:-staging}/secrets}:/run/secrets:ro
     deploy:
       replicas: 1
       restart_policy:
