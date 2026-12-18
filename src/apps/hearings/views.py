@@ -53,6 +53,7 @@ from .serializers import (
     HearingDetailSerializer,
     HearingMovedSerializer,
     HearingSerializer,
+    MineQuerySerializer,
     NextHearingSerializer,
     PurposeSerializer,
     QueueItemSerializer,
@@ -608,3 +609,25 @@ class CaseHearingsViewSet(HearingsViewMixin, viewsets.GenericViewSet):
         hearing = queries.case_next_hearing(case_id)
         view = queries.hearing_view(hearing, access) if hearing else None
         return Response(NextHearingSerializer({"hearing": view}).data)
+
+
+class MyHearingsViewSet(HearingsViewMixin, viewsets.GenericViewSet):
+    """The caller's hearings across all their cases: the day board and week strip (issue #438).
+
+    Any authenticated, registered user. Results are limited to the cases they can
+    see (``cases.case_ids_visible_to``), so there is no court-staff gate; a party
+    is not staff anywhere, so no ``allowed_actions`` is returned. Replaces the
+    browser-side ``statusOf`` of the advocate home.
+    """
+
+    serializer_class = HearingSerializer
+    pagination_class = HearingPagination
+
+    @extend_schema(parameters=[MineQuerySerializer], responses={200: HearingSerializer(many=True)})
+    def list(self, request):
+        """My hearings between ``date_from`` and ``date_to`` (both default to today)."""
+        filters = _valid(MineQuerySerializer, request.query_params)
+        page = self.paginate_queryset(queries.mine(request.user, filters))
+        return self.get_paginated_response(
+            HearingSerializer(queries.hearing_views(page, access=None), many=True).data
+        )

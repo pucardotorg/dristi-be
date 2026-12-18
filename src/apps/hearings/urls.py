@@ -13,6 +13,8 @@ router = SimpleRouter()
 router.register(
     "hearings/bulk-reschedule", views.BulkRescheduleViewSet, basename="hearing-bulk-reschedule"
 )
+# Before "hearings": "mine" is a fixed segment, never a hearing id.
+router.register("hearings/mine", views.MyHearingsViewSet, basename="my-hearings")
 router.register("hearings", views.HearingViewSet, basename="hearing")
 router.register("hearing-purposes", views.HearingPurposeViewSet, basename="hearing-purpose")
 router.register("courts", views.CourtHearingsViewSet, basename="court-hearings")
