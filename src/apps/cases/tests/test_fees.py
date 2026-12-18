@@ -1,9 +1,10 @@
 """The filing bill: drawn from each state's rules, raised as a demand, paid, filed.
 
-Amounts are payment-logic.md v2.7's; the bill is efiling.md §19.
+Amounts are payment-logic.md v2.13's; the bill is efiling.md §19.
 """
 
 import datetime
+import uuid
 from decimal import Decimal
 
 import pytest
@@ -24,12 +25,13 @@ from apps.cases.models import (
     SigningPackageStatus,
     UpfrontProcessChoice,
 )
-from apps.cases.services import fee_rules, fees, filing
+from apps.cases.services import correction, fee_rules, fees, filing
 from apps.core.models import BusinessRule
 from apps.parties.models import Person
 from apps.parties.tests.factories import ADDRESS_DEFAULTS
-from apps.payments.enums import DemandStatus
-from apps.payments.models import Demand
+from apps.payments.enums import ChargeType, DemandStatus
+from apps.payments.models import Demand, DemandItem
+from apps.payments.selectors import paid_total
 from apps.payments.services import DemandService
 
 from .conftest import error_codes, item_url
@@ -807,6 +809,51 @@ class TestResubmission:
         assert "already_paid" not in item.metadata
         pay_demand(demand.pk, user)
         assert Case.objects.get(pk=draft).status == CaseStatus.UNDER_SCRUTINY
+
+    def test_paid_upfront_rounds_are_the_cases_process_pool(self, client, user, draft, pdf):
+        """PMT-04, FEE-04: what is paid upfront is the pool the processes module draws on."""
+        self.file_with_four_rounds_at_two_addresses(client, user, draft, pdf)
+
+        # Summons and warrant, each 2 x 2 addresses x 4 rounds.
+        pool = paid_total(case=draft, charge_types=[ChargeType.PROCESS_COURT_FEE])
+        assert pool == Decimal("32.00")
+        items = DemandItem.objects.filter(
+            demand__case_id=draft, charge_type=ChargeType.PROCESS_COURT_FEE
+        )
+        accused = str(accused_of(draft).pk)
+        assert sorted(
+            (i.metadata["process_type"], i.metadata["case_participant_id"], i.quantity)
+            for i in items
+        ) == [("SUMMONS", accused, Decimal("8")), ("WARRANT", accused, Decimal("8"))]
+
+    def test_an_address_removed_in_correction_raises_no_new_bill(self, client, user, draft, pdf):
+        """PAY-12, LIFE-12: fewer addresses lower the bill; no bill is raised, the pool keeps it."""
+        complainant = self.file_with_four_rounds_at_two_addresses(client, user, draft, pdf)
+        case = self.correct(draft)
+        correction.open_for_correction(case, {"mode": correction.ALL}, uuid.uuid4())
+        accused = accused_of(draft)
+        response = client.patch(
+            item_url("case-participant-detail", accused.pk),
+            {"addresses": [ADDRESS_DEFAULTS]},
+            format="json",
+        )
+        assert response.status_code == 200, response.json()
+
+        body = bill(client, draft)
+        # The chosen address that is gone no longer counts: 2 x 1 address x 4 rounds each.
+        found = lines_by_charge(body)["PROCESS_COURT_FEE"]
+        assert [line["quantity_breakdown"] for line in found] == [
+            {"addresses": 1, "rounds": 4},
+            {"addresses": 1, "rounds": 4},
+        ]
+        assert (body["already_paid"], body["amount_due"]) == ("282.00", "0.00")
+
+        self.resign(client, user, draft, complainant)
+        assert Case.objects.get(pk=draft).status == CaseStatus.UNDER_SCRUTINY
+        assert FilingDemand.objects.filter(case_id=draft).count() == 1
+        assert paid_total(case=draft, charge_types=[ChargeType.PROCESS_COURT_FEE]) == Decimal(
+            "32.00"
+        )
 
 
 def _line(charge_type, amount, account_head=""):

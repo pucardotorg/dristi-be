@@ -230,7 +230,7 @@ insert-only: change a value in admin afterwards.
 ## Filing fees, one state per deployment
 
 Each state is its own deployment, and each seeds **only its own** filing fee
-rules (payment-logic.md v2.7, efiling.md §19):
+rules (payment-logic.md v2.13, efiling.md §19):
 
 ```sh
 python manage.py seed data/seed/kerala/payments/          # Kerala
@@ -242,8 +242,10 @@ Each directory holds the same two business rules (spec 0019), read by
 `apps.cases.services.fee_rules`:
 
 - `FILING_UPFRONT_PROCESSES` — whether upfront process payment is offered at
-  filing (on in Kerala only), and each process type's rounds payable upfront
-  and default (`PMT-05`–`PMT-14`, `PAY-10`, `PAY-11`).
+  filing, and each process type's rounds payable upfront and default
+  (`PMT-05`–`PMT-14`, `PAY-10`, `PAY-11`). On in Kerala only: off in Gujarat
+  (`PMT-14`) and in Punjab & Haryana (`PMT-09`, where the flat Process Fees
+  (Talwana) covers every process).
 - `FILING_FEES` — the bill's lines from the facts of the case: fee heads,
   amounts, conditions, caps, the complaint-fee slab and remittance accounts
   where known.
