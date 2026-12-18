@@ -74,6 +74,7 @@ INSTALLED_APPS = [
     "addon.dsc_esign",
     "addon.egras_payment_gateway",
     "addon.offline_payment",
+    "addon.sbiepay_payment_gateway",
 ]
 
 MIDDLEWARE = [
@@ -684,6 +685,9 @@ PAYMENT_DEFAULT_CURRENCY = env("PAYMENT_DEFAULT_CURRENCY", default="INR")
 # from the request would make the public callback an open redirect.
 PAYMENT_UI_REDIRECT_URL = env("PAYMENT_UI_REDIRECT_URL", default="")
 PAYMENT_CALLBACK_THROTTLE_RATE = env("PAYMENT_CALLBACK_THROTTLE_RATE", default="60/min")
+# Rate of the generic server-to-server push endpoint (spec 0043 #10). Pushes
+# come from a few gateway IPs, so this is higher than the per-IP callback rate.
+PAYMENT_PUSH_THROTTLE_RATE = env("PAYMENT_PUSH_THROTTLE_RATE", default="600/min")
 PAYMENT_CALLBACK_MAX_BODY_BYTES = env.int("PAYMENT_CALLBACK_MAX_BODY_BYTES", default=65536)
 PAYMENT_STATUS_POLL_INTERVAL_SECONDS = env.int("PAYMENT_STATUS_POLL_INTERVAL_SECONDS", default=300)
 PAYMENT_STATUS_POLL_MAX_INTERVAL_SECONDS = env.int(
@@ -787,6 +791,45 @@ EGRAS_VERIFY_SSL = env.bool("EGRAS_VERIFY_SSL", default=True)
 EGRAS_PENDING_HORIZON = env.int("EGRAS_PENDING_HORIZON", default=9)
 EGRAS_NOT_FOUND_GRACE = env.int("EGRAS_NOT_FOUND_GRACE", default=2)
 EGRAS_ENABLED = env.bool("EGRAS_ENABLED", default=True)
+
+
+# ---------------------------------------------------------------------------
+# SBIePay payment provider addon (addon.sbiepay_payment_gateway, spec 0043 #11)
+# ---------------------------------------------------------------------------
+# Remove this block, the INSTALLED_APPS entry, and the PAYMENT_PROVIDERS["sbiepay"]
+# entry (plus "sbiepay" in PAYMENT_SELECTABLE_PROVIDERS) to remove the integration
+# entirely; apps.payments keeps working on the remaining providers. The addon's
+# system checks require every value below only when "sbiepay" is selected in
+# PAYMENT_PROVIDERS, so local/CI need no SBIePay credentials.
+SBIEPAY_MERCHANT_ID = env("SBIEPAY_MERCHANT_ID", default="")
+# Path to the file holding the SBI-issued Merchant Encryption Key (a mounted
+# secret, never in .env), and how the file stores it: "text" (UTF-8 bytes of the
+# issued string, as the SBI kit does) or "base64" (spec 0043 #7.1, Q-1).
+SBIEPAY_KEY_PATH = env("SBIEPAY_KEY_PATH", default="")
+SBIEPAY_KEY_FORMAT = env("SBIEPAY_KEY_FORMAT", default="text")
+# .../secure/AggregatorHostedListener and .../payagg/statusQuery/getStatusQuery,
+# per environment; case-sensitive.
+SBIEPAY_PAYMENT_URL = env("SBIEPAY_PAYMENT_URL", default="")
+SBIEPAY_VERIFY_URL = env("SBIEPAY_VERIFY_URL", default="")
+# Absolute https URL of the callback endpoint, <= 200 chars; sent as Success and
+# Fail URL. The push URL is only validated here (SBI configures it on its side).
+SBIEPAY_RETURN_URL = env("SBIEPAY_RETURN_URL", default="")
+SBIEPAY_PUSH_URL = env("SBIEPAY_PUSH_URL", default="")
+SBIEPAY_PAYMODE = env("SBIEPAY_PAYMODE", default="NB")
+SBIEPAY_ORDER_PREFIX = env("SBIEPAY_ORDER_PREFIX", default="DR")
+# Settle one transaction into several merchant accounts (spec 0043 #4.5): off by
+# default. When on, SBIEPAY_ACCOUNT_MAP is a JSON object mapping account_head or
+# charge_type to an SBIePay settlement-account identifier (<= 100 chars).
+SBIEPAY_MULTI_ACCOUNT_ENABLED = env.bool("SBIEPAY_MULTI_ACCOUNT_ENABLED", default=False)
+SBIEPAY_ACCOUNT_MAP = env.json("SBIEPAY_ACCOUNT_MAP", default={})
+SBIEPAY_TIMEOUT = env.int("SBIEPAY_TIMEOUT", default=15)
+SBIEPAY_VERIFY_SSL = env.bool("SBIEPAY_VERIFY_SSL", default=True)
+# pending_horizon must be >= 7 days (BOOKED turns EXPIRED on the 7th day).
+SBIEPAY_PENDING_HORIZON = env.int("SBIEPAY_PENDING_HORIZON", default=8)
+SBIEPAY_NOT_FOUND_GRACE = env.int("SBIEPAY_NOT_FOUND_GRACE", default=2)
+# Kill switch: initiate raises SBIEPAY_DISABLED for new payments; replay,
+# callbacks, push and DV keep working (spec 0043 #9).
+SBIEPAY_ENABLED = env.bool("SBIEPAY_ENABLED", default=True)
 
 
 # ---------------------------------------------------------------------------
