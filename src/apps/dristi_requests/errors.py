@@ -21,3 +21,4 @@ REQUEST_NUMBERING_NOT_CONFIGURED = define(
 COURT_ACTION_REQUIRED = define(
     "E02009", "You are not allowed this decision at this court.", status=403
 )
+REQUEST_TYPE_CLOSED = define("E02010", "This request type cannot be submitted here.", status=403)

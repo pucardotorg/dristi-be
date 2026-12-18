@@ -8,6 +8,7 @@ known gap) and that the request lifecycle never deletes documents.
 import json
 
 import pytest
+from django.conf import settings
 from django.contrib.auth.models import Group
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db.models import ProtectedError
@@ -19,6 +20,7 @@ from apps.dristi_requests.models import ApprovalStep, RequestDocument, RequestTy
 from apps.files import services
 from apps.files.models import File
 from apps.files.tests.factories import make_user
+from apps.users.models import RegistrationStatus, Role
 
 pytestmark = pytest.mark.django_db
 
@@ -39,12 +41,22 @@ def request_setup(db):
         name="Files consumer request",
         schema={"type": "object", "properties": {"reason": {"type": "string"}}},
         min_documents=1,
+        api_submittable=True,
     )
     ApprovalStep.objects.create(request_type=request_type, order=0, approver_role="FILE_APPROVER")
-    approver = make_user()
+    approver = registered_user()
     group, _ = Group.objects.get_or_create(name="FILE_APPROVER")
     approver.groups.add(group)
-    return request_type, make_user(), approver
+    return request_type, registered_user(), approver
+
+
+def registered_user():
+    """A litigant past the default API gates: registered, on the current terms."""
+    return make_user(
+        role=Role.LITIGANT,
+        registration_status=RegistrationStatus.COMPLETE,
+        terms_version_accepted=settings.CURRENT_TERMS_VERSION,
+    )
 
 
 def client_for(user):

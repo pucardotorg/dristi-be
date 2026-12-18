@@ -64,6 +64,13 @@ See `.env.prod.example` for the full list of supported variables.
    docker compose -f docker/docker-compose.prod.yml exec web python manage.py migrate
    ```
 
+   The migration that adds `RequestType.api_submittable` (`dristi_requests`
+   `0004`) leaves every type unticked, which is correct for the registration
+   types: `apps.users` raises them, and raising, cancelling or resubmitting one
+   through the API is refused with `E02010` (spec 0010 Access, RQ-4). On a
+   deployment seeded before `LAWYER_BAR_UPDATE` was removed, untick its
+   **is active** in admin (Request types) instead (`data/seed/README.md`).
+
 4. Create the first superuser:
 
    ```bash
@@ -76,6 +83,19 @@ See `.env.prod.example` for the full list of supported variables.
    - System health: `https://api.example.com/health/`
 
 ## Notes
+
+- Request approvers pass the same API gates as everyone else (spec 0010
+  Access, RQ-1): an approver who has not accepted the current terms (a
+  group approver who is not an employee, for example) is refused (`E01007`), approval queue
+  included, until they accept them through the client's terms screen or
+  `POST /api/v1/users/me/terms/` with `{"terms_accepted": true}`. Court
+  employees are never asked for the terms.
+- A registration that no one can approve yet (nobody holds
+  `requests.approve_registration` at the court establishment)
+  is not refused: it waits unrouted, and the `route_unrouted_requests`
+  schedule routes it once an approver exists, logging at `ERROR` while any
+  request waits. `manage.py check --database default` reports a routed action
+  no one holds (`dristi_requests.W001`).
 
 - The production image runs as a non-root user (`appuser`).
 - Static files are collected into the `staticfiles` shared volume on container startup.

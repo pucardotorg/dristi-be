@@ -8,7 +8,7 @@ from rest_framework import serializers
 from apps.api import errors as api_errors
 from apps.users.models import User
 
-from . import errors, services
+from . import access, errors, services
 from .documents import validate_documents
 from .models import (
     ApprovalStep,
@@ -48,6 +48,7 @@ class RequestTypeSerializer(serializers.ModelSerializer):
             "description",
             "schema",
             "min_documents",
+            "api_submittable",
             "is_active",
             "approval_steps",
         ]
@@ -159,25 +160,51 @@ class RequestSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+def _caller(serializer):
+    request = serializer.context.get("request")
+    return getattr(request, "user", None)
+
+
 class RequestDetailSerializer(RequestSerializer):
-    """Request serializer that also embeds the approval trail."""
+    """Request serializer that also embeds the approval trail.
+
+    ``allowed_actions`` lists what the caller may do now (``cancel``,
+    ``resubmit``), from the same checks the endpoints make (spec 0040 A-8).
+    """
 
     approvals = RequestApprovalSerializer(many=True, read_only=True)
+    allowed_actions = serializers.SerializerMethodField()
 
     class Meta(RequestSerializer.Meta):
         """Meta options."""
 
-        fields = [*RequestSerializer.Meta.fields, "approvals"]
+        fields = [*RequestSerializer.Meta.fields, "approvals", "allowed_actions"]
         read_only_fields = fields
+
+    def get_allowed_actions(self, obj) -> list[str]:
+        """Return what the caller may do to the request now."""
+        return access.request_actions(_caller(self), obj)
 
 
 class RequestApprovalDetailSerializer(RequestApprovalSerializer):
-    """Approval serializer with the nested request (data + documents)."""
+    """Approval serializer with the nested request (data + documents).
+
+    ``allowed_actions`` lists the decisions the caller may take now
+    (``approve``, ``reject``), from the same checks ``decide`` makes.
+    """
 
     request = RequestSerializer(read_only=True)
+    allowed_actions = serializers.SerializerMethodField()
 
     class Meta(RequestApprovalSerializer.Meta):
         """Meta options."""
+
+        fields = [*RequestApprovalSerializer.Meta.fields, "allowed_actions"]
+        read_only_fields = fields
+
+    def get_allowed_actions(self, obj) -> list[str]:
+        """Return the decisions the caller may take on the approval now."""
+        return access.approval_actions(_caller(self), obj)
 
 
 class GenericRequestCreateSerializer(serializers.Serializer):

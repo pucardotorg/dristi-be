@@ -112,7 +112,9 @@ seeded instead of shipped as data migrations:
 - `core/dristi_requests/` — the request types (advocate and clerk
   registration) and their approval steps, decided by a court action. Court
   access is not groups: scrutiny, orders, hearings and registration approval
-  read court roles assigned per court (spec 0029).
+  read court roles assigned per court (spec 0029). Neither type is
+  `api_submittable`: `apps.users` raises the registrations, and users cannot
+  raise them through `POST /dristi-requests/` (`E02010`, spec 0010 Access, RQ-4).
 - `core/hearings/hearing_purposes.toml` — the hearing purposes.
 - `core/applications/` — the application types offered in every state (spec
   0033 #3.1). Types offered in only some states, and each state's numbers, fee
@@ -271,12 +273,20 @@ establishment or one of its courtrooms (see *Court levels, roles and
 assignments* below). Each state's `court_role_actions.toml` gives them to the
 title its PRD names: `SCRUTINY_OFFICER` in Gujarat, `AHLMAD` in Punjab &
 Haryana. Kerala names no holder yet, so a stack seeded with Kerala's roles (as
-below) gives the two actions to a role in admin first. A request is refused (`E02003`) while the `ROUTING` rule names no
-active court establishment, or no one there is allowed the actions.
+below) gives the two actions to a role in admin first. While the `ROUTING` rule
+names no active court establishment, or no one there other than the registrant
+holds `requests.approve_registration`, a registration is not refused: it waits
+unrouted, in nobody's queue, and the `route_unrouted_requests` schedule (every
+15 minutes) opens its step once someone does (spec 0010 RQ-7).
+`manage.py check --database default` warns about it (`dristi_requests.W001`).
 
 Seeding is insert-only: on an environment seeded before this change, edit the
 two steps in admin (Approval steps): set `court_action` to
-`requests.approve_registration` and clear the approver role and group.
+`requests.approve_registration`; the approver role and group are cleared on
+save. The admin refuses the change until an employee holds the action at the
+establishment. Approvals already pending stay with the group member they were
+assigned to, who still decides them; only approvals opened afterwards go to the
+court action.
 
 The `LAWYER_BAR_UPDATE` request type and the `BAR_ID_APPROVER` group are no
 longer seeded (spec 0010 Q-8). Seeding never deletes, so an environment seeded

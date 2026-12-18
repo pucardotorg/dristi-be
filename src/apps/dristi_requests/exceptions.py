@@ -14,7 +14,6 @@ __all__ = [
     "InvalidApprovalStateError",
     "ApprovalRoutingError",
     "NotTheAssignedApproverError",
-    "CourtActionRequiredError",
 ]
 
 
@@ -41,14 +40,12 @@ class ApprovalRoutingError(APIException):
 
 
 class NotTheAssignedApproverError(PermissionDenied):
-    """Raised when someone other than the assigned approver tries to decide."""
+    """Raised when someone other than the assigned approver decides a group approval.
+
+    Never reaches an API client: anyone else cannot see the approval and gets
+    ``404`` first (spec 0010 RQ-6). It guards in-process callers of
+    ``services.decide``.
+    """
 
     default_detail = errors.NOT_THE_ASSIGNED_APPROVER.message
     default_code = errors.NOT_THE_ASSIGNED_APPROVER.code
-
-
-class CourtActionRequiredError(PermissionDenied):
-    """Raised when the decider is not allowed the step's decision at its establishment."""
-
-    default_detail = errors.COURT_ACTION_REQUIRED.message
-    default_code = errors.COURT_ACTION_REQUIRED.code

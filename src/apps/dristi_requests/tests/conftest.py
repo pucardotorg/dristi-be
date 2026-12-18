@@ -3,13 +3,14 @@
 import itertools
 
 import pytest
+from django.conf import settings
 from django.contrib.auth.models import Group
 from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework.test import APIClient
 
 from apps.core.models import Configuration
 from apps.dristi_requests.models import ApprovalStep, RequestType
-from apps.users.models import User
+from apps.users.models import RegistrationStatus, Role, User
 
 
 @pytest.fixture(autouse=True)
@@ -45,10 +46,18 @@ def make_user(db):
     Mobile numbers are handed out in creation order, which is also the order
     :func:`apps.dristi_requests.services.candidate_approvers` resolves
     approvers in, so "first user added to the group approves" holds in tests.
+
+    Each user is a litigant who finished registration and holds the current
+    terms, so the default gates (spec 0040 #2) let them through; override
+    ``role``, ``registration_status`` or ``terms_version_accepted`` to test
+    the gates.
     """
     counter = itertools.count(1)
 
     def factory(email, groups=(), **kwargs):
+        kwargs.setdefault("role", Role.LITIGANT)
+        kwargs.setdefault("registration_status", RegistrationStatus.COMPLETE)
+        kwargs.setdefault("terms_version_accepted", settings.CURRENT_TERMS_VERSION)
         user = User.objects.create_user(
             mobile_number=kwargs.pop("mobile_number", f"+9190000000{next(counter):02d}"),
             email=email,
@@ -106,6 +115,7 @@ def simple_type(db):
             "properties": {"reason": {"type": "string", "minLength": 1}},
         },
         min_documents=0,
+        api_submittable=True,
     )
     ApprovalStep.objects.create(
         request_type=request_type,
@@ -123,6 +133,7 @@ def two_step_type(db):
         name="Two step request",
         schema={"type": "object", "properties": {"amount": {"type": "number"}}},
         min_documents=0,
+        api_submittable=True,
     )
     ApprovalStep.objects.create(request_type=request_type, order=0, approver_role="LEVEL_ONE")
     ApprovalStep.objects.create(request_type=request_type, order=1, approver_role="LEVEL_TWO")
@@ -145,6 +156,7 @@ def document_type(db):
             },
         },
         min_documents=1,
+        api_submittable=True,
     )
     ApprovalStep.objects.create(
         request_type=request_type, order=0, approver_role="DOCUMENT_APPROVER"
