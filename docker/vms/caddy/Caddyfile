@@ -4,7 +4,7 @@
 # (Remove http:// from the site addresses if Caddy should terminate TLS/HTTPS directly.)
 
 # Frontend + RustFS S3 API
-http://fe.domain.com, http://be.domain.com {
+http://fe.domain.com, http://oncourts-staging.phhc.gov.in {
     request_body {
         max_size 50MB
     }
@@ -22,7 +22,7 @@ http://fe.domain.com, http://be.domain.com {
 }
 
 # Backend only (API, Admin, Static, SSE)
-http://fe.domain.com, http://be.domain.com {
+http://api-fe.domain.com, http://api-oncourts-staging.phhc.gov.in {
     request_body {
         max_size 20MB
     }
