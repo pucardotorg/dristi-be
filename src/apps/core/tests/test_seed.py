@@ -626,7 +626,16 @@ class TestDirectoryAndFlags:
         # The example state routes every case to its establishment (spec 0024 #2.5).
         assert routing.routed_establishment().code == "ERN_NI_COURT"
         # Court roles are each state's titles, seeded from its own folder (spec 0040 #6.1).
-        assert not CourtRole.objects.exists()
+        # The example adds only the proposed Fee collector (spec 0017 Access, PY-8).
+        assert list(CourtRole.objects.values_list("code", flat=True)) == ["FEE_COLLECTOR"]
+        assert set(
+            CourtRole.objects.get(code="FEE_COLLECTOR").actions.values_list("action", flat=True)
+        ) == {
+            "payments.view_collections",
+            "payments.record_collection",
+            "payments.record_late_collection",
+            "payments.cancel_collection",
+        }
         assert "skipped 0" in output
 
     def test_same_model_files_load_in_given_order(self, tmp_path):

@@ -152,6 +152,11 @@ class Demand(BaseModel, BaseAuditableModel):
 
         return self.status in (DemandStatus.RAISED, DemandStatus.PARTIALLY_PAID)
 
+    def is_raised_by(self, user) -> bool:
+        """Whether ``user`` raised this demand: only they may cancel it over REST (spec 0017 #13)."""
+
+        return self.created_by_id is not None and self.created_by_id == getattr(user, "pk", None)
+
 
 class DemandItem(SnapshotMixin, BaseModel, BaseAuditableModel):
     """One independently payable charge.
@@ -302,15 +307,9 @@ class Payment(SnapshotMixin, BaseModel, BaseAuditableModel):
             ("confirm_payment_manually", "Can confirm a payment collected outside a provider"),
             ("resolve_payment_reconciliation", "Can mark a payment's reconciliation resolved"),
             ("recheck_payment_status", "Can re-check a payment's status with its provider"),
-            # Attested (staff-recorded) collections, spec 0032 #4.7.
-            ("view_payment_collection", "Can look up attested payment requests"),
-            ("record_payment_collection", "Can record that an attested payment was collected"),
-            (
-                "record_late_payment_collection",
-                "Can record a collection against a request that is no longer open",
-            ),
-            ("cancel_payment_collection", "Can cancel an open attested payment request"),
         ]
+        # The collection desk is not here: it is checked with court actions at
+        # the request's court (spec 0017 Access PY-2), never with a permission.
 
     def __str__(self):
         return f"{self.payment_number} ({self.status})"
@@ -320,6 +319,11 @@ class Payment(SnapshotMixin, BaseModel, BaseAuditableModel):
         """Whether this payment may still collect money."""
 
         return self.status in (PaymentStatus.INITIATED, PaymentStatus.PENDING)
+
+    def is_created_by(self, user) -> bool:
+        """Whether ``user`` started this payment: only they follow it up (spec 0017 Access)."""
+
+        return self.created_by_id is not None and self.created_by_id == getattr(user, "pk", None)
 
     def save(self, *args, **kwargs):
         """Freeze a successful payment's money and state (spec 0017 #10).
@@ -338,6 +342,28 @@ class Payment(SnapshotMixin, BaseModel, BaseAuditableModel):
         """Payment history is never deleted."""
 
         raise ImmutableRecordError("Payments are never deleted.")
+
+
+class CollectionPayment(Payment):
+    """The collection desk's view of a payment, for its own admin page (spec 0017 Access PY-4).
+
+    A proxy with no permissions of its own, so no Django permission can open
+    it: ``CollectionAdmin`` admits holders of ``payments.view_collections``
+    and shows only their courts' attested requests.
+
+    ``BaseAuditableModel``'s inherited history gives it a history table too.
+    It stays empty: nothing saves through the proxy (the admin is read-only and
+    the services save ``Payment`` rows), and ``Payment``'s own history keeps
+    every change.
+    """
+
+    class Meta:
+        """Meta options."""
+
+        proxy = True
+        default_permissions = ()
+        verbose_name = "collection request"
+        verbose_name_plural = "collection requests"
 
 
 class PaymentDemandItem(BaseModel, BaseAuditableModel):

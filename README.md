@@ -447,16 +447,28 @@ The offline addon (`addon.offline_payment`) lets a payer pay in person at a
 court counter — cash, demand draft or card/UPI — and court staff record it.
 Offer it next to e-GRAS with `PAYMENT_SELECTABLE_PROVIDERS=egras,offline`
 (payers then send `"provider": "offline"`); the environment settings register
-it. Staff need the `payments.view_payment_collection` /
-`record_payment_collection` (and optionally `record_late_payment_collection`,
-`cancel_payment_collection`) permissions, usually through a Django group, and
-use the collection APIs under `/api/v1/payments/collections/` or the
-"Record collection" button in the payment admin.
+it. Counter staff work the collection desk with court actions held at the
+establishment (spec 0017 Access), bundled in a court role such as Fee collector
+(`data/seed/example` seeds one for local and QA stacks):
+`payments.view_collections`, `payments.record_collection`, and optionally
+`payments.record_late_collection` and `payments.cancel_collection`. Court roles
+are held only by employee accounts. Staff use the collection APIs under
+`/api/v1/payments/collections/`, or the "Collection requests" admin page, which
+also needs `is_staff` and no `payments` model permission. Django permissions,
+groups and superuser status grant no collection action.
+
+When upgrading from a release that used the `*_payment_collection` Django
+permissions: this release switches the desk, so grant the court role (and
+`is_staff` for the admin page) immediately after deploying, and check that
+`python manage.py check --database default` no longer reports `payments.W001`
+(see `docs/production.md`, "The collection desk on court roles").
 
 To stop offering it, remove `offline` from `PAYMENT_SELECTABLE_PROVIDERS` but
 keep `PAYMENT_REGISTERED_PROVIDERS=offline` until
 `python manage.py payments_provider_usage offline` shows nothing pending (at
-most validity + grace + 1 day). `OFFLINE_PAYMENT_ENABLED=False` refuses new
+most validity + grace + 1 day). Someone must still hold
+`payments.record_collection` while it is wound down, or `payments.W001` is
+reported. `OFFLINE_PAYMENT_ENABLED=False` refuses new
 requests while open ones can still be recorded. Removing the `OFFLINE_PAYMENT_*`
 block and the `INSTALLED_APPS` entry removes the integration entirely.
 
