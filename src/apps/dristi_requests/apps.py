@@ -12,3 +12,7 @@ class DristiRequestsConfig(AppConfig):
 
     # Post-approval hooks are owned and registered by the consuming apps (see
     # apps.dristi_requests.hooks), so this app imports no request types itself.
+
+    def ready(self):
+        """Register the system checks."""
+        from . import checks  # noqa: F401

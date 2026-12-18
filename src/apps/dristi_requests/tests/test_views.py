@@ -111,13 +111,13 @@ class TestRequestCreateAPI:
 
         assert response.status_code == 400
 
-    def test_min_documents_enforced(self, auth_client, lawyer_bar_type, requester, bar_approver):
+    def test_min_documents_enforced(self, auth_client, document_type, requester, document_approver):
         client = auth_client(requester)
 
         response = client.post(
             create_url(),
             {
-                "request_type": "LAWYER_BAR_UPDATE",
+                "request_type": "DOCUMENTED",
                 "attributes": json.dumps({"name": "Jane", "bar_number": "KAR/1"}),
             },
             format="multipart",
@@ -130,14 +130,14 @@ class TestRequestCreateAPI:
         assert Request.objects.count() == 0
 
     def test_documents_are_uploaded(
-        self, auth_client, lawyer_bar_type, requester, bar_approver, pdf_file
+        self, auth_client, document_type, requester, document_approver, pdf_file
     ):
         client = auth_client(requester)
 
         response = client.post(
             create_url(),
             {
-                "request_type": "LAWYER_BAR_UPDATE",
+                "request_type": "DOCUMENTED",
                 "attributes": json.dumps({"name": "Jane", "bar_number": "KAR/1"}),
                 "documents": [pdf_file("cert.pdf")],
             },
@@ -251,7 +251,7 @@ class TestRequestReadAPI:
         assert response.status_code == 200
         codes = [item["code"] for item in response.json()["results"]]
         assert "SIMPLE" in codes
-        assert "LAWYER_BAR_UPDATE" in codes
+        assert "ADVOCATE_REGISTRATION" in codes
 
     def test_request_types_requires_authentication(self, api_client):
         response = api_client.get(reverse("request-type-list"))
@@ -530,7 +530,8 @@ class TestResubmitAndCancelAPI:
             format="json",
         )
 
-        assert response.status_code == 400
+        # Skipped, so out of the approver's queue: it no longer exists to them.
+        assert response.status_code == 404
 
     def test_cannot_cancel_approved_request(
         self, auth_client, simple_type, requester, approver_one

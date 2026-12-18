@@ -1,7 +1,7 @@
 {% extends "admin/change_form.html" %}
+{% comment %}The collection desk has no history page (spec 0017 Access PY-4): only its own buttons.{% endcomment %}
 {% block object-tools-items %}
   {% for label, url in collection_buttons %}
     <li><a href="{{ url }}">{{ label }}</a></li>
   {% endfor %}
-  {{ block.super }}
 {% endblock %}

@@ -29,7 +29,8 @@ from django.utils import timezone
 from apps.api import errors as api_errors
 from apps.api.errors import BusinessError
 
-from .. import errors
+from .. import access, errors
+from ..court_actions import CANCEL_COLLECTION, RECORD_COLLECTION, RECORD_LATE_COLLECTION
 from ..enums import (
     FAILURE_CANCELLED,
     FAILURE_NOT_FOUND_AT_PROVIDER,
@@ -780,7 +781,7 @@ class PaymentService:
     def request_cancellation(cls, payment: Payment, *, actor, reason: str = "") -> list[Payment]:
         """The REST cancel flow: check with the provider before giving up (spec 0017 #9.8)."""
 
-        if payment.created_by_id != getattr(actor, "pk", None):
+        if not payment.is_created_by(actor):
             raise BusinessError(errors.NOT_PAYMENT_CREATOR)
         if not payment.is_open:
             raise BusinessError(errors.PAYMENT_NOT_CANCELLABLE)
@@ -822,7 +823,7 @@ class PaymentService:
     def pending_action(cls, payment: Payment, *, actor) -> ProviderAction:
         """Rebuild the provider action of a pending payment for its payer (spec 0032 #4.8)."""
 
-        if payment.created_by_id != getattr(actor, "pk", None):
+        if not payment.is_created_by(actor):
             raise BusinessError(
                 errors.NOT_PAYMENT_CREATOR,
                 "Only the user who started a payment can see its instructions.",
@@ -845,8 +846,16 @@ class PaymentService:
         return adapter
 
     @staticmethod
-    def _locked_request(provider: str, provider_payment_id: str) -> list[Payment]:
-        """Lock the payment group of one request; ``404`` when there is none."""
+    def _locked_request(
+        provider: str, provider_payment_id: str, *, actor, actions
+    ) -> list[Payment]:
+        """Lock the payment group of one request and check ``actor`` may take ``actions`` on it.
+
+        ``404`` when there is none, or when it is outside the actor's courts;
+        ``403 E06029`` when they may see it but lack one of ``actions`` there
+        (spec 0017 Access PY-2). Both come before the collision check, so a
+        caller who cannot see a request learns nothing about it.
+        """
 
         if not provider_payment_id:
             raise BusinessError(api_errors.NOT_FOUND)
@@ -857,6 +866,8 @@ class PaymentService:
         )
         if not group:
             raise BusinessError(api_errors.NOT_FOUND)
+        for action in actions:
+            access.require_collection(actor, action, group)
         batch_ids = {payment.batch_id for payment in group}
         if len(batch_ids) > 1 or (None in batch_ids and len(group) > 1):
             # Two groups share one reference: never credit either by guesswork.
@@ -885,9 +896,12 @@ class PaymentService:
     ) -> CollectionResult:
         """Record that a person received the money of one attested request.
 
-        Permission checks are the caller's (spec 0032 #4.7); everything else —
-        separation of duties, receipt uniqueness, whether the request is open,
-        and the provider's validation — is decided here, under the row locks.
+        Everything is decided here, under the row locks, so the API and the
+        admin make one check: the court actions at the request's court
+        (``payments.record_collection``, and ``payments.record_late_collection``
+        as well with ``late``; spec 0017 Access PY-2), then separation of
+        duties, receipt uniqueness, whether the request is open, and the
+        provider's validation.
         One transaction: an attestation never exists without its credit or
         flag, and a credit never exists without its attestation.
         """
@@ -906,8 +920,9 @@ class PaymentService:
             str(key): "" if value is None else str(value) for key, value in (details or {}).items()
         }
 
+        actions = (RECORD_COLLECTION, RECORD_LATE_COLLECTION) if late else (RECORD_COLLECTION,)
         with transaction.atomic():
-            group = cls._locked_request(provider, provider_payment_id)
+            group = cls._locked_request(provider, provider_payment_id, actor=actor, actions=actions)
             existing = PaymentAttestation.objects.filter(
                 provider=provider, provider_payment_id=provider_payment_id
             ).first()
@@ -1044,13 +1059,15 @@ class PaymentService:
     ) -> list[Payment]:
         """Staff cancel an open attested request on the payer's behalf (spec 0032 #4.5).
 
-        The creator check of spec 0017 #13 does not apply; the caller holds
-        ``payments.cancel_payment_collection``.
+        The creator check of spec 0017 #13 does not apply; the actor needs
+        ``payments.cancel_collection`` at the request's court (spec 0017 Access PY-2).
         """
 
         cls.attested_provider(provider)
         with transaction.atomic():
-            group = cls._locked_request(provider, provider_payment_id)
+            group = cls._locked_request(
+                provider, provider_payment_id, actor=actor, actions=(CANCEL_COLLECTION,)
+            )
             payments = cls.cancel_payment(group[0], reason=reason, actor=actor)
             logger.info(
                 "event=PAYMENT_COLLECTION_CANCELLED provider=%s provider_payment_id=%s "
@@ -1296,7 +1313,7 @@ class PaymentService:
 
         from .. import conf
 
-        if payment.created_by_id != getattr(actor, "pk", None):
+        if not payment.is_created_by(actor):
             raise BusinessError(
                 errors.NOT_PAYMENT_CREATOR, "Only the user who started a payment can confirm it."
             )

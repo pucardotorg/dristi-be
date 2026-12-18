@@ -34,7 +34,6 @@ from apps.scrutiny.models import ScrutinyRuleBinding
 
 EXAMPLE_DIR = settings.BASE_DIR.parent / "data" / "seed" / "example"
 PUNJAB_HARYANA_DIR = settings.BASE_DIR.parent / "data" / "seed" / "punjab_haryana"
-LOCAL_DIR = settings.BASE_DIR.parent / "data" / "seed" / "local"
 ATTRIBUTES_FILE = settings.BASE_DIR.parent / "data" / "seed" / "core" / "additional_attributes.toml"
 
 
@@ -552,14 +551,13 @@ class TestCoreSeed:
     # Rows per model that the session seed (src/conftest.py) loads: the data
     # the old data migrations inserted.
     SESSION = {
-        Group: 1,
         MessageTemplate: 21,
         OrderType: 5,
         OrderItemType: 23,
         OrderItemCombinationRule: 5,
         HearingPurpose: 19,
-        RequestType: 3,
-        ApprovalStep: 3,
+        RequestType: 2,
+        ApprovalStep: 2,
         BusinessRule: 1,
         ScrutinyRuleBinding: 1,
         PageCategory: 3,
@@ -580,8 +578,9 @@ class TestCoreSeed:
         # the default language cannot be deleted to load it again here.
         assert {m: m.objects.count() for m in self.SESSION} == self.SESSION
 
-        step = ApprovalStep.objects.get(request_type__code="LAWYER_BAR_UPDATE")
-        assert step.approver_group.name == "BAR_ID_APPROVER"
+        step = ApprovalStep.objects.get(request_type__code="ADVOCATE_REGISTRATION")
+        assert step.court_action == "requests.approve_registration"
+        assert not Group.objects.exists()
         assert ScrutinyRuleBinding.objects.get().organization is None
         main = PageCategory.objects.get(slug="main")
         assert set(main.pages.values_list("slug", flat=True)) == {"terms", "privacy", "support"}
@@ -627,7 +626,16 @@ class TestDirectoryAndFlags:
         # The example state routes every case to its establishment (spec 0024 #2.5).
         assert routing.routed_establishment().code == "ERN_NI_COURT"
         # Court roles are each state's titles, seeded from its own folder (spec 0040 #6.1).
-        assert not CourtRole.objects.exists()
+        # The example adds only the proposed Fee collector (spec 0017 Access, PY-8).
+        assert list(CourtRole.objects.values_list("code", flat=True)) == ["FEE_COLLECTOR"]
+        assert set(
+            CourtRole.objects.get(code="FEE_COLLECTOR").actions.values_list("action", flat=True)
+        ) == {
+            "payments.view_collections",
+            "payments.record_collection",
+            "payments.record_late_collection",
+            "payments.cancel_collection",
+        }
         assert "skipped 0" in output
 
     def test_same_model_files_load_in_given_order(self, tmp_path):
@@ -791,7 +799,7 @@ model = "users.User_groups"
 
 [[rows]]
 user = "+919000000001"
-group = "BAR_ID_APPROVER"
+group = "TEST_APPROVER"
 """
 
 
@@ -801,7 +809,7 @@ class TestGroupMembership:
 
     @pytest.fixture
     def approvers(self):
-        group, _ = Group.objects.get_or_create(name="BAR_ID_APPROVER")
+        group, _ = Group.objects.get_or_create(name="TEST_APPROVER")
         return group
 
     @pytest.fixture
@@ -832,7 +840,7 @@ class TestGroupMembership:
         assert "no users.User with mobile_number='+919000000001'" in output
 
     def test_unknown_group_skips_row(self, tmp_path, user):
-        toml = MEMBERSHIP.replace("BAR_ID_APPROVER", "NO_SUCH_GROUP")
+        toml = MEMBERSHIP.replace("TEST_APPROVER", "NO_SUCH_GROUP")
         output = run(write(tmp_path, "members.toml", toml))
         assert not user.groups.exists()
         assert "no auth.Group with name='NO_SUCH_GROUP'" in output
@@ -844,12 +852,6 @@ class TestGroupMembership:
 
     def test_listed_with_composite_key(self):
         assert "users.User_groups  (key: user, group)" in run("--list")
-
-    def test_local_seed_file_adds_the_documented_superuser(self, approvers):
-        superuser = get_user_model().objects.create_superuser("+919999999999", password="pw")
-        output = run(str(LOCAL_DIR))
-        assert approvers.user_set.filter(pk=superuser.pk).exists()
-        assert "skipped 0" in output
 
 
 def bank_rows(count, parent="IN_KL_ERN", start=1):

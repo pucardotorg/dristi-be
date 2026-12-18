@@ -29,22 +29,12 @@ pytestmark = pytest.mark.django_db
 
 
 @pytest.fixture
-def clerk(make_user):
-    from django.contrib.auth.models import Permission
+def clerk(make_staff, grant):
+    """Counter staff holding every collection court action (spec 0017 Access)."""
 
-    staff = make_user("Suresh K")
-    staff.user_permissions.add(
-        *Permission.objects.filter(
-            content_type__app_label="payments",
-            codename__in=[
-                "view_payment_collection",
-                "record_payment_collection",
-                "record_late_payment_collection",
-                "cancel_payment_collection",
-            ],
-        )
-    )
-    return type(staff).objects.get(pk=staff.pk)
+    from apps.payments import court_actions
+
+    return grant(make_staff("Suresh K"), *court_actions.ALL)
 
 
 def client_for(user):

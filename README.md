@@ -46,14 +46,8 @@ A Django-based API project template using:
    Advocate and clerk registrations are approved by court staff allowed
    `requests.approve_registration` at the court establishment: give that action (and
    `requests.reject_registration`) to a role, and the role to an employee account, in
-   admin (see `data/seed/README.md`, *Registration approvers*).
-
-   To let bar-ID update requests be approved, create the superuser with
-   mobile number `+919999999999` and add it to the `BAR_ID_APPROVER` group:
-   ```bash
-   docker compose --env-file .env -f docker/docker-compose.yml exec web python manage.py seed /data/seed/local/
-   ```
-   A requester is never their own approver, so register with a different mobile number.
+   admin (see `data/seed/README.md`, *Registration approvers*). A requester is
+   never their own approver, so register with a different account.
 
 4. **Access the application:**
 
@@ -282,6 +276,9 @@ Copy `.env.example` to `.env` for local development. See `.env.prod.example` for
 | `MESSAGING_RETRY_DELAY_MAX` | Maximum retry delay in seconds | `3600` |
 | `MESSAGING_TASK_TIME_LIMIT` | Dramatiq time limit for `send_message` in milliseconds; must exceed any gateway timeout | `600000` |
 | `OTP_MAX_ATTEMPTS` | Wrong guesses allowed against one OTP before it is destroyed | `5` |
+| `DEPLOYMENT_ENV` | Which deployment this is (`production`, `staging`, `demo`, ...); every deployment runs the production settings, so this tells real production apart. Unset or blank in the production settings means `production`. Only `local`, `test`, `demo` and `staging` may turn on `OTP_FIXED_CODE_ENABLED` | `demo` |
+| `OTP_FIXED_CODE_ENABLED` | Demo/audit/automation only: use `OTP_FIXED_CODE` instead of a random registration or sign-in code, with no SMS sent (other codes stay random). Anyone can sign in as any number, so startup refuses it unless `DEPLOYMENT_ENV` is `local`, `test`, `demo` or `staging` | `False` |
+| `OTP_FIXED_CODE` | The fixed one-time code (`OTP_LENGTH` digits); used only while `OTP_FIXED_CODE_ENABLED` is on | `123456` |
 | `ADVOCATE_SEARCH_THROTTLE_RATE` | Per-user rate of `GET /advocates?search=` (finding an advocate to add to a case); blank disables it | `60/min` |
 | `ORDERS_CHANGES_THROTTLE_RATE` | Per-user rate of `GET /orders/{id}/changes/`, the live view each open draft polls every 2 seconds; blank disables it | `120/min` |
 | `ORDERS_TEXT_THROTTLE_RATE` | Per-user rate of `PATCH /orders/{id}/text/`, the order text's autosave; blank disables it | `120/min` |
@@ -335,8 +332,8 @@ Copy `.env.example` to `.env` for local development. See `.env.prod.example` for
 | `PDF_MAX_SIGN_INPUT_BYTES` | Largest PDF accepted by the signing primitives; keep it at or above `FILE_MAX_SIZE_BYTES`, or an accepted upload cannot be signed | `20971520` |
 | `CASE_PDF_TENANT_ID` | Tenant (state code) the e-filing complaint PDF is rendered for; the complaint template is seeded from `data/seed/core/pdf` | `kl` |
 | `ESIGN_DEFAULT_PROVIDER` | Name of the provider used when a caller does not pass `signing_method` (spec 0038). Resolved in production against the available map (`cdac`, `dsc`). | `cdac` |
-| `ESIGN_REGISTERED_PROVIDERS` | Comma-separated provider names registered besides the default, so in-flight transactions keep resolving after the default moves | `cdac,dsc` |
-| `ESIGN_ENABLED_METHODS` | Comma-separated signing methods offered to callers; empty means every registered provider | `cdac,dsc` |
+| `ESIGN_REGISTERED_PROVIDERS` | Comma-separated provider names registered besides the default, so in-flight transactions keep resolving after the default moves. Add `dsc` only once the registered-DSC binding is on (spec 0038 #18.1; `dsc_esign.E006` refuses it in production before) | `cdac,dsc` |
+| `ESIGN_ENABLED_METHODS` | Comma-separated signing methods offered to callers; empty means every registered provider. `dsc` only once the registered-DSC binding is on (spec 0038 #18.1) | `cdac,dsc` |
 | `ESIGN_PROVIDER` | **Deprecated** single-provider alias, used only when the three keys above are empty (local/CI default is the mock provider) | `addon.cdac_esign.provider.CDACESignProvider` |
 | `ESIGN_MAX_CLIENT_SIGNATURE_BYTES` | Largest client-supplied PKCS#7 accepted at `_complete` (DSC) | `262144` |
 | `ESIGN_ENABLED` | Kill switch; initiation returns 503 when disabled | `True` |
@@ -369,7 +366,7 @@ Copy `.env.example` to `.env` for local development. See `.env.prod.example` for
 | `DSC_ESIGN_AGENT_URL` | Local pyHanko signing-agent URL returned to the browser as `action_url` when signing with a DSC token (spec 0038) | `http://localhost:1620/sign` |
 | `DSC_ESIGN_TRUST_ROOTS` | India CCA trust anchors (PEM bundle or directory) the DSC certificate must chain to. Required in production; without it, untrusted certs are refused unless `DSC_ESIGN_ALLOW_UNTRUSTED_CERT` is set | `/run/secrets/cca-trust-roots.pem` |
 | `DSC_ESIGN_ALLOW_UNTRUSTED_CERT` | Accept a certificate that does not chain to a trust root (self-signed). Non-production only; a system check forbids it in production | `False` |
-| `DSC_ESIGN_REQUIRE_REGISTERED_CERT` | Require the signing certificate to match the signer's registered DSC via `DSC_ESIGN_IDENTITY_RESOLVER` (spec 0038 #8.1.4) | `False` |
+| `DSC_ESIGN_REQUIRE_REGISTERED_CERT` | Require the signing certificate to match the signer's registered DSC via `DSC_ESIGN_IDENTITY_RESOLVER` (spec 0038 #8.1.4). While `False`, a registered `dsc` is `dsc_esign.E006` in production (`W003` elsewhere) | `False` |
 | `DSC_ESIGN_IDENTITY_RESOLVER` | Dotted path of a callable returning the acceptable certificate fingerprints for a transaction's signer; required when the binding above is on | *(empty)* |
 | `PAYMENT_DEFAULT_PROVIDER` | Name (a key of the `PAYMENT_PROVIDERS` setting) of the provider new payments are started with; empty leaves payments `INITIATED` for an operator. Payments in flight keep their own provider. | `mock` locally, empty in production until a gateway addon ships |
 | `PAYMENT_REGISTERED_PROVIDERS` | Comma-separated provider names kept registered besides the default, so payments still pending at a provider that is no longer the default keep resolving through its callback and poller | empty; `egras` while switching away from e-GRAS |
@@ -450,16 +447,28 @@ The offline addon (`addon.offline_payment`) lets a payer pay in person at a
 court counter — cash, demand draft or card/UPI — and court staff record it.
 Offer it next to e-GRAS with `PAYMENT_SELECTABLE_PROVIDERS=egras,offline`
 (payers then send `"provider": "offline"`); the environment settings register
-it. Staff need the `payments.view_payment_collection` /
-`record_payment_collection` (and optionally `record_late_payment_collection`,
-`cancel_payment_collection`) permissions, usually through a Django group, and
-use the collection APIs under `/api/v1/payments/collections/` or the
-"Record collection" button in the payment admin.
+it. Counter staff work the collection desk with court actions held at the
+establishment (spec 0017 Access), bundled in a court role such as Fee collector
+(`data/seed/example` seeds one for local and QA stacks):
+`payments.view_collections`, `payments.record_collection`, and optionally
+`payments.record_late_collection` and `payments.cancel_collection`. Court roles
+are held only by employee accounts. Staff use the collection APIs under
+`/api/v1/payments/collections/`, or the "Collection requests" admin page, which
+also needs `is_staff` and no `payments` model permission. Django permissions,
+groups and superuser status grant no collection action.
+
+When upgrading from a release that used the `*_payment_collection` Django
+permissions: this release switches the desk, so grant the court role (and
+`is_staff` for the admin page) immediately after deploying, and check that
+`python manage.py check --database default` no longer reports `payments.W001`
+(see `docs/production.md`, "The collection desk on court roles").
 
 To stop offering it, remove `offline` from `PAYMENT_SELECTABLE_PROVIDERS` but
 keep `PAYMENT_REGISTERED_PROVIDERS=offline` until
 `python manage.py payments_provider_usage offline` shows nothing pending (at
-most validity + grace + 1 day). `OFFLINE_PAYMENT_ENABLED=False` refuses new
+most validity + grace + 1 day). Someone must still hold
+`payments.record_collection` while it is wound down, or `payments.W001` is
+reported. `OFFLINE_PAYMENT_ENABLED=False` refuses new
 requests while open ones can still be recorded. Removing the `OFFLINE_PAYMENT_*`
 block and the `INSTALLED_APPS` entry removes the integration entirely.
 

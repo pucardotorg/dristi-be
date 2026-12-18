@@ -62,11 +62,13 @@ and its order:
 model = "dristi_requests.ApprovalStep"
 
 [[rows]]
-request_type = "LAWYER_BAR_UPDATE"   # RequestType.code
+request_type = "ADVOCATE_REGISTRATION"   # RequestType.code
 order = 0
-approver_role = "BAR_ID_APPROVER"
-approver_group = "BAR_ID_APPROVER"   # auth.Group.name
+court_action = "requests.approve_registration"
 ```
+
+A step routed by a group names it with `approver_group` (the `auth.Group`
+name) instead of `court_action`.
 
 A nullable foreign key in the key may be left out, and then matches NULL. A
 scrutiny rule binding without an `organization` is the national default:
@@ -113,13 +115,13 @@ seeded instead of shipped as data migrations:
   station's `police_district` (issue #250). A row's
   `additional_attributes` are rejected until their keys are defined, so this
   loads before other models whatever order the files are given in.
-- `core/auth/groups.toml` — `BAR_ID_APPROVER` (bar-ID updates). Court access
-  is not groups: scrutiny, orders, hearings and registration approval read
-  court roles assigned per court (spec 0029).
 - `core/cms/` — the default page categories and placeholder pages.
-- `core/dristi_requests/` — the request types (lawyer bar update, advocate and
-  clerk registration) and their approval steps. Registrations are decided by a
-  court action, the bar update by the `BAR_ID_APPROVER` group.
+- `core/dristi_requests/` — the request types (advocate and clerk
+  registration) and their approval steps, decided by a court action. Court
+  access is not groups: scrutiny, orders, hearings and registration approval
+  read court roles assigned per court (spec 0029). Neither type is
+  `api_submittable`: `apps.users` raises the registrations, and users cannot
+  raise them through `POST /dristi-requests/` (`E02010`, spec 0010 Access, RQ-4).
 - `core/hearings/hearing_purposes.toml` — the hearing purposes.
 - `core/applications/` — the application types offered in every state (spec
   0033 #3.1). Types offered in only some states, and each state's numbers, fee
@@ -279,30 +281,25 @@ establishment or one of its courtrooms (see *Court levels, roles and
 assignments* below). Each state's `court_role_actions.toml` gives them to the
 title its PRD names: `SCRUTINY_OFFICER` in Gujarat, `AHLMAD` in Punjab &
 Haryana. Kerala names no holder yet, so a stack seeded with Kerala's roles (as
-below) gives the two actions to a role in admin first. A request is refused (`E02003`) while the `ROUTING` rule names no
-active court establishment, or no one there is allowed the actions.
+below) gives the two actions to a role in admin first. While the `ROUTING` rule
+names no active court establishment, or no one there other than the registrant
+holds `requests.approve_registration`, a registration is not refused: it waits
+unrouted, in nobody's queue, and the `route_unrouted_requests` schedule (every
+15 minutes) opens its step once someone does (spec 0010 RQ-7).
+`manage.py check --database default` warns about it (`dristi_requests.W001`).
 
 Seeding is insert-only: on an environment seeded before this change, edit the
 two steps in admin (Approval steps): set `court_action` to
-`requests.approve_registration` and clear the approver role and group.
+`requests.approve_registration`; the approver role and group are cleared on
+save. The admin refuses the change until an employee holds the action at the
+establishment. Approvals already pending stay with the group member they were
+assigned to, who still decides them; only approvals opened afterwards go to the
+court action.
 
-## Bar-ID approvers (local / test)
-
-Bar-ID update requests (`LAWYER_BAR_UPDATE`) route their approval step to the
-`BAR_ID_APPROVER` group. The core seed (`core/auth/groups.toml`) creates that
-group empty, so a fresh stack cannot route a request until someone is a member. `local/bar_id_approvers.toml`
-adds the user with mobile number `+919999999999`:
-
-```sh
-python manage.py createsuperuser        # mobile number +919999999999
-python manage.py seed data/seed/local/
-```
-
-The file seeds `users.User_groups` (a user-group membership). Users are matched
-by `mobile_number` and groups by `name`, and both must already exist; an unknown
-one skips the row. To make someone else an approver, add a row with their
-number. A requester is never their own approver, so register with a different
-number.
+The `LAWYER_BAR_UPDATE` request type and the `BAR_ID_APPROVER` group are no
+longer seeded (spec 0010 Q-8). Seeding never deletes, so an environment seeded
+before then still has them: untick `is_active` on the `LAWYER_BAR_UPDATE`
+request type in admin. The empty group may be left or deleted.
 
 ## Court levels, roles and assignments (spec 0029)
 
@@ -419,7 +416,7 @@ code), then `pincodes.toml` (whose `parent` is a district code).
 ## Loading banks
 
 Bank branches (issue #249, spec 0007 section 8) are `bank` locations keyed by
-IFSC, each under its district. `banks_kerala.toml` and
+IFSC, each under its district. `banks/kerala.toml` and
 `banks/punjab_haryana.toml` (Punjab, Haryana and Chandigarh) are generated
 from [razorpay/ifsc](https://github.com/razorpay/ifsc) by `ifsc_to_toml.py`
 (in `dristi-be-experiments`, next to the pincode converter) and loaded after
@@ -440,7 +437,7 @@ additional_attributes = { address = "BUILDING DOOR NOS. 62/5202 ..., MG ROAD, KO
 ```sh
 python manage.py seed data/seed/core/
 python manage.py seed states.toml districts.toml
-python manage.py seed banks_kerala.toml
+python manage.py seed data/seed/banks/kerala.toml
 python manage.py seed data/seed/banks/punjab_haryana.toml
 ```
 

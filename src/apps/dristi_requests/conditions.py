@@ -19,8 +19,10 @@ Fields are dotted paths resolved against the routing context:
 - ``data.<key>`` — the request's ``data`` JSON (nested paths supported)
 - ``request_type.code`` / ``request_type.name``
 - ``requester.mobile_number`` / ``requester.name`` / ``requester.email`` /
-  ``requester.role`` / ``requester.id`` / ``requester.groups`` (list of group
-  names) / ``requester.is_staff``
+  ``requester.role`` / ``requester.id``
+
+Groups and admin flags are not in the context: routing never depends on them
+(spec 0040 A-6, A-10).
 - ``version``, ``current_step``, ``status``
 """
 
@@ -48,8 +50,6 @@ def build_context(request) -> dict:
             "name": getattr(requester, "name", None),
             "email": getattr(requester, "email", None),
             "role": getattr(requester, "role", None),
-            "is_staff": getattr(requester, "is_staff", False),
-            "groups": (list(requester.groups.values_list("name", flat=True)) if requester else []),
         },
         "version": request.version,
         "current_step": request.current_step,

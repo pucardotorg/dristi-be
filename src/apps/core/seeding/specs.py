@@ -173,7 +173,15 @@ register(
     SeedSpec(
         model_label="dristi_requests.RequestType",
         key=("code",),
-        fields=("code", "name", "description", "schema", "min_documents", "is_active"),
+        fields=(
+            "code",
+            "name",
+            "description",
+            "schema",
+            "min_documents",
+            "api_submittable",
+            "is_active",
+        ),
         order=30,
     )
 )
@@ -242,11 +250,10 @@ register(
     )
 )
 
-# Group membership: adds an existing user to an existing group, e.g. a
-# BAR_ID_APPROVER so registration and bar-ID requests can be routed. The
-# membership table, not auth.Group, is the seeded model: the groups come from
-# core/auth/groups.toml, and an existing group row would be left unchanged
-# (insert-only).
+# Group membership: adds an existing user to an existing group, e.g. the
+# approver group of an approval step routed by a group. The membership table,
+# not auth.Group, is the seeded model: the group is seeded as auth.Group, and
+# an existing group row would be left unchanged (insert-only).
 register(
     SeedSpec(
         model_label="users.User_groups",

@@ -355,6 +355,12 @@ SPECTACULAR_SETTINGS = {
         "FlagResponseKindEnum": "apps.scrutiny.enums.ResponseKind",
         "ModeEnum": [("MARKED", "MARKED"), ("ALL", "ALL")],
         "PaymentStatusEnum": "apps.payments.enums.PaymentStatus",
+        # Hearings and payments each have an `allowed_actions` choice list; the
+        # hearing's existing name is pinned so it does not change.
+        "AllowedActionsEnum": "apps.hearings.serializers.ACTIONS",
+        "DemandAllowedActionsEnum": "apps.payments.access.DEMAND_ACTIONS",
+        "PaymentAllowedActionsEnum": "apps.payments.access.PAYMENT_ACTIONS",
+        "CollectionAllowedActionsEnum": "apps.payments.access.COLLECTION_ACTIONS",
         # Otherwise named after the generic `supports` field.
         "LanguageSupportEnum": "apps.core.models.Language.LanguageSupport",
     },
@@ -384,6 +390,24 @@ OTP_RESEND_COOLDOWN_SECONDS = env.int("OTP_RESEND_COOLDOWN_SECONDS", default=30)
 # Wrong guesses allowed against one code before it is destroyed and a new one
 # must be requested.
 OTP_MAX_ATTEMPTS = env.int("OTP_MAX_ATTEMPTS", default=5)
+
+# Which deployment this is (production, staging, demo, ...). Every deployment
+# runs the production settings, so this is what tells real production apart;
+# production.py treats an unset or blank value as "production".
+DEPLOYMENT_ENV = env("DEPLOYMENT_ENV", default="local")
+
+# A fixed one-time code for demos, audits and automation, where no real phone
+# receives the SMS. With OTP_FIXED_CODE_ENABLED on, every registration and
+# sign-in code is OTP_FIXED_CODE and no SMS is sent; the TTL, cooldown, attempt
+# limit and single use still apply. Other codes stay random and sent. It lets
+# anyone sign in as any mobile number, so startup refuses it unless
+# DEPLOYMENT_ENV is one of OTP_FIXED_CODE_ALLOWED_ENVS
+# (apps.users.services.checks). Off by default.
+OTP_FIXED_CODE_ENABLED = env.bool("OTP_FIXED_CODE_ENABLED", default=False)
+OTP_FIXED_CODE = env("OTP_FIXED_CODE", default="")
+# An allow-list, not a deny-list, so prod, prd or production-kerala are refused
+# too. Not read from the environment: widening it is a code change.
+OTP_FIXED_CODE_ALLOWED_ENVS = ("local", "test", "demo", "staging")
 
 # How long a verified password-reset code lets the session set a new password.
 PASSWORD_RESET_WINDOW_SECONDS = env.int("PASSWORD_RESET_WINDOW_SECONDS", default=600)
@@ -649,9 +673,8 @@ ESIGN_CALLBACK_MAX_BODY_BYTES = env.int("ESIGN_CALLBACK_MAX_BODY_BYTES", default
 # Actor recorded against uploads made on the callback leg, which has no
 # authenticated request user, when the transaction has no signer.
 ESIGN_SYSTEM_ACTOR_ID = env("ESIGN_SYSTEM_ACTOR_ID", default="system")
-# Optional map of EntityType value -> dotted path of an authorizer callable
-# owned by the module that owns that entity (spec 0015 #6.1).
-ESIGN_ENTITY_AUTHORIZERS = {}
+# Who may sign each EntityType is registered in code by its owning app
+# (apps.esign.permissions), never configured per deployment (spec 0015 ES-4).
 
 
 # ---------------------------------------------------------------------------
