@@ -2,7 +2,7 @@
 
 from unittest.mock import patch
 
-from django.test import SimpleTestCase, override_settings
+from django.test import override_settings
 
 from apps.esign import permissions
 from apps.esign.constants import (
@@ -15,6 +15,7 @@ from apps.esign.constants import (
 from apps.esign.exceptions import (
     ESignAlreadyInProgress,
     ESignDisabled,
+    ESignError,
     ESignFileStorageError,
     ESignFileStorageRejected,
     ESignInvalidPlaceholder,
@@ -195,23 +196,16 @@ class InitiationTests(ESignTestCase):
         self.assertEqual(seen["user"], self.user)
         self.assertEqual(seen["entity_type"], "OTHER")
         self.assertEqual(seen["entity_id"], "9f2c0001")
-        # Only an authorizer that declares it is given the document.
-        self.assertNotIn("file_id", seen)
-
-    def test_an_authorizer_asking_for_the_document_receives_it(self):
-        """An authorizer with a ``file_id`` parameter is told which file is to be signed."""
-        seen = {}
-
-        def authorizer(*, user, entity_type, entity_id, organization_id=None, file_id=None):
-            seen["file_id"] = file_id
-            return True
-
-        permissions.register_entity_authorizer("OTHER", authorizer)
-        self.addCleanup(permissions.unregister_entity_authorizer, "OTHER")
-
-        self.initiate_service()
-
+        # Every authorizer is told which file is to be signed (spec 0015 ES-3).
         self.assertEqual(seen["file_id"], self.source_file_id)
+
+    def test_a_blank_entity_is_refused_for_in_process_callers(self):
+        """Who may sign is decided per entity, so there is no signing without one (ES-2)."""
+        for overrides in ({"entity_type": ""}, {"entity_id": ""}):
+            with self.subTest(**overrides), self.assertRaises(ESignError):
+                self.initiate_service(**overrides)
+        self.assertEqual(ESignTransaction.objects.count(), 0)
+        self.assertEqual(self.files.uploads, [])
 
     def test_request_audit_is_persisted_without_secrets(self):
         """Only non-sensitive request metadata is stored."""
@@ -259,6 +253,9 @@ class DuplicateProviderIdTests(ESignTestCase):
                     user=self.user,
                     module="orders",
                     file_id=self.source_file_id,
+                    # Another entity, so the first row's live attempt does not block it.
+                    entity_type="OTHER",
+                    entity_id="9f2c0002",
                     sign_placeholder=dict(PLACEHOLDER),
                 )
 
@@ -336,8 +333,8 @@ class InProgressGuardTests(ESignTestCase):
         """The same file signed for a different entity is a different document."""
         self.create_transaction()
 
-        result = self.initiate_service(entity_type="JUDGEMENT", entity_id="different")
-        self.assertEqual(result.transaction.entity_type, "JUDGEMENT")
+        result = self.initiate_service(entity_id="different")
+        self.assertEqual(result.transaction.entity_id, "different")
 
 
 class CachingExclusionTests(ESignTestCase):
@@ -348,19 +345,3 @@ class CachingExclusionTests(ESignTestCase):
         from django.conf import settings
 
         self.assertIn(ESignTransaction._meta.db_table, settings.CACHALOT_UNCACHABLE_TABLES)
-
-
-class AuthorizerSignatureTests(SimpleTestCase):
-    """``_accepts`` decides whether an authorizer is given the document."""
-
-    def test_a_callable_without_a_readable_signature_is_not_given_extras(self):
-        from apps.esign.permissions import _accepts
-
-        # Builtins like ``max`` have no introspectable signature.
-        self.assertFalse(_accepts(max, "file_id"))
-
-    def test_a_catch_all_keyword_is_not_a_declared_parameter(self):
-        from apps.esign.permissions import _accepts
-
-        self.assertFalse(_accepts(lambda **kwargs: True, "file_id"))
-        self.assertTrue(_accepts(lambda *, file_id=None: True, "file_id"))
