@@ -9,9 +9,11 @@ import hmac
 import logging
 import secrets
 import time
+from datetime import datetime, timedelta
 
 from django.conf import settings
 from django.core.cache import cache
+from django.utils import timezone
 
 from apps.messaging.tasks import enqueue_sms
 
@@ -84,12 +86,19 @@ def _digest(code: str) -> str:
 
 
 def issue_otp(
-    mobile_number: str, purpose: str, context: dict | None = None, *, scope: str = ""
-) -> None:
-    """Send a code, or raise `ResendTooSoonError` if one went out inside the cooldown.
+    mobile_number: str,
+    purpose: str,
+    context: dict | None = None,
+    *,
+    scope: str = "",
+    message_key: str | None = None,
+) -> datetime:
+    """Send a code and return when it expires, or raise `ResendTooSoonError` inside the cooldown.
 
     A code issued with a `scope` verifies only with the same `scope`. The
     cooldown is per number whatever the scope, so scopes never multiply SMS.
+    `message_key` picks the SMS template; by default it follows the purpose
+    (`MESSAGE_KEYS`). The template never changes how the code verifies.
 
     The presence of the cooldown key *is* the cooldown. `cache.add` writes only
     when the key is absent and reports whether it wrote, so the check and the
@@ -105,6 +114,7 @@ def issue_otp(
         raise ResendTooSoonError(max(1, int(round(stored_retry_at - time.time()))))
 
     code = "".join(secrets.choice(_DIGITS) for _ in range(settings.OTP_LENGTH))
+    expires_at = timezone.now() + timedelta(seconds=settings.OTP_TTL_SECONDS)
     cache.set(
         _code_key(purpose, mobile_number, scope),
         _digest(code),
@@ -112,14 +122,16 @@ def issue_otp(
     )
     cache.delete(_attempts_key(purpose, mobile_number, scope))
 
+    extra = {"message_key": message_key} if message_key else {}
     try:
         if context:
-            _send_sms(mobile_number, code, purpose, context)
+            _send_sms(mobile_number, code, purpose, context, **extra)
         else:
-            _send_sms(mobile_number, code, purpose)
+            _send_sms(mobile_number, code, purpose, **extra)
     except Exception:
         cache.delete(key)
         raise
+    return expires_at
 
 
 def verify_and_consume_otp(mobile_number: str, otp: str, purpose: str, *, scope: str = "") -> bool:
@@ -174,7 +186,14 @@ def _record_failed_attempt(mobile_number: str, purpose: str, scope: str = "") ->
         cache.delete_many([_code_key(purpose, mobile_number, scope), key])
 
 
-def _send_sms(mobile_number: str, code: str, purpose: str, context: dict | None = None) -> None:
+def _send_sms(
+    mobile_number: str,
+    code: str,
+    purpose: str,
+    context: dict | None = None,
+    *,
+    message_key: str | None = None,
+) -> None:
     """Hand the code to the messaging app for delivery.
 
     `enqueue_sms` writes a MessageLog row and hands the work to a Dramatiq
@@ -182,7 +201,7 @@ def _send_sms(mobile_number: str, code: str, purpose: str, context: dict | None 
     is never logged here — the rendered message is the messaging app's record.
     """
     enqueue_sms(
-        message_key=MESSAGE_KEYS[purpose],
+        message_key=message_key or MESSAGE_KEYS[purpose],
         recipient={"phone_number": mobile_number},
         context={**(context or {}), "otp": code},
     )

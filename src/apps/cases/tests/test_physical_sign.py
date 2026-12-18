@@ -5,6 +5,8 @@ same way), ``SIG-05`` (each signer confirms by phone OTP on their own device),
 ``SIG-10`` (why digital signing was not used).
 """
 
+import uuid
+from datetime import datetime, timedelta
 from io import StringIO
 from unittest.mock import patch
 
@@ -31,6 +33,7 @@ from apps.esign.constants import ESignStatus
 from apps.esign.models import ESignTransaction
 from apps.files.models import File
 from apps.pdf.tests.factories import simple_pdf
+from apps.users.services import otp as otp_service
 
 from .conftest import error_codes
 from .test_complaint_pdf import add_second_complainant, prepare, read
@@ -67,11 +70,20 @@ def pdf():
 
 @pytest.fixture
 def sent():
-    """Capture the codes sent: ``{mobile: (code, context)}``."""
-    codes = {}
+    """Capture the codes sent: ``{mobile: (code, context)}``.
 
-    def capture(mobile_number, code, purpose, context=None):
+    The template each went out with is kept on ``sent.templates``.
+    """
+
+    class Sent(dict):
+        """Codes by number, with the template each was sent with."""
+
+    codes = Sent()
+    codes.templates = {}
+
+    def capture(mobile_number, code, purpose, context=None, *, message_key=None):
         codes[mobile_number] = (code, context)
+        codes.templates[mobile_number] = message_key or otp_service.MESSAGE_KEYS[purpose]
 
     with patch("apps.users.services.otp._send_sms", side_effect=capture):
         yield codes
@@ -82,7 +94,7 @@ def submit(client, case_id, option=None):
     return client.post(reverse("case-submit-for-signing", args=[case_id]), body, format="json")
 
 
-def upload_copy(client, case_id, reason="OTP_NOT_RECEIVED", note="", content=None):
+def upload_copy(client, case_id, reason="OTP_NOT_RECEIVED", note="", content=None, send_codes=None):
     """Upload the signed copy; the codes go out once the upload commits."""
     from django.db import connection
 
@@ -90,10 +102,11 @@ def upload_copy(client, case_id, reason="OTP_NOT_RECEIVED", note="", content=Non
         "signed.pdf", content or simple_pdf(text="signed"), content_type="application/pdf"
     )
     start = len(connection.run_on_commit)
+    body = {"file": signed, "reason": reason, "reason_note": note}
+    if send_codes is not None:
+        body["send_codes"] = "true" if send_codes else "false"
     response = client.post(
-        reverse("case-physical-upload", args=[case_id]),
-        {"file": signed, "reason": reason, "reason_note": note},
-        format="multipart",
+        reverse("case-physical-upload", args=[case_id]), body, format="multipart"
     )
     # The test runs in one transaction that never commits: run what the
     # upload scheduled for its commit.
@@ -793,3 +806,217 @@ class TestPhysicalSignTasks:
 
         assert response.status_code == 200
         assert not self._open_sign_tasks(draft).exists()
+
+
+# --- Issue #511: the filer sends each code and enters it ----------------------
+
+
+def send_otp(client, case_id, signatory_id, sms="CODE_ONLY"):
+    """The filer's "Send OTP" on one signatory's row (``resend``)."""
+    body = {"signatory_id": str(signatory_id)}
+    if sms is not None:  # None: leave it out, to get the default
+        body["sms"] = sms
+    with patch("apps.users.services.otp.cache.add", return_value=True):
+        return client.post(
+            reverse("case-physical-sign-resend", args=[case_id]), body, format="json"
+        )
+
+
+def filer_confirm(client, case_id, signatory_id, otp, field="signatory_id"):
+    """The filer types in the code the signatory read out."""
+    return client.post(
+        reverse("case-physical-sign-filer-confirm", args=[case_id]),
+        {field: str(signatory_id), "otp": otp},
+        format="json",
+    )
+
+
+class TestUploadWithoutCodes:
+    def test_send_codes_false_texts_nobody(self, client, draft, physical, sent):
+        response = upload_copy(client, draft, send_codes=False)
+
+        assert response.status_code == 200
+        assert response.json()["physical_upload"]["confirmed_participant_ids"] == []
+        assert sent == {}
+
+    def test_codes_for_the_replaced_copy_are_still_revoked(self, client, draft, physical, sent):
+        from apps.cases.services import physical_sign
+
+        first = upload_copy(client, draft).json()["current_file_id"]
+        old_code = sent[MOBILE][0]
+        first_id = physical["first"]["case_participant_id"]
+
+        with patch.object(physical_sign, "revoke_otp", wraps=physical_sign.revoke_otp) as revoke:
+            assert (
+                upload_copy(client, draft, content=simple_pdf(text="again"), send_codes=False)
+            ).status_code == 200
+
+        # Revoked by the copy they were sent for, not merely outscoped by the new one.
+        old_scope = f"{draft}:{first}"
+        assert {call.args[0] for call in revoke.call_args_list} == {MOBILE, SECOND_MOBILE}
+        assert {call.kwargs["scope"] for call in revoke.call_args_list} == {old_scope}
+        response = confirm(draft, first_id, old_code)
+        assert response.status_code == 400
+        assert error_codes(response) == {"otp": ["E07046"]}
+
+
+class TestSendOtp:
+    def test_sends_the_code_alone_and_says_when_it_expires(
+        self, client, draft, physical, sent, settings
+    ):
+        settings.OTP_TTL_SECONDS = 300
+        upload_copy(client, draft, send_codes=False)
+        first_id = physical["first"]["case_participant_id"]
+        before = timezone.now()
+
+        response = send_otp(client, draft, first_id)
+
+        assert response.status_code == 202
+        assert set(sent) == {MOBILE}
+        code, context = sent[MOBILE]
+        # No link: the code is read out and entered by the filer.
+        assert context == {"case_number": context["case_number"]}
+        assert sent.templates[MOBILE] == "CASE_FILING_SIGN_CONFIRM_CODE_SMS"
+        expires_at = datetime.fromisoformat(response.json()["expires_at"])
+        assert before + timedelta(seconds=299) <= expires_at
+        assert expires_at <= timezone.now() + timedelta(seconds=301)
+        assert code not in response.content.decode()
+
+    def test_the_link_sms_stays_the_default(self, client, draft, physical, sent):
+        upload_copy(client, draft, send_codes=False)
+
+        response = send_otp(client, draft, physical["first"]["case_participant_id"], sms=None)
+
+        assert response.status_code == 202
+        assert "link" in sent[MOBILE][1]
+        assert sent.templates[MOBILE] == "CASE_FILING_MOBILE_VERIFICATION_OTP_SMS"
+        assert "expires_at" in response.json()
+
+    def test_the_code_only_template_takes_no_link(self, db):
+        from apps.messaging.models import MessageTemplate
+
+        call_command(
+            "seed",
+            str(settings.BASE_DIR.parent / "data/seed/core/messaging/case_filing_templates.toml"),
+            stdout=StringIO(),
+        )
+        template = MessageTemplate.objects.get(message_key="CASE_FILING_SIGN_CONFIRM_CODE_SMS")
+        assert "{{link}}" not in template.content
+        assert template.data_schema["required"] == ["otp", "case_number"]
+        assert template.data_schema["additionalProperties"] is False
+
+
+class TestFilerConfirm:
+    def test_the_filer_enters_each_code_and_the_last_moves_to_payment(
+        self, client, draft, physical, sent
+    ):
+        upload_copy(client, draft, send_codes=False)
+        first_id = physical["first"]["case_participant_id"]
+        second_id = physical["second"]["case_participant_id"]
+
+        send_otp(client, draft, first_id)
+        response = filer_confirm(client, draft, first_id, sent[MOBILE][0])
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["case"]["status"] == CaseStatus.PENDING_SIGN
+        rows = {
+            row["signatory_id"]: row["confirmed"] for row in body["signing_package"]["signatories"]
+        }
+        assert rows == {first_id: True, second_id: False}
+
+        send_otp(client, draft, second_id)
+        response = filer_confirm(client, draft, second_id, sent[SECOND_MOBILE][0])
+
+        assert response.status_code == 200
+        assert response.json()["case"]["status"] == CaseStatus.PENDING_PAYMENT
+        assert Case.objects.get(pk=draft).status == CaseStatus.PENDING_PAYMENT
+        assert set(
+            CaseParticipant.objects.filter(pk__in=[first_id, second_id]).values_list(
+                "has_signed", flat=True
+            )
+        ) == {True}
+
+    def test_a_participant_id_names_the_signatory_too(self, client, draft, physical, sent):
+        upload_copy(client, draft, send_codes=False)
+        first_id = physical["first"]["case_participant_id"]
+        send_otp(client, draft, first_id)
+
+        response = filer_confirm(
+            client, draft, first_id, sent[MOBILE][0], field="case_participant_id"
+        )
+
+        assert response.status_code == 200
+
+    def test_a_wrong_code_is_refused(self, client, draft, physical, sent):
+        upload_copy(client, draft, send_codes=False)
+        first_id = physical["first"]["case_participant_id"]
+        send_otp(client, draft, first_id)
+
+        response = filer_confirm(client, draft, first_id, "000000")
+
+        assert response.status_code == 400
+        assert error_codes(response) == {"otp": ["E07046"]}
+
+    def test_a_signatory_confirms_once(self, client, draft, physical, sent):
+        upload_copy(client, draft, send_codes=False)
+        first_id = physical["first"]["case_participant_id"]
+        send_otp(client, draft, first_id)
+        assert filer_confirm(client, draft, first_id, sent[MOBILE][0]).status_code == 200
+
+        response = filer_confirm(client, draft, first_id, sent[MOBILE][0])
+
+        assert response.status_code == 409
+        assert error_codes(response) == {None: ["E07047"]}
+
+    def test_someone_who_is_not_a_signatory_is_refused_on_the_field_sent(
+        self, client, draft, physical, sent
+    ):
+        upload_copy(client, draft, send_codes=False)
+
+        response = filer_confirm(client, draft, uuid.uuid4(), "123456")
+
+        assert response.status_code == 400
+        assert error_codes(response) == {"signatory_id": ["E07046"]}
+
+    def test_one_signatory_must_be_named(self, client, draft, physical):
+        response = client.post(
+            reverse("case-physical-sign-filer-confirm", args=[draft]),
+            {"otp": "123456"},
+            format="json",
+        )
+
+        assert response.status_code == 400
+
+    def test_off_the_filing_side_it_is_not_found(
+        self, client, client_for, other_user, draft, physical, sent
+    ):
+        upload_copy(client, draft, send_codes=False)
+        first_id = physical["first"]["case_participant_id"]
+        send_otp(client, draft, first_id)
+
+        response = filer_confirm(client_for(other_user), draft, first_id, sent[MOBILE][0])
+
+        assert response.status_code == 404
+        assert not ComplaintSigningPackage.objects.get(case_id=draft).physical_confirmed
+
+    def test_a_signed_out_caller_is_refused(self, client, draft, physical, sent):
+        upload_copy(client, draft, send_codes=False)
+
+        response = filer_confirm(
+            APIClient(), draft, physical["first"]["case_participant_id"], "123456"
+        )
+
+        assert response.status_code in (401, 403)
+
+    def test_nothing_to_confirm_before_the_upload(self, client, draft, physical):
+        response = filer_confirm(client, draft, physical["first"]["case_participant_id"], "1")
+
+        assert response.status_code == 409
+        assert error_codes(response) == {None: ["E07045"]}
+
+    def test_a_code_from_the_link_sms_works_here_too(self, client, draft, physical, sent):
+        upload_copy(client, draft)
+        first_id = physical["first"]["case_participant_id"]
+
+        assert filer_confirm(client, draft, first_id, sent[MOBILE][0]).status_code == 200

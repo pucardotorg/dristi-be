@@ -64,13 +64,18 @@ def list_rows(cases, user) -> dict[UUID, ListRow]:
     on_filing_side = set(
         Case.objects.filter(filing_side(user), pk__in=ids).values_list("pk", flat=True).distinct()
     )
-    represents = set(
+    represents = set()
+    signs_as = {}
+    for case_id, advocate_id, rep_id in (
         Representation.objects.active()
         .filter(case_id__in=ids, advocate__user=user, case_participant__role__in=FILING_SIDE_ROLES)
-        .values_list("case_id", flat=True)
-    )
+        .values_list("case_id", "advocate_id", "pk")
+    ):
+        represents.add(case_id)
+        # An advocate signs their own slot, keyed by them or by the
+        # representation (spec 0044 #5.1): either key counts as theirs.
+        signs_as.setdefault(case_id, set()).update({str(advocate_id), str(rep_id)})
     is_party = {}
-    signs_as = {}
     parties = (
         CaseParticipant.objects.active()
         .filter(case_id__in=ids, role__in=FILING_SIDE_ROLES)

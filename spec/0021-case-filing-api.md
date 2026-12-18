@@ -1762,11 +1762,46 @@ they cannot disagree.
   acts for no active complainant signs for no one and has no slot.
 - Slots are ordered complainants first, then PoA holders, each by ordinal.
 - A participant without a slot is refused as `400 E07008`, as the accused is.
-- Advocate slots (`SIG-03` "and one advocate for each complainant", D11) are
-  added by advocate signing (#471, spec 0044); until then only participant
-  slots exist and no advocate signature is waited for.
+- Advocate slots (`SIG-03` "and one advocate for each complainant", D11) follow
+  the participant slots (§8.3).
 
-When every participant slot of the round has `has_signed = true`, the case can advance to `PENDING_PAYMENT`.
+The case can advance to `PENDING_PAYMENT` when every participant slot has
+signed **and** the advocate slots the round still needs have signed (§8.3).
+
+### 8.3 Advocate signatures (spec 0044, #471)
+
+- **Who.** Each active, approved, non-clerk advocate of an active complainant
+  has a slot, labelled `Advocate for Complainant 1, Complainant 2` (`DOC-02`,
+  `ADV-2`). The accused's advocates never sign. The advocate signs from their
+  own account only, never matched by mobile number (`ROLE-07`, `ROLE-08`).
+- **How many (D11), per state.** The business rule `ADVOCATE_SIGNING`, seeded
+  from `data/seed/<state>/signing/`, sets `coverage` and `block`; with no rule
+  the `SIG-03` default applies: any one advocate of a complainant covers them
+  (`ONE_PER_LITIGANT`), one block per advocate (`PER_ADVOCATE`). The policy is
+  frozen on the round's package. "The litigant" is the complainant, also when
+  their PoA holder signs. Once a complainant is covered, the other advocates'
+  slots are no longer needed: their Sign tasks expire and they are refused
+  (`409 E07054`).
+- **Recording.** `POST /cases/{id}/representations/{representation_id}/sign/`
+  with `{"signature_document_id"}`, on the same terms as §8 (`E07004`,
+  `E07007`, `E07009`, `E07026`, `E07027`, `E07028`, `E07038`, `E07044`), plus
+  `400 E07053` when the representation's advocate has no slot this round. The
+  case row is locked while recording. The signature is stored on the slot's
+  representations (`has_signed`, `signature_document`) and cleared with every
+  other signature (`LIFE-13`).
+- **Paper.** Every party, and the fewest advocates that cover every
+  complainant, are sent a code at upload; another advocate can be sent one
+  with `physical-sign/resend` (`signatory_id`).
+- **For scrutiny: an empty signature box is expected.** The complaint PDF is
+  rendered once per round with a box for every advocate slot. When another
+  advocate's signature covers a complainant, the redundant advocate's box
+  stays empty: the PDF cannot be redrawn mid-round without voiding every
+  signature on it (`SGM-07`). An empty advocate box is therefore not a missing
+  signature, provided each complainant with an advocate is covered by a signed
+  one.
+
+Errors: `E07052` (503, the state's rule is broken), `E07053`, `E07054`
+(spec 0044 #11).
 
 ### 8.1 Payment (efiling §19, payment-logic.md)
 
@@ -1881,8 +1916,11 @@ package (`signing_option`). Every party signs the same way (efiling `SIG-04`):
 * **`PHYSICAL`**: the printed complaint PDF is signed on paper:
   1. `POST /cases/{id}/complaint-pdf/` prepares the copy to sign; `GET` downloads it.
   2. `POST /cases/{id}/complaint-pdf/physical-upload/` (multipart: `file` PDF,
-     `reason`, `reason_note`) stores the signed scan as the package's current file
-     and sends every signatory a one-time code by SMS (template
+     `reason`, `reason_note`, optional `send_codes`, default `true`) stores the
+     signed scan as the package's current file. With `send_codes=false` nobody
+     is texted (the codes for an earlier copy are still revoked): the filer
+     sends each code when that signer is ready (step 3, issue #511). Otherwise
+     it sends every signatory a one-time code by SMS (template
      `CASE_FILING_MOBILE_VERIFICATION_OTP_SMS`) to the mobile number entered for
      them on the case, with a link of their own
      `{FRONTEND_URL}/cases/{id}/physical-sign?token={token}`. `token` is the
@@ -1900,14 +1938,35 @@ package (`signing_option`). Every party signs the same way (efiling `SIG-04`):
      a replaced copy, confirms nothing else. Signatories
      sharing a mobile number get one code, and confirming with it confirms all
      of them.
-  3. Each signatory confirms on their own device, without logging in (the code
-     proves the number, `SIG-05`): `POST /cases/{id}/physical-sign/confirm/`
-     `{"token", "otp"}`. A new code:
+  3. **The filer enters each code** (efiling `SIG-05` v50.51: "entered on the
+     uploader's screen"; issue #511). When a signer is ready, the filer sends
+     them a code and the signer reads it out:
+     * **Send OTP:** `POST /cases/{id}/physical-sign/resend/`
+       `{"signatory_id", "sms": "CODE_ONLY"}` → `202 {"detail", "expires_at"}`.
+       The SMS (`CASE_FILING_SIGN_CONFIRM_CODE_SMS`) holds the code and the case
+       number, **no link**. `expires_at` is when the code stops working
+       (`OTP_TTL_SECONDS`, 5 minutes by default); a new code inside the number's
+       30-second resend window is `429 E01005` with `Retry-After`.
+     * **Confirm:** `POST /cases/{id}/physical-sign/filer-confirm/`
+       `{"signatory_id" | "case_participant_id", "otp"}` → `200 {"case",
+       "signing_package"}`, so the screen shows what was recorded (each row's
+       `confirmed`, and the case `status` once it moves to payment). Filing side
+       only (`404` otherwise). The same confirmation as below: a code confirms
+       every signatory sharing its number, and `E07046` (wrong or expired code,
+       on `otp`; not a signatory, on the id field sent), `E07045`, `E07047`,
+       `E07054`, `E07044`, `E07004` apply alike.
+     Either SMS carries the same code (same purpose and copy scope), so a code
+     confirms through either endpoint.
+  3b. **From the signatory's own link** (the default upload, `send_codes=true`;
+     kept until the frontend no longer uses it): each signatory confirms on
+     their own device, without logging in (the code proves the number):
+     `POST /cases/{id}/physical-sign/confirm/` `{"token", "otp"}`. A new code:
      `POST /cases/{id}/physical-sign/send-otp/` `{"token"}`.
   3a. **A signatory with no link** (their SMS never arrived: wrong number, gateway
      failure, or skipped inside the number's 30-second resend window at upload)
      cannot ask with `send-otp`. The filing side resends it:
-     `POST /cases/{id}/physical-sign/resend/` `{"case_participant_id"}` → `202`.
+     `POST /cases/{id}/physical-sign/resend/` `{"case_participant_id"}` (`sms`
+     defaults to `LINK`) → `202 {"detail", "expires_at"}`.
      * **Who to resend to.** The frontend takes the id from the signing
        package's `signatories[]`, the same rows as the eSign screen. Each row's
        `confirmed` says whether that signatory has confirmed (null on a digital
@@ -1921,8 +1980,11 @@ package (`signing_option`). Every party signs the same way (efiling `SIG-04`):
      * **Refusals.**
        * `409 E07047`: that signatory has already confirmed.
        * `409 E07050`: that signatory has no mobile number on the case, so
-         nothing can be sent (the number is corrected through
-         `return-to-draft`).
+         nothing can be sent. The number is corrected through `return-to-draft`,
+         never while signing: the complaint PDF prints every signatory's mobile
+         number, so changing it would change what was signed, and submit already
+         requires one (§6.3). Issue #511 asked for an endpoint to add a missing
+         number while signing; it was decided against for this reason.
        * `429 E01005`: inside the number's resend window (with `Retry-After`).
        * `400 E07046` on `case_participant_id`: not a signatory.
        * `409 E07044` / `E07045` / `E07004`: as for `send-otp`.
@@ -2323,6 +2385,7 @@ their own actions (spec 0024, `scrutiny.*`, `registration.*`).
 | Open the copy being signed | `GET cases/{id}/complaint-pdf/signing/` | ✓; also, while `PENDING_SIGN`, the signer of a slot of the round's open package, matched by the number entered for them (`signing.get_signer_case`, efiling §18) | ✓ | ✗ (an accused or witness matched by their own number is refused) | ✗ | ✗ (as advocate) | ✗ | `404 E00105` | `SIG-03` |
 | Sign on paper | `POST cases/{id}/signing-option/physical/`, `complaint-pdf/physical-upload/`, `physical-sign/resend/` | ✓ | ✓ | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E07004`, `E07044`, `E07045`, `E07047`, `E07050`; `400 E07046`; `429 E01005` | `SIG-01/02`, `SIG-05`, `SIG-10` |
 | Confirm a paper signature | `POST cases/{id}/physical-sign/send-otp/`, `physical-sign/confirm/` | open, no login: the signatory's link `token` and phone code (`SIG-05`) | — | — | — | — | — | `400 E07046`; `409 E07044`, `E07045`, `E07047`; `429 E01005` | `SIG-05` |
+| Enter a signatory's code | `POST cases/{id}/physical-sign/filer-confirm/` (issue #511) | ✓ the code the signatory read out | ✓ | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `400 E07046`; `409 E07004`, `E07044`, `E07045`, `E07047`, `E07054` | `SIG-05` |
 | Record a signature | `POST cases/{id}/participants/{id}/sign/` | ✓ for a slot of the round (§8, spec 0041 #3), whose own e-sign made the signature (the e-sign authorizer lets only them sign); also the signer of a slot matched by the number entered for them (`signing.get_signer_case`) | ✓ records it; never signs for the client (§8) | ✗ (`404`, not `400`: the case is not disclosed) | ✗ | ✗ (never signs, `ROLE-08`) | ✗ | `404 E00105`; `409 E07004`; `400 E07008` (a participant with no slot), `E07027`; `409 E07007` | `SIG-03`, `ROLE-08` |
 | Read the corrections and timeline | `GET cases/{id}/corrections/`, `scrutiny-history/` (spec 0024 #7.5, #7.6) | ✓ | ✓ | ✗ | ✗ | ✗ (as advocate) | R | `404 E00105` | `SCR-*`, 0024 §8.4 |
 | Answer the corrections | `POST cases/{id}/corrections/flags/{flag_id}/explain/`, `corrections/submit/` | ✓ in `PENDING_CORRECTION` | ✓ in `PENDING_CORRECTION` | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E09001`; `409 E09012` | `SCR-*` |
@@ -2404,8 +2467,9 @@ row.
 | POST | `/cases/{id}/submit-for-signing` | Advance to signing |
 | POST | `/cases/{id}/participants/{id}/sign` | Record signature |
 | POST | `/cases/{id}/signing-option/physical` | Switch a case pending signature to signing on paper |
-| POST | `/cases/{id}/complaint-pdf/physical-upload` | Upload the physically signed copy; SMS every signatory |
-| POST | `/cases/{id}/physical-sign/resend` | Filing side: resend one signatory their SMS (link and a fresh code) |
+| POST | `/cases/{id}/complaint-pdf/physical-upload` | Upload the physically signed copy; SMS every signatory unless `send_codes=false` |
+| POST | `/cases/{id}/physical-sign/resend` | Filing side: send one signatory a fresh code (with their link, or alone: `sms: CODE_ONLY`); returns `expires_at` |
+| POST | `/cases/{id}/physical-sign/filer-confirm` | Filing side: enter the code a signatory read out |
 | POST | `/cases/{id}/physical-sign/send-otp` | Signatory, from their link: a new code |
 | POST | `/cases/{id}/physical-sign/confirm` | Signatory, from their link: confirm with the code |
 | POST | `/cases/{id}/submit-for-payment` | Move to payment and raise the bill (also done by the last signature) |

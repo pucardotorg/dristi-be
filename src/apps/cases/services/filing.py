@@ -68,7 +68,7 @@ from ..models import (
     scan_type_message,
 )
 from ..serializers import CasePreviewSerializer
-from . import fees, sign_tasks
+from . import fees, sign_tasks, signing_rules
 from .case_types import (
     EVIDENCE_SCAN_TYPES,
     DocumentType,
@@ -87,11 +87,12 @@ from .services import (
     touch,
 )
 from .signing import (
+    ADVOCATE,
     PARTICIPANT,
     get_signer_case,
     is_signer,
-    required_signatories,
-    slots_of,
+    package_round,
+    participant_slots,
 )
 
 logger = logging.getLogger(__name__)
@@ -291,6 +292,33 @@ def _advocate_numbers(case):
         if number:
             advocates.setdefault(_number_key(number), set()).add(user_id)
     return advocates
+
+
+def _no_signing_advocate(case):
+    """Complainants with an advocate, none of whom can sign, where the state needs one.
+
+    A round under a policy that has advocates sign could never complete for
+    them (spec 0044 #5.1): their advocates were all un-approved or deactivated
+    after being added. The state's rule is read only when there are such
+    complainants; when it cannot be read, nothing is reported here and
+    ``submit-for-signing`` refuses with ``E07052`` itself.
+    """
+    from . import signing_rules
+    from .signing import signing_representations
+
+    represented = set(
+        Representation.objects.active()
+        .filter(case=case, case_participant__role=ParticipantRole.COMPLAINANT)
+        .values_list("case_participant_id", flat=True)
+    )
+    stranded = represented - {rep.case_participant_id for rep in signing_representations(case)}
+    if stranded:
+        try:
+            if not signing_rules.advocate_policy(case).advocate_signs:
+                stranded = set()
+        except BusinessError:
+            stranded = set()
+    return stranded
 
 
 def _shared_number_errors(case, participants):
@@ -509,12 +537,18 @@ def validation_errors(case):
     represented = set(
         Representation.objects.active().filter(case=case).values_list("case_participant", flat=True)
     )
+    no_signing_advocate = _no_signing_advocate(case) if represented else set()
     for complainant in complainants:
         if complainant.id not in represented and not complainant.is_party_in_person:
             error(
                 f"participants.{complainant.id}",
                 f"Complainant #{complainant.ordinal} has no advocate and is not marked "
                 "as party-in-person.",
+            )
+        if complainant.id in no_signing_advocate:
+            error(
+                f"participants.{complainant.id}",
+                f"Complainant #{complainant.ordinal} has no approved advocate to sign for them.",
             )
         if complainant.is_party_in_person and not has_visible_text(
             complainant.party_in_person_affidavit
@@ -706,6 +740,9 @@ def submit_for_signing(case_id, user, signing_option=SigningOption.DIGITAL):
         problems = validation_errors(case)
         if problems:
             _raise_not_ready(errors.FILING_INCOMPLETE, problems)
+        # Who signs depends on the state's rule: without it the case does not
+        # enter signing (fails closed, spec 0044 #4.5).
+        signing_rules.advocate_policy(case)
 
     return _transition(
         case_id,
@@ -719,30 +756,30 @@ def submit_for_signing(case_id, user, signing_option=SigningOption.DIGITAL):
 
 
 def _check_signed(case):
-    """Refuse a case whose round still has an unsigned slot, one error per slot (D9).
+    """Refuse a case whose round still needs a signature, one error per slot (spec 0044 #6).
 
-    The round's package slots decide who must sign (spec 0041 #3): a
-    complainant who gave a PoA has no slot. Before the package is built nobody
-    can have signed (a signature is recorded against it), so every slot the
-    round would have is reported. Participant slots only until advocates sign.
+    The round's package slots and policy decide who must sign (spec 0041 #3,
+    spec 0044 #4.4): a complainant who gave a PoA has no slot, and an advocate
+    slot another advocate's signature covered is no longer needed. Before the
+    package is built nobody can have signed (a signature is recorded against
+    it), so every participant slot the round would have is reported.
     """
-    package = ComplaintSigningPackage.objects.filter(
-        case=case, status=SigningPackageStatus.OPEN
-    ).first()
-    slots = [
-        slot
-        for slot in (slots_of(package) if package else required_signatories(case))
-        if slot.kind == PARTICIPANT
-    ]
-    signed = set(
-        CaseParticipant.objects.active()
-        .filter(case=case, pk__in=[slot.key for slot in slots], has_signed=True)
-        .values_list("pk", flat=True)
+    package = (
+        ComplaintSigningPackage.objects.filter(case=case, status=SigningPackageStatus.OPEN)
+        .select_related("case")
+        .first()
     )
+    if package is not None:
+        slots, _, state = package_round(package)
+        missing = [slot for slot in slots if slot.key in state.needed]
+    else:
+        missing = participant_slots(case)
     problems = [
-        _error_item(f"participants.{slot.key}", f"{slot.label} has not signed.")
-        for slot in slots
-        if slot.key not in signed
+        _error_item(
+            f"participants.{slot.key}" if slot.kind == PARTICIPANT else f"signatories.{slot.key}",
+            f"{slot.label} has not signed.",
+        )
+        for slot in missing
     ]
     if problems:
         _raise_not_ready(errors.SIGNATURES_PENDING, problems)
@@ -916,8 +953,15 @@ def record_signature(case_id, case_participant_id, user, signature_document_id):
             )
         # The round's stored slots decide who signs (D9): a complainant who gave
         # a PoA has no slot, so may not sign even though their role allows it.
-        slot_ids = {slot.key for slot in slots_of(package) if slot.kind == PARTICIPANT}
-        if participant.pk not in slot_ids:
+        slot = next(
+            (
+                slot
+                for slot in package_round(package)[0]
+                if slot.kind == PARTICIPANT and slot.key == participant.pk
+            ),
+            None,
+        )
+        if slot is None:
             raise errors.NOT_A_SIGNER.validation_error(
                 {"case_participant_id": [errors.NOT_A_SIGNER.message]}
             )
@@ -927,22 +971,130 @@ def record_signature(case_id, case_participant_id, user, signature_document_id):
         participant.save(
             update_fields=["has_signed", "signature_document", "updated_by", "updated_at"]
         )
-        package.current_file_id = signature_document_id
-        if not (
-            CaseParticipant.objects.active()
-            .filter(case=case, pk__in=slot_ids, has_signed=False)
-            .exists()
-        ):
-            package.status = SigningPackageStatus.COMPLETE
-        package.updated_by = user
-        package.save(update_fields=["current_file", "status", "updated_by", "updated_at"])
-        sign_tasks.complete_sign_task(case, participant.pk, actor=user)
-        touch(case, user)
-        # The last signature moves the case on to payment (efiling §4).
-        if package.status == SigningPackageStatus.COMPLETE:
-            enter_payment(case, user)
+        _record_on_package(case, package, slot, signature_document_id, user)
     participant.signed_at = esign.completed_at
     return participant
+
+
+def record_advocate_signature(case_id, representation_id, user, signature_document_id):
+    """Record that an advocate has e-signed the filing (spec 0044 #7.3, efiling ``SIG-03``).
+
+    The advocate signs their slot of the round: one slot per advocate, or one
+    per advocate and complainant, as the state's policy froze on the package.
+    ``representation_id`` names any representation of that slot; the signature
+    is recorded on every representation of it. Accepted on the same terms as
+    a participant's (``record_signature``): a completed e-sign of this case's
+    open signing package's current file, made after the case entered
+    ``PENDING_SIGN``, not recorded for anyone else, and made by the advocate's
+    own account. A slot whose complainants another advocate has already
+    covered is no longer needed (``E07054``). Returns the representation, with
+    ``signed_at``, ``signatory_id`` and ``covers`` set.
+    """
+    with transaction.atomic():
+        case = lock_case(get_signer_case(case_id, user))
+        representation = (
+            Representation.objects.active()
+            .filter(pk=representation_id, case=case)
+            .select_related("case_participant")
+            .first()
+        )
+        if representation is None:
+            raise NotFound("Representation not found.")
+        package = (
+            ComplaintSigningPackage.objects.select_for_update(of=("self",))
+            .filter(case=case)
+            .exclude(status=SigningPackageStatus.SUPERSEDED)
+            .order_by("-signing_round")
+            .select_related("case")
+            .first()
+        )
+        slot = None
+        if package is not None:
+            slot = next(
+                (
+                    slot
+                    for slot in package_round(package)[0]
+                    if slot.kind == ADVOCATE and representation.pk in slot.representation_ids
+                ),
+                None,
+            )
+        # As for a participant: a repeat after the last signature moved the case
+        # on says it is signed, not that the case moved.
+        if (
+            representation.has_signed
+            and slot is not None
+            and case.status in (CaseStatus.PENDING_PAYMENT, CaseStatus.UNDER_SCRUTINY)
+        ):
+            raise BusinessError(errors.ALREADY_SIGNED)
+        if case.status != CaseStatus.PENDING_SIGN:
+            raise BusinessError(
+                errors.INVALID_STATUS_TRANSITION,
+                f"Signatures are recorded only while the case is {CaseStatus.PENDING_SIGN}; "
+                f"this one is {case.status}.",
+            )
+        if case.signing_option == SigningOption.PHYSICAL:
+            raise BusinessError(errors.WRONG_SIGNING_OPTION)
+        if package is None or package.status != SigningPackageStatus.OPEN:
+            raise errors.SIGNED_OLDER_VERSION.validation_error(
+                {"signature_document_id": [errors.SIGNED_OLDER_VERSION.message]}
+            )
+        if slot is None:
+            raise errors.NOT_A_SIGNING_ADVOCATE.validation_error(
+                {"representation_id": [errors.NOT_A_SIGNING_ADVOCATE.message]}
+            )
+        state = package_round(package)[2]
+        if slot.key in state.signed:
+            raise BusinessError(errors.ALREADY_SIGNED)
+        if slot.key in state.not_needed:
+            raise BusinessError(errors.ADVOCATE_SIGNATURE_NOT_NEEDED)
+        esign = ESignTransaction.objects.filter(
+            signed_file_id=str(signature_document_id),
+            status=ESignStatus.SUCCESS.value,
+            entity_type=EntityType.CASE_FILING.value,
+            entity_id=str(case.pk),
+        ).first()
+        if esign is None:
+            raise errors.SIGNATURE_NOT_FOUND.validation_error(
+                {"signature_document_id": [errors.SIGNATURE_NOT_FOUND.message]}
+            )
+        _check_advocate_signature(case, slot, esign, signature_document_id)
+        if esign.source_file_id != str(package.current_file_id):
+            raise errors.SIGNED_OLDER_VERSION.validation_error(
+                {"signature_document_id": [errors.SIGNED_OLDER_VERSION.message]}
+            )
+        Representation.objects.filter(pk__in=slot.representation_ids).update(
+            has_signed=True,
+            signature_document_id=signature_document_id,
+            updated_by=user,
+            updated_at=timezone.now(),
+        )
+        _record_on_package(case, package, slot, signature_document_id, user)
+    representation.refresh_from_db()
+    representation.signed_at = esign.completed_at
+    representation.signatory_id = slot.key
+    representation.covers = list(slot.covers)
+    return representation
+
+
+def _record_on_package(case, package, slot, signature_document_id, user):
+    """Chain the signed copy onto the round's package and close what it settles.
+
+    The signed copy becomes the file the next signer signs. The signer's Sign
+    task completes, and every advocate slot the signature made redundant has
+    its task expired (spec 0041 D11, spec 0044 #10). When nothing more is
+    needed the package completes and the case moves on to payment (efiling §4).
+    """
+    slots, _, state = package_round(package)
+    package.current_file_id = signature_document_id
+    if state.complete:
+        package.status = SigningPackageStatus.COMPLETE
+    package.updated_by = user
+    package.save(update_fields=["current_file", "status", "updated_by", "updated_at"])
+    sign_tasks.complete_sign_task(case, slot, actor=user)
+    sign_tasks.expire_not_needed(case, [s for s in slots if s.key in state.not_needed])
+    touch(case, user)
+    if package.status == SigningPackageStatus.COMPLETE:
+        enter_payment(case, user)
 
 
 def return_to_draft(case_id, user, reason):
@@ -1041,9 +1193,7 @@ def _clear_signatures(case, user=None):
     """
     from .complaint_pdf import superseded_file_ids
 
-    CaseParticipant.objects.filter(case=case, has_signed=True).update(
-        has_signed=False, signature_document=None, updated_at=timezone.now()
-    )
+    clear_signed(case)
     file_ids = []
     for package in ComplaintSigningPackage.objects.filter(case=case).exclude(
         status=SigningPackageStatus.SUPERSEDED
@@ -1056,6 +1206,15 @@ def _clear_signatures(case, user=None):
     sign_tasks.expire_sign_tasks(case, ClosedReason.SUPERSEDED)
     if file_ids:
         transaction.on_commit(lambda: delete_documents(file_ids))
+
+
+def clear_signed(case, *, keep_documents=False):
+    """Stop counting every participant's and advocate's signature of ``case`` (LIFE-13)."""
+    cleared = {"has_signed": False, "updated_at": timezone.now()}
+    if not keep_documents:
+        cleared["signature_document"] = None
+    CaseParticipant.objects.filter(case=case, has_signed=True).update(**cleared)
+    Representation.objects.filter(case=case, has_signed=True).update(**cleared)
 
 
 def return_to_signing(case, oaths_to_record=()):
@@ -1088,6 +1247,7 @@ def return_to_signing(case, oaths_to_record=()):
     problems = validation_errors(case)
     if problems:
         _raise_not_ready(errors.FILING_INCOMPLETE, problems)
+    signing_rules.advocate_policy(case)
     _clear_signatures(case)
     case.status = CaseStatus.PENDING_SIGN
     # Re-signing after a send-back chooses the signing option again (SIG-07);
@@ -1118,13 +1278,21 @@ def _submitted_for_signing_at(case):
     return entries.order_by("history_id").values_list("history_date", flat=True).first()
 
 
+def _document_used(signature_document_id, *, participant_id=None, representation_ids=()):
+    """Whether the signed document is already recorded for another signatory (``E07026``)."""
+    return (
+        CaseParticipant.objects.filter(signature_document_id=signature_document_id)
+        .exclude(pk=participant_id)
+        .exists()
+        or Representation.objects.filter(signature_document_id=signature_document_id)
+        .exclude(pk__in=representation_ids)
+        .exists()
+    )
+
+
 def _check_signature(case, participant, esign, signature_document_id):
     """Refuse an e-signature that is not this participant's signature of this filing."""
-    if (
-        CaseParticipant.objects.filter(signature_document_id=signature_document_id)
-        .exclude(pk=participant.pk)
-        .exists()
-    ):
+    if _document_used(signature_document_id, participant_id=participant.pk):
         raise errors.SIGNATURE_ALREADY_USED.validation_error(
             {"signature_document_id": [errors.SIGNATURE_ALREADY_USED.message]}
         )
@@ -1132,6 +1300,30 @@ def _check_signature(case, participant, esign, signature_document_id):
     # or, for a person without one, from the account of the mobile number
     # entered for them on the case.
     if esign.signer is None or not is_signer(participant, esign.signer):
+        raise errors.SIGNED_BY_SOMEONE_ELSE.validation_error(
+            {"signature_document_id": [errors.SIGNED_BY_SOMEONE_ELSE.message]}
+        )
+    submitted_at = _submitted_for_signing_at(case)
+    if esign.completed_at is None or submitted_at is None or esign.completed_at < submitted_at:
+        raise errors.SIGNED_BEFORE_SUBMISSION.validation_error(
+            {"signature_document_id": [errors.SIGNED_BEFORE_SUBMISSION.message]}
+        )
+
+
+def _check_advocate_signature(case, slot, esign, signature_document_id):
+    """Refuse an e-signature that is not this advocate slot's signature of this filing.
+
+    The signer must be the slot's advocate, by their own account: an advocate
+    is never matched by mobile number (spec 0044 D7), and a clerk never signs
+    (``ROLE-08``).
+    """
+    from .signing import advocate_user_ids
+
+    if _document_used(signature_document_id, representation_ids=slot.representation_ids):
+        raise errors.SIGNATURE_ALREADY_USED.validation_error(
+            {"signature_document_id": [errors.SIGNATURE_ALREADY_USED.message]}
+        )
+    if esign.signer_id is None or advocate_user_ids([slot]).get(slot.key) != esign.signer_id:
         raise errors.SIGNED_BY_SOMEONE_ELSE.validation_error(
             {"signature_document_id": [errors.SIGNED_BY_SOMEONE_ELSE.message]}
         )

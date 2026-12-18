@@ -55,6 +55,13 @@ A Django-based API project template using:
    ```
    A requester is never their own approver, so register with a different mobile number.
 
+   Each state deployment also seeds its own folder (fees, applications, the
+   advocate signing rule; see `data/seed/README.md`). Without the advocate
+   signing rule the `SIG-03` default applies (`cases.W003` warns), e.g. for Kerala:
+   ```bash
+   docker compose --env-file .env -f docker/docker-compose.yml exec web python manage.py seed /data/seed/kerala/signing/
+   ```
+
 4. **Access the application:**
 
    | Service | URL | Notes |
