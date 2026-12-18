@@ -554,7 +554,7 @@ class TestCoreSeed:
     # the old data migrations inserted.
     SESSION = {
         Group: 1,
-        MessageTemplate: 21,
+        MessageTemplate: 22,
         OrderType: 5,
         OrderItemType: 23,
         OrderItemCombinationRule: 5,
@@ -592,13 +592,13 @@ class TestCoreSeed:
         assert not any(model.objects.exists() for model in self.REST)
 
         output = run(str(CORE_DIR), "--strict")
-        assert "created 31, unchanged 90, skipped 0" in output
+        assert "created 31, unchanged 91, skipped 0" in output
         expected = {**self.SESSION, **self.REST}
         assert {m: m.objects.count() for m in expected} == expected
         # The state code is each state's, seeded from its own folder.
         assert not Configuration.objects.exists()
 
-        assert "created 0, unchanged 121, skipped 0" in run(str(CORE_DIR), "--strict")
+        assert "created 0, unchanged 122, skipped 0" in run(str(CORE_DIR), "--strict")
 
 
 def test_migrations_carry_no_data():

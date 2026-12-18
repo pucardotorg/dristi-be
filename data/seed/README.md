@@ -119,7 +119,9 @@ seeded instead of shipped as data migrations:
   and CIS outcomes, are in that state's folder (see *Applications, one state per
   deployment* below).
 - `core/messaging/` — the SMS templates (account, case filing, hearings,
-  applications).
+  applications). `CASE_FILING_SIGN_CONFIRM_CODE_SMS` (a paper signer's code
+  with no link, issue #511) must be registered on DLT before production use;
+  an environment seeded earlier needs this folder seeded again to get it.
 - `core/pdf/` — the PDF templates: the complaint (`case-complaint`) and the
   application (`application-default`), the same layout in every state.
 - `core/orders/` — the order types each state offers (`order_types.toml`:
