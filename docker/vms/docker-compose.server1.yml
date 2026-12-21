@@ -231,6 +231,7 @@ services:
   web:
     image: ${BACKEND_IMAGE:-ghcr.io/pucardotorg/dristi-be}:${BACKEND_TAG:-main}
     command: ["web"]
+    user: "0:0"
     restart: unless-stopped
     ports:
       - "8000:8000"
@@ -253,11 +254,13 @@ services:
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
       FF_ALPHA_RELEASE: ${FF_ALPHA_RELEASE:-False}
       PH_SECRETS_DIR: ${PH_SECRETS_DIR:-/root/dristi-be-ph}
+      HOME: /root
     depends_on:
       redis:
         condition: service_healthy
     volumes:
       - ${PH_SECRETS_DIR:-${DATA_DIR:-/var/dristi}/${ENV_NAME:-staging}/secrets}:/run/secrets:ro
+      - ${DATA_DIR:-/var/dristi}/${ENV_NAME:-staging}/server1/staticfiles:/app/staticfiles
     deploy:
       replicas: 1
       restart_policy:
@@ -266,16 +269,21 @@ services:
   sse:
     image: ${BACKEND_IMAGE:-ghcr.io/pucardotorg/dristi-be}:${BACKEND_TAG:-main}
     command: ["sse"]
+    user: "0:0"
     restart: unless-stopped
     ports:
       - "8001:8001"
     environment:
       <<: *app-env
+      HOME: /root
     depends_on:
       redis:
         condition: service_healthy
+      web:
+        condition: service_started
     volumes:
       - ${PH_SECRETS_DIR:-${DATA_DIR:-/var/dristi}/${ENV_NAME:-staging}/secrets}:/run/secrets:ro
+      - ${DATA_DIR:-/var/dristi}/${ENV_NAME:-staging}/server1/staticfiles:/app/staticfiles
     deploy:
       replicas: 1
       restart_policy:
