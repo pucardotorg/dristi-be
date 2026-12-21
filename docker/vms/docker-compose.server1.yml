@@ -228,9 +228,9 @@ services:
     image: ${FRONTEND_IMAGE:-ghcr.io/pucardotorg/dristi-fe}:${FRONTEND_TAG:-main}
     restart: unless-stopped
     environment:
-      - API_BASE_URL: ${API_BASE_URL} 
-      - FF_ALPHA_RELEASE: ${FF_ALPHA_RELEASE} 
-      - NEXT_PUBLIC_DATA_SOURCE: ${NEXT_PUBLIC_DATA_SOURCE} 
+      API_BASE_URL: ${API_BASE_URL}
+      FF_ALPHA_RELEASE: ${FF_ALPHA_RELEASE}
+      NEXT_PUBLIC_DATA_SOURCE: ${NEXT_PUBLIC_DATA_SOURCE}
     ports:
       - "80:3000"
 
