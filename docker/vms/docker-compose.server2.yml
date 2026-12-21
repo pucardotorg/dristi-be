@@ -2,7 +2,9 @@
 # Deployed via doco-cd using ops/doco-cd/deploy/<env>/server2.yml
 
 x-app-env: &app-env
+  HOME: /root
   DJANGO_SETTINGS_MODULE: ${DJANGO_SETTINGS_MODULE:-config.settings.production}
+  GUNICORN_CMD_ARGS: --no-control-socket
   DEBUG: ${DEBUG:-False}
   SECRET_KEY: ${SECRET_KEY}
   ALLOWED_HOSTS: ${ALLOWED_HOSTS:-}
