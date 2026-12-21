@@ -5,8 +5,8 @@
 Proposed
 
 The [Access](#access) section states who may call each endpoint today,
-checked against the code. The changes it lists (SC-1, SC-3 to SC-5) are not
-built yet; SC-2 comes with spec 0040 C-1 in `apps.cases`.
+checked against the code. The changes it lists (SC-1, SC-4, SC-5) are not
+built yet; SC-2 comes with spec 0040 C-1 in `apps.cases`; SC-3 needs no code.
 
 ## References
 
@@ -57,7 +57,7 @@ The court screens make the work concrete.
 
 | Element | What it shows |
 | --- | --- |
-| Header | filing number, submitted date, parties, *Edit case title* |
+| Header | filing number, submitted date, parties (the screens' *Edit case title* is not built, #4.6) |
 | Fields tabs | the filed values in four tabs — **Parties** (complainants with their POA holders, advocates, accused, witnesses: `LIT`, `ADV`, `ACC`, `WIT`), **Case details** (`JUR`, `PRY`), **Evidence** (`CHQ`, `LDN`), **Affidavit** (`AFF`) — each value with the document it was read from ("Read from Doc 4, Cheque (front) — MICR band") and, where available, a reading note ("Document shows a different value", "Couldn't read this in the document", "Not in any document", "No postal receipt uploaded") |
 | Bundle tab | the numbered case bundle: generated synopsis, generated complaint, affidavit, cheque, return memo, demand notice, ID card, with a *Poor scan* badge where the upload was flagged. The complaint and affidavit are pages of the signed complaint; no synopsis is generated yet |
 | Documents tab | the document index |
@@ -193,7 +193,6 @@ Rules:
 | `correction.open_for_correction(case, scope, round_id)` / `close_correction(case)` / `get_scope(case)` | correction scope (#5) |
 | `filing.return_to_signing(case, oaths_to_record)` | *Submit correction* (#5.3): moves the corrected case from `PENDING_CORRECTION` to `PENDING_SIGN` and clears every signature in one step (`LIFE-13`, `SIG-07`); asks again at signing for the oaths in `oaths_to_record` only, sends the *with oath* signing SMS only to those complainants (efiling §18.3), and does not let the case leave `PENDING_SIGN` until they are recorded (`OTH-5`, `SIG-06`); every other oath carries over. Scrutiny decides when and which oaths; cases owns how |
 | `services.register_case(case_id, registration_type, actor)` | records the final registration type, assigns the case number from that type's series and `registered_at`; dispatches `CASE_REGISTERED` |
-| `services.set_case_title(case_id, complainant, accused, actor)` | *Edit case title* |
 | `services.set_court(case_id, courtroom_id, actor)` | the courtroom the Scrutiny officer chose (`SCR-16`); cases stores, scrutiny decides |
 | signals `case_field_changed`, `case_document_replaced` | filer responses (#5.2) |
 | signal `case_oath_recorded` | an oath recorded again at re-signing (#5.2) |
@@ -260,7 +259,6 @@ holder can act (`RLE-05`). Who holds them is assigned with the account
 | Start at Registration | any of `registration.register`, `registration.send_back` |
 | Register at Registration | `registration.register` |
 | Send back at Registration | `registration.send_back` |
-| Edit case title (#4.6, not built: SC-3) | any action of the open round's stage, as Start |
 
 Roles are checked when the action is taken. A role change is a backend
 operation that applies at once (`RLE-03`), so nothing is snapshotted. Reading
@@ -759,10 +757,11 @@ contested" until the round is started.
 
 #### 4.6 Edit case title
 
-`PATCH /scrutiny/cases/{case_id}/title/` with `complainant` and `accused` display
-names calls `apps.cases.services.set_case_title`. Recorded in the round's
-history. Needs any action of the open round's stage, as Start does (#2.2).
-Not built yet: the route is not served (SC-3).
+Removed (spec 0029 #3.3): no PRD asks for it and the frontend does not call
+it. `PATCH /scrutiny/cases/{case_id}/title/` is not routed, so it answers `404`
+to every caller, and `edit_title` is never in `allowed_actions`. The screens
+still show the header action; bringing it back needs a PRD requirement and a
+change to spec 0029 first.
 
 ### 5. Correction
 
@@ -1062,7 +1061,7 @@ Mounted under `/api/v1/`, tags `scrutiny` and `registration`, owned by
 | POST | `/scrutiny/cases/{case_id}/send-back/` | #4.3 |
 | POST | `/scrutiny/cases/{case_id}/forward/` | #4.4 |
 | POST | `/scrutiny/cases/{case_id}/register/` | #4.4 |
-| PATCH | `/scrutiny/cases/{case_id}/title/` | #4.6 (not built: SC-3) |
+| PATCH | `/scrutiny/cases/{case_id}/title/` | removed (#4.6): not routed, `404` for every caller |
 
 ```json
 POST /api/v1/scrutiny/cases/{case_id}/flags/
@@ -1113,7 +1112,7 @@ Who may call each endpoint, the refusals and the open differences from spec
 short:
 
 * **Court.** Every step needs a court action this module declares, held at the case's establishment (#2.2, `RLE-02c`), checked server-side when the step is taken (`RLE-04`), never by staff title (`RLE-08`). Missing it: `403 E09008`.
-* **Reading in scrutiny** follows any scrutiny or registration action at the latest round's establishment; spec 0040 has it follow `is_court_reader` (SC-1).
+* **Reading in scrutiny** follows any scrutiny or registration action at the latest round's establishment; spec 0040 has it follow `is_court_reader`, which SC-1 does while keeping those action holders reading registered cases until 0040 Q-5.
 * **Filing side** (`ROLE-01`, `ROLE-03`–`ROLE-05`): corrections, explain, rerecord, submit, history. Court readers also read corrections and history; explain, rerecord and submit are for the filing side only. A clerk has none of these until office access exists (0040 #3.1), unless they filed the case.
 * Anyone else, staff of another establishment included: `404 E00105`.
 * **Employees only on the lists.** `GET scrutiny/cases/` and `GET registration/cases/` refuse an account that is not an employee's (`User.is_employee`, spec 0042) with `403 E01016` before any court lookup (spec 0040 #2). One case's routes are not gated that way: a citizen gets `404 E00105` there, as any outsider does (A-1).
@@ -1247,7 +1246,7 @@ registration. It covers every endpoint `apps.scrutiny` serves (`urls.py`).
 The table states what the code does today, checked against the code. Where
 a numbered change below alters a cell, the cell gives today's rule and then
 the target after `→`. *Refused with* lists access and state refusals only;
-request validation (`400`) is in #8.5, except a `400` that refuses the step in the case's state (`E09005`, `E09023`, `E07005`).
+request validation (`400`) is in #8.5, except a `400` that refuses the step in the case's state (`E09005`, `E09023`, `E07005`). Some request checks run after the action; see the order of refusals below.
 
 The court side reads and acts at the case's **establishment**: there is no
 courtroom until Forward or Register picks one (`SCR-16`, 0040 #6.3). Every court
@@ -1281,32 +1280,36 @@ not.
 | --- | --- | :-: | :-: | :-: | :-: | :-: | --- | --- | --- |
 | Scrutiny list | `GET scrutiny/cases/` | ✗ | ✗ | ✗ | ✗ | ✗ | any of `scrutiny.flag`, `scrutiny.send_back`, `scrutiny.forward`; rows of the establishments where it is held | `403 E01016` (not an employee); `403 E09008` (no such action, or none at `establishment`) | `SCR-09`, `SCR-10`, `RLE-02c` |
 | Registration list | `GET registration/cases/` | ✗ | ✗ | ✗ | ✗ | ✗ | any of `registration.register`, `registration.send_back`; rows of the establishments where it is held | `403 E01016`; `403 E09008` | `SCR-07`, `SCR-09`, `RLE-02c` |
-| Read a case in scrutiny or registration | `GET scrutiny/cases/{case_id}/`, `scrutiny/cases/{case_id}/history/`, `registration/cases/{case_id}/` | ✗ | ✗ | ✗ | ✗ | ✗ | any of the five actions above at the latest round's establishment, in every status (→ `R`, SC-1) | `404 E00105` (registration detail also while the case's latest round is not a registration round, Q-15) | `RLE-06`, `RLE-07` |
+| Read a case in scrutiny or registration | `GET scrutiny/cases/{case_id}/`, `scrutiny/cases/{case_id}/history/`, `registration/cases/{case_id}/` | ✗ | ✗ | ✗ | ✗ | ✗ | any of the five actions above at the latest round's establishment, in every status (→ `R`, and until 0040 Q-5 still any of the five actions after registration: SC-1) | `404 E00105` (registration detail also while the case's latest round is not a registration round, Q-15) | `RLE-06`, `RLE-07` |
 | Start at Scrutiny | `POST scrutiny/cases/{case_id}/start/` | ✗ | ✗ | ✗ | ✗ | ✗ | `R` + any of `scrutiny.flag`, `scrutiny.send_back`, `scrutiny.forward` | `404 E00105`; `409 E09001`; `403 E09008` | `SCR-09` |
 | Flag | `POST scrutiny/cases/{case_id}/flags/`; `PATCH`, `DELETE scrutiny/cases/{case_id}/flags/{flag_id}/`; `POST …/flags/{flag_id}/raise-again/` | ✗ | ✗ | ✗ | ✗ | ✗ | `R + scrutiny.flag` | `404 E00105` (also a flag not on the case); `409 E09001`; `403 E09008`; `409 E09002`, `E09009`, `E09021` | `SCR-02`–`SCR-04`, `SCR-14`, `SCR-17` |
 | Send back at Scrutiny | `POST scrutiny/cases/{case_id}/send-back/` | ✗ | ✗ | ✗ | ✗ | ✗ | `R + scrutiny.send_back` | `404 E00105`; `409 E09001`; `403 E09008`; `400 E09005`; `412 E08005` | `REF-01`, `LIFE-11` |
 | Forward | `POST scrutiny/cases/{case_id}/forward/` | ✗ | ✗ | ✗ | ✗ | ✗ | `R + scrutiny.forward`, **without** `registration.register` | `404 E00105`; `409 E09001`; `403 E09008`; `409 E09007` (holds `registration.register`); `409 E09006`; `412 E08005` | `SCR-06`, `SCR-11`, `SCR-16`, `SCR-19` |
 | Register at Scrutiny | `POST scrutiny/cases/{case_id}/register/` | ✗ | ✗ | ✗ | ✗ | ✗ | `R + scrutiny.forward` **and** `registration.register` | `404 E00105`; `409 E09001`; `403 E09008`; `409 E09007` (no `registration.register`); `409 E09006`, `E09020`; `412 E08005` | `SCR-11`, `SCR-12`, `SCR-19` |
-| Edit case title (#4.6). **Not built** (SC-3) | `PATCH scrutiny/cases/{case_id}/title/` | ✗ | ✗ | ✗ | ✗ | ✗ | none today: the route is not served (→ `R` + any action of the open round's stage) | `404` for every caller (no route) | screens |
+| Edit case title (#4.6). **Removed** (spec 0029 #3.3) | `PATCH scrutiny/cases/{case_id}/title/` | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ (the route is not served) | `404` for every caller (no route) | — (screens only) |
 | Start at Registration | `POST registration/cases/{case_id}/start/` | ✗ | ✗ | ✗ | ✗ | ✗ | `R` + any of `registration.register`, `registration.send_back` | `404 E00105`; `409 E09001`; `403 E09008` | `SCR-09` |
 | Register | `POST registration/cases/{case_id}/register/` | ✗ | ✗ | ✗ | ✗ | ✗ | `R + registration.register` | `404 E00105`; `409 E09001`; `403 E09008`; `409 E09020`; `412 E08005` | `SCR-08`, `SCR-13`, `SCR-16` |
 | Send back at Registration | `POST registration/cases/{case_id}/send-back/` | ✗ | ✗ | ✗ | ✗ | ✗ | `R + registration.send_back` | `404 E00105`; `409 E09001`; `403 E09008`; `412 E08005` | `REF-02`, `SCR-08` |
 | Read corrections and the filer's history | `GET cases/{case_id}/corrections/`, `cases/{case_id}/scrutiny-history/` | ✓ | ✓ | ✗ | ✗ | ✗ (as advocate) | `R` | `404 E00105` | `ROLE-01`, `ROLE-03`–`ROLE-05`, `RLE-06` |
 | Answer a flag and resubmit | `POST cases/{case_id}/corrections/flags/{flag_id}/explain/`, `…/rerecord/`, `cases/{case_id}/corrections/submit/` | ✓ while `PENDING_CORRECTION` | ✓ while `PENDING_CORRECTION` | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105` (also a flag not raised in the latest send back); `409 E09001`, `E09022`, `E09012`; `400 E09023`, `E07005` | `SCR-18`, `ROLE-06`, `ROLE-07`, `OTH-5` |
 
-- **`R` in this table.** On the court routes, today's reader is the first check in every view (`permissions.court_case`): anyone allowed one of the five actions above at the latest round's establishment. On the filer's routes it is `is_court_reader` (through `cases.access.require_filing_reader`): before registration anyone allowed any establishment action there, after it the staff on the chosen courtroom's list. SC-1 makes the court routes use the same rule.
-- **Order of refusals on a court step:** not a reader `404`; then request validation `400` (and a malformed `If-Match`, `412 E08005`); then no open round of the step's stage `409 E09001`; then the action `403 E09008`; then a stale `If-Match` `412 E08005`. So a reader without the action gets `400` for a bad body, and `409 E09001` rather than `403` on a case in another stage.
+- **`R` in this table.** On the court routes, today's reader is the first check in every view (`permissions.court_case`): anyone allowed one of the five actions above at the latest round's establishment. On the filer's routes it is `is_court_reader` (through `cases.access.require_filing_reader`): before registration anyone allowed any establishment action there, after it the staff on the chosen courtroom's list. SC-1 makes the court routes use the same rule and, until 0040 Q-5, keeps the five actions' holders reading registered cases.
+- **Order of refusals on a court step:** not a reader `404`; then request validation `400` (and a malformed `If-Match`, `412 E08005`); then no open round of the step's stage `409 E09001`; then the action `403 E09008`; then a stale `If-Match` `412 E08005`. So a reader without the action gets `400` for a body the serializer refuses, and `409 E09001` rather than `403` on a case in another stage.
+  - **Exception: checks the service makes.** Some body checks need the case or its round, so the service makes them after the open round and the action (and, on a decision, after the `If-Match` check). For these a reader without the action gets `403 E09008`, not `400`:
+    - Send back at Registration: `comment` may be blank or missing in `RegistrationSendBackSerializer`, which refuses only a `flags` key (`400 E09010`, field `flags`). `services.rounds.registration_send_back` refuses a blank comment (`400 E09010`, field `comment`) after `403 E09008` and `412 E08005`. So `{"comment": ""}` gets `403 E09008` from a reader without `registration.send_back`.
+    - Forward, Register at Scrutiny and Register: the courtroom (`400 E09017`) and the registration type (`400 E09018`), after `412 E08005`.
+    - Flags: the target and note (`400 E09003`, `E09004`, `E09013`, `E09016`, `E09024`); a flag not on the case is `404` only after `403 E09008`.
 - **Filing side** is `cases.access.filing_side` (0021 §9.6): the filer (`Case.created_by`), an active complainant or PoA holder who is the user or whose primary mobile on the case is the user's (`signing.signer_q`), an active advocate of a complainant or PoA holder. A clerk who filed the case is its filer; otherwise a clerk has no access (0040 #3.1). The "while" in the last row is a state, not a relationship: on a case not in correction the filing side gets `409 E09001`, not `404`.
 - **Endpoints owned elsewhere (A-11).** Submitting a paid case to scrutiny (`POST cases/{case_id}/submit-for-scrutiny/`), every write during correction, replacing a flagged document (`POST cases/{case_id}/case-documents/{case_document_id}/replace/`) and the complaint PDF the bundle points to (`GET cases/{case_id}/complaint-pdf/`) are in `apps.cases`; their rows are in [0021](0021-case-filing-api.md) §13. This module checks only the correction scope those writes obey (#5.1).
 
 ### Visibility notes
 
-- **Lists:** `GET scrutiny/cases/` filters rounds to `establishments_of(user, SCRUTINY_STAGE)`, and `GET registration/cases/` to `establishments_of(user, REGISTRATION_STAGE)`, or to the one `establishment` asked for if the caller holds a stage action there (`403 E09008` otherwise). Scrutiny happens at the establishment, so neither filters by `courtrooms_of` (0040 R-2 applies to courtroom lists). A holder at another establishment gets their own establishment's rows, never this one's. Neither list filters by `visible_case_ids` (0040 #4). For open rounds the action filter is narrower. The Closed tab also lists registered cases, which `is_court_reader` gives to the courtroom's staff only: a break of 0040 #4 that SC-1 settles.
+- **Lists:** `GET scrutiny/cases/` filters rounds to `establishments_of(user, SCRUTINY_STAGE)`, and `GET registration/cases/` to `establishments_of(user, REGISTRATION_STAGE)`, or to the one `establishment` asked for if the caller holds a stage action there (`403 E09008` otherwise). Scrutiny happens at the establishment, so neither filters by `courtrooms_of` (0040 R-2 applies to courtroom lists). A holder at another establishment gets their own establishment's rows, never this one's. Neither list filters by `visible_case_ids` (0040 #4). For open rounds the action filter is narrower. The Closed tab also lists registered cases, which `is_court_reader` gives to the courtroom's staff only. Under SC-1 the court read keeps the five actions' holders until 0040 Q-5, so each row stays one its caller reads (0040 #4).
 - **Hidden from the filer:** draft flags, court staff names and court-only notes. The corrections view lists only the raised flags of the latest send back (#7.6); the filer's history drops staff names (#7.5).
 - **Hidden from the accused side (C-2):** no route of this module reaches the accused side, in any status, registered cases included. The scrutiny detail, which carries the bundle and identity proofs, reaches court readers only. This module therefore meets C-2 and answers the second half of question 6.
 - **States:** every court step needs an open round of its stage (`409 E09001`); the filer's answers and resubmission need `PENDING_CORRECTION` (`409 E09001`). Forward and Register at Scrutiny refuse while a flag is marked (`409 E09006`). The registration detail answers `404 E00105` while the case's latest round is not a registration round (Q-15).
 - **No staff bypass (A-10):** nothing in `apps.scrutiny` reads `is_staff`, `is_superuser` or groups. A superuser who is not an employee gets what a citizen gets; one who is an employee gets what their actions give.
-- **Open questions:** 6, 15, and 0040 Q-5 (SC-1).
+- **Open questions:** 6, 15, 0040 Q-5 (SC-1) and 0017 Q-18 (SC-1, who reads the bundle).
 
 ### Changes to the code
 
@@ -1319,21 +1322,28 @@ code, and the changes follow in later code changes.
   - before registration it is narrower. A court reader holding only another establishment action (for example `requests.approve_registration`) reads the case's corrections and history (`200`) but gets `404 E00105` on the scrutiny detail and history;
   - after registration it is the other way round. Holders of the establishment's actions keep reading the scrutiny detail, history and registration detail, while the staff on the chosen courtroom's list get `404`. On the filer's routes it is the opposite: the courtroom's staff read and the establishment's do not.
 
-  The change: `court_case` keeps finding the latest round (a case with none is `404`) and then asks `cases.access.is_court_reader(user, case)`. The action checks stay as they are. Effects:
-  - a reader without the step's action gets `403 E09008` on a court step instead of `404` (A-2);
-  - once a case is registered, establishment holders lose its scrutiny detail and history (and, for a case registered at Registration, its registration detail; one registered at Scrutiny has none for anyone). The Closed tab then filters its registered rows by `visible_case_ids` (0040 #4), so they leave an officer's list unless the officer is on the courtroom's list. That follows R-3 (follow the selector literally) until 0040 Q-5 (0029 P-5) decides whether establishment holders keep reading; if Q-5 says they do, both the read and the list keep them.
+  The change comes in two steps, so that officers keep the cases they registered while 0040 Q-5 (0029 P-5) is open:
+  - **Now.** `court_case` keeps finding the latest round (a case with none is `404`) and asks `cases.access.is_court_reader(user, case)`. Until Q-5 is answered it also keeps today's rule beside it: a holder of any of the five actions above at the latest round's establishment reads too. Before registration that adds nobody, because `is_court_reader` already counts every establishment action there. After registration it keeps those holders reading, beside the courtroom's staff. The action checks stay as they are.
+  - **When Q-5 is answered.** If establishment holders keep reading after registration, that rule moves into `is_court_reader` (0040 #6.3), where every module gets it, and `court_case` drops its own. If they do not, `court_case` drops it and the Closed tab filters its registered rows by `visible_case_ids` (0040 #4). Either way the module ends with one read rule (R-1).
+
+  Keeping today's rule for registered cases is a deliberate exception to R-1 and R-3 (follow the selector literally). It is limited to one open question and recorded here so it is removed when Q-5 is answered. Without it, officers would lose the cases they registered now and might get them back later.
+
+  Effects of the first step:
+  - a reader without the step's action gets `403 E09008` on a court step instead of `404` (A-2). Example: a court reader who holds only `requests.approve_registration` now reads the scrutiny detail and gets `403 E09008` on its steps;
+  - after registration the courtroom's staff read the scrutiny detail and history, and the registration detail of a case registered at Registration (one registered at Scrutiny has none for anyone, Q-15). Holders of the five actions keep reading them, as today. The filer's routes (`apps.cases`) follow `is_court_reader` alone, so there they do not;
+  - the Closed tab keeps its registered rows. Every row is a case its caller reads under this rule, so the list and the read agree (0040 #4);
+  - **accepted: every establishment action reads the bundle before registration.** `is_court_reader` counts any establishment action, not only this module's five. So an Account approver (`requests.*`) today, and a Fee collector (`payments.view_collections`, 0017) once it lands, read the scrutiny detail of every case at the establishment that is not yet registered. The bundle carries every case document, identity proofs included (#7.2). This follows `RLE-06` and R-1 as written, and these holders already read the case's corrections and history on the filer's routes. Whether counter staff should read cases at all is 0017 Q-18. If Q-18 or Q-5 narrows `is_court_reader`, this module inherits that with no change here.
 - **SC-2, ended relationships** (A-4, C-1). The filing side counts a representation whose `to_date` has passed: the probe's ended advocate read corrections and history (`200`) and got past the action gate (`409 E09001`, not `404`). The same query counts a participant with `is_active` and a past `end_date`. No change here: `cases.access.filing_side` gets C-1 and this module inherits it. SC-5 adds the test.
-- **SC-3, edit case title** (A-11). #4.6 and #8.1 specify `PATCH scrutiny/cases/{case_id}/title/`, but `urls.py` does not route it and `apps.cases` has no `set_case_title`. Build it with the rule in the table: `court_case`, then any action of the open round's stage (`organizations.access.require_any`, as Start), `403 E09008`; `409 E09001` with no open round.
+- **SC-3, edit case title** (A-11). No code change. This section used to specify `PATCH scrutiny/cases/{case_id}/title/` and `cases.services.set_case_title`, which were never built. Spec 0029 #3.3 removed the step (no PRD asks for it, the frontend does not call it), and #10.1 and #12 there, with `test_edit_title_is_gone`, keep the route at `404`. #4.6, #8.1, the role table in #2.2 and the Access table now say so: `404` for every caller, `edit_title` never offered. The matrix test (SC-5) covers the row like any other.
 - **SC-4, one access module** (A-8). Access lives in three places: `permissions.py` (reading), `services/rounds.require` with the `require_any` in `rounds.start` (actions), and `selectors.allowed_actions` (offers, from `organizations.selectors.actions_of`). Move the action checks and `allowed_actions` into `permissions.py` (`require_action(user, round_, action)`, `require_stage(user, round_)`, `allowed_actions(user, round_)`). Services and selectors call it, so the offers come from the same functions as the refusals.
 - **SC-5, tests** (0040 #10):
   - `apps/scrutiny/tests/test_access.py`, the matrix test of this table: each profile column and each court column (`make_user(*duties, at=…)` with each action alone, both PRD roles, none, and another establishment's). Each `✓` passes and each `✗` gets its row's status and code;
-  - rule tests: an action held at another establishment `404` (exists in `test_court_access.py`); a reader without the action `403 E09008` (after SC-1); an ended representation and an ended participant `404` (after C-1); a superuser `404` on one case's routes;
+  - rule tests: an action held at another establishment `404` (exists in `test_court_access.py`); a reader without the action `403 E09008` (after SC-1); after registration, the courtroom's staff read the scrutiny detail and history, and an officer who registered the case still reads it and keeps its row on the Closed tab (SC-1, until 0040 Q-5; `test_officer_still_reads_a_forwarded_case_on_the_closed_tab` covers a forwarded case only); an ended representation and an ended participant `404` (after C-1); a superuser `404` on one case's routes;
   - the probe used while writing this section (every profile × every endpoint, in scrutiny, in correction, forwarded, registered and before submission) is the shape the matrix test takes.
 
 Files:
 - `src/apps/scrutiny/permissions.py` (SC-1, SC-4)
 - `src/apps/scrutiny/services/rounds.py`, `services/flags.py`, `selectors.py` (SC-4)
-- `src/apps/scrutiny/views.py`, `urls.py`, `serializers.py`; `src/apps/cases/services/` (`set_case_title`) (SC-3)
 - `src/apps/scrutiny/tests/test_access.py` (SC-5)
 
 ---
