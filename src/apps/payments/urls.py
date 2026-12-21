@@ -56,6 +56,12 @@ app_urlpatterns = [
         views.ProviderCallbackView.as_view(),
         name="payments-provider-callback",
     ),
+    # Generic server-to-server push endpoint (spec 0043 #10); names no gateway.
+    path(
+        "providers/<str:provider>/_push",
+        views.ProviderPushView.as_view(),
+        name="payments-provider-push",
+    ),
     *router.urls,
 ]
 
