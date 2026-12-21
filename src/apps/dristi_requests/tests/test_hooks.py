@@ -197,12 +197,12 @@ class TestConsumingAppIntegration:
     this app knows nothing about (here, the user itself).
     """
 
-    def test_bar_id_flow_applies_side_effect_in_the_consuming_app(
-        self, temporary_registry, auth_client, lawyer_bar_type, requester, bar_approver, pdf_file
+    def test_approval_applies_side_effect_in_the_consuming_app(
+        self, temporary_registry, auth_client, document_type, requester, document_approver, pdf_file
     ):
         applied = {}
 
-        @register_hook("LAWYER_BAR_UPDATE")
+        @register_hook("DOCUMENTED")
         def apply_bar_update(request):
             # A real consumer would update its own profile model here.
             document = request.documents.first()
@@ -216,7 +216,7 @@ class TestConsumingAppIntegration:
         create_response = auth_client(requester).post(
             reverse("request-list"),
             {
-                "request_type": "LAWYER_BAR_UPDATE",
+                "request_type": "DOCUMENTED",
                 "attributes": json.dumps({"name": "Jane Doe", "bar_number": "KAR/1234/2019"}),
                 "documents": [pdf_file()],
             },
@@ -226,10 +226,10 @@ class TestConsumingAppIntegration:
 
         request = Request.objects.get(pk=create_response.json()["id"])
         approval = request.current_approval
-        assert approval.approver == bar_approver
+        assert approval.approver == document_approver
         assert applied == {}
 
-        decide_response = auth_client(bar_approver).post(
+        decide_response = auth_client(document_approver).post(
             reverse("request-approval-decide", args=[approval.pk]),
             {"decision": "approved", "comments": "Bar ID verified"},
             format="json",
@@ -246,41 +246,41 @@ class TestConsumingAppIntegration:
         assert requester.name == "Jane Doe"
 
     def test_rejected_then_resubmitted_applies_once(
-        self, temporary_registry, lawyer_bar_type, requester, bar_approver, pdf_file
+        self, temporary_registry, document_type, requester, document_approver, pdf_file
     ):
         calls = []
 
-        @register_hook("LAWYER_BAR_UPDATE")
+        @register_hook("DOCUMENTED")
         def apply_bar_update(request):
             calls.append(request.data["bar_number"])
 
         request = services.create_request(
-            request_type=lawyer_bar_type,
+            request_type=document_type,
             requester=requester,
             data={"name": "Jane", "bar_number": "KAR/1"},
             files=[pdf_file()],
         )
-        services.decide(request.current_approval, "rejected", actor=bar_approver)
+        services.decide(request.current_approval, "rejected", actor=document_approver)
         assert calls == []
 
         services.resubmit(request)
         request.refresh_from_db()
-        services.decide(request.current_approval, "approved", actor=bar_approver)
+        services.decide(request.current_approval, "approved", actor=document_approver)
 
         assert calls == ["KAR/1"]
 
     def test_type_without_a_hook_just_gets_approved(
-        self, temporary_registry, lawyer_bar_type, requester, bar_approver, pdf_file
+        self, temporary_registry, document_type, requester, document_approver, pdf_file
     ):
-        POST_APPROVAL_HOOKS.pop("LAWYER_BAR_UPDATE", None)
+        POST_APPROVAL_HOOKS.pop("DOCUMENTED", None)
 
         request = services.create_request(
-            request_type=lawyer_bar_type,
+            request_type=document_type,
             requester=requester,
             data={"name": "Jane", "bar_number": "KAR/1"},
             files=[pdf_file()],
         )
-        services.decide(request.current_approval, "approved", actor=bar_approver)
+        services.decide(request.current_approval, "approved", actor=document_approver)
 
         request.refresh_from_db()
         assert request.status == Request.Status.APPROVED

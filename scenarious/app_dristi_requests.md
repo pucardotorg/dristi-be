@@ -22,11 +22,12 @@ Every flow needs the `tenant.state_code` configuration row (the autouse
 fixture creates `KL`) and the `files_storage` fixture pointing the `files`
 alias at `InMemoryStorage`; actors use one `APIClient` per user (spec 0037
 §4.1). "Seeded type" below means `manage.py seed
-data/seed/core/dristi_requests/` (`LAWYER_BAR_UPDATE`,
-`ADVOCATE_REGISTRATION`, `CLERK_REGISTRATION`, each with one step: the
-bar update's to the `BAR_ID_APPROVER` group, the registrations' by the court
-action `requests.approve_registration`); other types are built per test with the
-`simple_type` / `two_step_type` style factories.
+data/seed/core/dristi_requests/` (`ADVOCATE_REGISTRATION`,
+`CLERK_REGISTRATION`, each with one step decided by the court action
+`requests.approve_registration`); other types are built per test with the
+`simple_type` / `two_step_type` / `document_type` style factories
+(`document_type` needs one document and is routed to a `DOCUMENT_APPROVER`
+group).
 
 ## Request types — seeded configuration read back
 
@@ -35,9 +36,9 @@ Endpoints: `GET /api/v1/dristi-requests/request-types/` · `GET /api/v1/dristi-r
 
 | # | Given | When | Then |
 |---|-------|------|------|
-| 1 | `data/seed/core/dristi_requests/` seeded once per module + a `BAR_ID_APPROVER` group | list request types as any authenticated user | 200, exactly the three seeded codes, each with `name`, `min_documents` and `schema` verbatim from the TOML |
-| 2 | the seeded types | retrieve `LAWYER_BAR_UPDATE` by id | 200, `min_documents` = 1, schema requires `name` and `bar_number` |
-| 3 | the seeded types, then one type deactivated via the admin change view | re-list | the deactivated type is gone from the list (`RequestType.objects.active()`), and creating a request of that code is a 400 on `request_type` |
+| 1 | `data/seed/core/dristi_requests/` seeded once per module, no group | list request types as any authenticated user | 200, exactly the two seeded codes, each with `name`, `min_documents` and `schema` verbatim from the TOML |
+| 2 | the seeded types | retrieve `ADVOCATE_REGISTRATION` by id | 200, `min_documents` = 1, schema requires `name` and `bar_registration_id` |
+| 3 | a `document_type`, then deactivated via the admin change view | re-list | the deactivated type is gone from the list (`RequestType.objects.active()`), and creating a request of that code is a 400 on `request_type` |
 
 Notes:
 

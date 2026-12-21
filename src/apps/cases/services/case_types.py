@@ -211,7 +211,8 @@ class CaseTypeConfig:
     # ``list.column`` names one value of each record in a list.
     correction_fields: dict[tuple[str, str], str] = field(default_factory=dict)
     # Field ids decided together: a scope opening one of them for a record
-    # opens the others for that record too.
+    # opens the others for that record too. Only those the schemas' conditions
+    # do not already make (``condition_groups``).
     correction_groups: tuple[tuple[str, ...], ...] = ()
     # (details section, key) -> how the case derives that value from its
     # evidence rather than the filer typing it: called with the case's active
@@ -229,6 +230,38 @@ class CaseTypeConfig:
     def sections(self):
         """Return the details section names."""
         return tuple(self.section_schemas)
+
+    def applies(self, part, data, key):
+        """Whether ``key`` of ``part`` applies to its values ``data``.
+
+        A key applies unless its schema requires it only for an answer to
+        another key (``_required_when``), and ``data`` gives a different one or
+        none. A list of records is one key (``other_complaints``).
+        """
+        schema = self.section_schemas.get(part) or self.evidence_schemas.get(part) or {}
+        answers = [(answer, value) for answer, value, keys in _dependencies(schema) if key in keys]
+        return not answers or any(data.get(answer) == value for answer, value in answers)
+
+    def condition_groups(self):
+        """Return each answer a condition turns on with the keys depending on it, as field ids.
+
+        Changing the answer changes which of them apply, so a correction scope
+        opens them together, as it does ``correction_groups``.
+        """
+        field_ids = {}
+        for (part, key), field_id in self.correction_fields.items():
+            # A list's columns (``other_complaints.court``) belong to the list.
+            field_ids.setdefault((part, key.split(".")[0]), []).append(field_id)
+        groups = []
+        for part, schema in (*self.section_schemas.items(), *self.evidence_schemas.items()):
+            keys_of = {}
+            for answer, _value, keys in _dependencies(schema):
+                keys_of.setdefault(answer, [answer]).extend(keys)
+            groups.extend(
+                tuple(field_id for key in keys for field_id in field_ids.get((part, key), ()))
+                for keys in keys_of.values()
+            )
+        return tuple(groups)
 
     def get_detail_model(self):
         """Return the type-specific detail model class."""
@@ -267,12 +300,29 @@ def _required_when(field, value, fields):
     """Require ``fields`` when ``field`` is ``value``.
 
     Several rules on one object go in an ``allOf`` list, since an object has
-    only one ``if``.
+    only one ``if``. This is where a value is declared to depend on another
+    answer: ``CaseTypeConfig.applies`` and ``condition_groups`` read it.
     """
     return {
         "if": {"properties": {field: {"const": value}}, "required": [field]},
         "then": {"required": fields},
     }
+
+
+def _dependencies(schema):
+    """Return ``schema``'s ``_required_when`` rules as ``(answer key, value, keys)``.
+
+    Any other ``allOf`` rule declares no dependency and is skipped.
+    """
+    found = []
+    for rule in schema.get("allOf", ()):
+        properties = rule.get("if", {}).get("properties", {})
+        keys = rule.get("then", {}).get("required")
+        if len(properties) != 1 or not keys or "const" not in [*properties.values()][0]:
+            continue
+        ((answer, test),) = properties.items()
+        found.append((answer, test["const"], tuple(keys)))
+    return found
 
 
 def _object(required, properties, **extra):
@@ -794,24 +844,12 @@ CASE_TYPES = {
             ("adr_other_prayer", "final_relief"): "PRY-3",
             (AFFIDAVIT_PART, "affidavit"): "PRY-4",
         },
-        # Fields that are only filled, or only cleared, together: a flag on
-        # one opens the others of its record.
+        # The fields decided together are mostly the schemas' conditions
+        # (``condition_groups``); only those no condition makes are listed.
         correction_groups=(
             # The drawer's bank: the IFSC lookup fills in the bank name and
             # branch, so correcting one of them may change all three.
             ("CHQ-5", "CHQ-6", "CHQ-7"),
-            # The nature of the debt, and what it is when "Other liability".
-            ("LDN-1", "LDN-1a"),
-            # How a notice was served: correcting its delivery or return date
-            # may mean it was in fact returned, or delivered, and why.
-            ("LDN-5", "LDN-6", "LDN-7", "LDN-8"),
-            # Whether the drawer paid, and how much when in part.
-            ("LDN-10", "LDN-11"),
-            # The s.142(2) basis: the payee's branch (from its IFSC) when the
-            # payee deposited the cheque, otherwise the drawer's police station.
-            ("JUR-1", "JUR-2", "JUR-3", "JUR-4", "JUR-5", "JUR-6a"),
-            # Whether another complaint is pending, and each one's court and number.
-            ("JUR-6b", "JUR-7", "JUR-8"),
         ),
     ),
 }

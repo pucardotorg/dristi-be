@@ -57,17 +57,17 @@ def test_a_rejected_request_resubmits_as_a_new_version(
 
 @pytest.mark.scenario("REQ-LIFECYCLE-2")
 def test_resubmit_replaces_the_documents_but_keeps_the_files(
-    auth_client, requester, approver_one, lawyer_bar_type, bar_approver, pdf_file, files_storage
+    auth_client, requester, approver_one, document_type, document_approver, pdf_file, files_storage
 ):
     """New file_ids replace the RequestDocument links; the old File rows stay for audit."""
     requester_client = auth_client(requester)
     created = submit(
         requester_client,
-        lawyer_bar_type,
+        document_type,
         {"name": "Advocate One", "bar_number": "K/123/2020"},
         documents=[pdf_file()],
     ).json()
-    reject(auth_client, bar_approver, created)
+    reject(auth_client, document_approver, created)
     old_document_id = created["documents"][0]["id"]
     old_file_id = created["documents"][0]["file_id"]
 
@@ -109,13 +109,13 @@ def test_a_pending_request_cannot_be_resubmitted(auth_client, requester, approve
 
 @pytest.mark.scenario("REQ-LIFECYCLE-4")
 def test_cancelling_skips_the_pending_approval(
-    auth_client, requester, approver_one, lawyer_bar_type, bar_approver, pdf_file
+    auth_client, requester, approver_one, document_type, document_approver, pdf_file
 ):
     """Cancel marks the request cancelled, skips the approval and keeps the documents."""
     requester_client = auth_client(requester)
     created = submit(
         requester_client,
-        lawyer_bar_type,
+        document_type,
         {"name": "Advocate One", "bar_number": "K/123/2020"},
         documents=[pdf_file()],
     ).json()

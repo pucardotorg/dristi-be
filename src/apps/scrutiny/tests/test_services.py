@@ -346,7 +346,7 @@ def test_field_catalogue_matches_the_case_type():
     config = get_config(CaseType.CHEQUE_BOUNCE)
     for field_id, (_label, evidence_type, key) in ports._EVIDENCE_FIELDS.items():
         assert config.correction_fields[(evidence_type, key)] == field_id
-    for field_id, (_label, key, _shown_when) in ports._JURISDICTION_FIELDS.items():
+    for field_id, (_label, key) in ports._JURISDICTION_FIELDS.items():
         assert config.correction_fields[("jurisdiction_limitation", key)] == field_id
     jurisdiction = "jurisdiction_limitation"
     assert config.correction_fields[(jurisdiction, "other_complaints.court")] == "JUR-7"
@@ -378,7 +378,7 @@ def test_every_filed_value_is_shown_to_scrutiny():
     config = get_config(CaseType.CHEQUE_BOUNCE)
     shown = {(evidence_type, key) for _label, evidence_type, key in ports._EVIDENCE_FIELDS.values()}
     shown |= {
-        ("jurisdiction_limitation", key) for _l, key, _s in ports._JURISDICTION_FIELDS.values()
+        ("jurisdiction_limitation", key) for _label, key in ports._JURISDICTION_FIELDS.values()
     }
     shown |= {("adr_other_prayer", key) for _label, key in ports._PRAYER_FIELDS.values()}
     shown |= set(SHOWN_OUTSIDE_THE_TABLES)

@@ -13,7 +13,8 @@ when the real one lands:
 * Establishment — not here: the ``ROUTING`` business rule names it
   (``checks/routing.py``, #2.5).
 * Cases contract — the cheque-bounce field catalogue and date chain below,
-  one registration type and no oath.
+  one registration type and no oath. Which fields apply is not a stand-in:
+  the case type's schema says (``CaseTypeConfig.applies``).
 
 Court access is not a stand-in: services check actions with
 ``apps.organizations.access`` (spec 0029 #10.1).
@@ -21,7 +22,6 @@ Court access is not a stand-in: services check actions with
 """
 
 import calendar
-import datetime
 import re
 from collections import defaultdict
 from dataclasses import dataclass
@@ -48,14 +48,8 @@ from apps.cases.models import (
     Representation,
     SigningPackageStatus,
 )
-from apps.cases.services import case_types, correction, numbering
-from apps.cases.services.case_types import (
-    DocumentType,
-    EvidenceType,
-    NatureOfDebt,
-    PaymentStatus,
-    get_config,
-)
+from apps.cases.services import case_types, correction, fees, numbering
+from apps.cases.services.case_types import DocumentType, EvidenceType, get_config
 from apps.cases.services.contacts import contacts_of, load_contacts
 from apps.cases.services.filing import return_to_signing
 from apps.organizations import selectors as court
@@ -309,45 +303,23 @@ _EVIDENCE_FIELDS = {
         "part_payment_amount",
     ),
 }
-# A field shown only when another of its record has a value (PRD §10), as
-# (field id) -> (that field's key, the value). LDN-6: ``_evidence_field_shown``.
-_EVIDENCE_SHOWN_WHEN = {
-    "LDN-1a": ("nature_of_debt", NatureOfDebt.OTHER_LIABILITY),
-    "LDN-7": ("is_delivered", False),
-    "LDN-8": ("is_delivered", False),
-    "LDN-11": ("payment_status", PaymentStatus.PART_PAYMENT),
-}
 _MEMO_FIELDS = ("CHQ-8", "CHQ-9", "CHQ-10")
 # Where the cheque bounce case is heard and whether another complaint is
-# pending (PRD §11): field id -> (label, jurisdiction key, the key and value
-# it is shown for, or None when always shown).
+# pending (PRD §11): field id -> (label, jurisdiction key). Each is shown when
+# the case type says its key applies (``CaseTypeConfig.applies``).
 _JURISDICTION_FIELDS = {
     "JUR-1": (
         "Did the Payee (Complainant) deposit the cheque in their bank account?",
         "cheque_deposited_by_payee",
-        None,
     ),
-    "JUR-2": (
-        "IFSC Code (complainant's branch)",
-        "payee_ifsc_code",
-        ("cheque_deposited_by_payee", True),
-    ),
-    "JUR-3": ("Bank Name", "payee_bank_name", ("cheque_deposited_by_payee", True)),
-    "JUR-4": ("Bank Branch", "payee_bank_branch", ("cheque_deposited_by_payee", True)),
-    "JUR-5": (
-        "Police Station of bank branch",
-        "payee_bank_police_station",
-        ("cheque_deposited_by_payee", True),
-    ),
-    "JUR-6a": (
-        "Police Station of Drawer (Accused) bank branch",
-        "drawer_bank_police_station",
-        ("cheque_deposited_by_payee", False),
-    ),
+    "JUR-2": ("IFSC Code (complainant's branch)", "payee_ifsc_code"),
+    "JUR-3": ("Bank Name", "payee_bank_name"),
+    "JUR-4": ("Bank Branch", "payee_bank_branch"),
+    "JUR-5": ("Police Station of bank branch", "payee_bank_police_station"),
+    "JUR-6a": ("Police Station of Drawer (Accused) bank branch", "drawer_bank_police_station"),
     "JUR-6b": (
         "Is there any other cheque dishonour complaint pending between the same parties?",
         "other_complaints_pending",
-        None,
     ),
 }
 DELAY_FIELDS = ("JUR-11", "JUR-12")
@@ -370,8 +342,6 @@ DATE_CHAIN = {
 COMPUTED_FIELDS = ("JUR-9", "JUR-10", "JUR-11")
 # A PRD field id may carry a letter (``LIT-18a``), then the record index.
 _REF = re.compile(r"^(?P<id>[A-Z]{3}-\d+[a-z]?)(?:\[(?P<index>\d+)\])?$")
-# A complaint is filed within a month of the cause of action (S.142(1)(b)).
-_FILING_WINDOW_MONTHS = 1
 
 
 def split_ref(ref):
@@ -395,18 +365,16 @@ def detail(case):
     return model.objects.get_or_create(case=case)[0]
 
 
-def _evidence_field_shown(field_id, info):
-    """Whether an evidence item shows ``field_id``, given its values ``info``.
+def _evidence_field_shown(config, field_id, info):
+    """Whether an evidence item shows ``field_id``: the case type says its key applies to ``info``.
 
     The delivery date stays shown while the notice says neither delivered nor
     returned, so the officer can flag it as missing.
     """
     if field_id == "LDN-6":
         return info.get("is_delivered") is not False
-    if field_id not in _EVIDENCE_SHOWN_WHEN:
-        return True
-    key, value = _EVIDENCE_SHOWN_WHEN[field_id]
-    return info.get(key) == value
+    _label, evidence_type, key = _EVIDENCE_FIELDS[field_id]
+    return config.applies(evidence_type, info, key)
 
 
 def fields(case, today=None):
@@ -414,6 +382,7 @@ def fields(case, today=None):
 
     Not every one can be flagged on its own: see ``flaggable``.
     """
+    config = get_config(case.case_type)
     catalogue = {}
     records = defaultdict(dict)
     for item in CaseEvidence.objects.active().filter(case=case):
@@ -430,15 +399,15 @@ def fields(case, today=None):
                 if field_id in _MEMO_FIELDS and EvidenceType.CHEQUE in record:
                     catalogue[ref] = Field(ref, label, "CHQ")
                 continue
-            if _evidence_field_shown(field_id, item.evidence_info):
+            if _evidence_field_shown(config, field_id, item.evidence_info):
                 value = item.evidence_info.get(key)
                 catalogue[ref] = Field(ref, label, field_id[:3], value, item.case_document_id)
     row = detail(case)
     jurisdiction = getattr(row, "jurisdiction_limitation", {}) or {}
-    for field_id, (label, key, shown_when) in _JURISDICTION_FIELDS.items():
-        if shown_when is None or jurisdiction.get(shown_when[0]) == shown_when[1]:
+    for field_id, (label, key) in _JURISDICTION_FIELDS.items():
+        if config.applies("jurisdiction_limitation", jurisdiction, key):
             catalogue[field_id] = Field(field_id, label, "JUR", jurisdiction.get(key))
-    if jurisdiction.get("other_complaints_pending") is True:
+    if config.applies("jurisdiction_limitation", jurisdiction, "other_complaints"):
         # Repeatable per pending complaint, and written as one list (JUR-7/8).
         complaints = jurisdiction.get("other_complaints") or []
         catalogue["JUR-7"] = Field(
@@ -778,14 +747,9 @@ def downstream(case, ref, catalogue):
     return found
 
 
-def delay_applicable(case, today=None):
-    """Whether the filing month after the cause of action has passed, against today (``REF-04``)."""
-    today = today or timezone.localdate()
-    jurisdiction = getattr(detail(case), "jurisdiction_limitation", {}) or {}
-    cause = jurisdiction.get("cause_of_action_date")
-    if not cause:
-        return False
-    return today > add_months(datetime.date.fromisoformat(cause), _FILING_WINDOW_MONTHS)
+# Whether the filing month after the cause of action has passed, against today
+# (``REF-04``): the rule cases bills the condonation fee by.
+delay_applicable = fees.delay_condonation_applies
 
 
 # When a demand notice was served: its delivery date, or its return date when

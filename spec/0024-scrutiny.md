@@ -171,6 +171,7 @@ Rules:
 | `selectors.get_bundle(case_id)` | numbered bundle: generated synopsis, complaint and affidavit, active documents, poor-scan marks. Until the synopsis is generated, the complaint and its affidavit are the latest non-superseded signing package's current file (spec 0021 §8) |
 | `selectors.get_registration_summary(case_id)` | the registration detail summary and timeline (#7.4) |
 | `plugin.field_ids()`, `plugin.section_ids()` | validating flag targets (#3.2) |
+| `CaseTypeConfig.applies(part, data, key)` | which of the values that depend on another answer the detail shows (#7.2); built: the case type's schema conditions (spec 0021 §5.2) |
 | `plugin.date_chain()` | the dependency graph for auto-marking (#3.3) |
 | `plugin.case_context(case)["delay_applicable"]` | delay alert (#3.4) |
 | `plugin.checklist()` | *What to check* items |

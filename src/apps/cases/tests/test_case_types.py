@@ -94,6 +94,25 @@ def test_draft_schemas_ask_for_nothing(case_type):
         assert draft["additionalProperties"] is False
 
 
+@pytest.mark.parametrize(
+    ("part", "data", "key", "applies"),
+    [
+        # A value applies for the answer it depends on, and not for another or none.
+        (EvidenceType.LEGAL_DEMAND_NOTICE, {"is_delivered": False}, "return_date", True),
+        (EvidenceType.LEGAL_DEMAND_NOTICE, {"is_delivered": True}, "return_date", False),
+        (EvidenceType.LEGAL_DEMAND_NOTICE, {}, "return_date", False),
+        # A value that depends on no answer always applies.
+        (EvidenceType.LEGAL_DEMAND_NOTICE, {}, "tracking_number", True),
+        # A list of records is one key.
+        ("jurisdiction_limitation", {"other_complaints_pending": True}, "other_complaints", True),
+    ],
+)
+def test_a_value_applies_for_the_answer_it_depends_on(part, data, key, applies):
+    config = CASE_TYPES[CaseType.CHEQUE_BOUNCE]
+
+    assert config.applies(part, data, key) is applies
+
+
 @pytest.mark.parametrize("case_type", list(CASE_TYPES))
 def test_an_empty_section_or_evidence_item_is_a_valid_draft_but_not_complete(case_type):
     config = CASE_TYPES[case_type]

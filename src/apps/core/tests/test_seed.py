@@ -34,7 +34,6 @@ from apps.scrutiny.models import ScrutinyRuleBinding
 
 EXAMPLE_DIR = settings.BASE_DIR.parent / "data" / "seed" / "example"
 PUNJAB_HARYANA_DIR = settings.BASE_DIR.parent / "data" / "seed" / "punjab_haryana"
-LOCAL_DIR = settings.BASE_DIR.parent / "data" / "seed" / "local"
 ATTRIBUTES_FILE = settings.BASE_DIR.parent / "data" / "seed" / "core" / "additional_attributes.toml"
 
 
@@ -552,14 +551,13 @@ class TestCoreSeed:
     # Rows per model that the session seed (src/conftest.py) loads: the data
     # the old data migrations inserted.
     SESSION = {
-        Group: 1,
         MessageTemplate: 21,
         OrderType: 5,
         OrderItemType: 23,
         OrderItemCombinationRule: 5,
         HearingPurpose: 19,
-        RequestType: 3,
-        ApprovalStep: 3,
+        RequestType: 2,
+        ApprovalStep: 2,
         BusinessRule: 1,
         ScrutinyRuleBinding: 1,
         PageCategory: 3,
@@ -580,8 +578,9 @@ class TestCoreSeed:
         # the default language cannot be deleted to load it again here.
         assert {m: m.objects.count() for m in self.SESSION} == self.SESSION
 
-        step = ApprovalStep.objects.get(request_type__code="LAWYER_BAR_UPDATE")
-        assert step.approver_group.name == "BAR_ID_APPROVER"
+        step = ApprovalStep.objects.get(request_type__code="ADVOCATE_REGISTRATION")
+        assert step.court_action == "requests.approve_registration"
+        assert not Group.objects.exists()
         assert ScrutinyRuleBinding.objects.get().organization is None
         main = PageCategory.objects.get(slug="main")
         assert set(main.pages.values_list("slug", flat=True)) == {"terms", "privacy", "support"}
@@ -590,13 +589,13 @@ class TestCoreSeed:
         assert not any(model.objects.exists() for model in self.REST)
 
         output = run(str(CORE_DIR), "--strict")
-        assert "created 31, unchanged 88, skipped 0" in output
+        assert "created 31, unchanged 85, skipped 0" in output
         expected = {**self.SESSION, **self.REST}
         assert {m: m.objects.count() for m in expected} == expected
         # The state code is each state's, seeded from its own folder.
         assert not Configuration.objects.exists()
 
-        assert "created 0, unchanged 119, skipped 0" in run(str(CORE_DIR), "--strict")
+        assert "created 0, unchanged 116, skipped 0" in run(str(CORE_DIR), "--strict")
 
 
 def test_migrations_carry_no_data():
@@ -791,7 +790,7 @@ model = "users.User_groups"
 
 [[rows]]
 user = "+919000000001"
-group = "BAR_ID_APPROVER"
+group = "TEST_APPROVER"
 """
 
 
@@ -801,7 +800,7 @@ class TestGroupMembership:
 
     @pytest.fixture
     def approvers(self):
-        group, _ = Group.objects.get_or_create(name="BAR_ID_APPROVER")
+        group, _ = Group.objects.get_or_create(name="TEST_APPROVER")
         return group
 
     @pytest.fixture
@@ -832,7 +831,7 @@ class TestGroupMembership:
         assert "no users.User with mobile_number='+919000000001'" in output
 
     def test_unknown_group_skips_row(self, tmp_path, user):
-        toml = MEMBERSHIP.replace("BAR_ID_APPROVER", "NO_SUCH_GROUP")
+        toml = MEMBERSHIP.replace("TEST_APPROVER", "NO_SUCH_GROUP")
         output = run(write(tmp_path, "members.toml", toml))
         assert not user.groups.exists()
         assert "no auth.Group with name='NO_SUCH_GROUP'" in output
@@ -844,12 +843,6 @@ class TestGroupMembership:
 
     def test_listed_with_composite_key(self):
         assert "users.User_groups  (key: user, group)" in run("--list")
-
-    def test_local_seed_file_adds_the_documented_superuser(self, approvers):
-        superuser = get_user_model().objects.create_superuser("+919999999999", password="pw")
-        output = run(str(LOCAL_DIR))
-        assert approvers.user_set.filter(pk=superuser.pk).exists()
-        assert "skipped 0" in output
 
 
 def bank_rows(count, parent="IN_KL_ERN", start=1):

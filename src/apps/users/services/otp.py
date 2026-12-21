@@ -83,6 +83,22 @@ def _digest(code: str) -> str:
     ).hexdigest()
 
 
+# Only registration and sign-in. The others stay random and sent: a signed
+# copy's confirmation SMS carries the confirm link, which appears nowhere else.
+FIXED_CODE_PURPOSES = (Purpose.REGISTER, Purpose.LOGIN)
+
+
+def fixed_code_for(purpose: str) -> str:
+    """Return `OTP_FIXED_CODE` if it is enabled and `purpose` may use it, else "".
+
+    "" means a random code. Demo, audit and automation deployments only;
+    startup refuses it elsewhere (`apps.users.services.checks`).
+    """
+    if not settings.OTP_FIXED_CODE_ENABLED or purpose not in FIXED_CODE_PURPOSES:
+        return ""
+    return settings.OTP_FIXED_CODE
+
+
 def issue_otp(
     mobile_number: str, purpose: str, context: dict | None = None, *, scope: str = ""
 ) -> None:
@@ -104,13 +120,19 @@ def issue_otp(
         stored_retry_at = cache.get(key) or time.time()
         raise ResendTooSoonError(max(1, int(round(stored_retry_at - time.time()))))
 
-    code = "".join(secrets.choice(_DIGITS) for _ in range(settings.OTP_LENGTH))
+    fixed = fixed_code_for(purpose)
+    code = fixed or "".join(secrets.choice(_DIGITS) for _ in range(settings.OTP_LENGTH))
     cache.set(
         _code_key(purpose, mobile_number, scope),
         _digest(code),
         timeout=settings.OTP_TTL_SECONDS,
     )
     cache.delete(_attempts_key(purpose, mobile_number, scope))
+
+    if fixed:
+        # Nobody's phone gets the demo code; the people using it know it.
+        logger.info("Fixed OTP issued for %s (%s); no SMS sent", mobile_number, purpose)
+        return
 
     try:
         if context:

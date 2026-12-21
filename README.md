@@ -46,14 +46,8 @@ A Django-based API project template using:
    Advocate and clerk registrations are approved by court staff allowed
    `requests.approve_registration` at the court establishment: give that action (and
    `requests.reject_registration`) to a role, and the role to an employee account, in
-   admin (see `data/seed/README.md`, *Registration approvers*).
-
-   To let bar-ID update requests be approved, create the superuser with
-   mobile number `+919999999999` and add it to the `BAR_ID_APPROVER` group:
-   ```bash
-   docker compose --env-file .env -f docker/docker-compose.yml exec web python manage.py seed /data/seed/local/
-   ```
-   A requester is never their own approver, so register with a different mobile number.
+   admin (see `data/seed/README.md`, *Registration approvers*). A requester is
+   never their own approver, so register with a different account.
 
 4. **Access the application:**
 
@@ -282,6 +276,9 @@ Copy `.env.example` to `.env` for local development. See `.env.prod.example` for
 | `MESSAGING_RETRY_DELAY_MAX` | Maximum retry delay in seconds | `3600` |
 | `MESSAGING_TASK_TIME_LIMIT` | Dramatiq time limit for `send_message` in milliseconds; must exceed any gateway timeout | `600000` |
 | `OTP_MAX_ATTEMPTS` | Wrong guesses allowed against one OTP before it is destroyed | `5` |
+| `DEPLOYMENT_ENV` | Which deployment this is (`production`, `staging`, `demo`, ...); every deployment runs the production settings, so this tells real production apart. Unset or blank in the production settings means `production`. Only `local`, `test`, `demo` and `staging` may turn on `OTP_FIXED_CODE_ENABLED` | `demo` |
+| `OTP_FIXED_CODE_ENABLED` | Demo/audit/automation only: use `OTP_FIXED_CODE` instead of a random registration or sign-in code, with no SMS sent (other codes stay random). Anyone can sign in as any number, so startup refuses it unless `DEPLOYMENT_ENV` is `local`, `test`, `demo` or `staging` | `False` |
+| `OTP_FIXED_CODE` | The fixed one-time code (`OTP_LENGTH` digits); used only while `OTP_FIXED_CODE_ENABLED` is on | `123456` |
 | `ADVOCATE_SEARCH_THROTTLE_RATE` | Per-user rate of `GET /advocates?search=` (finding an advocate to add to a case); blank disables it | `60/min` |
 | `ORDERS_CHANGES_THROTTLE_RATE` | Per-user rate of `GET /orders/{id}/changes/`, the live view each open draft polls every 2 seconds; blank disables it | `120/min` |
 | `ORDERS_TEXT_THROTTLE_RATE` | Per-user rate of `PATCH /orders/{id}/text/`, the order text's autosave; blank disables it | `120/min` |

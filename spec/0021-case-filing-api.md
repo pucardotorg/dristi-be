@@ -1072,6 +1072,13 @@ required instead. `part_payment_amount` is required when `payment_status` is
 `PART_PAYMENT`. A field sent when its condition does not hold (a `return_date`
 on a delivered notice, an amount with `NO_PAYMENT_MADE`) is accepted and stored.
 
+These `allOf` rules (`_required_when`) are the one place a value is declared to
+depend on another answer. `CaseTypeConfig.applies(part, data, key)` says
+whether a value applies to the stored values; scrutiny asks it which fields to
+show (spec 0024 §1.1), and a correction opens each answer with the values that
+depend on it (§7). A rule makes its values required when the answer holds, so
+a value shown only for an answer is also required for it.
+
 **Not yet enforced:**
 - Date ordering (presentation not before the cheque date, return not before
   presentation, delivery not before dispatch) cannot be expressed in JSON
@@ -1634,6 +1641,7 @@ Draft creation sets `status = 'DRAFT_IN_PROGRESS'`. Moving through the lifecycle
 **Correction.** A case the court sent back (`PENDING_CORRECTION`, spec 0024 #5) also takes writes, but only inside the correction scope stored on it by `services.correction.open_for_correction`. The case type maps each part of the filing to the court's section code (`correction_sections`: evidence type, details section, participant role, documents, advocates, the affidavit) and each value the court flags on its own to its field id (`correction_fields`: `CHEQUE.amount` → `CHQ-2`, indexed by record as `CHQ-2[0]`; `adr_other_prayer.interim_relief` → `PRY-2`; the affidavit, `PUT /cases/{id}/affidavit`, → `PRY-4` in section `AFF`). With `mode = ALL` everything is open. With `mode = MARKED`:
 
 - a value may change when its ref is in `fields` or `required`, or its section is in `sections`; a derived value that makes the filing late adds the delay fields to `required` (§5.3);
+- a ref opens the rest of its group for the same record: an answer with the values that depend on it (`condition_groups`, from the schemas' `_required_when` rules: `LDN-6[0]` opens `LDN-5[0]`, `LDN-7[0]` and `LDN-8[0]`), and any group the case type lists in `correction_groups`;
 - adding or removing an item, changing a party, or changing a value with no field id needs its whole section in `sections`; an item may also be added when one of its own values is in `fields` (a return memo the court flagged as missing, `CHQ-8[0]`);
 - a document may be replaced (§3.3a) when it is in `documents` or the documents section is open.
 
