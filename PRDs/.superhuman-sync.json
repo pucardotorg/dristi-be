@@ -2275,6 +2275,20 @@
         }
       ],
       "note": "Created 2026-12-10 at v0.87. Four live views created; the empty '### ' lines the views left were deleted. The views are empty: 'navigation' is not an option in the PRDs column of the master tables. PRDs table row added (Status blank); page moved to position 19. 2026-12-21: patched in place to v0.88 (callout and Status text; CSL-04 cell in grid-dBzXJa8CXe, ending in a zero-width italic character so the bold [OWNER] renders; v0.88 change-log bullet). sections hashes not recomputed."
+    },
+    "tickets/adjournment-reasons.md": {
+      "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-Olu1vqzVJh",
+      "title": "[DRISTI] Record whether a hearing was adjourned, and why",
+      "pageUpdatedAt": 1797846892.703,
+      "note": "2026-12-21: created under Tickets and Other Documentation (the catch-all for synced files that are not main PRDs; not in the PRDs table). Only the first chunk is on the page: inserting the appendix timed out three times. contentHash deliberately not recorded so the next sync sees local as changed and inserts the appendix chunk after the first one.",
+      "calloutElementId": "cl-ASJVvgrxbg",
+      "sections": [
+        {
+          "key": "# [DRISTI] Record whether a hearing was adjourned, and why",
+          "elementId": "cl-SORktetGco",
+          "hash": "54c3e92a469b"
+        }
+      ]
     }
   },
   "prdsTableUri": "superhuman://docs/KtL_rwN6Qw/pages/section-WnGJlAWqcu/tables/grid-3QCTt30e1H"
