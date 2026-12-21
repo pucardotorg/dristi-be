@@ -655,7 +655,7 @@ courtroom choice after login (`REG-36`) and for deciding first actions
 * `roles` are for display only. The frontend decides on `actions`, or better on the per-object `allowed_actions` each module returns; it never branches on a role code (`RLE-08`).
 * An establishment is listed when the caller is allowed an action there or is on the list of one of its courtrooms; `courtrooms` lists only courtrooms on the caller's list.
 * Any authenticated user may call it; an account with no court access gets an empty list.
-* Schema inferred by `ApiAutoSchema` (0000 §10.2), tag `organizations`. No new error codes: the only refusal is `401`.
+* Schema inferred by `ApiAutoSchema` (0000 §10.2), tag `organizations`. No new error codes: the only refusal is `403 E00102` when anonymous (session authentication sends no `WWW-Authenticate` header, so not `401`).
 
 #### 9.3 System checks (`apps.organizations.checks`)
 
@@ -798,7 +798,7 @@ migration command.
 * **Check helper:** `require` passes, refuses with the given error code, and passes `process_type` / `channel` to scope. There is no "system user" that holds actions: `access.require` with no user, or an anonymous one, refuses. `require_any` passes with one of the actions held, refuses with none or with them held only at another establishment, and refuses a scoped action in `actions` with `ImproperlyConfigured`.
 * **No role checks (static test, like `addon/cdac_sms_gateway/tests/test_isolation.py`):** outside `apps/organizations`, no module imports `CourtRole`, `CourtRoleAction` or `RoleAssignment`; action codes appear as string literals only in `court_actions.py` files and migrations.
 * **SCR-11 across courts:** `scrutiny.forward` at A and `registration.register` only at B is offered Forward at A, not Register.
-* **API:** `/court-roles/me/` for a user with establishment actions only, a courtroom role only, a mixed-level role, and none; `401` when anonymous.
+* **API:** `/court-roles/me/` for a user with establishment actions only, a courtroom role only, a mixed-level role, and none; `403 E00102` when anonymous.
 * **Signal:** `court_access_changed` is sent once after commit, not on rollback, and once per assigned organization on a role edit.
 * **Scrutiny, in its own suite (#10.1).** `factories.make_user` and the fixtures assign roles (built from the needed actions) with `assign_role` at the establishment instead of groups. The setting tests in `tests/test_establishment.py` go with the setting. The cross-court tests stay, rewritten on assignments. New: an officer with actions at two establishments sees both in the default list; an officer still reads a forwarded case on the *Closed* tab; an officer with `scrutiny.flag` but not `scrutiny.forward` is not offered Forward; an officer holding only `scrutiny.send_back` can start a scrutiny round and see the scrutiny list, but not start a registration round or see the registration list; a user with no stage action is refused start with `E09008`. `PATCH /scrutiny/cases/{case_id}/title/` returns 404 and `edit_title` is never offered.
 

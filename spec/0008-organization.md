@@ -169,14 +169,19 @@ case relationship, so the party columns, the Clerk column and the Court
 column all state the same rule, and a case relationship or a court action
 adds nothing to it. The Clerk column is not `✗` here: 0040 #3.1 withholds
 case access from clerks, and nothing in this module is reached through a
-case.
+case. `Court: any user` would hold even without the read opt-out below: a
+court employee's account is created `COMPLETE` with no role, so it has no
+approval to wait on, and it never owes the terms (0042 #1, #2, #4). It
+passes gates 2–4 anyway; the opt-out matters for citizens.
 
 `GET court-roles/me/` is served by the same app but is specified in
 [0029](0029-court-roles.md) #9.2; its row belongs to 0029, not to this
 section. 0029 has no Access section yet. Until it does, that endpoint opts
 out of the default gates to signed-in only (`IsAuthenticated`): any account
 past gate 1 may call it, and an account with no court access gets an empty
-list.
+list. An anonymous caller gets `403 E00102`, not `401`: the view uses the
+default session authentication, which sends no `WWW-Authenticate` header
+(`test_court_roles_api.py`).
 
 ### Court actions
 
@@ -200,9 +205,10 @@ Writes are not offered at all.
 | Write organizations | `POST`, `PUT`, `PATCH`, `DELETE` on any route above | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | `403 E00102` (anonymous); `405 E00106` (signed in) | — |
 
 - **Lists:** `GET organizations/` and the `children/`, `ancestors/` and `jurisdictions/` lists apply no visibility filter: every organization is public. The list includes inactive organizations unless the caller passes `is_active=true`; detail and code lookups, children and ancestors return inactive organizations too, and the jurisdiction lists return inactive locations.
-- **Hidden fields:** none. Every caller gets the same fields.
+- **Hidden fields:** none. Every caller gets the same fields, anonymous ones included, so `additional_attributes` is public. No organization attribute is defined yet (`data/seed/core/additional_attributes.toml`), so it is always `{}` today; define only public attributes on `organizations.organization`. The `jurisdictions/` lists return locations with their `additional_attributes`, as the location API does (0007).
 - **Writes:** organizations change only through seeding (spec 0025) and Django admin, by a system admin (0040 #9). No API view or service branches on `is_staff` or `is_superuser` (A-10).
 - **Anonymous writes:** the viewset authenticates with session first, which sends no `WWW-Authenticate` header, so an anonymous write is `403 E00102`, not `401`.
+- **Matrix test:** `src/apps/organizations/tests/test_access.py` (0040 #10), not written yet. Every column reads every route and is refused every write with `405 E00106`; an anonymous write gets `403 E00102`. It also reads every route as the callers the opt-out exists for: anonymous, registration unfinished, awaiting approval, and terms not accepted. Every refusal asserts the error code. Until then, `test_organization_api.py` covers the reads anonymously and the write refusals by HTTP status only.
 
 ## Affected files
 
@@ -216,6 +222,7 @@ Writes are not offered at all.
 - `src/apps/organizations/views.py`
 - `src/apps/organizations/urls.py`
 - `src/apps/organizations/tests/test_organization.py`
+- `src/apps/organizations/tests/test_access.py`
 
 ## Open questions
 
