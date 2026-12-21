@@ -1,57 +1,53 @@
 # Adjournment Reason
 
+**Status:** v3 — 2026-12-21; the question's wording is settled. What changed in each version is in the [change log](#change-log) at the end.
+
 **Type:** Enhancement · **Owner PRD:** [`order-generation.md`](../order-generation.md) (§6, the order data)
 
-## What
-
-Add one question to the order data of a hearing's order: **"Was the hearing adjourned?"**
-(Yes / No).
+## 1. Requirements
 
 The question asks whether anything at all happened in the hearing, meaning some action
 was taken, or nothing happened and it was only adjourned. This is separate from whether
-the hearing was substantive. Its wording is open (see below).
+the hearing was substantive.
 
-If the answer is **Yes**:
+| ID | Requirement |
+|---|---|
+| `ADJ-01` | A hearing's order data asks "Was the hearing adjourned without any business being done?", with the answer Yes or No. An order outside a hearing does not ask it. |
+| `ADJ-02` | The question has no default answer. The order data filler always chooses Yes or No. |
+| `ADJ-03` | The answer is mandatory, in the same way as an order item's mandatory fields (order-generation `VAR-05`). |
+| `ADJ-04` | When the answer is Yes, the order data filler chooses the reasons for the adjournment from §2. More than one can be chosen. |
+| `ADJ-05` | When the answer is Yes, a details field is offered for anything the reasons do not say. It is optional, unless Other is chosen as a reason for the adjournment, in which case it is mandatory. |
+| `ADJ-06` | When the answer is Yes, the system pre-selects every reason whose auto-fill rule in §2 applies. The order data filler can remove any of them and add others. |
+| `ADJ-07` | For transparency, a reason the system pre-selected may be marked as added by the system, so the order data filler knows which reasons the system chose. |
+| `ADJ-08` | `[OWNER]` In version 1, the auto-fill rules (`ADJ-06`, §2) do not have to be built. |
 
-- A list of **adjournment reasons** is shown. More than one can be chosen.
-- A **details** text box is always shown, for anything the reasons do not say.
-- If **Other** is chosen, the details text box is mandatory.
+## 2. Adjournment reasons
 
-## Adjournment reasons
-
-| # | Reason | Description | Auto-fill |
+| # | Reason | Description | Auto-fill rule |
 |---|---|---|---|
-| 1 | Process update awaited | The court is waiting for a process to come back, of any of the five types: notice, summons, warrant, proclamation or attachment. For example: a summons, notice or witness summons not yet returned; a track consignment report not produced; a warrant or NBW not yet executed or returned; the police asking for more time to execute it; proclamation and attachment steps still under way. | Ticked if any process on the case is at *Sent*: dispatched, no outcome yet ([`process.md`](../process.md) §10.1). |
-| 2 | Complainant steps pending | The complainant side has not done something the court required of it. For example: steps not taken on a process; process fee or batta not paid; the by-hand warrant petition, a delay petition, the withdrawal petition or the witness schedule not filed; an amendment not carried out; an objection to an application not filed. | Ticked if a complainant-side pending task that should have been done before this hearing is still open. Not every pending task counts, only those that matter for the hearing; which ones is decided when it is built. |
+| 1 | Process update awaited | The court is waiting for a process to come back, of any of the five types: notice, summons, warrant, proclamation or attachment. For example: a summons, notice or witness summons not yet returned; a track consignment report not produced; a warrant or NBW not yet executed or returned; the police asking for more time to execute it; proclamation and attachment steps still under way. | Pre-selected if any process on the case is at *Sent*: dispatched, no outcome yet ([`process.md`](../process.md) §10.1). |
+| 2 | Complainant steps pending | The complainant side has not done something the court required of it. For example: steps not taken on a process; process fee or batta not paid; the by-hand warrant petition, a delay petition, the withdrawal petition or the witness schedule not filed; an amendment not carried out; an objection to an application not filed. | Pre-selected if a complainant-side pending task that should have been done before this hearing is still open. Not every pending task counts, only those that matter for the hearing; which ones is decided when it is built. |
 | 3 | Accused steps pending | The accused side has not done something the court required of it. For example: bail not taken; vakalath or witness schedule not filed; an objection to an application not filed. | As row 2, for accused-side pending tasks. |
 | 4 | External party steps pending | The court is waiting on someone outside the case. For example: the SHO's reply to a show cause notice or OM; LP sanction from the CJM; a report from the mediation centre. | Currently, no logic. Chosen by hand. |
-| 5 | Complainant absent | A complainant, or their advocate, did not attend. | Ticked if attendance marks any complainant or complainant-side advocate line absent (`ATT-02`). |
-| 6 | Accused absent | An accused, or their advocate, did not attend, including when required for plea, s.351 examination, judgment or sentence. | Ticked if attendance marks any accused or accused-side advocate line absent (`ATT-02`). |
+| 5 | Complainant absent | A complainant, or their advocate, did not attend. | Pre-selected if attendance marks any complainant or complainant-side advocate line absent (`ATT-02`). |
+| 6 | Accused absent | An accused, or their advocate, did not attend, including when required for plea, s.351 examination, judgment or sentence. | Pre-selected if attendance marks any accused or accused-side advocate line absent (`ATT-02`). |
 | 7 | Complainant sought time | The complainant side asked for more time. For example: for evidence, cross-examination or the witness schedule. | Currently, no logic. Chosen by hand. |
 | 8 | Accused sought time | The accused side asked for more time. For example: for cross-examination, an objection, defence evidence or the witness schedule. | Currently, no logic. Chosen by hand. |
 | 9 | Witness absent | A witness who was due to attend did not. | Currently, no logic. Chosen by hand. Attendance does not list witnesses (`ATT-01`). |
 | 10 | Court steps pending | The court has not done something it was due to do. For example: an order or judgment not ready; an order it was due to pass, such as a warrant recall, not yet passed. | As row 2, for court-side pending tasks. |
 | 11 | Court not functioning | The court did not function that day. For example: no sitting; a holiday declared; advocates on boycott; a technical failure. | Currently, no logic. Chosen by hand. |
-| 12 | Other | Anything the reasons above do not cover. | None. The details text box becomes mandatory. |
+| 12 | Other | Anything the reasons above do not cover. | None. Details become mandatory (`ADJ-05`). |
 
-**The court chooses the reason, not the system.** Where the same event could fall under
-two reasons (a witness schedule not filed could be *steps pending* or *sought time*), the
-court picks. Auto-fill only pre-ticks reasons; how a pre-ticked reason is confirmed is left
-to the design.
-
-## Open question
-
-1. **The wording of the question.** "Was the hearing adjourned?" is the working wording.
-   What it has to convey is whether any action was taken in the hearing, or nothing
-   happened and it was only adjourned. It must not read as asking whether the hearing was
-   substantive. What is the right wording for that?
-
-## Parked
+## 3. Parked
 
 - **High Court stay.** Not a reason yet: it is not clear what should happen when a stay
   is produced.
 - **A process held up on the court side** (*Pending signature*, *Signed*, *Errored*). Not
   counted under row 1. Not expected to happen; if it does, it becomes its own reason.
+
+## 4. Open questions
+
+None.
 
 ## Related
 
@@ -122,3 +118,9 @@ Two rules ran through the decisions:
 | G | Advocates on boycott | → 11 | As above. |
 | G | Technical failure (order not e-signed or uploaded) | → 11 | As above. |
 | H | No reason recorded | Dropped | Not needed. |
+
+## Change log
+
+- v3 — 2026-12-21; the question now reads "Was the hearing adjourned without any business being done?" (`ADJ-01`); `Q-1` answered and removed.
+- v2 — 2026-12-21; written as requirements (`ADJ-01` to `ADJ-08`, §1). New: the answer is mandatory like an order item's mandatory fields (`ADJ-03`); pre-selected reasons may be marked as added by the system (`ADJ-07`); auto-fill does not have to be built in version 1 (`ADJ-08`). The open question is now `Q-1` (§4).
+- v1 — 2026-12-21; first version.
