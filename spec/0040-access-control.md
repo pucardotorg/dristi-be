@@ -128,6 +128,7 @@ module's access table (#5.2). The allowed kinds of opt-out are:
 
 Change:
 - **G-1:** `/api/schema/` and `/api/docs/` require sign-in in production (`SERVE_PERMISSIONS`). They stay open locally.
+- **G-2:** the published **cause list** (`GET /courts/{id}/cause-list/`, issue #438) is a court-board read open to **any registered user** — it opts out of `IsCourtEmployee`, returning only the public columns (item no., parties, court, advocates, hearing type, status). The staff board (`/hearings/?court=`) stays employee-only. Any date is readable; no per-case filter.
 
 ### 3. Profiles and how they reach a case
 

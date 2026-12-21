@@ -102,7 +102,9 @@ scheduled, and the case module decides.
 * Processes (summons, warrant, notice) and their delivery.
 * Time slots within a day; a hearing is listed on a date (#12, question 1).
 * Hearing more than one case in one listing (#12, question 3).
-* A cause-list PDF, public cause-list publishing and VC provider integration.
+* A cause-list **PDF** and VC provider integration. (The public cause-list JSON
+  read, `GET /courts/{id}/cause-list/` for any registered user, is now in scope
+  — issue #438; only the PDF stays out.)
 * Real-time push to browsers.
 
 ---
@@ -1413,7 +1415,8 @@ cd src && python manage.py check
 * Evidence, plea and examination recording screens, depositions and witness numbering.
 * Processes and their delivery, beyond pointing at a hearing id.
 * The A-Diary.
-* Cause-list PDF generation and public cause-list publishing.
+* Cause-list PDF generation. (Public cause-list reading as JSON is now provided
+  by `GET /courts/{id}/cause-list/`, issue #438; only the PDF stays out.)
 * VC session links and provider integration.
 * Time slots within a day.
 * Multi-case hearings.
