@@ -35,6 +35,22 @@ def error_codes(response):
     return codes
 
 
+def set_paper_signing_confirmation(on, *, is_active=True):
+    """Set the ``ui_efiling.paper_signing_confirmation_on`` switch (SIG-05)."""
+    from apps.cases import conf
+    from apps.core.models import PublicConfiguration
+
+    PublicConfiguration.objects.update_or_create(
+        config_set=conf.EFILING_UI_CONFIG_SET,
+        config_key=conf.PAPER_SIGNING_CONFIRMATION_KEY,
+        defaults={
+            "config_value": "true" if on else "false",
+            "value_type": PublicConfiguration.ValueType.BOOLEAN,
+            "is_active": is_active,
+        },
+    )
+
+
 # The model behind each route nested under its case (spec 0021 §13).
 _ITEM_MODELS = {
     "case-participant-detail": CaseParticipant,

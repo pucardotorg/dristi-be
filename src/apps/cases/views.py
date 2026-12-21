@@ -1313,7 +1313,11 @@ class ReturnToDraftView(APIView):
         },
     )
     def post(self, request, case_id):
-        """Clear every signature and return the case to draft; it is signed again later."""
+        """Clear every signature and return the case to draft; it is signed again later.
+
+        A case filed before (re-signing after a correction) returns to
+        ``PENDING_CORRECTION`` instead, with the same correction scope.
+        """
         serializer = ReturnToDraftSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         case = filing.return_to_draft(case_id, request.user, serializer.validated_data["reason"])
@@ -1373,9 +1377,14 @@ class PhysicalUploadView(APIView):
         },
     )
     def post(self, request, case_id):
-        """Store the signed copy and send every signatory a confirmation code by SMS.
+        """Store the signed copy; with confirmation off, it signs the complaint.
 
-        Uploading again replaces the copy and every confirmation starts over.
+        With ``ui_efiling.paper_signing_confirmation_on`` off (the default),
+        every signatory counts as confirmed, the package is ``COMPLETE`` and
+        the case moves to ``PENDING_PAYMENT``; no SMS is sent, and a second
+        upload is refused (``E07004``: the case is no longer pending signature).
+        With it on, every signatory is sent a confirmation code by SMS, and
+        uploading again replaces the copy and every confirmation starts over.
         """
         serializer = PhysicalUploadRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)

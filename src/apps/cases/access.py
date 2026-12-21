@@ -104,6 +104,9 @@ def ensure_editable(case):
     """
     if case.status not in EDITABLE_STATUSES:
         raise BusinessError(errors.CASE_NOT_EDITABLE)
+    # A filed case is never a draft again; it is changed only in correction.
+    if case.status == CaseStatus.DRAFT_IN_PROGRESS and case.filed_at is not None:
+        raise BusinessError(errors.CASE_NOT_EDITABLE)
 
 
 def require_case_editor(case_id, user, *, editable=True):

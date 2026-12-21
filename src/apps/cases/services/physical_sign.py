@@ -17,6 +17,11 @@ party then signs the same way (``SIG-04``). The flow:
 
 Uploading again replaces the copy and resets every confirmation, so each
 signatory confirms the copy they actually signed.
+
+Steps 2 and 3 apply only while ``conf.paper_signing_confirmation_on()``. With
+the switch off (the default), the upload itself signs the complaint: every
+signatory counts as confirmed, no code is sent, and the case moves to payment
+in the upload's transaction (``_complete``, as the last confirmation does).
 """
 
 import logging
@@ -38,7 +43,7 @@ from apps.users.services.otp import (
     verify_and_consume_otp,
 )
 
-from .. import errors
+from .. import conf, errors
 from ..access import require_case_editor
 from ..models import (
     CaseContact,
@@ -153,6 +158,9 @@ def upload_signed_copy(case_id, user, upload, reason, reason_note=""):
     resets every confirmation. Once the upload commits, the previous scan is
     deleted, every code sent for it is revoked and new codes are sent; a
     failure there is logged and never undoes the committed upload.
+
+    With paper-signing confirmation off, no code is sent: every signatory is
+    confirmed and the case moves to payment in the same transaction.
     """
     case = require_case_editor(case_id, user, editable=False)
     stored = store_document(
@@ -166,6 +174,8 @@ def upload_signed_copy(case_id, user, upload, reason, reason_note=""):
             case = lock_case(case)
             _physical_case(case)
             package = _open_package(case)
+            # Read under the case lock, so the whole upload acts on one value.
+            confirmation_on = conf.paper_signing_confirmation_on()
             previous = (
                 str(package.current_file_id)
                 if package.physical_uploaded_at and package.current_file_id
@@ -176,21 +186,30 @@ def upload_signed_copy(case_id, user, upload, reason, reason_note=""):
             package.physical_reason_note = reason_note or ""
             package.physical_uploaded_by = user
             package.physical_uploaded_at = timezone.now()
-            package.physical_confirmed = []
+            signers = list(package.signatories)
+            package.physical_confirmed = [] if confirmation_on else [row["key"] for row in signers]
             package.updated_by = user
             package.save()
             CaseParticipant.objects.filter(case=case, has_signed=True).update(
                 has_signed=False, updated_at=timezone.now()
             )
             touch(case, user)
-            signers = list(package.signatories)
             # Robust: a failure after the commit is logged, never raised into
             # the ``except`` below, which would delete the committed scan.
             if previous:
                 transaction.on_commit(lambda: delete_documents([previous]), robust=True)
-            transaction.on_commit(
-                lambda: _send_codes(case, signers, str(stored), previous), robust=True
-            )
+            if confirmation_on:
+                transaction.on_commit(
+                    lambda: _send_codes(case, signers, str(stored), previous), robust=True
+                )
+            else:
+                # Codes sent for an earlier copy, while confirmation was on,
+                # must not confirm anything now.
+                if previous:
+                    transaction.on_commit(
+                        lambda: _revoke_codes(case, signers, previous), robust=True
+                    )
+                _complete(case, package, user)
     except Exception:
         delete_documents([stored])
         raise
@@ -286,17 +305,29 @@ def confirm(case_id, case_participant_id, otp):
         ]
         required = {row["key"] for row in package.signatories}
         if required <= set(package.physical_confirmed):
-            CaseParticipant.objects.filter(pk__in=required).update(
-                has_signed=True,
-                signature_document_id=package.current_file_id,
-                updated_at=timezone.now(),
-            )
-            package.status = SigningPackageStatus.COMPLETE
-        package.save(update_fields=["physical_confirmed", "status", "updated_at"])
-        if package.status == SigningPackageStatus.COMPLETE:
-            enter_payment(case, None)
-        clear_preview_cache(case.pk)
+            _complete(case, package)
+        else:
+            package.save(update_fields=["physical_confirmed", "updated_at"])
+            clear_preview_cache(case.pk)
     return case, package
+
+
+def _complete(case, package, user=None):
+    """Every signatory has confirmed: mark them signed and move the case to payment.
+
+    The locked ``case`` and its ``package``, inside the caller's transaction:
+    the last ``confirm`` (no signed-in user), or the upload itself with
+    confirmation off (``user`` is the uploader, recorded on the status change).
+    """
+    CaseParticipant.objects.filter(pk__in=[row["key"] for row in package.signatories]).update(
+        has_signed=True,
+        signature_document_id=package.current_file_id,
+        updated_at=timezone.now(),
+    )
+    package.status = SigningPackageStatus.COMPLETE
+    package.save(update_fields=["physical_confirmed", "status", "updated_at"])
+    enter_payment(case, user)
+    clear_preview_cache(case.pk)
 
 
 def _signatory(case_id, case_participant_id, field="token"):
@@ -342,6 +373,8 @@ def _send_codes(case, signers, file_id, previous_file_id=None):
     never stops the rest or undoes the upload; the signatory can ask again
     with ``send-otp``. Signatories sharing a number get one code (``confirm``).
     """
+    if previous_file_id:
+        _revoke_codes(case, signers, previous_file_id)
     by_number = {}
     for row in signers:
         mobile = _mobile_of(row["key"])
@@ -354,8 +387,6 @@ def _send_codes(case, signers, file_id, previous_file_id=None):
             continue
         by_number.setdefault(mobile, []).append(row)
     for mobile, rows in by_number.items():
-        if previous_file_id:
-            revoke_otp(mobile, Purpose.CASE_SIGN_CONFIRM, scope=_code_scope(case, previous_file_id))
         try:
             _send_code(case, rows[0], mobile, scope=_code_scope(case, file_id))
         except ResendTooSoonError:
@@ -370,6 +401,12 @@ def _send_codes(case, signers, file_id, previous_file_id=None):
                 case.pk,
                 ",".join(row["key"] for row in rows),
             )
+
+
+def _revoke_codes(case, signers, file_id):
+    """Revoke every code sent for the copy ``file_id``."""
+    for mobile in {_mobile_of(row["key"]) for row in signers} - {None, ""}:
+        revoke_otp(mobile, Purpose.CASE_SIGN_CONFIRM, scope=_code_scope(case, file_id))
 
 
 def _send_code(case, row, mobile=None, *, scope):

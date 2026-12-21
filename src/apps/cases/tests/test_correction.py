@@ -653,3 +653,10 @@ class TestOtherStates:
         response = change_cheque(client, filing, amount=60000.0)
 
         assert (response.status_code, error_codes(response)) == (409, {None: ["E07001"]})
+
+    def test_a_filed_case_is_never_edited_as_a_draft(self, client, filing):
+        Case.objects.filter(pk=filing["case"]).update(filed_at=timezone.now())
+
+        response = change_cheque(client, filing, amount=60000.0)
+
+        assert (response.status_code, error_codes(response)) == (409, {None: ["E07001"]})

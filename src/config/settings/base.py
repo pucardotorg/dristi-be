@@ -97,6 +97,10 @@ ROOT_URLCONF = "config.urls"
 # after changing this value.
 FF_ALPHA_RELEASE = env.bool("FF_ALPHA_RELEASE", default=False)
 
+# Serve the OpenAPI schema (/api/schema/) and Swagger UI (/api/docs/). When
+# disabled, both routes return 404. Restart web processes after changing it.
+API_DOCS_ENABLED = env.bool("API_DOCS_ENABLED", default=False)
+
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",

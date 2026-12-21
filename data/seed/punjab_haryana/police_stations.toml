@@ -1,6 +1,7 @@
 # Police stations in Chandigarh and Panchkula (spec 0007 section 9).
 #
-# Demo data for the Punjab & Haryana deployment, not the real list. No
+# Chandigarh is demo data. Panchkula is the final list of stations used at
+# filing; only its codes are placeholders. No
 # official station codes were available, so these use the 99 prefix, which no
 # real code scheme produces (8 digits, as every police station's must be): the
 # real Punjab & Haryana codes can be loaded later without clashing. Never change
@@ -56,6 +57,34 @@ additional_attributes = { police_district = "PANCHKULA" }
 [[rows]]
 code = "99000006"
 name = "CHANDIMANDIR"
+location_type = "police_station"
+parent = "IN_HARYANA_PANCHKULA"
+additional_attributes = { police_district = "PANCHKULA" }
+
+[[rows]]
+code = "99000007"
+name = "SECTOR 7 PANCHKULA"
+location_type = "police_station"
+parent = "IN_HARYANA_PANCHKULA"
+additional_attributes = { police_district = "PANCHKULA" }
+
+[[rows]]
+code = "99000008"
+name = "SECTOR 20 PANCHKULA"
+location_type = "police_station"
+parent = "IN_HARYANA_PANCHKULA"
+additional_attributes = { police_district = "PANCHKULA" }
+
+[[rows]]
+code = "99000009"
+name = "MANSA DEVI COMPLEX"
+location_type = "police_station"
+parent = "IN_HARYANA_PANCHKULA"
+additional_attributes = { police_district = "PANCHKULA" }
+
+[[rows]]
+code = "99000010"
+name = "RAIPUR RANI"
 location_type = "police_station"
 parent = "IN_HARYANA_PANCHKULA"
 additional_attributes = { police_district = "PANCHKULA" }

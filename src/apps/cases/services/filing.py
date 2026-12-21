@@ -14,6 +14,7 @@ and ``submit-for-scrutiny`` remain for a client to ask again, and refuse a
 case whose signatures or payment are not complete. Nothing due skips payment.
 
     PENDING_CORRECTION --return-to-signing--> PENDING_SIGN      (complete; signatures cleared)
+    PENDING_SIGN       --return-to-draft----> PENDING_CORRECTION (filed before; scope kept)
 
 Scrutiny calls ``return_to_signing`` when the filer submits a correction, so
 the corrected case is signed again from scratch.
@@ -979,6 +980,10 @@ def record_signature(case_id, case_participant_id, user, signature_document_id):
 def return_to_draft(case_id, user, reason):
     """Send a case pending signature back to draft, so the filer can edit it.
 
+    A case already filed is re-signing after a correction: it goes back to
+    ``PENDING_CORRECTION`` instead, keeping its correction scope, so only what
+    the court opened can change (spec 0011 §10.2, ``edit_during_resigning``).
+
     Any edit invalidates every signature (efiling ``LIFE-13``, §18), so every
     signature is cleared and the open signing package is superseded; the next
     ``submit-for-signing`` starts a new round with a newly rendered complaint.
@@ -1004,7 +1009,10 @@ def return_to_draft(case_id, user, reason):
         ).exists():
             raise BusinessError(errors.SIGNING_IN_PROGRESS)
         _clear_signatures(case, user)
-        case.status = CaseStatus.DRAFT_IN_PROGRESS
+        if case.filed_at is None:
+            case.status = CaseStatus.DRAFT_IN_PROGRESS
+        else:
+            case.status = CaseStatus.PENDING_CORRECTION
         case.signing_option = None
         case.updated_by = user
         case._change_reason = reason[:100]
