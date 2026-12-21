@@ -121,24 +121,33 @@ on access rules.
 - PDF: `?format=pdf` → render via `apps.pdf` (spec 0016) the same rows. Follow an
   existing PDF-generating endpoint for the service pattern.
 
-### Permissions
-Authenticated users. This is the *published* board (`CLS-*`), so no per-case
-visibility filter — but strictly the public column set.
+### Permissions / audience (resolved)
+**Any registered user** (litigants included). A cause list is a published court
+document, so there is no per-case visibility filter — but strictly the public
+column set. Because this opens what spec 0023 currently lists as **out of
+scope** (§105, §1416: public cause-list publishing + the PDF), the cause-list
+PR (#543) also **amends spec 0023** (cause-list JSON is now in scope; PDF stays
+future) and **adds a row to the spec 0040 access table** so the access decision
+lives in the specs, not only here.
 
-### Decision — full public board (resolved)
-The advocate cause list is the **full public board** for the date/court, not
-filtered to the advocate's own matters. A cause list is by definition the
-court's published board (spec 0023 lists public cause-list publishing + the PDF
-as future scope, §105 — this is that work). The advocate's *own* matters are
-already served by API 1 (`GET /hearings/mine/`), so a "mine-only" cause list
-would duplicate it. No per-advocate filter is built.
+### Dates (resolved)
+**Any date** the court has hearings for is readable (past included); `date`
+defaults to the business date. It is treated as a full historical/forward
+board, not limited to today.
+
+### Decision — full public board (resolved, JSON shipped in PR #543)
+The cause list is the **full public board** for the date/court, not filtered to
+the advocate's own matters (those are served by API 1, so a "mine-only" list
+would duplicate it). No per-advocate filter is built. PDF (`?format=pdf`) is the
+separate follow-up API 2b (needs a `apps.pdf` template; spec 0023 keeps the PDF
+as future scope).
 
 ### Tests
-Non-staff can read; payload has no staff-only keys; ordering matches the staff
-board; `?format=pdf` returns a PDF; unknown court → 404.
+Any registered user can read; payload has no staff-only keys; ordering matches
+the staff board; `date` filter; unknown court → 404.
 
 ### Effort
-**Medium** (PDF rendering is the bulk).
+JSON **small** and shipped (#543). PDF **medium** (API 2b — template authoring).
 
 ---
 
@@ -182,20 +191,26 @@ Independent. **Small.**
 
 **Powers:** "Join a hearing".
 
-### Current state
-**No video/join-link field exists** on `Hearing` (`hearings/models.py:215`) or
-anywhere in the codebase. This needs a data source, not just an endpoint.
+### Current state (shipped read side in PR #548)
+PR #548 adds the nullable `Hearing.video_link` (migration 0003) and the
+read endpoint. **No code sets the field yet** — only tests do — so against real
+data `join-link` returns `409 E10026` for every hearing until a **staff write
+path** exists. That write path is tracked as a **separate follow-up**
+([#555](https://github.com/pucardotorg/dristi-be/issues/555)); until it lands,
+API 4 is effectively **blocked** in production even though the read side is
+merged.
 
 ### Design — stored link on the hearing (resolved)
-1. **Model/source:** a nullable `video_link` on `Hearing`, populated by court
-   staff when the hearing is listed/confirmed or started. This deliberately
-   serves *whatever link was stored*, so it works for both a per-hearing link
-   and a per-court standing room (the room link is copied onto the hearing) —
-   and so the endpoint **does not depend on the VC-provider choice**. The
-   provider integration itself (who issues links, per hearing vs per court)
-   stays a spec-0023 open question (§1401) and out of 0023's scope (§105,
-   §1417); this endpoint only reads. The hearing's `mode`
-   (`IN_PERSON`/`VIDEO`/`HYBRID`) already exists.
+1. **Model/source:** a nullable `video_link` on `Hearing`, to be populated by
+   court staff when a video hearing is listed/confirmed or started (the **write
+   path**, #555 — not in #548). The endpoint serves *whatever link was stored*,
+   so it works for both a per-hearing link and a per-court standing room, and
+   **does not depend on the VC-provider choice**. The provider integration
+   (who issues links, per hearing vs per court) stays a spec-0023 open question
+   (§1401) and out of 0023's scope (§105, §1417); this endpoint only reads.
+   - **`IN_PERSON` hearings** have no `video_link`, so they return the same
+     `409 E10026` as a video hearing with no link set — there is nothing to
+     join. (The FE keys "Join a hearing" off `mode`/`live`, not this endpoint.)
 2. **Endpoint:** `@action(detail=True, url_path="join-link")` on
    `HearingViewSet` (single-hearing routes are already **not** gated —
    `retrieve` uses `permissions.visible_hearing`). Reuse
@@ -208,18 +223,19 @@ anywhere in the codebase. This needs a data source, not just an endpoint.
    call. Past/future-dated or concluded hearings return `404` for the link.
 
 ### Errors
-New code in domain `10` when a video hearing on-date has no link stored yet
-(e.g. `E10xxx` "no video link for this hearing") — allocate the next free
-sequence in `apps.hearings.errors` at build time.
+`E10026` "This hearing has no video link" (409) when an on-date hearing has no
+`video_link` stored (shipped in #548). An `IN_PERSON` hearing hits the same
+code.
 
 ### Tests
 Party on case gets link; non-party → 404; video hearing without a stored link →
 defined error; `live` true only for `IN_PROGRESS`; off-date hearing → 404.
 
 ### Dependencies / effort
-**Small** (one nullable field + one action). The VC-provider integration that
-*populates* the field is a separate spec-0023 track and not a blocker for this
-read endpoint.
+Read side **small** and merged (#548). The **staff write path** that populates
+`video_link` (#555) is required before API 4 returns a link for any real
+hearing — treat API 4 as blocked on #555 in production. The VC-provider
+integration that *issues* links is a further spec-0023 track.
 
 ---
 
@@ -266,9 +282,16 @@ So the **core store and the read/counts/archive surfaces of API 5 are done**
 - **5.0 — Merge the store (PR #468).** Land spec 0041 steps 0–3,5,6. Blocked on
   spec PR #427 and the D9/D11 spec edit (per the PR description). *Prereq for
   all of 5.x.*
-- **5.1 — `office` filter on `GET /tasks/`.** Add `office=<bool/advocate>` so an
-  advocate sees tasks on their office members' cases. **Depends on API 6**
-  (real office grants feeding `case_ids_visible_to`). *Small.*
+- **5.1 — `office` filter on `GET /tasks/`.** The rule must respect `OFC-03`
+  and `OFC-09` — it is **not** "the members' cases":
+  - **for the advocate (senior):** tasks on the **advocate's own cases**
+    (their vakalatnama cases plus the drafts they are on) whose task `users`
+    include an office member. It never shows tasks on a member's own case that
+    the advocate has no access to.
+  - **for a member:** tasks on the cases shared **with them**.
+  Add a test: *a member's own case does not appear in the senior's office
+  view*. **Depends on API 6** (real office grants + the "own cases" set, 6.2).
+  *Small.*
 - **5.2 — Confirm the completion model.** #468 completes tasks inside the owning
   module, not via `/tasks/{id}/complete/`. Decide with the owner whether the
   advocate-home buttons (Sign/Pay/File/Respond/Mark done) are satisfied by
@@ -309,9 +332,21 @@ office view** and it waits on API 6.
 **PLACEHOLDER** (just `member` + `advocate` FKs, `is_active`): "The member works
 for the advocate on every case the advocate holds". The real model from
 `office-management-handover.md` (`OFC-*`) is **per-case** access with an
-All-cases vs Specific-cases choice — the placeholder cannot express this. Its
-only reader is `applications/ports.py` (`office_advocate_user_ids`,
-`case_access`).
+All-cases vs Specific-cases choice — the placeholder cannot express this. It
+has **several readers** (not just one), each of which must be rewritten in 6.2:
+
+| Reader | Surface it drives |
+|---|---|
+| `applications/ports.py` (`office_advocate_user_ids`, `case_access`) | application access |
+| `applications/access.py` `circle_q` (line ~112) | application drafting circles |
+| `cases/selectors.py` `case_ids_visible_to` | hearings, orders (and `GET /hearings/mine/`) |
+| `cases/access.py` `involved_case_ids` | **"Your cases"** (`GET /cases/`) — `OFC-07` needs office cases here |
+| `payments/access.py` `involved_case_ids` | payments |
+
+Note there is **no** `cases.selectors.involved_case_ids`: `involved_case_ids`
+lives in `cases/access.py` and (separately) `payments/access.py`, and
+`case_ids_visible_to` is a third, distinct function. Updating only
+`case_ids_visible_to` would leave office cases out of "Your cases" and payments.
 
 ### Design (per `office-management-handover.md`, requirement ids `OFC-*`)
 1. **Real model(s)** replacing the placeholder:
@@ -320,18 +355,28 @@ only reader is `applications/ports.py` (`office_advocate_user_ids`,
    - access grant: `All cases` (every current + future case, `OFC-24`) or
      `Specific cases` (a fixed set, `OFC-25`); drafts included (`OFC-25a`).
    - Access is **immediate** (`OFC-07`) — no acceptance step in this version.
-2. **Migrate** the placeholder → real model, and **update
-   `ports.case_access`/`office_advocate_user_ids`** (its only readers) so the
-   wider system keeps working. This is the risk area: the placeholder's
-   "all the advocate's cases" semantics change to per-grant.
-3. **`GET /offices/me/members/`**: for the calling advocate, list members with
+2. **Migrate** the placeholder → real model, and **rewrite every reader in the
+   table above** so the wider system keeps working. The placeholder means "every
+   case the advocate holds", so its existing rows map to an **`ALL`** grant in
+   the migration. This is the risk area: the semantics change to per-grant.
+3. **Keep a separate "own cases" set.** Once office grants are folded into
+   `case_ids_visible_to`, that set includes cases the advocate holds **through
+   someone else's office**. Two things must **not** read the visible set but a
+   narrower *own cases* set (the advocate's active representations plus the
+   drafts they are on):
+   - the **`ALL` grant's `case_count`** (specs §API 6 — the advocate's own
+     total, not everything they can see);
+   - the **`OFC-04` share check** in 6.4 (`E13xxx`): an advocate may share only
+     their own cases, never one they hold via another office. State this
+     explicitly in 6.2 (provide the "own cases" selector) and 6.4 (use it).
+4. **`GET /offices/me/members/`**: for the calling advocate, list members with
    role and the count/set of cases each can see (`OFC-12`). Likely an
    `OfficeViewSet` in `apps.applications` (or a new `offices` module).
-4. (Out of this ticket's read scope but part of the feature: add/remove members,
+5. (Out of this ticket's read scope but part of the feature: add/remove members,
    `OFC-01`.) Issue #438 names the read; add/remove is its own task.
-5. Feeds API 1 and API 5: once grants are real, `case_ids_visible_to` /
-   `involved_case_ids` must include office-granted cases so "my hearings" and
-   `tasks?office=` include them.
+6. Feeds API 1 and API 5: once grants are real, the readers above must include
+   office-granted cases so "my hearings", "Your cases", payments and
+   `tasks?office=` all include them.
 
 ### Permissions
 Only an advocate reads their own office (`OFC-01`). A member sees only the cases
@@ -349,11 +394,16 @@ existing access-control tests green.
   member, role from the member's account) + access grant (`All cases` `OFC-24`
   vs `Specific cases` `OFC-25`, drafts included `OFC-25a`, immediate `OFC-07`).
   Data migration from the placeholder. *Large.*
-- **6.2 — Rewrite the readers.** Update `applications/ports.py`
-  (`office_advocate_user_ids`, `case_access`) and `cases.selectors`
-  (`case_ids_visible_to` / `involved_case_ids`) to the per-grant semantics, so
-  existing access-control tests stay green and office cases flow into API 1 and
-  task 5.1. *Medium–Large; must ship with or right after 6.1.*
+- **6.2 — Rewrite every reader + add an "own cases" selector.** Update all five
+  readers (`applications/ports.py`, `applications/access.py` `circle_q`,
+  `cases/selectors.py` `case_ids_visible_to`, `cases/access.py`
+  `involved_case_ids`, `payments/access.py` `involved_case_ids`) to the
+  per-grant semantics, so existing access-control tests stay green and office
+  cases flow into "my hearings", "Your cases", payments and task 5.1. Also add a
+  distinct **own-cases** selector (active representations + own drafts) for the
+  `ALL` `case_count` and the `OFC-04` share check, so a case held only via
+  another office is never counted or re-shared. *Medium–Large; must ship with or
+  right after 6.1.*
 - **6.3 — `GET /offices/me/members/`.** For the calling advocate, list members
   with role and the cases each can see (`OFC-12`). New `OfficeViewSet`. *Small
   once 6.1/6.2 land.*

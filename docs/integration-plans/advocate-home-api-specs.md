@@ -31,7 +31,7 @@ day board and week strip.
 |---|---|---|---|
 | `date_from` | date | today | inclusive |
 | `date_to` | date | `date_from` | inclusive |
-| `status` | csv | announced set | subset of `scheduled,in_progress,passed_over,concluded` |
+| `status` | csv | announced set | subset of `SCHEDULED,IN_PROGRESS,PASSED_OVER,COMPLETED` (uppercase `HearingStatus` values; there is no `concluded`) |
 | `page`, `page_size` | int | — | `page_size` ≤ 100 |
 
 Provisional/released hearings are never returned (`PUB-07`).
@@ -87,7 +87,8 @@ The published board for a date, public column set only.
 **Path:** `court_id` (UUID) · **Query:** `date` (date, default court business date),
 `format=pdf` (optional).
 
-**200 (JSON)** — ordered by status then serial number:
+**200 (JSON)** — wrapped `{data, meta}`, ordered by status then serial number
+(as `CauseListRowSerializer` returns it):
 
 ```json
 [
@@ -96,14 +97,16 @@ The published board for a date, public column set only.
     "case_number": "…",
     "parties": "A vs B",
     "court": "uuid",
-    "advocates": [ { "name": "…", "side": "COMPLAINANT" } ],
-    "hearing_type": "EVIDENCE",
-    "status": "scheduled"
+    "advocates": [ { "id": "uuid", "name": "…", "side": "COMPLAINANT" } ],
+    "hearing_type": { "code": "EVIDENCE", "label": "Evidence" },
+    "status": "SCHEDULED"
   }
 ]
 ```
 
-No `allowed_actions`, attendance, reason codes or other staff-only fields.
+Audience: **any registered user** (published court board). `date` defaults to
+the business date; any date is readable. No `allowed_actions`, attendance,
+reason codes or other staff-only fields.
 
 **200 (`?format=pdf`)** — `application/pdf` (rendered via `apps.pdf`, spec 0016).
 
@@ -131,7 +134,8 @@ Which days the court sits, for the date picker — **no capacity/load internals*
 > is met there, not here. Implemented in PR #530.
 
 ### `GET /api/v1/courts/{court_id}/business-date/` *(already exists, already open to parties)*
-No change. **200:** `{ "business_date": "2026-12-18", "sits_today": true, "report_time": "10:30" }`.
+No change. **200** (`BusinessDateSerializer`):
+`{ "business_date": "2026-12-18", "timezone": "Asia/Kolkata", "sitting": true, "sitting_time": "10:30" }`.
 
 **Errors:** `404 E00105` unknown court.
 
@@ -139,31 +143,32 @@ No change. **200:** `{ "business_date": "2026-12-18", "sits_today": true, "repor
 
 ## API 4 — Virtual hearing link
 
-> **Resolved:** the endpoint serves a nullable `Hearing.video_link` set by court
-> staff at listing/start — it reads whatever link was stored, so it is
-> independent of the VC-provider choice (that integration stays a spec-0023
-> open item, §1401/§1417, and populates the field on a separate track).
+> **Resolved:** the endpoint (read side, PR #548) serves a nullable
+> `Hearing.video_link`. The **staff write path** that sets it is a separate
+> follow-up ([#555](https://github.com/pucardotorg/dristi-be/issues/555)); until
+> it lands, join-link returns `409 E10026` for every real hearing. The endpoint
+> reads whatever link was stored, so it is independent of the VC-provider choice
+> (that integration stays a spec-0023 open item, §1401/§1417).
 
 ### `GET /api/v1/hearings/{hearing_id}/join-link/`
 The video link for a party/advocate on the case, or court staff. Returned only
 for a hearing on the court's business date in status `SCHEDULED` or
-`IN_PROGRESS`; `live` is true only when `IN_PROGRESS`. Off-date/concluded → 404.
+`IN_PROGRESS`; `live` is true only when `IN_PROGRESS`. Off-date or ended → 404.
+An `IN_PERSON` hearing has no link, so it returns `409 E10026` like any hearing
+without one.
 
 **200:**
 
 ```json
-{ "hearing_id": "uuid", "status": "in_progress", "video_link": "https://…", "live": true }
+{ "hearing_id": "uuid", "status": "IN_PROGRESS", "video_link": "https://…", "live": true }
 ```
 
 **Errors:**
 
 | status | code | when |
 |---|---|---|
-| 404 | `E00105` | caller cannot see the hearing (same idiom as `retrieve`) |
-| 409 | `E10xxx` *(new)* | hearing has no video link yet |
-
-Optionally restrict to `status=in_progress` (the "live now" UI) — decide with
-the join behaviour.
+| 404 | `E00105` | caller cannot see the hearing, or it is off-date / ended |
+| 409 | `E10026` | hearing has no video link (not set yet, or `IN_PERSON`) |
 
 ---
 
