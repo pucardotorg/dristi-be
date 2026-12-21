@@ -6,9 +6,10 @@
 
 ## 1. Requirements
 
-The question asks whether anything at all happened in the hearing, meaning some action
-was taken, or nothing happened and it was only adjourned. This is separate from whether
-the hearing was substantive.
+The question asks whether any business was conducted in the hearing, or nothing happened
+and it was only adjourned. This may or may not match whether the hearing was substantive:
+how a substantive hearing is defined is not fully clear, and this question is meant to be
+clearer and more direct.
 
 | ID | Requirement |
 |---|---|
@@ -121,6 +122,6 @@ Two rules ran through the decisions:
 
 ## Change log
 
-- v3 — 2026-12-21; the question now reads "Was the hearing adjourned without any business being done?" (`ADJ-01`); `Q-1` answered and removed.
+- v3 — 2026-12-21; the question now reads "Was the hearing adjourned without any business being done?" (`ADJ-01`); `Q-1` answered and removed; §1 now says how the question relates to a substantive hearing.
 - v2 — 2026-12-21; written as requirements (`ADJ-01` to `ADJ-08`, §1). New: the answer is mandatory like an order item's mandatory fields (`ADJ-03`); pre-selected reasons may be marked as added by the system (`ADJ-07`); auto-fill does not have to be built in version 1 (`ADJ-08`). The open question is now `Q-1` (§4).
 - v1 — 2026-12-21; first version.
