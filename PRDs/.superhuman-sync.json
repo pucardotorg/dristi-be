@@ -2279,22 +2279,27 @@
     "tickets/adjournment-reasons.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-Olu1vqzVJh",
       "title": "Adjournment Reason",
-      "pageUpdatedAt": 1797847366.743,
-      "note": "2026-12-21: created under Tickets and Other Documentation (the catch-all for synced files that are not main PRDs; not in the PRDs table). Appendix inserts timed out but landed late, three times; the duplicates were deleted, one full copy kept (table checked, 45 rows). Retitled \"Adjournment Reason\" on the page and in the file.",
+      "pageUpdatedAt": 1797857708.036,
+      "note": "2026-12-21: created under Tickets and Other Documentation (the catch-all for synced files that are not main PRDs; not in the PRDs table). Appendix inserts timed out but landed late, three times; the duplicates were deleted, one full copy kept (table checked, 45 rows). Retitled \"Adjournment Reason\" on the page and in the file. 2026-12-21: synced v3 (top section rebuilt, change log added at the end).",
       "calloutElementId": "cl-ASJVvgrxbg",
       "sections": [
         {
           "key": "# Adjournment Reason",
           "elementId": "cl-SORktetGco",
-          "hash": "8224092d6105"
+          "hash": "a62b7f0dbc28"
         },
         {
           "key": "## Appendix: how the list was made",
           "elementId": "cl-sANk4Pcn7A",
-          "hash": "75893e907fb5"
+          "hash": "88bf6b6feaf0"
+        },
+        {
+          "key": "## Change log",
+          "elementId": "cl-At1z6g1M3e",
+          "hash": "e3d4404d14d1"
         }
       ],
-      "contentHash": "016f445fae5e"
+      "contentHash": "2f9ac0707f68"
     }
   },
   "prdsTableUri": "superhuman://docs/KtL_rwN6Qw/pages/section-WnGJlAWqcu/tables/grid-3QCTt30e1H"
