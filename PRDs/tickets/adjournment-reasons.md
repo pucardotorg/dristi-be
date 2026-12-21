@@ -1,4 +1,4 @@
-# [DRISTI] Record whether a hearing was adjourned, and why
+# Adjournment Reason
 
 **Type:** Enhancement · **Owner PRD:** [`order-generation.md`](../order-generation.md) (§6, the order data)
 

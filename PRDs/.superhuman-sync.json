@@ -2278,17 +2278,23 @@
     },
     "tickets/adjournment-reasons.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-Olu1vqzVJh",
-      "title": "[DRISTI] Record whether a hearing was adjourned, and why",
-      "pageUpdatedAt": 1797846892.703,
-      "note": "2026-12-21: created under Tickets and Other Documentation (the catch-all for synced files that are not main PRDs; not in the PRDs table). Only the first chunk is on the page: inserting the appendix timed out three times. contentHash deliberately not recorded so the next sync sees local as changed and inserts the appendix chunk after the first one.",
+      "title": "Adjournment Reason",
+      "pageUpdatedAt": 1797847366.743,
+      "note": "2026-12-21: created under Tickets and Other Documentation (the catch-all for synced files that are not main PRDs; not in the PRDs table). Appendix inserts timed out but landed late, three times; the duplicates were deleted, one full copy kept (table checked, 45 rows). Retitled \"Adjournment Reason\" on the page and in the file.",
       "calloutElementId": "cl-ASJVvgrxbg",
       "sections": [
         {
-          "key": "# [DRISTI] Record whether a hearing was adjourned, and why",
+          "key": "# Adjournment Reason",
           "elementId": "cl-SORktetGco",
-          "hash": "54c3e92a469b"
+          "hash": "8224092d6105"
+        },
+        {
+          "key": "## Appendix: how the list was made",
+          "elementId": "cl-sANk4Pcn7A",
+          "hash": "75893e907fb5"
         }
-      ]
+      ],
+      "contentHash": "016f445fae5e"
     }
   },
   "prdsTableUri": "superhuman://docs/KtL_rwN6Qw/pages/section-WnGJlAWqcu/tables/grid-3QCTt30e1H"
