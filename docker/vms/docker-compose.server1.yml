@@ -260,7 +260,7 @@ services:
         condition: service_healthy
     volumes:
       - ${PH_SECRETS_DIR:-${DATA_DIR:-/var/dristi}/${ENV_NAME:-staging}/secrets}:/run/secrets:ro
-      - staticfiles:/app/staticfiles
+      - ${DATA_DIR:-/var/dristi}/${ENV_NAME:-staging}/server1/staticfiles:/app/staticfiles
     deploy:
       replicas: 1
       restart_policy:
@@ -283,14 +283,10 @@ services:
         condition: service_started
     volumes:
       - ${PH_SECRETS_DIR:-${DATA_DIR:-/var/dristi}/${ENV_NAME:-staging}/secrets}:/run/secrets:ro
-      - staticfiles:/app/staticfiles
+      - ${DATA_DIR:-/var/dristi}/${ENV_NAME:-staging}/server1/staticfiles:/app/staticfiles
     deploy:
       replicas: 1
       restart_policy:
         condition: on-failure
-
-volumes:
-  # STATIC_ROOT (/app/staticfiles); filled by `web` (collectstatic), read by `sse`.
-  staticfiles:
 
 # Host data path: /opt/dristi/data/<staging|production>/server1/redis
