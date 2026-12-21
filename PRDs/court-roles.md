@@ -1,6 +1,6 @@
 # Court roles
 
-**Status:** v10.20 — 2026-12-11; new role **Document hider**, held by the Magistrate and the Bench clerk / Reader. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v10.21 — 2026-12-21; `RLE-01` says a role can also give access to a list or screen. What changed in each version is in the [change log](#change-log) at the end.
 
 Court-side permissions are held by **roles**, not by user types: a staff account is given one or more roles, and every PRD names the role an action needs.
 
@@ -20,7 +20,7 @@ action stays in the PRD that owns it, linked from the table.
 | ID | Requirement |
 |---|---|
 | `RLE-00` | Courts are arranged in two levels: a **court establishment** contains one or more **courtrooms**, and each courtroom belongs to one establishment. Each state deployment has **one** court establishment in this version; more than one, and how registrations and filed cases are placed at one, are not part of this version. |
-| `RLE-01` | A **role** is a set of actions. Every court-side action that changes something — approving, scrutinising, registering, drafting, filling, signing, conducting a hearing — needs a role. |
+| `RLE-01` | A **role** is a set of actions. Every court-side action that changes something — approving, scrutinising, registering, drafting, filling, signing, conducting a hearing — needs a role. A role can also give access to a list or screen in the navigation panel, such as Dashboard viewer. |
 | `RLE-02` | A staff account holds **one or more roles**. Any combination is allowed; there is no fixed bundle. |
 | `RLE-02a` | Roles are held **per courtroom**, except those in `RLE-02c`. A staff account is mapped to a list of courtrooms ([`account-creation.md`](account-creation.md) `REG-35`), and each courtroom on the list carries its own set of roles. One person can hold different roles in different courtrooms — for example, order drafter in one and order drafter and order data filler in another. |
 | `RLE-02b` | What a person can do follows the courtroom they are working in (`REG-36`). Switching courtroom (`REG-37`) switches the roles that apply. |
@@ -107,6 +107,7 @@ None open.
 
 ## Change log
 
+- v10.21 — 2026-12-21; **[OWNER]** `RLE-01`: a role can also give access to a list or screen in the navigation panel, such as Dashboard viewer.
 - v10.20 — 2026-12-11; **[OWNER]** new role **Document hider** (§2): hide a document on a case that is not marked as evidence, so that only holders of the role can open its file, and unhide it ([`view-case.md`](view-case.md) §10.4). Held by the **Magistrate** and the **Bench clerk / Reader** in all three states (§3).
 - v10.19 — 2026-12-10; **[OWNER]** new role **Bulk rescheduler** (§2): move several hearings to new dates in one step ([`navigation.md`](navigation.md) `NAV-67`). Held by the **Magistrate** and the **Bench clerk / Reader** in all three states (§3).
 - v10.18 — 2026-12-10; **[OWNER]** new role **Case viewer** (§2), for the list of all cases in the courtroom. `RLE-06` no longer says reading is not a role: which navigation items, lists and queues each person sees is set by role in [`navigation.md`](navigation.md) §3.1; anyone in the courtroom can still open its cases and their orders. To start with, every staff title in every state except the Post officer holds Dashboard viewer, Register viewer and Case viewer (§3).
