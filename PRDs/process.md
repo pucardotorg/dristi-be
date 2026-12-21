@@ -1,6 +1,6 @@
 # Process — Notice, Summons, Warrant, Proclamation, Attachment
 
-**Status:** v14.12 — 2026-12-12; version history moved from here to the change log; no requirement changed. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v14.13 — 2026-12-18; a summons may go By hand, and a warrant By hand goes to a police station. What changed in each version is in the [change log](#change-log) at the end.
 
 **Referenced by ID, from outside this document — do not renumber these sections:**
 `PRC-03` (`order-generation.md`), `SGN-01` at §9, `DSP-02` at §10, `EXP-01`/`EXP-02` at
@@ -38,7 +38,7 @@ addresses; the order starts one process for each combination (`PRC-02`).
 Police is a channel of its own, not a setting on the others. On a police channel the
 process goes to the police station, and the police serve or execute it on the recipient.
 A warrant or attachment is addressed to the police, so these take police channels — and a
-warrant may also go By hand. A proclamation is published, not sent: it is printed and
+summons or a warrant may also go By hand. A proclamation is published, not sent: it is printed and
 affixed, so it goes By hand only. Which process type takes which channel is in §6.3.
 
 **The document** — the final PDF of the process that users see — is set by the process
@@ -118,7 +118,8 @@ and when, is in §13.1.
 - **Police (iCOPS)** — Kerala's equivalent, in place of Police (NSTEP): the police system
   is called directly, and calls back with the result.
 - **By hand** — to the recipient's postal address, like RPAD but without the envelope: the
-  document is taken there in person. A Process dispatcher marks it sent and a Process
+  document is taken there in person. A warrant By hand is taken to the entered police
+  station instead. A Process dispatcher marks it sent and a Process
   reporter records the outcome. For a proclamation, which is printed and affixed, a
   Process dispatcher marks it published, which records it sent and executed together.
 
@@ -282,9 +283,9 @@ action (§12).
 |---|---|
 | `PRC-01` | Issuing an order of a Process-category type triggers the process workflow. The process workflow is separate from the order's workflow: the order is only its trigger. Each process is started with the attributes in §3.1; the order starts one per combination it selects (`PRC-02`). |
 | `PRC-02` | One process is created per recipient, per selected channel, per address (§3). Where the drawer is a company, the company and every person in charge are each a separate recipient, shown as separate options in the recipient dropdown on the order screen (`PRC-03`), and each fanning out the same way. |
-| `PRC-03` | An **Order data filler** enters, per recipient, on the order screen ([`court-roles.md`](court-roles.md)): the recipient, and the delivery channels. For a police channel — Police (RPAD), Police (NSTEP) or Police (iCOPS) — the police station is also entered. At least one channel is required. Several channels may be selected for the same recipient, each becoming its own process, used simultaneously. |
+| `PRC-03` | An **Order data filler** enters, per recipient, on the order screen ([`court-roles.md`](court-roles.md)): the recipient, and the delivery channels. For a police channel — Police (RPAD), Police (NSTEP) or Police (iCOPS) — and for a warrant By hand, the police station is also entered. At least one channel is required. Several channels may be selected for the same recipient, each becoming its own process, used simultaneously. |
 | `PRC-04` | Which channels are available is configured per deployment (§13). The channels offered are those available in the deployment and permitted for the process type (§6.3). |
-| `PRC-05` | Each process's destination is taken from the recipient's own record — a mobile number, an email address, or one postal address — or, on a police channel, from the entered police station. An Order data filler may also add a new destination on the order screen. Where a recipient has more than one address of the kind a selected channel uses, one process is created per address (`PRC-02`). A channel cannot be selected where the recipient has no destination of that kind and none is added. An added destination is saved to the recipient's record, so later rounds offer it. `[OWNER]` |
+| `PRC-05` | Each process's destination is taken from the recipient's own record — a mobile number, an email address, or one postal address — or, on a police channel or for a warrant By hand, from the entered police station. An Order data filler may also add a new destination on the order screen. Where a recipient has more than one address of the kind a selected channel uses, one process is created per address (`PRC-02`). A channel cannot be selected where the recipient has no destination of that kind and none is added. An added destination is saved to the recipient's record, so later rounds offer it. `[OWNER]` |
 | `PRC-06` | The process is associated with a hearing: the one set in the same order, where the order sets a new hearing date; otherwise the case's existing next hearing. A change to the case's hearing date changes nothing on the process itself, apart from the expiry date of an unsigned process (`EXP-01a`). A screen that needs the latest hearing date looks it up from the case the process was issued in, and may show it in place of the date at issue. |
 | `PRC-07` | The party directed to take steps is worked out by the system wherever it can (`AUT-02`), and is named in the order. That party bears the fees (§7) and the envelope obligation (§8). |
 | `PRC-08` | A police-station master is required. It is the list the police station on a police channel is chosen from (`AUT-04`); at launch, it does not work out a station from an address (§15). It covers every state, not only the deployment's own: a recipient may live anywhere, and a police channel can send to a police station in any state, provided that station is in the master (see `Q-15`). |
@@ -300,7 +301,7 @@ the pop-up that opens when a Process-category order item is selected.
 | `AUT-01` | Wherever a value on the order screen can be worked out from the case, the system fills it in or pre-selects it. It is only shown as an open choice when the system cannot work it out. |
 | `AUT-02` | The party directed to take steps is worked out from the recipient: for the accused, the complainant; for the complainant, the accused; for a witness associated with one side, that side. |
 | `AUT-03` | Where the system cannot work out the party directed to take steps — for example, a witness added by the court — it is shown as a choice on the order screen. |
-| `AUT-04` | On a police channel, the police station is pre-filled where one is already held against the recipient's address — entered at e-filing or in an earlier round. Where none is held, it is left blank and chosen from the police-station master (`PRC-08`). At launch, the system does not work out a station from the address (§15). |
+| `AUT-04` | On a police channel, and for a warrant By hand, the police station is pre-filled where one is already held against the recipient's address — entered at e-filing or in an earlier round. Where none is held, it is left blank and chosen from the police-station master (`PRC-08`). At launch, the system does not work out a station from the address (§15). |
 | `AUT-05` | **Until the accused has joined the case**, the pop-up pre-selects the accused as the recipient where there is exactly one. Where there is more than one accused, none is pre-selected; the recipient is chosen manually, since a screen may allow only one accused per order item. |
 | `AUT-06` | **Once the accused has joined the case**, the pop-up pre-selects the witness where exactly one witness has not yet been examined. Otherwise no recipient is pre-selected and the choice is left open. |
 | `AUT-07` | Every address on a selected recipient's record is pre-selected, before and after the accused has joined. As a future enhancement, addresses where we know delivery is not taking place — for example, the address is incorrect — will be excluded (§15). |
@@ -343,7 +344,7 @@ acknowledgement card says.
 | Police (RPAD) | The entered police station's postal address | Manual — a Process dispatcher marks it sent once the envelope (§8) is posted | Mark as posted | Manual — a Process reporter records the station's service or execution report |
 | Police (NSTEP) | The entered police station, through NSTEP | System — via CIS in an end-of-day batch | Send | System — polls CIS periodically |
 | Police (iCOPS) | The entered police station, through Kerala's iCOPS | System — directly to iCOPS | Send | System — iCOPS calls back (a push, not a poll) |
-| By hand | The recipient's postal address — the signed document is taken there in person | Manual — a Process dispatcher marks it sent. There is no envelope (§8) | Mark as handed over. For a proclamation, Mark as published (`DSP-10`) | Manual — a Process reporter records the outcome |
+| By hand | The recipient's postal address — the signed document is taken there in person. For a warrant, the entered police station | Manual — a Process dispatcher marks it sent. There is no envelope (§8) | Mark as handed over. For a proclamation, Mark as published (`DSP-10`) | Manual — a Process reporter records the outcome |
 
 For SMS and Email, what moves a process from Sent to Delivered is decided at
 implementation. It may be the gateway's or email service's confirmation that the message
@@ -367,7 +368,7 @@ A new delivery mechanism is added as a new channel row.
 | Process type | SMS | Email | RPAD | e-Post | Police (RPAD) | Police (NSTEP) | Police (iCOPS) | By hand |
 |---|---|---|---|---|---|---|---|---|
 | Notice | ● Default | ● Default | ● Default | ● | | | | |
-| Summons | ● Default | ● Default | ● Default | ● | ● | ● | ● | |
+| Summons | ● Default | ● Default | ● Default | ● | ● | ● | ● | ● |
 | Warrant | | | | | ● | ● Default | ● Default | ● |
 | Proclamation | | | | | | | | ● Default |
 | Attachment | | | | | ● | ● Default | ● Default | |
@@ -379,7 +380,7 @@ one is selected by default. A deployment may offer both in a later version.
 
 Warrant and attachment are addressed to the police, so they take police channels; a
 warrant may also go By hand. A proclamation is printed and affixed, so it takes By hand
-only. By hand is available for warrant, proclamation and custom process only. Notice takes SMS, Email, RPAD and e-Post only — no police channel. This matrix is a default; a deployment only offers the channels
+only. By hand is available for summons, warrant, proclamation and custom process only. Notice takes SMS, Email, RPAD and e-Post only — no police channel. This matrix is a default; a deployment only offers the channels
 configured for it (`PRC-04`), and may narrow the matrix further.
 
 ---
@@ -602,6 +603,7 @@ Not at launch. Recorded so they are designed for, not built.
 
 ## Change log
 
+- v14.13 — 2026-12-18; [OWNER] **a summons may go By hand** (§6.3): the matrix ticks By hand for Summons, and §A2 and the note under the matrix name summons among the process types that take it. *Reason: a summons may be delivered by court staff in person.* [OWNER] **A warrant By hand goes to a police station**: the police station is entered and pre-filled for it as on a police channel, and it is the warrant's destination (`PRC-03`, `PRC-05`, `AUT-04`, §A5, §6.2). *Reason: court staff take the warrant to the police station, and the warrant is addressed to its Station House Officer.*
 - v14.12 — 2026-12-12; version history moved from the Status line to this change log, word for word. No requirement changed.
 - v14.11 — 2026-11-26; **a process carries its order item's other fields**: §3.1 gains *Order item fields* — every field of the triggering order item beyond the named attributes, such as a warrant's type, bond amount and number of sureties, or a notice's type. They are set when the process starts and do not change. Its template may use them, a template may be chosen by one of their values, and screens listing processes may show them (new `TPL-03`, `TPL-04`; `TPL-01` and A2 aligned). The template is set by the recipient's party type, such as accused or witness, not by the individual recipient (`TPL-01`, `TPL-02`, A2). `TPL-02` rewritten in plain language: one template per process type and recipient's party type, used on every channel unless a channel has its own, and one per value of an order item field that sets the template. `Q-16`: a warrant has two formats, bailable and non-bailable.
 - v14.10 — 2026-11-26; §6.3 no longer says a deployment runs Police (NSTEP) or Police (iCOPS) but not both: today each offers one, which is the default, and a deployment may offer both later.

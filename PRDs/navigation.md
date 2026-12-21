@@ -1,6 +1,6 @@
 # Navigation
 
-**Status:** v0.87 — 2026-12-10; draft for the owner's review; the home page is still to be written. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v0.88 — 2026-12-17; draft for the owner's review; the home page is still to be written. What changed in each version is in the [change log](#change-log) at the end.
 **Audience:** developers and agents building the navigation panel and the screens it leads to
 
 Marks: unmarked = requirement · `[OWNER]` owner decided · `[DERIVED]` inferred, confirm
@@ -99,7 +99,7 @@ out by default keeps the same case from showing twice.*
 
 | ID | Requirement |
 |---|---|
-| `CSL-04` | The person can bookmark a case, and see only their bookmarked cases. |
+| `CSL-04` | **[OWNER]** An advocate can bookmark a case, and see only their bookmarked cases. It is not a must-have for launch. |
 | `CSL-05` | Opening a case shows its overview without leaving the list; from there the person opens the case ([`view-case.md`](view-case.md)). |
 | `CSL-06` | An advocate can select several cases and share access to them in one step ([`office-management.md`](office-management.md) `OFC-54`). |
 
@@ -394,6 +394,7 @@ filter: PRDs.Contains("navigation")
 
 ## Change log
 
+- v0.88 — 2026-12-17; `CSL-04`: bookmarks are for advocates only, and are not a must-have for launch.
 - v0.87 — 2026-12-10; §1 Context says what the navigation panel is, that most items link to the PRD that owns their screen, which screens this document describes itself (§2.4, §2.6, §2.7, §2.8, §3.3), and that items not there at launch are in a second table on each side. The opening paragraph above §1 is folded into it.
 - v0.86 — 2026-12-10; `STG-14`: the link to office management is in an advocate's Settings only.
 - v0.85 — 2026-12-10; `Q-26` removed: what a person is told when no sign-in code can be sent is not a navigation question.

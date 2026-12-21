@@ -1,6 +1,6 @@
 # View Case
 
-**Status:** v1.88 — 2026-12-09; `DET-04`: Stage always shows the case's primary stage, with the case outcome alongside once there is one. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v1.89 — 2026-12-11; new §10.4: a holder of Document hider can hide the file of a document not marked as evidence, and unhide it. What changed in each version is in the [change log](#change-log) at the end.
 **Date:** 2026-09-11
 **Audience:** developers and agents building the View Case module (front end and backend)
 
@@ -375,6 +375,23 @@ orders, notifications and diary entries (§8), and processes (§7).
 | `DOC-16` | File | The document itself |
 | `DOC-17` | Status | Draft, Pending signature or Submitted, where the source has statuses ([`document-submission.md`](document-submission.md) §2) |
 
+## 10.4 Hiding a document
+
+Hiding a document is not needed at launch. It can come after launch.
+
+| ID | Requirement |
+| --- | --- |
+| `DOC-20` | A holder of the **Document hider** role ([`court-roles.md`](court-roles.md) §2) can hide any document on the case that is not marked as evidence ([`evidence-marking.md`](evidence-marking.md)). |
+
+*A document marked as evidence is one that matters to the outcome of the case, so it cannot be hidden.*
+
+| ID | Requirement |
+| --- | --- |
+| `DOC-21` | The Document hider enters a reason when hiding a document. |
+| `DOC-22` | Hiding a document needs no order. |
+| `DOC-23` | A hidden document is still listed everywhere it is shown, with its attributes (§10.3): in Documents, in the case file, and under anything it is linked to. Only its file is withheld. Opening it shows that the document is hidden, the reason for hiding it (`DOC-21`), and asks the user to contact the court. Holders of Document hider can still open the file. |
+| `DOC-24` | A holder of Document hider can unhide a hidden document. Its file can then be opened again by everyone who can see the document. |
+
 ---
 
 # 11. Parties
@@ -462,6 +479,7 @@ None.
 
 ## Change log
 
+- v1.89 — 2026-12-11; **[OWNER]** new §10.4 **Hiding a document**, not needed at launch: a holder of the new Document hider role ([`court-roles.md`](court-roles.md)) can hide any document not marked as evidence (`DOC-20`), entering a reason (`DOC-21`), with no order (`DOC-22`). A hidden document stays listed everywhere, but its file is withheld from everyone except holders of the role; opening it shows that it is hidden, the reason, and to contact the court (`DOC-23`). A holder of the role can unhide the document (`DOC-24`).
 - v1.88 — 2026-12-09; `DET-04`: Stage always shows the case's primary stage, linked to case-lifecycle.md §3, with the case outcome (§5) alongside once there is one; it no longer shows the outcome in place of the stage. Version history moved from the Status line to this change log.
 - v1.87 — 2026-11-29; `OVW-09`: the list of categories removed; the category is as set in the event catalogue, which it links to.
 - v1.86 — 2026-11-29; `DOC-12`: a supporting document's type is the title the filer entered (the application's Supporting documents now take a title, [`application-lifecycle.md`](application-lifecycle.md) Every application).

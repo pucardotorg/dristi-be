@@ -1480,6 +1480,12 @@ None had variables. Combination rule 2 read: "**Cognizance and Dismiss case** ca
 
 `Q-26` If email and SMS are both down, nobody can get a sign-in code. What is the person told? Removed from navigation.md: it is about signing in, not the navigation panel.
 
+### document-submission.md — §4 enhancement (2026-12-11)
+
+> - In a later version, a document can be marked as **void**, which removes it from the case file.
+
+Dropped: replaced by hiding a document, [`view-case.md`](view-case.md) §10.4, where the document stays listed but its file is withheld from everyone except holders of Document hider.
+
 ### templates.md — part of `TMP-14` (2026-12-17)
 
 `TMP-14` (second sentence) The user does not choose a template's group. Dropped: the backend stores the group a screen sends; whether a screen sets it or lets the user pick it is the screen's.

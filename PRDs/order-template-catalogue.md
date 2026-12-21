@@ -1,6 +1,6 @@
 # Order item catalogue
 
-**Status:** 2026-12-18 (40) — direction to bank for KYC details listed among possible order items not added; no requirement changed. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** 2026-12-18 (42) — Issue of proclamation gains a service deadline. What changed in each version is in the [change log](#change-log) at the end.
 
 Source: `Untitled spreadsheet.xlsx` (Sheet2) · 2026-09-07. Combination restrictions and
 workflow order: `Composite Order.pdf` (old system PRD).
@@ -166,6 +166,7 @@ No variables.
 | Channels | Delivery channels, per person | Multi-select — the channels available in the deployment for this process type (`PRC-03`, `PRC-04`) | Mandatory — at least one. Pre-selected by process type (`AUT-08`). |
 | Addresses | Destination for each channel, per person | Multi-select — from the person's own record (`PRC-05`) | Mandatory. Every address on the person's record is pre-selected (`AUT-07`). |
 | Police station | For a police channel only | Dropdown — police-station master (`PRC-08`) | Shown only on a police channel, and then mandatory. Pre-filled from the person's address (`AUT-04`). |
+| `[Service Deadline]` | Date by which the proclamation must be served | Date picker *(proposed)* | Shown only for Issue of proclamation. |
 
 The rules for channels, addresses and police station are owned by
 [`process.md`](process.md).
@@ -191,14 +192,14 @@ The rules for channels, addresses and police station are owned by
 
 | Variable | Meaning | Input type | Logic |
 |---|---|---|---|
-| `[Notice Type]` | Type of notice | Dropdown — Delay condonation notice | Mandatory. Defaults to Delay condonation notice. |
+| `[Notice Type]` | Type of notice | Dropdown — Kerala and Gujarat: Delay condonation notice. Punjab & Haryana: Form 54 (Notice to Respondent) | Mandatory. Defaults to the state's one notice type. |
 | `[Party Name]` | Person the process is addressed to | Dropdown — people in the case the process type may be addressed to; several may be chosen (`AUT-09`) | Mandatory. Defaults to every accused until the accused has joined the case; after that, to the one witness not yet examined if there is exactly one, otherwise empty (`AUT-05`, `AUT-06`). |
 | `[Party Type]` | That person's party type | None — from the person chosen | System-filled from the person chosen; not editable. |
 | `[Party Type]` | Party directed to take steps | Dropdown — Complainant, Accused *(proposed)* | Mandatory. Defaults to a party worked out from the person chosen: for the accused, the complainant; for the complainant, the accused; for a witness tagged to one side, that side; otherwise empty (`AUT-02`, `AUT-03`). |
 | Channels | Delivery channels, per person | Multi-select — the channels available in the deployment for this process type (`PRC-03`, `PRC-04`) | Mandatory — at least one. Pre-selected by process type (`AUT-08`). |
 | Addresses | Destination for each channel, per person | Multi-select — from the person's own record (`PRC-05`) | Mandatory. Every address on the person's record is pre-selected (`AUT-07`). |
 
-Delay condonation notice is the only notice type for now; more may be added later, each
+Each state has one notice type for now; more may be added later, each
 with its own template where needed ([`process.md`](process.md) `TPL-01`).
 
 ### 17. Bail
@@ -387,6 +388,8 @@ rejected or because they need further evaluation against *Which things are order
 
 ## Change log
 
+- 2026-12-18 (42) — **[OWNER]** **#20 Issue of proclamation** gains **Service Deadline**, the date by which the proclamation must be served; it is printed on the proclamation. The row sits in the table shared with #9 and #21 and is shown only for a proclamation.
+- 2026-12-18 (41) — **[OWNER]** **#12 Issue of notice**: the notice types are set per state. Punjab & Haryana gets a new notice type, *Form 54 (Notice to Respondent)*, as its only one, and no longer has *Delay condonation notice*. Kerala and Gujarat keep *Delay condonation notice*.
 - 2026-12-18 (40) — *Possible order items not added* gains **Direction to bank for KYC details**, needing further evaluation: it becomes an order item if a workflow is attached to it, or if the system comes to record what happened at each hearing and this direction is one of the things recorded. No requirement changed.
 - 2026-12-18 (39) — new section **Possible order items not added**, for suggested order items that were rejected or need further evaluation. Close evidence is listed there, needing further evaluation. No requirement changed.
 - 2026-12-18 (38) — *Terminology* gains a guideline, not a requirement, for deciding whether something is an order item: it triggers a workflow, or it marks the order as an event the system has to know about; anything else is order text. No requirement changed.

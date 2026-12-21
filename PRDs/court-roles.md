@@ -1,6 +1,6 @@
 # Court roles
 
-**Status:** v10.19 — 2026-12-10; new role **Bulk rescheduler**, held by the Magistrate and the Bench clerk / Reader. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v10.20 — 2026-12-11; new role **Document hider**, held by the Magistrate and the Bench clerk / Reader. What changed in each version is in the [change log](#change-log) at the end.
 
 Court-side permissions are held by **roles**, not by user types: a staff account is given one or more roles, and every PRD names the role an action needs.
 
@@ -54,6 +54,7 @@ action stays in the PRD that owns it, linked from the table.
 | **A-Diary editor** | Kerala only. Change an A-Diary entry's text — which also changes the A-Diary text of the order it came from — until that day's A-Diary is signed. | [`a-diary.md`](a-diary.md) `ADY-07`, `ADY-09` |
 | **A-Diary signer** | Kerala only. Sign the A-Diary. | [`a-diary.md`](a-diary.md) `ADY-12` |
 | **Document submitter** | Submit documents on a case, and sign their own submission. | [`document-submission.md`](document-submission.md) `DSB-04`, `DSB-18` |
+| **Document hider** | Hide a document on a case that is not marked as evidence, so that only holders of this role can open its file, and unhide it. | [`view-case.md`](view-case.md) §10.4 |
 | **Dashboard viewer** | See the court's dashboard. | [`navigation.md`](navigation.md) §3.2 |
 | **Register viewer** | See the court's registers. | [`navigation.md`](navigation.md) §3.4 |
 | **Case viewer** | See the list of all cases in the courtroom. | [`navigation.md`](navigation.md) §3.3 |
@@ -72,9 +73,9 @@ means the title exists there but its roles have not been confirmed. Scrutiny off
 
 | Staff title | Roles |
 |---|---|
-| **Magistrate** | Case registerer, Order drafter, Next hearing setter, Order signer, Hearing controller, Process signer for warrants, proclamation and attachment, Document submitter, A-Diary editor, A-Diary signer, Dashboard viewer, Register viewer, Case viewer, Bulk rescheduler |
+| **Magistrate** | Case registerer, Order drafter, Next hearing setter, Order signer, Hearing controller, Process signer for warrants, proclamation and attachment, Document submitter, Document hider, A-Diary editor, A-Diary signer, Dashboard viewer, Register viewer, Case viewer, Bulk rescheduler |
 | **Scrutiny officer** | Scrutiny officer, Account approver, Dashboard viewer, Register viewer, Case viewer |
-| **Bench clerk / Reader** | Order drafter, Order data filler, Next hearing setter, Hearing controller, Envelope receiver, Process signer except for warrants, proclamation and attachment, Process dispatcher and Process reporter except for e-Post, Document submitter, Dashboard viewer, Register viewer, Case viewer, Bulk rescheduler |
+| **Bench clerk / Reader** | Order drafter, Order data filler, Next hearing setter, Hearing controller, Envelope receiver, Process signer except for warrants, proclamation and attachment, Process dispatcher and Process reporter except for e-Post, Document submitter, Document hider, Dashboard viewer, Register viewer, Case viewer, Bulk rescheduler |
 | **Typist** | Order drafter, Order data filler, Next hearing setter, Dashboard viewer, Register viewer, Case viewer |
 | **Post officer** | Process dispatcher and Process reporter for e-Post |
 
@@ -82,9 +83,9 @@ means the title exists there but its roles have not been confirmed. Scrutiny off
 
 | Staff title | Roles |
 |---|---|
-| **Magistrate** | Order drafter, Next hearing setter, Order signer, Hearing controller, Process signer for warrants, proclamation and attachment, Document submitter, Dashboard viewer, Register viewer, Case viewer, Bulk rescheduler |
+| **Magistrate** | Order drafter, Next hearing setter, Order signer, Hearing controller, Process signer for warrants, proclamation and attachment, Document submitter, Document hider, Dashboard viewer, Register viewer, Case viewer, Bulk rescheduler |
 | **Scrutiny officer** | Scrutiny officer, Case registerer, Account approver, Dashboard viewer, Register viewer, Case viewer — one person across five courtrooms today |
-| **Bench clerk / Reader** | Order drafter, Order data filler, Next hearing setter, Hearing controller, Envelope receiver, Process signer except for warrants, proclamation and attachment, Process dispatcher and Process reporter except for e-Post, Document submitter, Dashboard viewer, Register viewer, Case viewer, Bulk rescheduler |
+| **Bench clerk / Reader** | Order drafter, Order data filler, Next hearing setter, Hearing controller, Envelope receiver, Process signer except for warrants, proclamation and attachment, Process dispatcher and Process reporter except for e-Post, Document submitter, Document hider, Dashboard viewer, Register viewer, Case viewer, Bulk rescheduler |
 | **Typist** | Order drafter, Order data filler, Dashboard viewer, Register viewer, Case viewer |
 | **Post officer** | Process dispatcher and Process reporter for e-Post |
 
@@ -92,8 +93,8 @@ means the title exists there but its roles have not been confirmed. Scrutiny off
 
 | Staff title | Roles |
 |---|---|
-| **Magistrate** | Order drafter, Next hearing setter, Order signer, Hearing controller, Process signer for warrants, proclamation and attachment, Document submitter, Dashboard viewer, Register viewer, Case viewer, Bulk rescheduler |
-| **Bench clerk / Reader** | Order drafter, Next hearing setter, Hearing controller, Envelope receiver, Process signer except for warrants, proclamation and attachment, Process dispatcher and Process reporter except for e-Post, Document submitter, Dashboard viewer, Register viewer, Case viewer, Bulk rescheduler |
+| **Magistrate** | Order drafter, Next hearing setter, Order signer, Hearing controller, Process signer for warrants, proclamation and attachment, Document submitter, Document hider, Dashboard viewer, Register viewer, Case viewer, Bulk rescheduler |
+| **Bench clerk / Reader** | Order drafter, Next hearing setter, Hearing controller, Envelope receiver, Process signer except for warrants, proclamation and attachment, Process dispatcher and Process reporter except for e-Post, Document submitter, Document hider, Dashboard viewer, Register viewer, Case viewer, Bulk rescheduler |
 | **Typist / Steno** | Order drafter, Dashboard viewer, Register viewer, Case viewer |
 | **Ahlmad** | Scrutiny officer, Case registerer, Order data filler, Account approver, Dashboard viewer, Register viewer, Case viewer |
 | **Post officer** | Process dispatcher and Process reporter for e-Post |
@@ -106,6 +107,7 @@ None open.
 
 ## Change log
 
+- v10.20 — 2026-12-11; **[OWNER]** new role **Document hider** (§2): hide a document on a case that is not marked as evidence, so that only holders of the role can open its file, and unhide it ([`view-case.md`](view-case.md) §10.4). Held by the **Magistrate** and the **Bench clerk / Reader** in all three states (§3).
 - v10.19 — 2026-12-10; **[OWNER]** new role **Bulk rescheduler** (§2): move several hearings to new dates in one step ([`navigation.md`](navigation.md) `NAV-67`). Held by the **Magistrate** and the **Bench clerk / Reader** in all three states (§3).
 - v10.18 — 2026-12-10; **[OWNER]** new role **Case viewer** (§2), for the list of all cases in the courtroom. `RLE-06` no longer says reading is not a role: which navigation items, lists and queues each person sees is set by role in [`navigation.md`](navigation.md) §3.1; anyone in the courtroom can still open its cases and their orders. To start with, every staff title in every state except the Post officer holds Dashboard viewer, Register viewer and Case viewer (§3).
 - v10.17 — 2026-12-10; new roles **Dashboard viewer** and **Register viewer** (§2), the one exception to `RLE-06`: the court's dashboard and registers are seen only by their holders. Added to the staff titles in §3 that see Dashboard and Registers in the owner's list of 13 November 2026 (`[DERIVED]`; confirm). Version history moved from the Status line to this change log.
