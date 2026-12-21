@@ -5,7 +5,7 @@ from decimal import Decimal
 import pytest
 
 from addon.sbiepay_payment_gateway import constants, status_mapper
-from addon.sbiepay_payment_gateway.status_mapper import DVRecord, map_record
+from addon.sbiepay_payment_gateway.status_mapper import DVRecord, map_record, map_records
 from apps.payments.providers.base import ProviderOutcome
 
 from .base import MERCHANT_ID, ORDER_NUMBER
@@ -128,8 +128,30 @@ def test_unknown_status_is_pending(status_text):
     assert status.failure_code == constants.SBIEPAY_UNKNOWN_STATUS
 
 
-def test_success_with_mismatched_order_is_incomplete():
-    status = mapped(order_number="DRWRONGORDER")
+# --- N1: a record for a different order/merchant never applies its outcome ---
+def test_success_for_a_different_order_is_record_mismatch():
+    status = mapped(order_number="DR" + "F" * 32)
+    assert status.outcome == ProviderOutcome.PENDING
+    assert status.failure_code == constants.SBIEPAY_RECORD_MISMATCH
+
+
+def test_success_for_a_different_merchant_is_record_mismatch():
+    status = mapped(merchant_id="9999999")
+    assert status.outcome == ProviderOutcome.PENDING
+    assert status.failure_code == constants.SBIEPAY_RECORD_MISMATCH
+
+
+@pytest.mark.parametrize("status_text", ["FAIL", "REFUND", "ABORT"])
+def test_non_success_for_a_different_order_never_fails_our_payment(status_text):
+    status = mapped(status=status_text, order_number="DR" + "A" * 32)
+    assert status.outcome == ProviderOutcome.PENDING
+    assert status.failure_code == constants.SBIEPAY_RECORD_MISMATCH
+    assert status.reconciliation_code == ""
+
+
+# --- N3: a SUCCESS in a non-INR currency is never credited -------------------
+def test_success_in_foreign_currency_is_incomplete():
+    status = mapped(currency="USD")
     assert status.outcome == ProviderOutcome.PENDING
     assert status.failure_code == constants.SBIEPAY_SUCCESS_INCOMPLETE
 
@@ -138,3 +160,24 @@ def test_coarse_outcome_for_hints():
     assert status_mapper.coarse_outcome("SUCCESS") == ProviderOutcome.SUCCESS
     assert status_mapper.coarse_outcome("FAIL") == ProviderOutcome.FAILED
     assert status_mapper.coarse_outcome("BOOKED") == ProviderOutcome.PENDING
+
+
+# --- N2: map_records picks the winning outcome across several records --------
+def test_map_records_success_wins_over_abort():
+    records = [record(status="ABORT"), record(status="SUCCESS")]
+    status = map_records(records, provider_payment_id=ORDER_NUMBER, merchant_id=MERCHANT_ID)
+    assert status.outcome == ProviderOutcome.SUCCESS
+
+
+def test_map_records_pending_beats_failed():
+    records = [record(status="FAIL"), record(status="BOOKED")]
+    status = map_records(records, provider_payment_id=ORDER_NUMBER, merchant_id=MERCHANT_ID)
+    assert status.outcome == ProviderOutcome.PENDING
+
+
+def test_map_records_single_fail():
+    status = map_records(
+        [record(status="FAIL")], provider_payment_id=ORDER_NUMBER, merchant_id=MERCHANT_ID
+    )
+    assert status.outcome == ProviderOutcome.FAILED
+    assert status.failure_code == constants.SBIEPAY_PAYMENT_FAILED

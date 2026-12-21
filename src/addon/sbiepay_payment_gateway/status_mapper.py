@@ -7,6 +7,7 @@ reports what SBIePay says it collected.
 """
 
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
@@ -16,6 +17,17 @@ from apps.payments.providers.base import ProviderOutcome, ProviderStatus
 from . import constants
 
 logger = logging.getLogger(constants.LOGGER_NAME)
+
+# Selection order when DV returns several records for one order (spec 0043 Q-7,
+# mirroring e-GRAS 0022 #6.3): a collected payment (SUCCESS) always wins, and a
+# payment that may still complete (PENDING, then NOT_FOUND) is never overridden
+# by a FAILED record — so money that is in, or on its way, is never marked failed.
+_OUTCOME_PRIORITY = {
+    ProviderOutcome.SUCCESS: 3,
+    ProviderOutcome.PENDING: 2,
+    ProviderOutcome.NOT_FOUND: 1,
+    ProviderOutcome.FAILED: 0,
+}
 
 
 @dataclass(frozen=True)
@@ -99,12 +111,30 @@ def map_record(record: DVRecord, *, provider_payment_id: str, merchant_id: str) 
             reconciliation_code=reconciliation_code,
         )
 
+    # Defence in depth (spec 0043 #6.1): DV is queried by our own order number, so
+    # a record naming a different order or merchant is unexpected. Never apply its
+    # outcome to our payment — a stray FAIL/REFUND for someone else's order must
+    # not fail or flag ours. A bare no-record reply has empty identifiers and is
+    # allowed through to the NOT_FOUND row below.
+    if (record.order_number and record.order_number != provider_payment_id) or (
+        record.merchant_id and record.merchant_id != merchant_id
+    ):
+        logger.error(
+            "event=%s provider_payment_id=%s record_order=%r record_merchant=%r sbiepay_status=%r",
+            constants.SBIEPAY_RECORD_MISMATCH,
+            provider_payment_id,
+            record.order_number,
+            record.merchant_id,
+            record.status,
+        )
+        return build(ProviderOutcome.PENDING, failure_code=constants.SBIEPAY_RECORD_MISMATCH)
+
     if status in constants.STATUS_SUCCESS:
+        # Order and merchant are already guaranteed to match (or be empty) above.
         complete = (
             bool(record.atrn)
             and amount is not None
-            and record.order_number == provider_payment_id
-            and record.merchant_id == merchant_id
+            and record.currency.strip().upper() == constants.SUPPORTED_CURRENCY
         )
         if complete:
             return build(ProviderOutcome.SUCCESS, receipt=True)
@@ -156,3 +186,24 @@ def map_record(record: DVRecord, *, provider_payment_id: str, merchant_id: str) 
         record.status_description,
     )
     return build(ProviderOutcome.PENDING, failure_code=constants.SBIEPAY_UNKNOWN_STATUS)
+
+
+def map_records(
+    records: Sequence[DVRecord], *, provider_payment_id: str, merchant_id: str
+) -> ProviderStatus:
+    """Map one or more DV records to a single ``ProviderStatus`` (spec 0043 #6.3, Q-7).
+
+    SBIePay allows up to three attempts on one order number, so a DV reply may
+    carry several records. Each is mapped on its own and the highest-priority
+    outcome wins (``SUCCESS`` > ``PENDING`` > ``NOT_FOUND`` > ``FAILED``), so a
+    success is credited whatever the line order and a ``FAIL``/``ABORT`` never
+    overrides money that is in or on its way. A record for a different order or
+    merchant already maps to ``PENDING`` (``SBIEPAY_RECORD_MISMATCH``) and so
+    cannot win over a genuine success.
+    """
+
+    statuses = [
+        map_record(record, provider_payment_id=provider_payment_id, merchant_id=merchant_id)
+        for record in records
+    ]
+    return max(statuses, key=lambda status: _OUTCOME_PRIORITY[status.outcome])

@@ -172,6 +172,9 @@ SBIEPAY_ABORTED = "SBIEPAY_ABORTED"
 SBIEPAY_REVERSED = "SBIEPAY_REVERSED"
 SBIEPAY_SUCCESS_INCOMPLETE = "SBIEPAY_SUCCESS_INCOMPLETE"
 SBIEPAY_UNKNOWN_STATUS = "SBIEPAY_UNKNOWN_STATUS"
+# A DV record names a different order number or merchant id than the one queried;
+# its outcome is never applied (defence in depth, spec 0043 #6.1).
+SBIEPAY_RECORD_MISMATCH = "SBIEPAY_RECORD_MISMATCH"
 
 # Safe, user-presentable message kept on ``ProviderStatus.failure_message``; the
 # raw SBIePay status description only ever goes to the log line (spec 0043 #14).

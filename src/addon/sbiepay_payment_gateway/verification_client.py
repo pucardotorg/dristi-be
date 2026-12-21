@@ -24,12 +24,15 @@ from .status_mapper import DVRecord
 logger = logging.getLogger(constants.LOGGER_NAME)
 
 
-def fetch_record(config: SBIePayConfig, *, provider_payment_id: str) -> DVRecord:
-    """Query DV by our order number and return the parsed record (spec 0043 #6.1).
+def fetch_record(config: SBIePayConfig, *, provider_payment_id: str) -> list[DVRecord]:
+    """Query DV by our order number and return the parsed record(s) (spec 0043 #6.1).
 
-    Raises :class:`ProviderTransientError` on timeout, connection failure, a
-    non-2xx response, a request-error body or an unparsable reply, so the poller
-    retries rather than the payment failing on a broken answer.
+    Returns a non-empty list: SBIePay allows up to three attempts on one order
+    number (Q-7), so a reply may carry more than one record — ``status_mapper``
+    picks the winning outcome. Raises :class:`ProviderTransientError` on timeout,
+    connection failure, a non-2xx response, a request-error body or an unparsable
+    reply, so the poller retries rather than the payment failing on a broken
+    answer.
     """
 
     data = {
@@ -66,20 +69,22 @@ def fetch_record(config: SBIePayConfig, *, provider_payment_id: str) -> DVRecord
         )
 
     body = (response.text or "").strip()
-    record = _parse(body, config, provider_payment_id)
+    records = _parse(body, config, provider_payment_id)
 
+    first = records[0]
     logger.info(
-        "event=%s provider_payment_id=%s sbiepay_status=%r description=%r atrn=%s amount=%s "
-        "latency_ms=%d",
+        "event=%s provider_payment_id=%s records=%d sbiepay_status=%r description=%r atrn=%s "
+        "amount=%s latency_ms=%d",
         constants.EVENT_VERIFY_RESPONSE,
         provider_payment_id,
-        record.status,
-        record.status_description,
-        record.atrn,
-        record.amount,
+        len(records),
+        first.status,
+        first.status_description,
+        first.atrn,
+        first.amount,
         latency_ms,
     )
-    return record
+    return records
 
 
 def _reject_error_body(body: str, provider_payment_id: str) -> None:
@@ -148,21 +153,18 @@ def _no_record(status: str) -> DVRecord:
     )
 
 
-def _parse(body: str, config: SBIePayConfig, provider_payment_id: str) -> DVRecord:
-    """Parse the DV body (spec 0043 #6.1).
+def _parse(body: str, config: SBIePayConfig, provider_payment_id: str) -> list[DVRecord]:
+    """Parse the DV body into one or more records (spec 0043 #6.1, Q-7).
 
-    Order matters: a full record is parsed first (so a real outcome is never
-    mistaken for an error), then a no-record reply, then a request-error body,
-    and only then the encrypted-response fallback.
+    Order matters: records are parsed first (so a real outcome is never mistaken
+    for an error), then a request-error body, and only then the encrypted-response
+    fallback. The body is split on newlines, so a multi-attempt reply yields one
+    record per line rather than being read as a single mis-parsed record.
     """
 
-    record = _split(body)
-    if record is not None:
-        return record
-
-    no_records = _match_no_records(body)
-    if no_records is not None:
-        return _no_record(no_records)
+    records = _split_records(body)
+    if records:
+        return records
 
     _reject_error_body(body, provider_payment_id)
 
@@ -173,15 +175,29 @@ def _parse(body: str, config: SBIePayConfig, provider_payment_id: str) -> DVReco
             constants.SBIEPAY_VERIFY_MALFORMED, "The SBIePay status response was not parsable."
         ) from exc
 
-    record = _split(plaintext)
-    if record is not None:
-        return record
-    no_records = _match_no_records(plaintext)
-    if no_records is not None:
-        return _no_record(no_records)
+    records = _split_records(plaintext)
+    if records:
+        return records
     raise ProviderTransientError(
         constants.SBIEPAY_VERIFY_MALFORMED, "The SBIePay status response was not parsable."
     )
+
+
+def _split_records(text: str) -> list[DVRecord]:
+    """One :class:`DVRecord` per non-empty line (full record or no-record reply)."""
+
+    records = []
+    for raw_line in (text or "").splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        record = _split(line)
+        if record is None:
+            no_records = _match_no_records(line)
+            record = _no_record(no_records) if no_records is not None else None
+        if record is not None:
+            records.append(record)
+    return records
 
 
 def _split(text: str) -> DVRecord | None:

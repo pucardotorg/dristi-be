@@ -27,7 +27,7 @@ from . import constants
 from .callback_parser import parse
 from .config import SBIePayKeyError, resolve_config
 from .request_builder import build_request
-from .status_mapper import map_record
+from .status_mapper import map_records
 from .verification_client import fetch_record
 
 
@@ -98,7 +98,7 @@ class SBIePayPaymentProvider(PaymentProvider):
 
         config = resolve_config()
         try:
-            record = fetch_record(config, provider_payment_id=provider_payment_id)
+            records = fetch_record(config, provider_payment_id=provider_payment_id)
         except SBIePayKeyError as exc:
             # Our own key is unreadable: keep the payment alive for the poller
             # (transient) rather than failing money that may have been collected.
@@ -106,8 +106,8 @@ class SBIePayPaymentProvider(PaymentProvider):
                 constants.SBIEPAY_VERIFY_UNAVAILABLE,
                 "The SBIePay Merchant Encryption Key could not be loaded for verification.",
             ) from exc
-        return map_record(
-            record, provider_payment_id=provider_payment_id, merchant_id=config.merchant_id
+        return map_records(
+            records, provider_payment_id=provider_payment_id, merchant_id=config.merchant_id
         )
 
     def parse_callback(self, payload: Mapping[str, str]) -> ProviderCallback:
