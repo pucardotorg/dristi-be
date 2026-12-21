@@ -552,7 +552,7 @@ class TestCoreSeed:
     # Rows per model that the session seed (src/conftest.py) loads: the data
     # the old data migrations inserted.
     SESSION = {
-        MessageTemplate: 21,
+        MessageTemplate: 22,
         OrderType: 5,
         OrderItemType: 23,
         OrderItemCombinationRule: 5,
@@ -591,13 +591,13 @@ class TestCoreSeed:
         assert not any(model.objects.exists() for model in self.REST)
 
         output = run(str(CORE_DIR), "--strict")
-        assert "created 32, unchanged 87, skipped 0" in output
+        assert "created 32, unchanged 88, skipped 0" in output
         expected = {**self.SESSION, **self.REST}
         assert {m: m.objects.count() for m in expected} == expected
         # The state code is each state's, seeded from its own folder.
         assert not Configuration.objects.exists()
 
-        assert "created 0, unchanged 119, skipped 0" in run(str(CORE_DIR), "--strict")
+        assert "created 0, unchanged 120, skipped 0" in run(str(CORE_DIR), "--strict")
 
 
 def test_migrations_carry_no_data():

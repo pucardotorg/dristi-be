@@ -17,7 +17,7 @@ from rest_framework.exceptions import NotFound
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
-from rest_framework.throttling import AnonRateThrottle
+from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 from rest_framework.views import APIView
 
 from apps.api import errors as api_errors
@@ -48,6 +48,7 @@ from .models import (
 from .serializers import (
     AdvocateCreatedSerializer,
     AdvocateCreateSerializer,
+    AdvocateSignedSerializer,
     CaseAffidavitReadSerializer,
     CaseAffidavitSerializer,
     CaseDocumentReplaceSerializer,
@@ -71,6 +72,9 @@ from .serializers import (
     ParticipantUpdateSerializer,
     PhysicalSignCodeSerializer,
     PhysicalSignConfirmSerializer,
+    PhysicalSignFilerConfirmResponseSerializer,
+    PhysicalSignFilerConfirmSerializer,
+    PhysicalSignResendResponseSerializer,
     PhysicalSignResendSerializer,
     PhysicalUploadRequestSerializer,
     PoaHolderCreatedSerializer,
@@ -1212,6 +1216,48 @@ class ParticipantSignView(APIView):
         return Response(SignedSerializer(participant).data)
 
 
+@extend_schema(tags=TAGS)
+class RepresentationSignView(APIView):
+    """POST /cases/{case_id}/representations/{representation_id}/sign — record an advocate's signature.
+
+    The advocate e-signs their own slot (``POST /esign/_esign/`` with their
+    placeholder), then records the signed copy here (spec 0044 #7.3, efiling
+    ``SIG-03``). Any representation of the slot may be named. The filing side
+    may record it; only the advocate's own e-sign is accepted.
+    """
+
+    @extend_schema(
+        tags=TAGS,
+        request=SignatureSerializer,
+        responses={
+            200: AdvocateSignedSerializer,
+            **error_responses(
+                errors.NOT_A_SIGNING_ADVOCATE.example(field="representation_id"),
+                errors.ADVOCATE_SIGNATURE_NOT_NEEDED,
+                errors.SIGNATURE_NOT_FOUND.example(field="signature_document_id"),
+                errors.SIGNATURE_ALREADY_USED.example(field="signature_document_id"),
+                errors.SIGNED_BY_SOMEONE_ELSE.example(field="signature_document_id"),
+                errors.SIGNED_BEFORE_SUBMISSION.example(field="signature_document_id"),
+                errors.SIGNED_OLDER_VERSION.example(field="signature_document_id"),
+                errors.INVALID_STATUS_TRANSITION,
+                errors.ALREADY_SIGNED,
+                errors.WRONG_SIGNING_OPTION,
+            ),
+        },
+    )
+    def post(self, request, case_id, representation_id):
+        """Record the advocate's e-signature on the filing."""
+        serializer = SignatureSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        representation = filing.record_advocate_signature(
+            case_id,
+            representation_id,
+            request.user,
+            serializer.validated_data["signature_document_id"],
+        )
+        return Response(AdvocateSignedSerializer(representation).data)
+
+
 # The complaint PDF: preview, the copy to sign, and back to draft (efiling.md §16, §18)
 
 # What any complaint render can fail with.
@@ -1383,14 +1429,21 @@ class PhysicalUploadView(APIView):
         every signatory counts as confirmed, the package is ``COMPLETE`` and
         the case moves to ``PENDING_PAYMENT``; no SMS is sent, and a second
         upload is refused (``E07004``: the case is no longer pending signature).
-        With it on, every signatory is sent a confirmation code by SMS, and
-        uploading again replaces the copy and every confirmation starts over.
+        With it on, the signatories are texted a code unless ``send_codes`` is
+        false (the filer then sends each one, issue #511); uploading again
+        replaces the copy, revokes every code sent for the old one, and every
+        confirmation starts over.
         """
         serializer = PhysicalUploadRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         package = physical_sign.upload_signed_copy(
-            case_id, request.user, data["file"], data["reason"], data["reason_note"]
+            case_id,
+            request.user,
+            data["file"],
+            data["reason"],
+            data["reason_note"],
+            send_codes=data["send_codes"],
         )
         return Response(
             ComplaintSigningPackageSerializer(package, context={"request": request}).data
@@ -1457,11 +1510,12 @@ class PhysicalSignResendView(APIView):
         tags=TAGS,
         request=PhysicalSignResendSerializer,
         responses={
-            202: None,
+            202: PhysicalSignResendResponseSerializer,
             **error_responses(
-                errors.SIGN_CONFIRMATION_INVALID.example(field="case_participant_id"),
+                errors.SIGN_CONFIRMATION_INVALID.example(field="signatory_id"),
                 errors.SIGNED_COPY_NOT_UPLOADED,
                 errors.ALREADY_CONFIRMED,
+                errors.ADVOCATE_SIGNATURE_NOT_NEEDED,
                 errors.SIGNATORY_HAS_NO_MOBILE,
                 errors.WRONG_SIGNING_OPTION,
                 errors.INVALID_STATUS_TRANSITION,
@@ -1470,20 +1524,28 @@ class PhysicalSignResendView(APIView):
         },
     )
     def post(self, request, case_id):
-        """Send the signatory their link and a new code; nothing else changes."""
+        """Send the signatory a new code (``sms``: with their link, or alone); nothing else changes."""
         from apps.users.services.otp import ResendTooSoonError
         from apps.users.views import OTPResendThrottled
 
         serializer = PhysicalSignResendSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
         try:
-            physical_sign.resend_code(
-                case_id, request.user, str(serializer.validated_data["case_participant_id"])
+            expires_at = physical_sign.resend_code(
+                case_id,
+                request.user,
+                str(data["signatory_id"]),
+                field=data["field"],
+                sms=data["sms"],
             )
         except ResendTooSoonError as exc:
             raise OTPResendThrottled(wait=exc.retry_after) from exc
         return Response(
-            {"detail": "A code has been sent to the signatory's mobile number."},
+            {
+                "detail": "A code has been sent to the signatory's mobile number.",
+                "expires_at": expires_at,
+            },
             status=status.HTTP_202_ACCEPTED,
         )
 
@@ -1524,3 +1586,60 @@ class PhysicalSignConfirmView(APIView):
         )
         case, _ = physical_sign.confirm(case_id, participant_id, serializer.validated_data["otp"])
         return Response(CaseSerializer(case).data)
+
+
+class SignFilerConfirmThrottle(UserRateThrottle):
+    """Per-user limit on entering codes (the code's own attempt limit applies too)."""
+
+    scope = "case_sign_filer_confirm"
+
+    def get_rate(self):
+        """30 requests a minute per user."""
+        return "30/min"
+
+
+@extend_schema(tags=TAGS)
+class PhysicalSignFilerConfirmView(APIView):
+    """POST /cases/{case_id}/physical-sign/filer-confirm — the filer enters a signatory's code.
+
+    The signatory reads out the code sent to them (``resend`` with
+    ``sms: CODE_ONLY``) and the filing side types it in (issue #511, efiling
+    ``SIG-05``). The same confirmation as from the signatory's own link; the
+    last one moves the case to payment.
+    """
+
+    throttle_classes = [SignFilerConfirmThrottle]
+    parser_classes = JSON_ONLY
+
+    @extend_schema(
+        tags=TAGS,
+        request=PhysicalSignFilerConfirmSerializer,
+        responses={
+            200: PhysicalSignFilerConfirmResponseSerializer,
+            **error_responses(
+                errors.SIGN_CONFIRMATION_INVALID.example(field="otp"),
+                errors.SIGN_CONFIRMATION_INVALID.example(field="signatory_id"),
+                errors.SIGNED_COPY_NOT_UPLOADED,
+                errors.ALREADY_CONFIRMED,
+                errors.ADVOCATE_SIGNATURE_NOT_NEEDED,
+                errors.WRONG_SIGNING_OPTION,
+                errors.INVALID_STATUS_TRANSITION,
+            ),
+        },
+    )
+    def post(self, request, case_id):
+        """Record the signatory's confirmation; returns the case and its signing package."""
+        serializer = PhysicalSignFilerConfirmSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        case, package = physical_sign.filer_confirm(
+            case_id, request.user, str(data["signatory_id"]), data["otp"], field=data["field"]
+        )
+        return Response(
+            {
+                "case": CaseSerializer(case).data,
+                "signing_package": ComplaintSigningPackageSerializer(
+                    package, context={"request": request}
+                ).data,
+            }
+        )

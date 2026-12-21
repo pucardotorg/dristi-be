@@ -128,7 +128,9 @@ seeded instead of shipped as data migrations:
   and CIS outcomes, are in that state's folder (see *Applications, one state per
   deployment* below).
 - `core/messaging/` — the SMS templates (account, case filing, hearings,
-  applications).
+  applications). `CASE_FILING_SIGN_CONFIRM_CODE_SMS` (a paper signer's code
+  with no link, issue #511) must be registered on DLT before production use;
+  an environment seeded earlier needs this folder seeded again to get it.
 - `core/pdf/` — the PDF templates: the complaint (`case-complaint`) and the
   application (`application-default`), the same layout in every state.
 - `core/orders/` — the order types each state offers (`order_types.toml`:
@@ -239,6 +241,32 @@ python manage.py seed data/seed/punjab_haryana/applications/  # Punjab & Haryana
 
 Every value is provisional in the PRD (`Q-5`, `Q-13`, `Q-15`). Seeding is
 insert-only: change a value in admin afterwards.
+
+## Advocate signing, one state per deployment
+
+Who signs the complaint besides the complainants (efiling `SIG-03`, `DOC-02`;
+spec 0044 #4) is the business rule `ADVOCATE_SIGNING`, read by
+`apps.cases.services.signing_rules`. Each state seeds its own, under the same
+code everywhere:
+
+```sh
+python manage.py seed data/seed/kerala/signing/          # Kerala
+python manage.py seed data/seed/gujarat/signing/         # Gujarat
+python manage.py seed data/seed/punjab_haryana/signing/  # Punjab & Haryana
+```
+
+The rule returns `advocate_signs`, `coverage` (`ONE_PER_LITIGANT`: any one of
+a complainant's advocates covers them; `EVERY_ADVOCATE`; `ONE_PER_CASE`) and
+`block` (`PER_ADVOCATE`: one signature block per advocate; `PER_REPRESENTATION`:
+one per advocate and complainant). All three states seed `true`,
+`ONE_PER_LITIGANT`, `PER_ADVOCATE`, as `SIG-03` reads. Each signing round
+freezes the policy with its signatories, so an edit applies from the next
+round. `core/` seeds no rule: until a deployment has one, the `SIG-03`
+default applies (advocates sign, one per complainant, one block each) and
+`manage.py check --database` warns (`cases.W003`). A rule that exists but
+breaks its contract refuses every submission for signing (`503 E07052`) and is
+an error (`cases.E003`).
+Seeding is insert-only: change the rule in admin (dry run first).
 
 ## Filing fees, one state per deployment
 

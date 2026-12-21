@@ -61,6 +61,11 @@ urlpatterns = [
         name="case-physical-sign-confirm",
     ),
     path(
+        "cases/<uuid:case_id>/physical-sign/filer-confirm/",
+        views.PhysicalSignFilerConfirmView.as_view(),
+        name="case-physical-sign-filer-confirm",
+    ),
+    path(
         "cases/<uuid:case_id>/return-to-draft/",
         views.ReturnToDraftView.as_view(),
         name="case-return-to-draft",
@@ -164,6 +169,11 @@ urlpatterns = [
         "cases/<uuid:case_id>/representations/<uuid:representation_id>/",
         views.RepresentationDetailView.as_view(),
         name="representation-detail",
+    ),
+    path(
+        "cases/<uuid:case_id>/representations/<uuid:representation_id>/sign/",
+        views.RepresentationSignView.as_view(),
+        name="representation-sign",
     ),
     path(
         "cases/<uuid:case_id>/poa-holders/",
