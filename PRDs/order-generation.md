@@ -1,6 +1,6 @@
 # Order generation
 
-**Status:** v8.20 — 2026-12-17; `SHC-01` links to templates §3 for variables. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v8.21 — 2026-12-22; Linked records shows the order issued notifications. What changed in each version is in the [change log](#change-log) at the end.
 
 Scope is the generation of a single order — typing it, filling its order data, signing
 it, and triggering its workflows. A judgement is drafted on this same screen, like
@@ -527,13 +527,14 @@ Drafting ──▶ sent for signing ────┤      (signer)           ├�
 
 ---
 
-## 15. Pending tasks
+## Linked records
 
-This document creates three court-side pending tasks: **Draft order** (`DFT-05`), and **Sign
-order** and **Fill order data**, created together when the order is sent for signing and
-worked in parallel (`SND-07`, `SND-08`). They are a live view of the master Pending Tasks
-list, which is the single source of truth and the place to edit them. Task attributes and
-the status lifecycle are in [`pending-tasks.md`](pending-tasks.md).
+Live views of the master tables, filtered to this document. Each master table is the
+single source of truth and the place to edit its rows; anything tagged
+`order-generation` there appears here automatically. A downloaded copy of this
+document is a snapshot.
+
+### Pending tasks (Court Side)
 
 ```superhuman-view
 name: Pending tasks (Court Side) — Order generation
@@ -541,11 +542,40 @@ tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-Kztr
 filter: PRDs.Contains("order-generation")
 ```
 
-A downloaded copy of this document is a snapshot.
+The three court-side tasks: **Draft order** (`DFT-05`), and **Sign order** and **Fill
+order data**, created together when the order is sent for signing and worked in parallel
+(`SND-07`, `SND-08`). Task attributes and the status lifecycle are in
+[`pending-tasks.md`](pending-tasks.md).
+
+### Pending tasks (Citizen-Side)
+
+```superhuman-view
+name: Pending tasks (Citizen-Side) — Order generation
+tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-FICRZ0qIR4
+filter: PRDs.Contains("order-generation")
+```
+
+### Notifications
+
+```superhuman-view
+name: Notifications — Order generation
+tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-xnftvTkudd/tables/grid-3FTjQhdfYv
+filter: PRDs.Contains("order-generation")
+```
+
+The order issued notifications, with and without the next hearing date.
+
+### Events
+
+```superhuman-view
+name: Events — Order generation
+tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-2x28DoUtbn/tables/grid-GPg4dKS-s9
+filter: PRDs.Contains("order-generation")
+```
 
 ---
 
-## 16. Enhancements
+## 15. Enhancements
 
 Not needed for this version. Each can be written as a separate ticket and built by someone
 outside the core team.
@@ -557,7 +587,7 @@ outside the core team.
 
 ---
 
-## 17. Open questions
+## 16. Open questions
 
 | ID | Question | Blocking |
 |---|---|---|
@@ -565,6 +595,7 @@ outside the core team.
 
 ## Change log
 
+- v8.21 — 2026-12-22; §15 *Pending tasks* is replaced by the standard **Linked records** section: live views of the four master tables (court-side and citizen-side pending tasks, notifications, events), filtered to this document. The notifications view shows the order issued notifications, with and without the next hearing date. Enhancements is now §15 and Open questions §16.
 - v8.20 — 2026-12-17; `SHC-01`: the link to template variables points to [`templates.md`](templates.md) §3, after a restructure there. No requirement changed.
 - v8.19 — 2026-12-10; `SGN-05`: orders can also be signed by uploading a signed copy, and DSC setup and linking link to signing-methods.md §8; `SGN-07` (new): a signed copy is uploaded for one order at a time; `SGN-03`: signing several orders with a DSC is up to the maximum in signing-methods.md `SGM-21`.
 - v8.18 — 2026-12-09; `ORD-11`, `CLS-03`, `CLS-07`: the case stage links to case-lifecycle.md §3, which owns the stages. Version history moved from the top of the document to this change log.

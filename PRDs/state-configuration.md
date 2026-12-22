@@ -1,6 +1,6 @@
 # State configuration
 
-**Status:** v1.3 — 2026-12-18; notice types offered are listed in §1.5. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v1.4 — 2026-12-22; each state's SMS sign-off is set in §2.1. What changed in each version is in the [change log](#change-log) at the end.
 
 DRISTI is one national core, configured for each state. This document lists every way the
 product differs between states. Where another PRD owns a difference, this document names
@@ -126,6 +126,15 @@ Each state's headings as configured today:
 | Gujarat | Before the [courtroom], [court establishment] | Before the SARAS N. I. Courts, [court establishment] | [courtroom]: SARAS N. I. Court No. 1, No. 2, No. 3 or No. 4. [court establishment]: CJM Courts, Ahmedabad City |
 | Punjab & Haryana | In the court of [magistrate name], [designation], [place] | Not used: one courtroom | [magistrate name]: not known. [designation]: JMIC. [place]: Panchkula |
 
+### 2.1 SMS sign-off
+
+Every SMS ends with the state's sign-off, `{#courtsignature}` in the master Notifications table (Linked records). The wording must match the state's DLT-registered SMS templates.
+
+| State | Sign-off |
+|---|---|
+| Gujarat | *(open)* (`Q-4`) |
+| Punjab & Haryana | ON Courts, District and Subordinate Courts PHC |
+
 ---
 
 ## 3. Languages
@@ -188,11 +197,13 @@ filter: PRDs.Contains("state-configuration")
 |---|---|---|
 | `Q-2` | Gujarat: how many SARAS N. I. Courts are there, and what are they called? High Court notification A.0751/2008 of 5 December 2024 sets up five; this document lists four. | No |
 | `Q-3` | Punjab & Haryana: are Panchkula, Mohali and Chandigarh separate court establishments, each with its own [place]? [`court-roles.md`](court-roles.md) `RLE-00` allows one establishment per state. | No |
+| `Q-4` | Gujarat: what is the SMS sign-off (§2.1)? It must match the wording in Gujarat's DLT-registered SMS templates. | No |
 
 ---
 
 ## Change log
 
+- v1.4 — 2026-12-22; new §2.1 **SMS sign-off**: each state's sign-off, which ends every SMS (`{#courtsignature}` in the master Notifications table). Punjab & Haryana: ON Courts, District and Subordinate Courts PHC. Gujarat open (new `Q-4`).
 - v1.3 — 2026-12-18; §1.5 lists the notice types offered, which differ by state ([`order-template-catalogue.md`](order-template-catalogue.md) #12 Issue of notice).
 - v1.2 — 2026-12-10; §1.1 lists the courtroom shown in a citizen's lists of cases and filings, only where the state has more than one courtroom ([`navigation.md`](navigation.md) `CSL-22`, `FLS-13`).
 - v1.1 — 2026-12-09; §1 lists the Consigned to Record Room stage, Punjab & Haryana only, and the Long Pending Register stage under its new name, Moved to Long Pending Register ([`case-lifecycle.md`](case-lifecycle.md) §3).
