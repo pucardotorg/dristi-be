@@ -264,13 +264,13 @@
     "order-template-catalogue.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-kK7FwGLrKj",
       "title": "Order Item Catalogue",
-      "contentHash": "e6a725d13b45",
-      "pageUpdatedAt": 1797840152.601,
+      "contentHash": "3fe29ce4ec19",
+      "pageUpdatedAt": 1797944333.073,
       "sections": [
         {
           "key": "# Order item catalogue",
           "elementId": "cl-Tmehw2XBUw",
-          "hash": "4304600d04cc"
+          "hash": "patched-2026-12-22"
         },
         {
           "key": "## Terminology",
@@ -285,7 +285,7 @@
         {
           "key": "## Variables by order item",
           "elementId": "cl-d4ckLF6DHW",
-          "hash": "9076b93720e4"
+          "hash": "patched-2026-12-22"
         },
         {
           "key": "### 25. Issue of miscellaneous process",
@@ -310,7 +310,7 @@
         {
           "key": "## Future enhancements",
           "elementId": "cl-G5T043Mi6-",
-          "hash": "8576fb54529e"
+          "hash": "patched-2026-12-22"
         },
         {
           "key": "## Open questions",
@@ -318,8 +318,7 @@
           "hash": "3e1162733c68"
         }
       ],
-      "calloutElementId": "cl--FeemPAxJA",
-      "note": "2026-12-12: patched in place (no rebuild, no comments touched): Status line shortened, version history/decisions log moved to a Change log appended at the end, callout updated. Some Status blocks were deleted and re-inserted because replace_element_text misplaces edits in long formatted blocks. `sections` not recomputed; element IDs there may be stale. 2026-12-18: patched in place (no rebuild): callout, Status line, Terminology guideline, new section Possible order items not added (after Future enhancements), change log v38-v40. `sections` still not recomputed; element IDs and hashes there may be stale. 2026-12-21: patched in place to (42) (callout and Status text; [Service Deadline] row added to grid-L5gPpNCfOS, its cells end in a zero-width bold character so the formatting renders; [Notice Type] cells in grid-q9qkgne1qn; #12 note paragraph cl-bvdQtDKgAO; change log (41)-(42)). sections hashes not recomputed."
+      "calloutElementId": "cl--FeemPAxJA"
     },
     "join-a-case.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-WxtSmHU5wu",
@@ -661,15 +660,14 @@
     "process.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-7id_OHaaSJ",
       "title": "Process",
-      "contentHash": "4e617437d718",
-      "pageUpdatedAt": 1797840308.915,
+      "contentHash": "8c641d4c7424",
+      "pageUpdatedAt": 1797944275.611,
       "calloutElementId": "cl-XtYa7aTzg5",
-      "note": "Rebuilt 2026-11-03 for v14.3 (page had no comments). Markdown chunks split into many blocks on insert; sections record each chunk's first block. Views: Court Side table-uvv-IGiTDG, Citizen-Side table-QdkW0UnZCs, Notifications table-5v-9Iil4il, Events table-aUiExyPtHo. 2026-11-03: master-table PRDs tags renamed from '-handover' names to file stems (process, efiling, account-creation, join-a-case, scrutiny-registration); views on those five pages now filter on the new tags. 2026-11-26: v14.5–v14.10 patched in place (table cells via table_rows_manage, §13.2 and §15 bullet inserted); sections whose hash reads 'patched-2026-11-26' were edited and will be diffed against the page on the next sync. 2026-11-26: v14.11 patched in place (§3.1 row, TPL-01-TPL-04 and Q-16 via table_rows_manage; A2, Status and callout by text replace). 2026-12-12: patched in place (no rebuild, no comments touched): Status line shortened, version history/decisions log moved to a Change log appended at the end, callout updated. Some Status blocks were deleted and re-inserted because replace_element_text misplaces edits in long formatted blocks. `sections` not recomputed; element IDs there may be stale. 2026-12-12: change-log entry split mid-sentence by the history move rejoined in the file and patched on the page. 2026-12-21: patched in place to v14.13 (callout and Status text; §A2, §A5 By hand bullet and §6.3 note by text replace; PRC-03, PRC-05 in grid-16qIL8-Jle; AUT-04 in grid-JlY1CqS4QZ, ending in a zero-width italic character; By hand row in grid-KgaNw-p4Cw; Summons By hand cell in grid-1lrwlVVBIc; v14.13 change-log bullet). sections hashes not recomputed.",
       "sections": [
         {
           "key": "# Process — Notice, Summons, Warrant, Proclamation, Attachment",
           "elementId": "cl-4TRASDntaA",
-          "hash": "patched-2026-11-26"
+          "hash": "patched-2026-12-22"
         },
         {
           "key": "v12 — 2026-10-19; order items' variables are no longer locked or optional, and order items carry no template text (see [`dropped-ideas.md`](dropped-ideas.md)); links point at the e-filing handover, after the e-filing, scrutiny and registration handover was split in two. v11 — 2026-10-18; **court-side work is named by role** ([`court-roles.md`](court-roles.md)): a warrant is signed by a **Warrant signer**, every other process by a **Process signer** (`SGN-01`); marking sent, recording the outcome and recording a recall are done by a **Process dispatcher** (§6.2, `DSP-03`, `PIA-01`); the channels and police station are order data. The CMO and Magistrate no longer hold permissions here. v10 — 2026-09-30; 2026-10-15: **new By hand channel** (§6.2) — no envelope, no destination; the CMO marks it sent and records the outcome. Warrant may take it; **a proclamation takes By hand only**, and a screen may record it Sent and Executed once the signed copy is downloaded (`DSP-10`); `Q-2` resolved for affixation. **System send is still its own step** — whether a screen sends on signing is a UI choice (`DSP-02`). 2026-10-12: **recipient vs addressee clarified** (§2) — the recipient is the person the process names and never changes; a warrant, proclamation or attachment is *addressed* to the police; \"addressee\" no longer used for the person named (`SGN-01`, `DSP-04`, `PIA-01`, `Q-2`). **police is now a channel, not a flag.** The channels are",
@@ -719,7 +717,7 @@
         {
           "key": "### Notifications",
           "elementId": "cl-xbp1gQcTon",
-          "hash": "65ac5c2cf5a5"
+          "hash": "patched-2026-12-22"
         },
         {
           "key": "view: Notifications — Process",
@@ -739,7 +737,7 @@
         {
           "key": "---",
           "elementId": "edl-ekgTVq4K_F",
-          "hash": "patched-2026-11-26"
+          "hash": "patched-2026-12-22"
         }
       ]
     },
@@ -1660,14 +1658,14 @@
     "landing-page.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-t8yAVm_QV-",
       "title": "Website and Landing Page",
-      "contentHash": "edac938ed515",
-      "pageUpdatedAt": 1793360833.872,
+      "contentHash": "978f1ceb6ac4",
+      "pageUpdatedAt": 1797944354.472,
       "calloutElementId": "cl-xEcl5IA6un",
       "sections": [
         {
           "key": "# Website and Landing Page",
-          "elementId": "cl-Ge8T7ivkVE",
-          "hash": "540193a2c831"
+          "elementId": "cl-U-yOsCvmIE",
+          "hash": "patched-2026-12-22"
         }
       ]
     },

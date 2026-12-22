@@ -199,8 +199,8 @@ The rules for channels, addresses and police station are owned by
 | Channels | Delivery channels, per person | Multi-select — the channels available in the deployment for this process type (`PRC-03`, `PRC-04`) | Mandatory — at least one. Pre-selected by process type (`AUT-08`). |
 | Addresses | Destination for each channel, per person | Multi-select — from the person's own record (`PRC-05`) | Mandatory. Every address on the person's record is pre-selected (`AUT-07`). |
 
-Each state has one notice type for now; more may be added later, each
-with its own template where needed ([`process.md`](process.md) `TPL-01`).
+More notice types may be added later, each with its own template where
+needed ([`process.md`](process.md) `TPL-01`).
 
 ### 17. Bail
 
@@ -388,7 +388,7 @@ rejected or because they need further evaluation against *Which things are order
 
 ## Change log
 
-- 2026-12-22 (43) — **[OWNER]** **#12 Issue of notice**: Kerala gains a second notice type, *Section 223 notice* (notice to the accused before cognizance under Section 223 BNSS), next to *Delay condonation notice*. Gujarat and Punjab & Haryana are unchanged. Kerala's default stays Delay condonation notice.
+- 2026-12-22 (43) — **[OWNER]** **#12 Issue of notice**: Kerala gains a second notice type, *Section 223 notice* (notice to the accused before cognizance under Section 223 BNSS), next to *Delay condonation notice*. Gujarat and Punjab & Haryana are unchanged. Kerala's default stays Delay condonation notice. The note that each state has one notice type is removed.
 - 2026-12-18 (42) — **[OWNER]** **#20 Issue of proclamation** gains **Service Deadline**, the date by which the proclamation must be served; it is printed on the proclamation. The row sits in the table shared with #9 and #21 and is shown only for a proclamation.
 - 2026-12-18 (41) — **[OWNER]** **#12 Issue of notice**: the notice types are set per state. Punjab & Haryana gets a new notice type, *Form 54 (Notice to Respondent)*, as its only one, and no longer has *Delay condonation notice*. Kerala and Gujarat keep *Delay condonation notice*.
 - 2026-12-18 (40) — *Possible order items not added* gains **Direction to bank for KYC details**, needing further evaluation: it becomes an order item if a workflow is attached to it, or if the system comes to record what happened at each hearing and this direction is one of the things recorded. No requirement changed.
