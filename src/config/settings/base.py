@@ -355,6 +355,9 @@ SPECTACULAR_SETTINGS = {
         "FlagResponseKindEnum": "apps.scrutiny.enums.ResponseKind",
         "ModeEnum": [("MARKED", "MARKED"), ("ALL", "ALL")],
         "PaymentStatusEnum": "apps.payments.enums.PaymentStatus",
+        # A physical upload's `reason` and scrutiny's paper upload `reason` share these
+        # choices; pinned to the name the enum already had, so it does not change.
+        "PhysicalUploadRequestReasonEnum": "apps.cases.models.PhysicalSignReason",
         # Otherwise named after the generic `supports` field.
         "LanguageSupportEnum": "apps.core.models.Language.LanguageSupport",
     },
