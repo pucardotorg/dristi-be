@@ -750,109 +750,144 @@
     "order-generation.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-TBFFzPbig0",
       "title": "Order Generation",
-      "contentHash": "c3d7966e39e3",
-      "pageUpdatedAt": 1797514948.979,
+      "contentHash": "191c3e12ff72",
+      "pageUpdatedAt": 1797953485.622,
       "calloutElementId": "cl-QZ1zi-xF5i",
       "sections": [
         {
           "key": "# Order generation",
           "elementId": "cl-KrRUqMchAG",
-          "hash": "patched-2026-11-27"
-        },
-        {
-          "key": "#1",
-          "elementId": "cl-6v-wGMVquO",
-          "hash": "4c188ec240a9"
+          "hash": "08b336f08456"
         },
         {
           "key": "## 1. Context",
           "elementId": "cl-9mJZ5C9mLZ",
-          "hash": "f81e8f4ec267"
+          "hash": "8dd427e97be9"
         },
         {
           "key": "## 2. Where the screen is used",
           "elementId": "cl-gRXPfwdrGj",
-          "hash": "patched-2026-11-27"
+          "hash": "ca5bc5b4da52"
         },
         {
           "key": "## 3. Roles",
           "elementId": "cl-Jw2rX0qhuC",
-          "hash": "ca2a49a8c236"
+          "hash": "c4f5acb09152"
         },
         {
           "key": "## 4. The screen",
           "elementId": "cl-CCbQtJvC2L",
-          "hash": "a9d0e29bb09a"
+          "hash": "3e81c856ade8"
         },
         {
           "key": "## 5. The order text",
           "elementId": "cl-FIghXs3Cye",
-          "hash": "d06364c01404"
+          "hash": "fa267d5bb652"
         },
         {
           "key": "## 6. The order data",
           "elementId": "cl-VQCzs2WhAI",
-          "hash": "patched-2026-11-27"
+          "hash": "a028b81d872d"
         },
         {
           "key": "## 7. The draft",
           "elementId": "cl-Ie7F_aKRrm",
-          "hash": "9e7323c46ad4"
+          "hash": "8cffe5a2f226"
         },
         {
           "key": "## 8. Sending for signing",
           "elementId": "cl-mlU7ZaLnCv",
-          "hash": "5f90dda8f43c"
+          "hash": "58b4ca40e5b6"
         },
         {
           "key": "## 9. Attendance and the next hearing",
           "elementId": "cl-4bBQD2T1qZ",
-          "hash": "e71eee62e118"
+          "hash": "673c2c4b1ba9"
         },
         {
           "key": "## 10. Hearings — in a hearing only",
           "elementId": "cl-Bx9cn6i-Vj",
-          "hash": "c801f8eed7f0"
+          "hash": "6d27df3f9812"
         },
         {
           "key": "## 11. Pending orders",
           "elementId": "cl-9-RD040EYR",
-          "hash": "d7f1ee74b156"
+          "hash": "1658c330d0ae"
         },
         {
           "key": "## 12. Signing",
           "elementId": "cl-zOlOhXEMCg",
-          "hash": "ea3594696246"
+          "hash": "7b250b53d49d"
         },
         {
           "key": "## 13. Completing the order data and triggering",
           "elementId": "cl-tV4Oo6e4fa",
-          "hash": "8b35af40baba"
+          "hash": "13e65f6e5fae"
         },
         {
           "key": "## 14. Once triggered — what the order becomes",
           "elementId": "cl-YFMg5vBUqW",
-          "hash": "e96998f7b44f"
+          "hash": "69191f328814"
         },
         {
-          "key": "## 15. Pending tasks",
+          "key": "## Linked records",
           "elementId": "cl-4mzkGP3SFv",
-          "hash": "d0fde634a8a2"
+          "hash": "ddb7866e4357"
         },
         {
-          "key": "view",
+          "key": "view:name: Pending tasks (Court Side) — Order generation",
           "elementId": "table-PXd-K2TdnW",
-          "hash": "9af9a8c6cfbb"
+          "hash": "0ca3770c52ab"
         },
         {
-          "key": "#18",
-          "elementId": "cl-m9zjNSffub",
-          "hash": "99612556a305"
+          "key": "The three court-side tasks: **Draft order** (`DFT-05`), and **Sign order** and **Fill",
+          "elementId": "cl-6cuhx3z2NE",
+          "hash": "035713646bfe"
+        },
+        {
+          "key": "view:name: Pending tasks (Citizen-Side) — Order generation",
+          "elementId": "table-qEXvcOJynH",
+          "hash": "f11c20098ca5"
+        },
+        {
+          "key": "### Notifications",
+          "elementId": "cl-v-osGNmDhf",
+          "hash": "3a23bffe7bfd"
+        },
+        {
+          "key": "view:name: Notifications — Order generation",
+          "elementId": "table-q1nOKnE7Jw",
+          "hash": "f645a16a95b5"
+        },
+        {
+          "key": "The order issued notifications, with and without the next hearing date.",
+          "elementId": "cl-O9Z5FW-BzC",
+          "hash": "31bbe4cfc303"
+        },
+        {
+          "key": "view:name: Events — Order generation",
+          "elementId": "table-td6w7qpw9g",
+          "hash": "79863f6c056f"
+        },
+        {
+          "key": "---",
+          "elementId": "edl-YckORJBWFU",
+          "hash": "316deeb28892"
+        },
+        {
+          "key": "## 15. Enhancements",
+          "elementId": "cl-mUNYIJS_vp",
+          "hash": "275a8fefddfa"
         },
         {
           "key": "## 16. Open questions",
-          "elementId": "cl-a0rFZ5JpxW",
-          "hash": "9e1da0487ee1"
+          "elementId": "cl-1Xx2NTNx1I",
+          "hash": "a195abbf085f"
+        },
+        {
+          "key": "## Change log",
+          "elementId": "cl-IUn2a0rYgQ",
+          "hash": "0315c27ddc15"
         }
       ],
       "note": "2026-12-17: patched in place (no rebuild); Status, callout, changed text/cells and a change-log entry."
@@ -2092,79 +2127,84 @@
     "state-configuration.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-UzQW1tmB2Z",
       "title": "State Configuration",
-      "contentHash": "2a093bdda041",
-      "pageUpdatedAt": 1797840050.031,
+      "contentHash": "550596ce87af",
+      "pageUpdatedAt": 1797953347.934,
       "calloutElementId": "cl-p--ohQQpWL",
       "sections": [
         {
           "key": "# State configuration",
           "elementId": "cl-PYKkMsL3Cj",
-          "hash": "9f497a6d3f0d"
+          "hash": "d8797122cb25"
         },
         {
           "key": "## 1. Differences owned by other PRDs",
           "elementId": "cl-i34IkG9V4D",
-          "hash": "70efa7d7e172"
+          "hash": "9df24cd26c76"
         },
         {
           "key": "## 2. Court heading",
           "elementId": "cl-rAr7p_Oqdk",
-          "hash": "2afeb150e1a2"
+          "hash": "818e830336b6"
         },
         {
           "key": "## 3. Languages",
           "elementId": "cl-LWXs0QB8TG",
-          "hash": "95355072db62"
+          "hash": "c19b2fb45291"
         },
         {
           "key": "## Linked records",
           "elementId": "cl-mdmCUHrVnH",
-          "hash": "8e4fa9bcaf13"
+          "hash": "875e27ad7bbd"
         },
         {
           "key": "view:name: Pending tasks (Court Side) — State Configuration",
           "elementId": "table-WUN8yqQJeq",
-          "hash": "8f7fd75d016f"
+          "hash": "53c72b75a15f"
         },
         {
           "key": "### Pending tasks (Citizen-Side)",
           "elementId": "cl-Ev3nEeMJKc",
-          "hash": "20c1668ccaf5"
+          "hash": "07308f1a9d2b"
         },
         {
           "key": "view:name: Pending tasks (Citizen-Side) — State Configuration",
           "elementId": "table-MdzdZW9EIC",
-          "hash": "ab5d4cc1b43b"
+          "hash": "8ef886f41f2e"
         },
         {
           "key": "### Notifications",
           "elementId": "cl-sUyreoI5Vb",
-          "hash": "65ac5c2cf5a5"
+          "hash": "3a23bffe7bfd"
         },
         {
           "key": "view:name: Notifications — State Configuration",
           "elementId": "table-fHxecI7MlL",
-          "hash": "67d7455ae73e"
+          "hash": "b041c2615918"
         },
         {
           "key": "### Events",
           "elementId": "cl-9rhK694vZo",
-          "hash": "72199396868f"
+          "hash": "ea4c5a70807b"
         },
         {
           "key": "view:name: Events — State Configuration",
           "elementId": "table-zVfgDD9uKZ",
-          "hash": "2656f133bcd0"
+          "hash": "5da050187f00"
         },
         {
           "key": "---",
           "elementId": "edl-TSNUxEB-Xx",
-          "hash": "cb3f91d54eee"
+          "hash": "316deeb28892"
         },
         {
           "key": "## 4. Open questions",
           "elementId": "cl-GiVtllYLzC",
-          "hash": "a25d08beda3d"
+          "hash": "ba80eea48b2b"
+        },
+        {
+          "key": "## Change log",
+          "elementId": "cl-PZ04wW3Suq",
+          "hash": "8fd345da76d9"
         }
       ],
       "note": "Created 2026-12-01. The final \"---\" and \"## 4. Open questions\" chunks were inserted as one block (starts at edl-TSNUxEB-Xx). Four live views created; the empty \"### \" lines the view inserts left were deleted. 2026-12-09: patched in place to v1.1 (Status, callout, Moved to Long Pending Register cell and new Consigned to Record Room row in grid-Fybr7sJUSn, Change log block appended after grid-QxtMXz-PK9). sections hashes not recomputed. 2026-12-10: patched in place to v1.2 (Status, callout, navigation.md row appended to grid-oi14ZG4MHi, v1.2 change-log bullet inserted after the Change log heading). sections hashes not recomputed. 2026-12-21: patched in place to v1.3 (callout and Status text; Notice types offered row added to grid-NrW5UP8nUp; v1.3 change-log bullet). sections hashes not recomputed."
