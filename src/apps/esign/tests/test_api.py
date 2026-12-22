@@ -11,6 +11,7 @@ from rest_framework import status
 from apps.api import errors as api_errors
 from apps.esign import errors, permissions
 from apps.esign.constants import (
+    ESIGN_SUPERSEDED,
     ESignStatus,
 )
 from apps.esign.exceptions import ESignFileStorageError
@@ -114,14 +115,43 @@ class InitiateEndpointTests(ESignTestCase):
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
         self.assert_error(response, errors.NOT_PERMITTED)
 
-    def test_second_initiation_for_the_same_document_conflicts(self):
-        """A duplicate _esign while one is live returns 409, not a new attempt."""
+    def test_another_signers_initiation_for_the_same_document_conflicts(self):
+        """An _esign while someone else's attempt is live returns 409, not a new attempt."""
         first = self.initiate()
         self.assertEqual(first.status_code, status.HTTP_201_CREATED)
+        self.client.force_authenticate(user=registered_user("+919812345678"))
 
         second = self.initiate()
         self.assertEqual(second.status_code, status.HTTP_409_CONFLICT)
         self.assert_error(second, errors.ALREADY_IN_PROGRESS)
+        self.assertEqual(ESignTransaction.objects.count(), 1)
+
+    @override_settings(ESIGN_RESTART_COOLDOWN_SECONDS=0)
+    def test_the_signer_restarts_their_own_abandoned_attempt(self):
+        """Closing the ESP window and starting again needs no wait for the TTL."""
+        first = self.initiate()
+        self.assertEqual(first.status_code, status.HTTP_201_CREATED)
+
+        second = self.initiate()
+        self.assertEqual(second.status_code, status.HTTP_201_CREATED)
+        self.assertNotEqual(second.json()["transaction_id"], first.json()["transaction_id"])
+
+        old = self.client.get(reverse("esign-transaction", args=[first.json()["transaction_id"]]))
+        self.assertEqual(old.json()["status"], ESignStatus.FAILURE.value)
+        self.assertEqual(old.json()["failure_code"], ESIGN_SUPERSEDED)
+        new = self.client.get(reverse("esign-transaction", args=[second.json()["transaction_id"]]))
+        self.assertEqual(new.json()["status"], ESignStatus.PENDING.value)
+
+    @override_settings(ESIGN_RESTART_COOLDOWN_SECONDS=30)
+    def test_a_restart_inside_the_cooldown_says_how_long_to_wait(self):
+        self.assertEqual(self.initiate().status_code, status.HTTP_201_CREATED)
+
+        again = self.initiate()
+
+        self.assertEqual(again.status_code, status.HTTP_409_CONFLICT)
+        [item] = again.json()["errors"]
+        self.assertEqual(item["code"], errors.ALREADY_IN_PROGRESS.code)
+        self.assertIn("You can start again in", item["message"])
         self.assertEqual(ESignTransaction.objects.count(), 1)
 
 
