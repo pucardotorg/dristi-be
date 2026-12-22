@@ -1,6 +1,6 @@
 # Process — Notice, Summons, Warrant, Proclamation, Attachment
 
-**Status:** v14.13 — 2026-12-18; a summons may go By hand, and a warrant By hand goes to a police station. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v14.14 — 2026-12-21; `Q-16` no longer asks about the warrant's QR code, which landing-page `WEB-03` now settles. What changed in each version is in the [change log](#change-log) at the end.
 
 **Referenced by ID, from outside this document — do not renumber these sections:**
 `PRC-03` (`order-generation.md`), `SGN-01` at §9, `DSP-02` at §10, `EXP-01`/`EXP-02` at
@@ -581,7 +581,7 @@ filter: PRDs.Contains("process")
 | # | Question | Blocking? |
 |---|---|---|
 | `Q-15` | The police-station master data for all the states (`PRC-08`) is yet to be received. | No |
-| `Q-16` | What is the format of each process type — the PDF template for notice, summons, warrant, proclamation, attachment and custom process (`TPL-01`)? A warrant has two formats, bailable and non-bailable. For a warrant, this includes whether it carries a QR code that opens the latest hearing date, which would need a screen to show it. | Yes |
+| `Q-16` | What is the format of each process type — the PDF template for notice, summons, warrant, proclamation, attachment and custom process (`TPL-01`)? A warrant has two formats, bailable and non-bailable. The case page that a process's QR code and printed link open is set in [`landing-page.md`](landing-page.md) `WEB-03`. | Yes |
 
 ---
 
@@ -603,6 +603,7 @@ Not at launch. Recorded so they are designed for, not built.
 
 ## Change log
 
+- v14.14 — 2026-12-21; `Q-16`: the question whether a warrant carries a QR code opening the latest hearing date is removed; it now links to [`landing-page.md`](landing-page.md) `WEB-03`, which sets the case page that the summons, warrants and proclamation print and open by QR code.
 - v14.13 — 2026-12-18; [OWNER] **a summons may go By hand** (§6.3): the matrix ticks By hand for Summons, and §A2 and the note under the matrix name summons among the process types that take it. *Reason: a summons may be delivered by court staff in person.* [OWNER] **A warrant By hand goes to a police station**: the police station is entered and pre-filled for it as on a police channel, and it is the warrant's destination (`PRC-03`, `PRC-05`, `AUT-04`, §A5, §6.2). *Reason: court staff take the warrant to the police station, and the warrant is addressed to its Station House Officer.*
 - v14.12 — 2026-12-12; version history moved from the Status line to this change log, word for word. No requirement changed.
 - v14.11 — 2026-11-26; **a process carries its order item's other fields**: §3.1 gains *Order item fields* — every field of the triggering order item beyond the named attributes, such as a warrant's type, bond amount and number of sureties, or a notice's type. They are set when the process starts and do not change. Its template may use them, a template may be chosen by one of their values, and screens listing processes may show them (new `TPL-03`, `TPL-04`; `TPL-01` and A2 aligned). The template is set by the recipient's party type, such as accused or witness, not by the individual recipient (`TPL-01`, `TPL-02`, A2). `TPL-02` rewritten in plain language: one template per process type and recipient's party type, used on every channel unless a channel has its own, and one per value of an order item field that sets the template. `Q-16`: a warrant has two formats, bailable and non-bailable.
