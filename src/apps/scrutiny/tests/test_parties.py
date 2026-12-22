@@ -189,16 +189,46 @@ def test_detail_shows_institutions_poa_holders_advocates_and_witnesses(case, off
     assert (second["LIT-23[1]"]["value"], second["LIT-25a[1]"]["value"]) == ("Ravi", "Director")
     assert "LIT-4[1]" not in second
 
-    # One record per advocate, with every party they act for.
+    # One record per advocate, with every party they act for; an institution by its own name.
     advocate_fields = values(found["ADV"])["Advocate 1"]
     assert advocate_fields["ADV-4[0]"]["value"] == "Meera Nair"
     assert advocate_fields["ADV-3[0]"]["value"] == "KL/1/2020"
-    assert advocate_fields["ADV-2[0]"]["value"] == ["Complainant", "Ravi"]
+    assert advocate_fields["ADV-2[0]"]["value"] == ["Complainant", "Acme Pvt Ltd"]
     assert advocate_fields["ADV-4[0]"]["source_document_id"] == vakalatnama.pk
 
     assert values(found["ACC"])["Accused 2"]["ACC-2[1]"]["value"] == "Second accused"
     witness_fields = values(found["WIT"])["Witness 1"]
     assert witness_fields["WIT-3[0]"]["value"] == "The loan"
+
+
+def test_advocate_for_names_an_accused_institution_once(case, officer):
+    """However many of its persons responsible the advocate acts for (ADV-2)."""
+    beta = make_institution(entity_name="Beta Finance Ltd")
+    persons = [
+        CaseParticipant.objects.create(
+            case=case,
+            person=Person.objects.create(name=name),
+            institution=beta,
+            role=ParticipantRole.ACCUSED,
+            ordinal=ordinal,
+            name_at_filing=name,
+            entity_name_at_filing="Beta Finance Ltd",
+            designation_at_filing="Director",
+            resides_within_jurisdiction=True,
+        )
+        for ordinal, name in ((2, "Anil Menon"), (3, "Priya Nair"))
+    ]
+    advocate = AdvocateProfile.objects.create(
+        user=make_user(name="Meera Nair"),
+        bar_registration_id="KL/1/2020",
+        approval_status=ApprovalStatus.ACCEPTED,
+    )
+    for client in (party(case, ParticipantRole.ACCUSED), *persons):
+        Representation.objects.create(case=case, advocate=advocate, case_participant=client)
+
+    advocate_fields = values(sections(case, officer)["ADV"])["Advocate 1"]
+
+    assert advocate_fields["ADV-2[0]"]["value"] == ["Accused", "Beta Finance Ltd"]
 
 
 def test_an_alert_on_a_party_field_points_at_a_field_on_screen(case):

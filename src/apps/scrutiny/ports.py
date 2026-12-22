@@ -711,7 +711,9 @@ def _advocate_fields(case, participants, proofs):
         clients[representation.advocate_id][1].append(representation.case_participant_id)
     found = []
     for index, (profile, client_ids) in enumerate(clients.values()):
-        names = [participants[pk].name_at_filing for pk in client_ids if pk in participants]
+        acting_for = [participants[pk] for pk in client_ids if pk in participants]
+        # An institution is one party, however many of its rows the advocate acts for.
+        names = list({p.institution_id or p.pk: party_name(p) for p in acting_for}.values())
         vakalatnama = next(
             (
                 proofs[pk, DocumentType.VAKALATNAMA]
