@@ -111,17 +111,15 @@ def _party(participant, kind, name):
 
 def _parties(participants):
     """Return ``"A v. B"``: the first party of each side, "and others" when there are more."""
-    names = defaultdict(list)
-    for participant in participants:
-        names[participant.role].append(participant.name_at_filing)
+    sides = _party_list(participants)
 
-    def side(role):
-        listed = names[role]
-        if not listed:
+    def side(parties):
+        if not parties:
             return ""
-        return f"{listed[0]} and others" if len(listed) > 1 else listed[0]
+        name = parties[0]["name"]
+        return f"{name} and others" if len(parties) > 1 else name
 
-    return f"{side(ParticipantRole.COMPLAINANT)} v. {side(ParticipantRole.ACCUSED)}"
+    return f"{side(sides['complainants'])} v. {side(sides['accused'])}"
 
 
 def _advocate_name(representation):

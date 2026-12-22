@@ -768,6 +768,23 @@ def test_list_names_parties_and_advocate(case):
     )
 
 
+def test_list_names_an_institution_once_by_its_own_name(case):
+    """Not by the person acting for it, nor once per person responsible (SYN-1/2)."""
+    CaseParticipant.objects.filter(case=case).delete()
+    acme = make_institution(entity_name="Acme Traders Pvt Ltd")
+    beta = make_institution(entity_name="Beta Finance Ltd")
+    add_institution_party(case, ParticipantRole.COMPLAINANT, 1, acme, "Ravi Kumar", "Director")
+    add_institution_party(case, ParticipantRole.ACCUSED, 1, beta, "Anil Menon", "Managing Director")
+    add_institution_party(case, ParticipantRole.ACCUSED, 2, beta, "Priya Nair")
+
+    def parties():
+        return case_selectors.get_case_summaries([case.pk])[case.pk]["parties"]
+
+    assert parties() == "Acme Traders Pvt Ltd v. Beta Finance Ltd"
+    add_party(case, ParticipantRole.ACCUSED, "Deepak", 3)
+    assert parties() == "Acme Traders Pvt Ltd v. Beta Finance Ltd and others"
+
+
 def test_history_names_the_routing_reason(case):
     ScrutinyRound.objects.filter(case=case).delete()
     rounds.open_round(case, routing_reason=RoutingReason.RANDOM_CHECK)
