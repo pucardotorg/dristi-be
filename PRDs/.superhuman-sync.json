@@ -2303,8 +2303,8 @@
     },
     "tickets/compressed-document-preview.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-y6E7o6ihcE",
-      "title": "[C4GT] Compressed previews of large case documents, with the original one click away",
-      "contentHash": "d7f78ebea34e",
+      "title": "Compressed previews of large case documents, with the original one click away",
+      "contentHash": "f6c9836917aa",
       "pageUpdatedAt": 1797943638.639,
       "calloutElementId": "cl-z0A8iQeItK",
       "note": "2026-12-22: created under Tickets and Other Documentation from Zara's draft (Slack DM, 22 Dec). The H1 is the page title and is not repeated in the body; the file has no Status line, so the callout says \"Draft from Zara\".",

@@ -1,4 +1,4 @@
-# [C4GT] Compressed previews of large case documents, with the original one click away
+# Compressed previews of large case documents, with the original one click away
 
 ## Ticket Contents
 
