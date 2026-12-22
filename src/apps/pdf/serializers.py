@@ -3,8 +3,7 @@
 from django.conf import settings
 from rest_framework import serializers
 
-from apps.organizations.models import Organization
-
+from . import access
 from .models import PDFJob, PDFJobRecord, PDFJobStatus
 
 _KEY_FIELD = {"max_length": 100}
@@ -39,12 +38,14 @@ class PDFRenderRequestSerializer(serializers.Serializer):
 
 
 class PDFJobCreateSerializer(PDFRenderRequestSerializer):
-    """Body of ``POST /pdf/jobs/``."""
+    """Body of ``POST /pdf/jobs/``.
+
+    There is no ``organization_id``: the API took any organization id with no
+    check (spec 0016 "Access", PD-5). In-process callers still pass
+    ``JobRequest.organization_id``.
+    """
 
     entity_id = serializers.CharField(max_length=128, required=False, allow_blank=True, default="")
-    organization_id = serializers.PrimaryKeyRelatedField(
-        queryset=Organization.objects.all(), required=False, allow_null=True, default=None
-    )
     force_regenerate = serializers.BooleanField(required=False, default=False)
 
 
@@ -66,6 +67,7 @@ class PDFJobSerializer(serializers.ModelSerializer):
     organization_id = serializers.UUIDField(read_only=True, allow_null=True)
     reused = serializers.SerializerMethodField()
     records = serializers.SerializerMethodField()
+    allowed_actions = serializers.SerializerMethodField()
 
     class Meta:
         """Meta options."""
@@ -88,6 +90,7 @@ class PDFJobSerializer(serializers.ModelSerializer):
             "error_message",
             "reused",
             "records",
+            "allowed_actions",
             "queued_at",
             "started_at",
             "completed_at",
@@ -100,6 +103,10 @@ class PDFJobSerializer(serializers.ModelSerializer):
     def get_reused(self, obj) -> bool:
         """Whether this response returned an existing job instead of creating one."""
         return bool(self.context.get("reused", False))
+
+    def get_allowed_actions(self, obj) -> list[str]:
+        """What the caller may do with the job now: ``download``, ``cancel``, ``delete``."""
+        return access.allowed_actions(obj)
 
     def get_records(self, obj) -> list[dict]:
         """Bulk chunk statuses (detail responses only, to keep lists cheap)."""

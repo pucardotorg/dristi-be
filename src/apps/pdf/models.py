@@ -24,11 +24,24 @@ template_key_validator = RegexValidator(
 
 
 class PDFTemplate(BaseModel, BaseActivatableModel):
-    """A document type callers request by its stable ``key``."""
+    """A document type callers request by its stable ``key``.
+
+    ``api_enabled`` opens the template to ``POST pdf/render/`` and
+    ``POST pdf/jobs/`` (spec 0016 "Access", PD-3). Without it only in-process
+    callers render it. A template on the API may not read files or call
+    services with credentials using a reference taken from request data (PD-4).
+    """
 
     key = models.CharField(max_length=100, unique=True, validators=[template_key_validator])
     name = models.CharField(max_length=255)
     description = models.TextField(blank=True)
+    api_enabled = models.BooleanField(
+        default=False,
+        help_text=(
+            "Allow any signed-in user to generate this template through the API. "
+            "Leave off for templates a module renders in-process from its own data."
+        ),
+    )
 
     class Meta(BaseModel.Meta):
         """Meta options."""
@@ -37,6 +50,26 @@ class PDFTemplate(BaseModel, BaseActivatableModel):
 
     def __str__(self):
         return self.key
+
+    def clean(self):
+        """Refuse opening the template to the API when its active version may not be (PD-4)."""
+        from .services.validation import validate_api_data_config
+
+        super().clean()
+        if not self.api_enabled or self._state.adding:
+            return
+        active = self.versions.filter(is_active=True).values_list("data_config", flat=True).first()
+        if active is None:
+            return
+        try:
+            validate_api_data_config(active)
+        except ValidationError as exc:
+            raise ValidationError({"api_enabled": exc.messages}) from exc
+
+    def save(self, *args, **kwargs):
+        """Validate before saving, as ``PDFTemplateVersion`` does."""
+        self.full_clean()
+        super().save(*args, **kwargs)
 
 
 class PDFTemplateVersion(BaseModel):
@@ -87,6 +120,13 @@ class PDFTemplateVersion(BaseModel):
                 validator(getattr(self, field))
             except ValidationError as exc:
                 errors[field] = exc.messages
+        if not errors and self.template_id and self.template.api_enabled:
+            from .services.validation import validate_api_data_config
+
+            try:
+                validate_api_data_config(self.data_config)
+            except ValidationError as exc:
+                errors["data_config"] = exc.messages
         if errors:
             raise ValidationError(errors)
         self._ensure_unused_configuration_unchanged()
@@ -174,17 +214,10 @@ class PDFJobQuerySet(models.QuerySet):
     """Query helpers for jobs."""
 
     def owned_by(self, user):
-        """Return only the jobs ``user`` requested.
+        """Return only the jobs ``user`` requested (``apps.pdf.access.visible_jobs``)."""
+        from .access import visible_jobs
 
-        A job belongs to the user who requested it, and every API operation on
-        a job (search, retrieve, cancel, download, delete) is limited to that
-        user -- there is no staff override. Anonymous users own nothing, and
-        jobs created in-process without a user are not reachable through the
-        API at all.
-        """
-        if user is None or not getattr(user, "is_authenticated", False):
-            return self.none()
-        return self.filter(requested_by=user)
+        return self & visible_jobs(user)
 
 
 class PDFJob(BaseModel):

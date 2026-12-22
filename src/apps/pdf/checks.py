@@ -1,7 +1,11 @@
-"""Startup validation of the PDF settings (spec 0016 #15)."""
+"""Startup validation of the PDF settings (spec 0016 #15).
+
+``pdf.W001`` reads templates, so it runs only with ``check --database``.
+"""
 
 from django.conf import settings
-from django.core.checks import Error, register
+from django.core.checks import Error, Tags, Warning, register
+from django.db import DatabaseError
 
 POSITIVE_INT_SETTINGS = (
     "PDF_EXTERNAL_API_TIMEOUT_SECONDS",
@@ -74,3 +78,36 @@ def check_pdf_settings(app_configs, **kwargs):
             )
         )
     return errors
+
+
+def is_production_settings() -> bool:
+    """Whether the process runs on the production settings module."""
+    return str(getattr(settings, "SETTINGS_MODULE", "")).endswith("production")
+
+
+@register(Tags.database)
+def check_api_image_hosts(app_configs, databases=None, **kwargs):
+    """Warn when an API template fetches image URLs from any host (spec 0016 "Access", PD-4)."""
+    if not databases or not is_production_settings() or settings.PDF_FETCH_ALLOWED_HOSTS:
+        return []
+    from .models import PDFTemplateVersion
+    from .services.validation import fetches_image_urls
+
+    try:
+        versions = list(
+            PDFTemplateVersion.objects.filter(
+                is_active=True, template__is_active=True, template__api_enabled=True
+            ).values_list("template__key", "data_config")
+        )
+    except DatabaseError:
+        return []
+    keys = sorted(key for key, data_config in versions if fetches_image_urls(data_config))
+    if not keys:
+        return []
+    return [
+        Warning(
+            f"PDF templates on the API fetch image URLs from any host: {', '.join(keys)}.",
+            hint="Set PDF_FETCH_ALLOWED_HOSTS, or turn api_enabled off for these templates.",
+            id="pdf.W001",
+        )
+    ]

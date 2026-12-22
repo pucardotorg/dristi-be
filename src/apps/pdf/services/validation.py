@@ -539,6 +539,102 @@ def validate_data_config(config) -> None:
         raise ValidationError(errors)
 
 
+# ---------------------------------------------------------------------------
+# templates opened to the API (spec 0016 "Access", PD-4)
+# ---------------------------------------------------------------------------
+
+
+def _referenced_names(source: str, *, expression: bool) -> set[str] | None:
+    """Top-level variable names ``source`` reads, or ``None`` if it cannot be parsed."""
+    from jinja2 import meta
+
+    from .templating import get_environment
+
+    text = f"{{{{ {source} }}}}" if expression else source
+    try:
+        return set(meta.find_undeclared_variables(get_environment(False).parse(text)))
+    except TemplateError:
+        return None
+
+
+def _mapping_inputs(spec: dict) -> tuple[set[str] | None, bool]:
+    """Return ``(names the mapping reads, whether it reads request data directly)``."""
+    kind = spec["type"]
+    if kind == "direct":
+        return set(), True
+    sources: list[tuple[str, bool]] = []
+    if kind == "external_api":
+        sources.append((spec["url"], False))
+        sources += [(v, False) for v in (spec.get("params") or {}).values() if isinstance(v, str)]
+    elif kind == "derived":
+        if "expression" in spec:
+            sources.append((spec["expression"], True))
+        sources += [(arg, True) for arg in spec.get("args", [])]
+    elif kind == "qr" and "template" in spec:
+        sources.append((spec["template"], False))
+    if "source" in spec:
+        sources.append((spec["source"], True))
+    names: set[str] = set()
+    for text, expression in sources:
+        found = _referenced_names(text, expression=expression)
+        if found is None:
+            return None, True
+        names |= found
+    return names, False
+
+
+def validate_api_data_config(config) -> None:
+    """Refuse a ``data_config`` that lets an API caller reach what they cannot see.
+
+    Mappings run with the service's rights, not the caller's. On a template
+    opened to the API, an ``image`` mapping with ``source_type: file`` must not
+    take its ``apps.files`` id, and an ``external_api`` mapping with
+    ``credentials`` must not take its URL or parameters, from request data.
+
+    "From request data" is followed through the mappings and fails closed: a
+    value is from data when it reads ``data``, ``meta``, ``request``,
+    ``record`` or ``records``, any ``direct`` mapping, an earlier target that is
+    itself from data, or anything that is not an earlier target. Only values
+    built from constants and such constant-only targets pass.
+    """
+    if not isinstance(config, dict):
+        return
+    fixed: set[str] = set()
+    errors = []
+    for index, spec in enumerate(config.get("mappings", [])):
+        if not isinstance(spec, dict) or "type" not in spec or "target" not in spec:
+            continue
+        names, direct = _mapping_inputs(spec)
+        from_data = direct or names is None or not names <= fixed
+        here = f"mappings/{index}"
+        if from_data and spec["type"] == "image" and spec.get("source_type") == "file":
+            errors.append(
+                f"{here}/source: a template on the API cannot read a stored file "
+                "whose id is taken from request data."
+            )
+        if from_data and spec["type"] == "external_api" and spec.get("credentials"):
+            errors.append(
+                f"{here}/url: a template on the API cannot call a service with credentials "
+                "using a URL or parameters taken from request data."
+            )
+        if from_data:
+            fixed.discard(spec["target"])
+        else:
+            fixed.add(spec["target"])
+    if errors:
+        raise ValidationError(errors)
+
+
+def fetches_image_urls(config) -> bool:
+    """Whether a ``data_config`` fetches images by URL (``pdf.W001``)."""
+    return any(
+        isinstance(spec, dict)
+        and spec.get("type") == "image"
+        and spec.get("source_type", "url") == "url"
+        for spec in (config or {}).get("mappings", [])
+    )
+
+
 def validate_request_data(data_config: dict, request_data) -> None:
     """Validate request data against the template's optional ``request_schema``."""
     from ..exceptions import PDFRequestDataError

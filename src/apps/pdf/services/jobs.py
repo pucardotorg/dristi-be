@@ -17,6 +17,7 @@ from django.conf import settings
 from django.db import close_old_connections, transaction
 from django.utils import timezone
 
+from ..access import visible_jobs
 from ..exceptions import PDFError, PDFJobStateError, PDFRenderError, PDFStorageError
 from ..models import (
     CANCELLABLE_JOB_STATUSES,
@@ -135,11 +136,11 @@ def _owned(user):
 
     ``user=None`` is the in-process (worker / system) path, which is not
     limited; API callers always pass the request user, so they only ever
-    reach their own jobs. ``PDFJob.objects.owned_by`` defines ownership.
+    reach their own jobs (``apps.pdf.access.visible_jobs``).
     """
     if user is None:
         return PDFJob.objects.all()
-    return PDFJob.objects.owned_by(user)
+    return visible_jobs(user)
 
 
 def cancel_job(job_id, *, user=None) -> PDFJob:
