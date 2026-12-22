@@ -6,7 +6,7 @@ Proposed
 
 ## References
 
-- PRDs: `scrutiny-registration.md` v3.13 (2026-12-04, on the `prds` branch at `47bd086`; the copy in `PRDs/` on `main` is still v3.5, named `scrutiny-registration-handover.md`) (`SCR-`, `REF-`, `LIFE-11`): the courtroom rule `SCR-16` (v3.8) answers `Q-1` and `Q-2` (questions 9 and 10); re-scrutiny `SCR-17` (#4.5), the filer answering every flag `SCR-18` (#5.2, #5.3) and no Forward or Register while a flag is marked `SCR-19` (#4.4) come from v3.12; a flagged oath kept as filed is not recorded again (`SCR-14`, `SCR-18`) from v3.13. `court-roles.md` (`RLE-`), `efiling.md` v50.59 (same commit; on `main` still v49, named `efiling-handover.md`) (§3 `ROLE-`, §4 `LIFE-`, §9 `CHQ-11`, §10 `LDN-2`, §11 `JUR-`, §14 `DCM-`, §16 `DOC-`, §18 `SIG-06`, `SIG-07`, `SIG-10`, §18.2 `OTH-`, §18.3 signing SMS, §19.4, `VAL-01/02`), `account-creation-handover.md` (`REG-31`, `REG-35`–`REG-37`), `case-numbers.md`, `cognizance-cheat-sheet.md`, `pending-tasks-handover.md`, `case-lifecycle-handover.md`
+- PRDs: `scrutiny-registration.md` v3.13 (2026-12-04, on the `prds` branch at `47bd086`; the copy in `PRDs/` on `main` is still v3.5, named `scrutiny-registration-handover.md`) (`SCR-`, `REF-`, `LIFE-11`): the courtroom rule `SCR-16` (v3.8) answers `Q-1` and `Q-2` (questions 9 and 10); re-scrutiny `SCR-17` (#4.5), the filer answering every flag `SCR-18` (#5.2, #5.3) and no Forward or Register while a flag is marked `SCR-19` (#4.4) come from v3.12; a flagged oath kept as filed is not recorded again (`SCR-14`, `SCR-18`) from v3.13. `court-roles.md` (`RLE-`), `efiling.md` v50.59 (same commit; on `main` still v49, named `efiling-handover.md`) (§3 `ROLE-`, §4 `LIFE-`, §9 `CHQ-11`, §10 `LDN-2`, §11 `JUR-`, §14 `DCM-`, §15 `SYN-`, §16 `DOC-`, §18 `SIG-06`, `SIG-07`, `SIG-10`, §18.2 `OTH-`, §18.3 signing SMS, §19.4, `VAL-01/02`), `account-creation-handover.md` (`REG-31`, `REG-35`–`REG-37`), `case-numbers.md`, `cognizance-cheat-sheet.md`, `pending-tasks-handover.md`, `case-lifecycle-handover.md`
 
 > **Scope note.** This module owns the court's review of a filed complaint:
 > rounds, flags, the filer's responses, and the three decisions — send back,
@@ -61,7 +61,7 @@ The court screens make the work concrete.
 | Element | What it shows |
 | --- | --- |
 | List | Case name · Filing number · Advocates · Days since submitted; sorted by waiting |
-| Detail summary | parties; cheque (amount, number, drawn on); dishonour (presented at, return reason); demand notice (mode, tracking number, reply); cause of action (jurisdiction under S.142(2), other complaints between the parties); prayer (compensation, interim compensation under S.143A) |
+| Detail summary | parties (every complainant and accused; an institution by its own name, an accused one with its persons responsible); cheque (amount, number, drawn on: bank, branch, account number); dishonour (presented at, return reason); demand notice (mode, tracking number, delivered, and for an undelivered notice its return date and reason, reply); cause of action (jurisdiction under S.142(2) and whose branch it is, other complaints between the parties with each one's court and case number); prayer (compensation, interim compensation under S.143A) |
 | Scrutiny block | cleared by · rounds · took N days · *Show rounds* |
 | Timeline | cheque dated → presented (*within 3 months of the cheque date*, or *beyond 3 months of the cheque date* in warning ink, `SCR-08a`) → returned unpaid → notice sent (*within 30 days of the return*) → notice served → cause of action → complaint filed (*beyond 1 month of the cause of action*) → scrutiny → *waiting to be registered · N days since scrutiny cleared it* |
 | Actions | **Register**, **Send back to scrutiny** |
@@ -538,7 +538,7 @@ Constraints: `UniqueConstraint(case, stage, number)`;
 Target validation, at draft time:
 
 * `FIELD` — the id is one the case type defines (`plugin.field_ids()`) and the record index exists on the case (there is a cheque 2, an accused 3). Section ids follow the filing form: `LIT`, `ADV`, `ACC`, `CHQ`, `LDN`, `JUR`, `PRY`, `WIT`, `AFF`, `DCM`. `AFF` is the complaint's affidavit, which the form shows on a screen of its own; its one field keeps its PRD id, `PRY-4`.
-* A party's record index is its place among the active parties of its role (complainant 2 is `[1]`); parties are renumbered when one is removed. A POA holder's fields (`LIT-11`–`LIT-16`) sit on the record of the complainant they act for; an advocate's (`ADV-2`–`ADV-4`) are numbered in the order of the parties they act for. A party-in-person complainant's affidavit is `LIT-27` on their record. The residential address is `LIT-9`, the first one entered, always present; `LIT-8` says whether the permanent address is the same; `LIT-7` is present only when it is not.
+* A party's record index is its place among the active parties of its role (complainant 2 is `[1]`); parties are renumbered when one is removed. A POA holder's fields (`LIT-11`–`LIT-16`) sit on the record of the complainant they act for; an advocate's (`ADV-2`–`ADV-4`) are numbered in the order of the parties they act for, and `ADV-2` names each of those parties once, an institution by its own name. A party-in-person complainant's affidavit is `LIT-27` on their record. The residential address is `LIT-9`, the first one entered, always present; `LIT-8` says whether the permanent address is the same; `LIT-7` is present only when it is not.
 * `SECTION` — the id is one of those sections.
 * `DOCUMENT` — an active `CaseDocument` of the case. Generated documents (synopsis, complaint) cannot be flagged; the fields that render into them are flagged instead (`DOC-01`).
 * `OATH` — an oath of the case, only where the state requires one (`oathRequired`, `OTH-2`); each oath is flagged on its own (`SCR-14`). The oath is not a section of the form, so `OTH` is not a section id.
@@ -922,6 +922,12 @@ task's creation (registry), the send back (advocate) or the decision (closed).
 then filing number. Case columns come from one batched
 `get_case_summaries` call.
 
+`parties`: the first complainant and the first accused, with "and others" after a side
+that has more. An institution is named by its own name and counted once, however many
+people act for it. `search` matches the filing number, the case number or a party's name,
+an institution's own or that of the person acting for it; the registration list searches
+the same way.
+
 #### 7.2 Scrutiny detail
 
 `GET /api/v1/scrutiny/cases/{case_id}/`
@@ -998,7 +1004,7 @@ then filing number. Case columns come from one batched
 
 `GET /api/v1/registration/cases/{case_id}/` returns:
 
-* `summary` — from `apps.cases.selectors.get_registration_summary`: parties; cheque amount, number, drawee bank and branch; dishonour bank, branch and return reason; demand notice mode, tracking number and reply; jurisdiction under S.142(2) — the payee's bank branch and its police station when the payee deposited the cheque, otherwise the police station of the drawer's bank branch, as `JUR-1` answers it, so a value stored for the other basis is not shown; other complaints between the parties; prayer — compensation and interim compensation under S.143A;
+* `summary` — from `apps.cases.selectors.get_registration_summary`, the synopsis (efiling §15) but for its dates, which the timeline states: parties — each complainant and accused in filing order, a person by their own name and an institution by its name, listed once, an accused institution with the name and designation of each person responsible (`SYN-2a`); cheque amount, number, drawee bank, branch and account number (`CHQ-7a`); dishonour presentation date and return reason; demand notice mode, tracking number, whether it was delivered and, only when it was not, its return date and reason for non-delivery (`LDN-5`, `LDN-7`, `LDN-8`), and reply; jurisdiction under S.142(2) as `JUR-1` answers it — the payee's bank branch and its police station when the payee deposited the cheque, otherwise the branch the first cheque is drawn on and the police station of the drawer's bank branch, with `branch_of` saying whose branch it is, so a value stored for the other basis is not shown; other complaints between the parties, with each one's court and case number when the filer says some are pending (`JUR-7`, `JUR-8`); prayer — compensation and interim compensation under S.143A;
 * `scrutiny` — cleared by, rounds (count of scrutiny-stage rounds), days taken from first entry into scrutiny to forward, and `rounds` for *Show rounds* (#7.5);
 * `timeline` — cheque dated, presented, returned, notice sent, notice served (on delivery, or on return when not delivered, as `notice.served_on` in #2.4), cause of action, complaint filed, scrutiny, waiting, each with its date and a qualifier computed by the plugin: *within 3 months of the cheque date* (or *beyond 3 months of the cheque date* with `warning: true`, `SCR-08a`), *within 30 days of the return*, *beyond 1 month of the cause of action*. Multiple cheques give one line per cheque;
 * `courtroom` (pre-filled with Forward's choice while it is active, else `null`; editable) and `courtrooms`, the establishment's active courtrooms (a single one means no choice is shown, `SCR-16`);

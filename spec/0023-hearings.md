@@ -166,7 +166,7 @@ instance.
 
 | Function | Returns | Used by |
 | --- | --- | --- |
-| `get_case_summaries(case_ids) -> dict[UUID, CaseSummary]` | `id`, `display_number` (case number, else filing number), `title` ("A v. B"), `case_type`, `court_id`, `stage` (key, label), `filed_at`, `registered_at` | every hearing list and detail |
+| `get_case_summaries(case_ids) -> dict[UUID, CaseSummary]` | `id`, `display_number` (case number, else filing number), `title` ("A v. B", an institution by its own name), `case_type`, `court_id`, `stage` (key, label), `filed_at`, `registered_at` | every hearing list and detail |
 | `get_case_advocates(case_ids) -> dict[UUID, list[AdvocateRef]]` | active advocates with `name` and `side` (`COMPLAINANT`/`ACCUSED`) | Advocates column |
 | `get_attendance_roll(case_id) -> list[RollEntry]` | every complainant, accused and PoA holder (`participant_id`, `name`, `type`), and one advocate line per complainant and per accused that has an advocate | attendance (#6.5, `ATT-01`) |
 | `get_case_contacts(case_id) -> list[Contact]` | parties and advocates with phone and email, and their side | notifications (#11.1) |
