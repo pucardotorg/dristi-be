@@ -213,6 +213,17 @@ class ESignSuperseded(ESignError):  # noqa: N818
     default_message = "A new signing attempt was started for this document."
 
 
+class ESignAbandoned(ESignError):  # noqa: N818
+    """Recorded on a ``PENDING`` attempt whose document left signing (``abandon_pending``).
+
+    Never raised to a caller: the owning module withdrew the document (a case
+    returned to draft), so a late callback for it is refused (``ESignNotProcessable``).
+    """
+
+    code = constants.ESIGN_ABANDONED
+    default_message = "This document was withdrawn from signing; the attempt was abandoned."
+
+
 class ESignNotRetryable(ESignError):  # noqa: N818
     """Raised when a transaction is not in a retryable state."""
 

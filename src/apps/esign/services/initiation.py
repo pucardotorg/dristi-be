@@ -31,6 +31,7 @@ from ..constants import (
     ESignStatus,
 )
 from ..exceptions import (
+    ESignAbandoned,
     ESignAlreadyInProgress,
     ESignDisabled,
     ESignError,
@@ -278,6 +279,33 @@ def _supersede(pks: list[str], user) -> list[ESignTransaction]:
         row.mark_failed(error.code, error.message)
         superseded.append(row)
     return superseded
+
+
+def abandon_pending(*, entity_type: str, entity_id: str) -> list[ESignTransaction]:
+    """Abandon every ``PENDING`` attempt of an entity that is leaving signing.
+
+    For the owning module, when the document will not be signed any more (a
+    case returned to draft): each attempt is failed as ``ESIGN_ABANDONED``, so
+    a late callback for it is refused and can never produce a signature. An
+    attempt already ``SIGNING`` (the ESP has answered and the signature is
+    being embedded) is not touched: it is returned for the caller to refuse,
+    rather than throwing away a signature in flight. Runs inside the caller's
+    transaction, under row locks.
+    """
+
+    in_flight = []
+    for row in (
+        ESignTransaction.objects.select_for_update()
+        .filter(entity_type=entity_type, entity_id=str(entity_id), status__in=ACTIVE_STATUSES)
+        .order_by("pk")
+    ):
+        if row.status == ESignStatus.SIGNING.value:
+            in_flight.append(row)
+            continue
+        error = ESignAbandoned()
+        row.mark_failed(error.code, error.message)
+        log_event(EVENT_ESIGN_FAILED, row, failure_code=error.code)
+    return in_flight
 
 
 def prepare_document(*, file_id: str, sign_placeholder: dict) -> PreparedDocument:

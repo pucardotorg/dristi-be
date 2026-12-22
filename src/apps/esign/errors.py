@@ -78,6 +78,9 @@ CERTIFICATE_NOT_PERMITTED = define(
 )
 # Only ever recorded on a transaction (its ``failure_code``), never raised.
 SUPERSEDED = define("E03033", "A new signing attempt was started for this document.", status=409)
+ABANDONED = define(
+    "E03034", "This document was withdrawn from signing; the attempt was abandoned.", status=409
+)
 
 BY_FAILURE_CODE = {
     constants.ESIGN_INVALID_REQUEST: INVALID_REQUEST,
@@ -104,6 +107,7 @@ BY_FAILURE_CODE = {
     constants.ESIGN_SIGNED_UPLOAD_FAILED: SIGNED_UPLOAD_FAILED,
     constants.ESIGN_SIGNING_INTERRUPTED: SIGNING_INTERRUPTED,
     constants.ESIGN_SUPERSEDED: SUPERSEDED,
+    constants.ESIGN_ABANDONED: ABANDONED,
     constants.ESIGN_NOT_RETRYABLE: NOT_RETRYABLE,
     constants.ESIGN_MAX_ATTEMPTS_EXCEEDED: MAX_ATTEMPTS_EXCEEDED,
     constants.ESIGN_PLACEHOLDER_MISSING: PLACEHOLDER_MISSING,

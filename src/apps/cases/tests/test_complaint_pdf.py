@@ -1026,26 +1026,63 @@ class TestReturnToDraft:
         assert response.status_code == 409
         assert error_codes(response) == {None: ["E07004"]}
 
-    def test_refused_while_a_signature_is_in_progress(self, client, user, draft, pdf):
-        make_complete_case(client, draft, pdf)
-        submit(client, draft, "signing")
-        package = prepare(client, draft).json()
-        ESignTransaction.objects.create(
+    def _attempt(self, draft, user, status):
+        """An e-sign attempt of the case's copy to sign, in ``status``."""
+        package = ComplaintSigningPackage.objects.get(case_id=draft)
+        return ESignTransaction.objects.create(
             module="cases",
             entity_type="CASE_FILING",
             entity_id=str(draft),
             signer=user,
             provider="mock",
-            source_file_id=package["current_file_id"],
-            status=ESignStatus.PENDING.value,
+            source_file_id=str(package.current_file_id),
+            placeholder_file_id="placeholder" if status == ESignStatus.SIGNING.value else "",
+            status=status,
             expires_at=Case.objects.get(pk=draft).updated_at,
         )
+
+    def test_a_pending_e_sign_is_abandoned_and_the_case_goes_back(self, client, user, draft, pdf):
+        """A signer left the ESP window: returning to draft abandons their attempt.
+
+        The frontend warns that every signature is discarded. The attempt is
+        failed as ``ESIGN_ABANDONED``, so a late callback for it can never
+        produce a signature on the draft.
+        """
+        make_complete_case(client, draft, pdf)
+        submit(client, draft, "signing")
+        prepare(client, draft)
+        attempt = self._attempt(draft, user, ESignStatus.PENDING.value)
+
+        response = self.back(client, draft)
+
+        assert response.status_code == 200, response.json()
+        assert Case.objects.get(pk=draft).status == CaseStatus.DRAFT_IN_PROGRESS
+        attempt.refresh_from_db()
+        assert (attempt.status, attempt.failure_code) == (
+            ESignStatus.FAILURE.value,
+            "ESIGN_ABANDONED",
+        )
+
+    def test_refused_while_a_signature_is_being_written(self, client, user, draft, pdf):
+        """The ESP has answered (``SIGNING``): let that signature finish first."""
+        make_complete_case(client, draft, pdf)
+        submit(client, draft, "signing")
+        prepare(client, draft)
+        writing = self._attempt(draft, user, ESignStatus.SIGNING.value)
+        pending = self._attempt(draft, user, ESignStatus.PENDING.value)
 
         response = self.back(client, draft)
 
         assert response.status_code == 409
         assert error_codes(response) == {None: ["E07039"]}
         assert Case.objects.get(pk=draft).status == CaseStatus.PENDING_SIGN
+        # The step rolled back: nothing was abandoned either.
+        writing.refresh_from_db()
+        pending.refresh_from_db()
+        assert (writing.status, pending.status) == (
+            ESignStatus.SIGNING.value,
+            ESignStatus.PENDING.value,
+        )
 
     def test_a_reason_is_required(self, client, draft, pdf):
         make_complete_case(client, draft, pdf)
