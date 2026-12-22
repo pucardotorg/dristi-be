@@ -14,11 +14,9 @@ from django.utils import timezone
 
 from apps.api.errors import BusinessError
 from apps.cases.models import CaseStatus
-from apps.organizations import access
-from apps.organizations import selectors as court
 
 from .. import court_actions as actions
-from .. import errors, ports
+from .. import errors, permissions, ports
 from ..checks import routing
 from ..enums import FlagStatus, FlagTarget, RoundDecision, RoundStage, RoutingReason
 from ..models import ScrutinyRound
@@ -26,11 +24,6 @@ from ..selectors import prefilled_courtroom
 
 logger = logging.getLogger(__name__)
 
-# The duty each stage's Start belongs to: any one of its actions (spec 0029 #3.3).
-STAGE_ACTIONS = {
-    RoundStage.SCRUTINY: actions.SCRUTINY_STAGE,
-    RoundStage.REGISTRATION: actions.REGISTRATION_STAGE,
-}
 # Sent to the filer and not yet settled by the officer's next decision (#4.5).
 UNRESOLVED = (FlagStatus.RAISED, FlagStatus.RESPONDED)
 
@@ -103,11 +96,6 @@ def lock_open_round(case_id, stage):
     return round_
 
 
-def require(actor, round_, action):
-    """Refuse ``actor`` unless allowed ``action`` at the round's establishment (``E09008``)."""
-    access.require(actor, action, round_.establishment_id, error=errors.ROLE_REQUIRED)
-
-
 def lock_case(case_id, expected_version=None):
     """Lock the case after its round (#9.4); ``412 E08005`` when ``If-Match`` is stale."""
     case = ports.lock_case(case_id)
@@ -163,9 +151,7 @@ def start(case_id, actor, stage):
     """Record who first started the stage's open round (#4.2). Repeat calls change nothing."""
     with transaction.atomic():
         round_ = lock_open_round(case_id, stage)
-        access.require_any(
-            actor, STAGE_ACTIONS[stage], round_.establishment_id, error=errors.ROLE_REQUIRED
-        )
+        permissions.require_stage(actor, round_)
         if round_.started_by_id is None:
             round_.started_by, round_.started_at = actor, timezone.now()
             round_.save()
@@ -176,7 +162,7 @@ def send_back(case_id, actor, *, expected_version=None):
     """Raise every draft flag and send the case to the filer for correction (#4.3)."""
     with transaction.atomic():
         round_ = lock_open_round(case_id, RoundStage.SCRUTINY)
-        require(actor, round_, actions.SEND_BACK)
+        permissions.require_action(actor, round_, actions.SEND_BACK)
         case = lock_case(case_id, expected_version)
         drafts = list(round_.flags.filter(status=FlagStatus.DRAFT))
         if not drafts:
@@ -275,9 +261,9 @@ def _decide_at_scrutiny(
     with transaction.atomic():
         round_ = lock_open_round(case_id, RoundStage.SCRUTINY)
         # Choosing the courtroom is part of Forward and Register (SCR-16): no action of its own.
-        require(actor, round_, actions.FORWARD)
+        permissions.require_action(actor, round_, actions.FORWARD)
         # Whoever may also register at this establishment registers instead (SCR-11).
-        if register != court.can(actor, actions.REGISTER, round_.establishment_id):
+        if register != permissions.registers_at_scrutiny(actor, round_):
             raise BusinessError(errors.ACTION_NOT_FOR_ROLES)
         case = lock_case(case_id, expected_version)
         courtroom = _choose_courtroom(round_, courtroom_id)
@@ -354,7 +340,7 @@ def register(
     """Register a forwarded case (#6.1): Forward's courtroom and type may be changed; both are final."""
     with transaction.atomic():
         round_ = lock_open_round(case_id, RoundStage.REGISTRATION)
-        require(actor, round_, actions.REGISTER)
+        permissions.require_action(actor, round_, actions.REGISTER)
         case = lock_case(case_id, expected_version)
         courtroom = _choose_courtroom(round_, courtroom_id)
         type_code, stored_type = _choose_registration_type(
@@ -372,7 +358,7 @@ def registration_send_back(case_id, actor, comment, *, expected_version=None):
     """Send a forwarded case to the filer with one comment, everything but the oath open (#6.2)."""
     with transaction.atomic():
         round_ = lock_open_round(case_id, RoundStage.REGISTRATION)
-        require(actor, round_, actions.REGISTRATION_SEND_BACK)
+        permissions.require_action(actor, round_, actions.REGISTRATION_SEND_BACK)
         case = lock_case(case_id, expected_version)
         comment = (comment or "").strip()
         if not comment:
