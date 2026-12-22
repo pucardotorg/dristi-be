@@ -257,6 +257,7 @@ Response (`202 Accepted`):
   "total_count": 1,
   "created_at": "2026-09-22T10:30:00+05:30",
   "completed_at": null,
+  "allowed_actions": ["cancel"],
   "meta": { "...": "standard envelope" }
 }
 ```
@@ -273,6 +274,9 @@ Validate payload (serializer)
         │
         ▼
 Resolve active PDFTemplateVersion for key
+        │
+        ▼
+Template open to the API? (403 E04012 if not, Access PD-3)
         │
         ▼
 Compute reuse_key
@@ -776,15 +780,15 @@ are not asked, spec 0042).
 | Part | Endpoints | Filing side | Complainant's advocate | Accused side | Accused's advocate | Clerk | Court | Refused with | PRD |
 | --- | --- | :-: | :-: | :-: | :-: | :-: | --- | --- | --- |
 | Render without storing | `POST pdf/render/` | any user, API templates only (PD-3) | any user, API templates only | any user, API templates only | any user, API templates only | any user, API templates only | any user, API templates only | `404 E04001`; `403 E04012` (PD-3); `400 E04002`, `E04003`, `E00012`, `E00006`; `504 E04004`; `503 E04008` | — (Q 20) |
-| Create a job | `POST pdf/jobs/` | any user, API templates only (PD-3) | any user, API templates only | any user, API templates only | any user, API templates only | any user, API templates only | any user, API templates only | `404 E04001`; `403 E04012` (PD-3); `400 E04002`, `E00012`, `E00006`; `400 E00011` (unknown `organization_id`, until PD-5) | — (Q 20) |
+| Create a job | `POST pdf/jobs/` | any user, API templates only (PD-3) | any user, API templates only | any user, API templates only | any user, API templates only | any user, API templates only | any user, API templates only | `404 E04001`; `403 E04012` (PD-3); `400 E04002`, `E00012`, `E00006` | — (Q 20) |
 | Read own jobs | `GET pdf/jobs/`, `pdf/jobs/{id}/` | ✓ own rows | ✓ own rows | ✓ own rows | ✓ own rows | ✓ own rows | ✓ own rows | `404 E00105`; `400 E00005` (unknown `status` filter) | — |
 | Download a document | `GET pdf/jobs/{id}/download/` | ✓ own rows | ✓ own rows | ✓ own rows | ✓ own rows | ✓ own rows | ✓ own rows | `404 E00105`; `404 E04007`; `400 E00001`, `E00009` (`sequence` / `index`) | — |
 | Cancel | `POST pdf/jobs/{id}/cancel/` | ✓ own rows, not terminal | ✓ own rows, not terminal | ✓ own rows, not terminal | ✓ own rows, not terminal | ✓ own rows, not terminal | ✓ own rows, not terminal | `404 E00105`; `409 E04005` | — |
 | Delete the documents | `DELETE pdf/jobs/{id}/` | ✓ own rows, terminal | ✓ own rows, terminal | ✓ own rows, terminal | ✓ own rows, terminal | ✓ own rows, terminal | ✓ own rows, terminal | `404 E00105`; `409 E04006`; `502 E04009` | — |
 
-- **Not served:** `PUT` and `PATCH pdf/jobs/{id}/` answer `405 E00106` to a caller past the gates. Until PD-6, the `DefaultRouter` also adds `.json`-style format-suffix routes for each path, which share their path's row, and registers an API root at `api/v1/`. That root is shadowed: `apps.api`'s router, mounted first, answers `api/v1/`.
+- **Not served:** `PUT` and `PATCH pdf/jobs/{id}/` answer `405 E00106` to a caller past the gates. `urls.py` uses `SimpleRouter` (PD-6), so there are no `.json`-style format-suffix routes and no second API root; `apps.api`'s router answers `api/v1/`.
 - **Own rows:** `PDFJob.objects.owned_by(user)` filters by `requested_by`. Every detail action resolves its job through `get_object()` on that queryset, and `cancel_job` and `delete_job_documents` check it again inside their own reads, so a race with the view's lookup cannot reach another user's job. Another user's job id and an unknown id give the same `404 E00105` (A-1). A job created in-process with no user (`requested_by` empty) is reachable by nobody through the API.
-- **Any user:** the render and create rows are open to every caller past the gates, with no relationship, because the caller supplies all the data. No PRD asks for these endpoints (Q 20). Today they accept **every active template**, including the seeded `case-complaint` and `application-default`. Any signed-in user, with no relationship to any case, can render the court application layout with made-up parties and signatory (`200`), and store it through a job that completes with a file. `case-complaint` goes through the same path; only its `request_schema` asks for more fields (PD-3).
+- **Any user:** the render and create rows are open to every caller past the gates, with no relationship, because the caller supplies all the data. No PRD asks for these endpoints (Q 20). They accept only templates with `api_enabled` (PD-3). The seeded `case-complaint` and `application-default` are off the API and answer `403 E04012`, so no signed-in user can render the court application or complaint layout with made-up parties through these endpoints.
 
 ### Visibility notes
 
@@ -799,16 +803,15 @@ are not asked, spec 0042).
 
 ### Changes to the code
 
-The table above is the target. Today's code differs as follows. 0040 #8 has a
-module fix its code with its access section; here the section lands first, so
-the target is agreed before the code, and the changes below follow in later
-code changes.
+The table above was agreed first, and the changes below then brought the code
+to it (0040 #8 has a module fix its code with its access section; here the
+section landed first). They are implemented.
 
 - **PD-1, authentication:** remove `authentication_classes = [SessionAuthentication, TokenAuthentication]` from `PDFJobViewSet` and `PDFRenderView`, so they use `REST_FRAMEWORK["DEFAULT_AUTHENTICATION_CLASSES"]`. `rest_framework.authtoken` is not in `INSTALLED_APPS` (Token is not wired: the `REST_FRAMEWORK` comment in `base.py`; spec 0000 #6 still lists it as a baseline default), so today a request to a PDF endpoint with no authenticated session that carries `Authorization: Token …` raises in `TokenAuthentication` and answers `500 E00100` instead of `403 E00102`. A request that `SessionAuthentication` authenticates never reaches `TokenAuthentication`, because DRF stops at the first authenticator that returns a user, so its `Token` header is ignored. `apps/core/views.py`, `apps/locations/views.py` and `apps/organizations/views.py` carry the same override; their specs fix them.
-- **PD-2, one access module** (A-8): `apps/pdf/access.py` holds `visible_jobs(user)` (today `PDFJob.objects.owned_by` and `services.jobs._owned`, which then call it) and `require_api_template(template)` (PD-3). Views and services call it. `PDFJobSerializer` gains `allowed_actions` (`RLE-07`), built from the same checks: `download` when the job has a document, `cancel` when it is not terminal, `delete` when it is terminal and has documents. `DELETE` itself still accepts a terminal job with none and answers `200`; `allowed_actions` only hides that no-op.
+- **PD-2, one access module** (A-8): `apps/pdf/access.py` holds `visible_jobs(user)` (`PDFJob.objects.owned_by` and `services.jobs._owned` call it) and `require_api_template(key)` (PD-3), which answers `404 E04001` for a key with no active template and version, as the service does, before `403 E04012`. Views and services call it. `PDFJobSerializer` gains `allowed_actions` (`RLE-07`), built from the same checks: `download` when the job has a document, `cancel` when it is not terminal, `delete` when it is terminal and has documents. `DELETE` itself still accepts a terminal job with none and answers `200`; `allowed_actions` only hides that no-op.
 - **PD-3, API templates only** (A-9): `PDFTemplate.api_enabled` (boolean, default `false`). `POST pdf/render/` and `POST pdf/jobs/` refuse a template without it with a new `403 E04012`, "This template cannot be generated through the API." The check is in the views, not in `services.jobs`: in-process callers (`render_sync`, `create_job`, `generator.render_document_with_anchors`) are not limited. The seeded `case-complaint` and `application-default` rows stay `false`: cases and applications render them in-process from their own data, after their own checks. A deployment that wants a template on the API ticks it in admin. Seeding is insert-only (spec 0025), so existing rows get `false` from the migration and nothing else changes for them. Whether the endpoints stay at all is Q 20.
-- **PD-4, what an API template may read:** `PDFTemplateVersion` validation on save refuses an `api_enabled` template whose `image` mapping has `source_type: file`, or whose `external_api` mapping uses `credentials`, when the reference is taken from `data`. Turning `api_enabled` on runs the same check: `PDFTemplate` validation, run on save as `PDFTemplateVersion`'s is, refuses the change when the template's active version fails it, and allows it when the version passes or there is none. Any version saved or activated later goes through the version check. Tests in `apps/pdf/tests/test_models.py` cover both enablement cases. A new system check, `pdf.W001`, warns under production settings when an `api_enabled` template fetches image URLs and `PDF_FETCH_ALLOWED_HOSTS` is empty.
-- **PD-5, `organization_id`:** `PDFJobCreateSerializer` accepts any `Organization` id and stores it on the job, with no check that the caller has anything to do with it. Nothing reads it for access today, and no in-tree caller sends it. Remove it from the API body (in-process callers keep `JobRequest.organization_id`), or resolve it from the caller (Q 21).
+- **PD-4, what an API template may read:** `PDFTemplateVersion` validation on save refuses an `api_enabled` template whose `image` mapping has `source_type: file`, or whose `external_api` mapping uses `credentials`, when the reference is taken from `data`. Turning `api_enabled` on runs the same check: `PDFTemplate` validation, run on save as `PDFTemplateVersion`'s is, refuses the change when the template's active version fails it, and allows it when the version passes or there is none. Any version saved or activated later goes through the version check. A reference is taken from `data` when it reads `data`, `meta`, `request`, `record` or `records`, a `direct` mapping, or an earlier target that is itself taken from `data`; anything else unknown counts as taken from `data` too (fail closed, A-9). Only values built from constants pass. For `external_api` the reference is the URL and every parameter. Tests in `apps/pdf/tests/test_models.py` cover both enablement cases. `pdf.W001` reads templates, so it runs with `check --database`. A new system check, `pdf.W001`, warns under production settings when an `api_enabled` template fetches image URLs and `PDF_FETCH_ALLOWED_HOSTS` is empty.
+- **PD-5, `organization_id`:** `PDFJobCreateSerializer` accepts any `Organization` id and stores it on the job, with no check that the caller has anything to do with it. Nothing reads it for access today, and no in-tree caller sends it. It is removed from the API body; a request that sends it has it ignored, and in-process callers keep `JobRequest.organization_id`. Resolving it from the caller instead stays open (Q 21).
 - **PD-6, router:** switch `urls.py` from `DefaultRouter` to `SimpleRouter`, which registers no API root and no format-suffix routes. Today `DefaultRouter` adds a second `api/v1/` root, shadowed by `apps.api`'s, that would answer if that one moved, and `.json` suffix routes no client uses.
 - **PD-7, tests:** `apps/pdf/tests/test_access.py`, the matrix test of the table (0040 #10): each gate refusal with its code; own rows `✓` for a litigant, an approved advocate, an approved clerk, a court employee with and without actions; another user's job, an unknown id, `is_staff` and `is_superuser` all `404 E00105` on retrieve, download, cancel and delete; `PUT` and `PATCH` `405 E00106`; a non-API template `403 E04012` on render and create (PD-3); a `Token` header on an anonymous request (no session, no `force_authenticate`) gives `403 E00102`, not `500` (PD-1).
 

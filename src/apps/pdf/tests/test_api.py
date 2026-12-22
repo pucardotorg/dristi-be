@@ -11,18 +11,24 @@ from apps.api import errors as api_errors
 from apps.files.models import File
 from apps.pdf import errors
 from apps.pdf.models import PDFJob, PDFJobStatus
+from apps.pdf.tests import factories
 from apps.pdf.tests.conftest import drain
-from apps.pdf.tests.factories import (
-    DATA_CONFIG,
-    REQUEST_DATA,
-    bulk_request,
-    make_bulk_template,
-    make_template,
-    make_user,
-)
+from apps.pdf.tests.factories import DATA_CONFIG, REQUEST_DATA, bulk_request, make_user
 from apps.users.models import RegistrationStatus
 
 pytestmark = pytest.mark.django_db
+
+
+def make_template(*args, **kwargs):
+    """A template opened to the API, which these tests call (spec 0016 "Access", PD-3)."""
+    kwargs.setdefault("api_enabled", True)
+    return factories.make_template(*args, **kwargs)
+
+
+def make_bulk_template(*args, **kwargs):
+    """A bulk template opened to the API."""
+    return factories.make_bulk_template(*args, api_enabled=True, **kwargs)
+
 
 JOBS = "pdf-job-list"
 
@@ -189,6 +195,16 @@ class TestCreate:
         assert response.json()["is_bulk"] is True
         assert response.json()["total_count"] == 5
 
+    def test_organization_id_is_not_taken_from_the_request(self, client, version):
+        """PD-5: the API no longer accepts an organization the caller may have nothing to do with."""
+        from apps.organizations.tests.factories import make_organization
+
+        organization = make_organization(code="SOME_COURT")
+        response = create(client, organization_id=str(organization.pk))
+        assert response.status_code == 202
+        assert response.json()["organization_id"] is None
+        assert PDFJob.objects.get(pk=response.json()["id"]).organization_id is None
+
     def test_authorization_header_is_not_persisted(self, client, version):
         response = client.post(
             reverse(JOBS),
@@ -249,6 +265,28 @@ class TestSearchAndRetrieve:
         body = client.get(reverse("pdf-job-detail", kwargs={"id": response.json()["id"]})).json()
         assert [record["sequence"] for record in body["records"]] == [0, 1]
         assert body["records"][0]["status"] == "COMPLETED"
+
+    def test_allowed_actions_follow_the_job(self, client, version, broker):
+        queued = PDFJob.objects.get(pk=create(client).json()["id"])
+        assert client.get(detail("detail", queued)).json()["allowed_actions"] == ["cancel"]
+
+        done = completed_job(client, broker)
+        listed = {row["id"]: row for row in client.get(reverse(JOBS)).json()["results"]}
+        assert listed[str(done.id)]["allowed_actions"] == ["download", "delete"]
+
+        cleared = client.delete(detail("detail", done)).json()
+        assert cleared["allowed_actions"] == []
+        # DELETE still accepts the no-op; allowed_actions only hides it.
+        assert client.delete(detail("detail", done)).status_code == 200
+
+    def test_allowed_actions_offer_a_bulk_chunk_before_the_job_ends(self, client, broker):
+        make_bulk_template(merge=False)
+        job_id = create(client, key="bulk-notice", data=bulk_request(3)).json()["id"]
+        job = PDFJob.objects.get(pk=job_id)
+        job.records.create(sequence=0, count=2, file_id="chunk-file")
+        assert job.file_ids == []
+        listed = client.get(reverse(JOBS)).json()["results"][0]
+        assert listed["allowed_actions"] == ["download", "cancel"]
 
     def test_users_only_see_their_own_jobs(self, client, version, broker):
         job = completed_job(client, broker)

@@ -29,11 +29,14 @@ DEPENDENCY_UNAVAILABLE = define(
 STORAGE_UNAVAILABLE = define("E04009", "The generated document could not be stored.", status=502)
 INVALID_CONFIG = define("E04010", "The PDF template configuration is invalid.", status=500)
 RENDER_FAILED = define("E04011", "The document could not be rendered.", status=500)
+TEMPLATE_NOT_ON_API = define(
+    "E04012", "This template cannot be generated through the API.", status=403
+)
 
 # ``PDFError.code`` -> API code. The sync-render and job-lookup errors are
-# defined in ``services.jobs``; their codes are spelled out rather than
-# imported, so loading this module at startup does not pull in the job
-# machinery.
+# defined in ``services.jobs``, and the API-template error in ``access``; their
+# codes are spelled out rather than imported, so loading this module at startup
+# does not pull in the job machinery.
 BY_FAILURE_CODE = {
     exceptions.PDFTemplateNotFound.code: TEMPLATE_NOT_FOUND,
     exceptions.PDFRequestDataError.code: INVALID_REQUEST_DATA,
@@ -44,6 +47,7 @@ BY_FAILURE_CODE = {
     exceptions.PDFStorageError.code: STORAGE_UNAVAILABLE,
     exceptions.PDFConfigurationError.code: INVALID_CONFIG,
     exceptions.PDFRenderError.code: RENDER_FAILED,
+    "PDF_TEMPLATE_NOT_ON_API": TEMPLATE_NOT_ON_API,
     # A job that is gone (or not the caller's) is the common not-found, the
     # same answer ``get_object()`` gives, so ids cannot be probed.
     "PDF_JOB_NOT_FOUND": api_errors.NOT_FOUND,

@@ -102,6 +102,172 @@ class TestTemplateVersion:
             template.full_clean()
 
 
+def _config(*mappings):
+    return {"mappings": list(mappings)}
+
+
+FORMAT = {"body": [{"type": "paragraph", "text": "x"}]}
+FILE_FROM_DATA = {
+    "type": "image",
+    "target": "photo",
+    "source": "data.photo_id",
+    "source_type": "file",
+}
+FILE_CONSTANT = {
+    "type": "image",
+    "target": "seal",
+    "source": "'seal-file-id'",
+    "source_type": "file",
+}
+API_WITH_CREDENTIALS_FROM_DATA = {
+    "type": "external_api",
+    "target": "person",
+    "url": "https://hrms.internal/people/{{ data.person_id }}",
+    "credentials": "hrms",
+}
+
+
+class TestApiTemplates:
+    """What a template opened to the API may read (spec 0016 "Access", PD-4)."""
+
+    @pytest.mark.parametrize(
+        "mappings",
+        [
+            [FILE_FROM_DATA],
+            [API_WITH_CREDENTIALS_FROM_DATA],
+            # Parameters count as much as the URL.
+            [
+                {
+                    "type": "external_api",
+                    "target": "person",
+                    "url": "https://hrms.internal/people",
+                    "params": {"id": "{{ data.person_id }}"},
+                    "credentials": "hrms",
+                }
+            ],
+            # Followed through earlier targets: a direct mapping reads data.
+            [
+                {"type": "direct", "target": "pid", "path": "$.photo_id"},
+                {**FILE_FROM_DATA, "source": "pid"},
+            ],
+            [
+                {"type": "derived", "target": "pid", "expression": "meta.tenant_id ~ '-x'"},
+                {**FILE_FROM_DATA, "source": "pid"},
+            ],
+        ],
+        ids=["file_id", "credentials_url", "credentials_params", "via_direct", "via_meta"],
+    )
+    def test_version_reading_with_a_reference_from_data_is_refused(self, mappings):
+        make_template("on-api", FORMAT, _config(), api_enabled=True)
+        with pytest.raises(ValidationError) as exc:
+            make_template("on-api", FORMAT, _config(*mappings))
+        [message] = exc.value.message_dict["data_config"]
+        assert "a template on the API cannot" in message
+
+    @pytest.mark.parametrize(
+        "mappings",
+        [
+            [FILE_CONSTANT],
+            # A credentialed call whose URL is fixed configuration.
+            [{**API_WITH_CREDENTIALS_FROM_DATA, "url": "https://hrms.internal/court"}],
+            # Without credentials the call carries nothing the caller lacks.
+            [{key: v for key, v in API_WITH_CREDENTIALS_FROM_DATA.items() if key != "credentials"}],
+            # A URL image is the outbound-fetch concern of pdf.W001, not this rule.
+            [{**FILE_FROM_DATA, "source_type": "url"}],
+            [
+                {"type": "derived", "target": "sid", "expression": "'seal-' ~ 'id'"},
+                {**FILE_CONSTANT, "source": "sid"},
+            ],
+        ],
+        ids=["constant_file", "fixed_url", "no_credentials", "url_image", "constant_target"],
+    )
+    def test_version_reading_only_configuration_is_allowed(self, mappings):
+        make_template("on-api", FORMAT, _config(), api_enabled=True)
+        assert make_template("on-api", FORMAT, _config(*mappings)).is_active
+
+    def test_templates_off_the_api_are_not_limited(self):
+        version = make_template("in-process", FORMAT, _config(FILE_FROM_DATA))
+        assert version.is_active
+        assert not version.template.api_enabled
+
+    def test_enabling_is_refused_when_the_active_version_fails(self):
+        template = make_template("in-process", FORMAT, _config(FILE_FROM_DATA)).template
+        template.api_enabled = True
+        with pytest.raises(ValidationError) as exc:
+            template.save()
+        assert "api_enabled" in exc.value.message_dict
+        template.refresh_from_db()
+        assert not template.api_enabled
+
+    def test_enabling_is_allowed_when_the_active_version_passes(self):
+        template = make_template("in-process", FORMAT, _config(FILE_CONSTANT)).template
+        template.api_enabled = True
+        template.save()
+        template.refresh_from_db()
+        assert template.api_enabled
+
+    def test_enabling_is_allowed_without_an_active_version(self):
+        version = make_template("in-process", FORMAT, _config(FILE_FROM_DATA))
+        version.is_active = False
+        version.save()
+        template = version.template
+        template.api_enabled = True
+        template.save()
+        template.refresh_from_db()
+        assert template.api_enabled
+
+    def test_a_failing_version_cannot_be_activated_later(self):
+        template = make_template(
+            "on-api", FORMAT, _config(FILE_CONSTANT), api_enabled=True
+        ).template
+        with pytest.raises(ValidationError):
+            PDFTemplateVersion.objects.create(
+                template=template,
+                format_config=FORMAT,
+                data_config=_config(FILE_FROM_DATA),
+                is_active=False,
+            )
+
+    def test_templates_start_off_the_api(self):
+        assert PDFTemplate._meta.get_field("api_enabled").default is False
+
+
+class TestImageHostCheck:
+    """``pdf.W001``: an API template fetches image URLs from any host in production."""
+
+    URL_IMAGE = {"type": "image", "target": "logo", "source": "data.logo", "source_type": "url"}
+
+    @pytest.fixture
+    def production(self, settings, monkeypatch):
+        from apps.pdf import checks
+
+        monkeypatch.setattr(checks, "is_production_settings", lambda: True)
+        settings.PDF_FETCH_ALLOWED_HOSTS = []
+
+    def run(self):
+        from apps.pdf.checks import check_api_image_hosts
+
+        return [message.id for message in check_api_image_hosts(None, databases=["default"])]
+
+    def test_warns_for_an_api_template_fetching_urls(self, production):
+        make_template("on-api", FORMAT, _config(self.URL_IMAGE), api_enabled=True)
+        assert self.run() == ["pdf.W001"]
+
+    def test_silent_with_allowed_hosts(self, production, settings):
+        settings.PDF_FETCH_ALLOWED_HOSTS = ["images.example"]
+        make_template("on-api", FORMAT, _config(self.URL_IMAGE), api_enabled=True)
+        assert self.run() == []
+
+    def test_silent_for_templates_off_the_api(self, production):
+        make_template("in-process", FORMAT, _config(self.URL_IMAGE))
+        assert self.run() == []
+
+    def test_silent_outside_production(self, settings):
+        settings.PDF_FETCH_ALLOWED_HOSTS = []
+        make_template("on-api", FORMAT, _config(self.URL_IMAGE), api_enabled=True)
+        assert self.run() == []
+
+
 class TestJobLifecycle:
     @pytest.fixture
     def job(self):

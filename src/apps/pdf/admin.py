@@ -30,10 +30,16 @@ class PDFTemplateVersionInline(admin.TabularInline):
 
 @admin.register(PDFTemplate)
 class PDFTemplateAdmin(AuditUserAdminMixin, admin.ModelAdmin):
-    """Admin configuration for PDF templates."""
+    """Admin configuration for PDF templates.
 
-    list_display = ("key", "name", "is_active", "updated_at")
-    list_filter = ("is_active",)
+    ``api_enabled`` opens a template to ``POST pdf/render/`` and
+    ``POST pdf/jobs/`` for any signed-in user (spec 0016 "Access", PD-3).
+    Saving refuses it when the active version reads files or calls services
+    with credentials using request data (PD-4).
+    """
+
+    list_display = ("key", "name", "is_active", "api_enabled", "updated_at")
+    list_filter = ("is_active", "api_enabled")
     search_fields = ("key", "name")
     readonly_fields = ("id", "created_at", "updated_at")
     inlines = [PDFTemplateVersionInline]
