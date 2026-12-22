@@ -5,11 +5,14 @@ the business rules. Response serializers render the read models of
 ``selectors`` (plain dicts), so their shapes are documented in Swagger.
 """
 
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from apps.cases.models import CaseStatus, PhysicalSignReason
+from apps.cases.models import CaseStatus, ParticipantRole, PhysicalSignReason
+from apps.cases.services.case_types import ModeOfService, NonDeliveryReason, ReturnReason
 
-from . import errors, selectors
+from . import errors, ports, selectors
 from .enums import DocumentIssue, FlagStatus, FlagTarget, ResponseKind, RoundDecision, RoundStage
 
 # Requests
@@ -421,11 +424,140 @@ class RegistrationCaseSerializer(serializers.Serializer):
     advocates = serializers.ListField(child=serializers.CharField())
 
 
+@extend_schema_field(OpenApiTypes.NUMBER)
+class _FiledNumberField(serializers.Field):
+    """A number as the filing stored it: a whole amount stays a whole number."""
+
+    def to_representation(self, value):
+        return value
+
+    def to_internal_value(self, data):
+        raise NotImplementedError
+
+
+class SummaryPartySerializer(serializers.Serializer):
+    """A complainant: a person by their own name, an institution by its name."""
+
+    type = serializers.ChoiceField(choices=(ports.INDIVIDUAL, ports.INSTITUTION))
+    name = serializers.CharField(allow_null=True)
+
+
+class SummaryPersonResponsibleSerializer(serializers.Serializer):
+    """A person responsible for an accused institution (efiling ``ACC-14``, ``ACC-15``)."""
+
+    name = serializers.CharField(allow_null=True)
+    designation = serializers.CharField(allow_null=True)
+
+
+class SummaryAccusedSerializer(SummaryPartySerializer):
+    """An accused; an institution lists its persons responsible (``SYN-2a``)."""
+
+    persons_responsible = SummaryPersonResponsibleSerializer(
+        many=True, help_text="Empty for an individual."
+    )
+
+
+class SummaryPartiesSerializer(serializers.Serializer):
+    """Every complainant and accused in filing order; an institution once."""
+
+    complainants = SummaryPartySerializer(many=True)
+    accused = SummaryAccusedSerializer(many=True)
+
+
+class SummaryDrawnOnSerializer(serializers.Serializer):
+    """The drawer's bank, branch and account the cheque is drawn on."""
+
+    bank = serializers.CharField(allow_null=True)
+    branch = serializers.CharField(allow_null=True)
+    account_number = serializers.CharField(allow_null=True)
+
+
+class SummaryDishonourSerializer(serializers.Serializer):
+    """From the cheque's return memo."""
+
+    presented_on = serializers.DateField(allow_null=True)
+    return_reason = serializers.ChoiceField(choices=ReturnReason.choices, allow_null=True)
+
+
+class SummaryDemandNoticeSerializer(serializers.Serializer):
+    """The demand notice; how it came back only when it was not delivered."""
+
+    mode = serializers.ChoiceField(choices=ModeOfService.choices, allow_null=True)
+    tracking_number = serializers.CharField(allow_null=True)
+    delivered = serializers.BooleanField(allow_null=True)
+    returned_on = serializers.DateField(allow_null=True, help_text="Null unless not delivered.")
+    non_delivery_reason = serializers.ChoiceField(
+        choices=NonDeliveryReason.choices,
+        allow_null=True,
+        help_text="Null unless not delivered.",
+    )
+    replied = serializers.BooleanField(allow_null=True)
+
+
+class SummaryChequeSerializer(serializers.Serializer):
+    """One cheque, its dishonour and the demand notice of the same number."""
+
+    amount = _FiledNumberField(allow_null=True, help_text="Rupees, as filed.")
+    number = serializers.CharField(allow_null=True)
+    drawn_on = SummaryDrawnOnSerializer()
+    dishonour = SummaryDishonourSerializer()
+    demand_notice = SummaryDemandNoticeSerializer()
+
+
+class SummaryJurisdictionSerializer(serializers.Serializer):
+    """The branch that grounds jurisdiction under s.142(2) (efiling ``JUR-1``)."""
+
+    branch_of = serializers.ChoiceField(
+        choices=(
+            (ParticipantRole.COMPLAINANT.value, "Complainant's branch"),
+            (ParticipantRole.ACCUSED.value, "Accused's branch"),
+        ),
+        allow_null=True,
+        help_text="Whose branch: the complainant's when the payee deposited the cheque, "
+        "otherwise the accused's (cheque 1's).",
+    )
+    bank_branch = serializers.CharField(allow_null=True)
+    police_station = serializers.CharField(allow_null=True)
+
+
+class SummaryOtherComplaintSerializer(serializers.Serializer):
+    """Another complaint pending between the parties (efiling ``JUR-7``, ``JUR-8``)."""
+
+    court = serializers.CharField(allow_null=True)
+    case_number = serializers.CharField(allow_null=True)
+
+
+class SummaryCauseOfActionSerializer(serializers.Serializer):
+    """Jurisdiction and other complaints between the same parties."""
+
+    jurisdiction = SummaryJurisdictionSerializer()
+    other_complaints_pending = serializers.BooleanField(allow_null=True)
+    other_complaints = SummaryOtherComplaintSerializer(
+        many=True, help_text="Empty unless other complaints are pending."
+    )
+
+
+class SummaryPrayerSerializer(serializers.Serializer):
+    """The relief sought, as rich text."""
+
+    final_relief = serializers.CharField(allow_null=True)
+    interim_relief = serializers.CharField(allow_null=True)
+
+
+class RegistrationSummarySerializer(serializers.Serializer):
+    """The synopsis of a forwarded case (efiling §15), but for its dates."""
+
+    parties = SummaryPartiesSerializer()
+    cheques = SummaryChequeSerializer(many=True)
+    cause_of_action = SummaryCauseOfActionSerializer()
+    prayer = SummaryPrayerSerializer()
+
+
 class RegistrationDetailSerializer(serializers.Serializer):
     """GET /registration/cases/{case_id}/."""
 
     case = RegistrationCaseSerializer()
-    summary = serializers.DictField(help_text="Parties, cheques, dishonour, notice, cause, prayer.")
+    summary = RegistrationSummarySerializer()
     scrutiny = ScrutinyBlockSerializer()
     timeline = TimelineLineSerializer(many=True)
     courtroom = NamedSerializer(allow_null=True, help_text="Pre-filled: Forward's, if active.")

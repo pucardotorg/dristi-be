@@ -461,6 +461,14 @@ ADDRESS, PERMANENT = ContactType.ADDRESS, ContactType.PERMANENT_ADDRESS
 _ADDRESS_KEYS = ("line1", "city", "district", "state", "pincode")
 
 
+def party_name(participant):
+    """Return the name a party goes by: an institution's own, not the person acting for it.
+
+    An institution's row holds that person's name in ``name_at_filing``.
+    """
+    return participant.entity_name_at_filing or participant.name_at_filing
+
+
 def _party_fields(case):
     """Return the fields of every active complainant, POA holder, advocate, accused and witness."""
     participants = load_contacts(

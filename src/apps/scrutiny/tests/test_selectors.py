@@ -25,16 +25,18 @@ from apps.cases.models import (
 from apps.cases.services.case_types import EvidenceType
 from apps.cases.signals import case_oath_recorded
 from apps.parties.models import Person
+from apps.parties.tests.factories import make_institution
 from apps.scrutiny import case_selectors, permissions, ports, selectors
 from apps.scrutiny import court_actions as actions
 from apps.scrutiny.enums import FlagStatus, FlagTarget, ResponseKind, RoundStage, RoutingReason
 from apps.scrutiny.models import ScrutinyFlag, ScrutinyRound
-from apps.scrutiny.serializers import ScrutinyDetailSerializer
+from apps.scrutiny.serializers import RegistrationSummarySerializer, ScrutinyDetailSerializer
 from apps.scrutiny.services import flags, responses, rounds
 from apps.users.models import AdvocateProfile, ApprovalStatus
 
 from .factories import (
     add_address,
+    add_cheque,
     add_courtroom,
     code,
     correct_amount,
@@ -80,6 +82,21 @@ def add_party(case, role, name, ordinal):
     )
     add_address(participant)
     return participant
+
+
+def add_institution_party(case, role, ordinal, institution, person, designation=None):
+    """Add a row of ``institution``, held by ``person`` acting for it, as a party write does."""
+    return CaseParticipant.objects.create(
+        case=case,
+        person=Person.objects.create(name=person),
+        institution=institution,
+        role=role,
+        ordinal=ordinal,
+        name_at_filing=person,
+        entity_name_at_filing=institution.entity_name,
+        designation_at_filing=designation,
+        resides_within_jurisdiction=True if role == ParticipantRole.ACCUSED else None,
+    )
 
 
 # Access (#8.4)
@@ -518,15 +535,28 @@ def test_a_notice_is_served_when_delivered_or_returned(filer, establishment, del
 @pytest.mark.parametrize(
     ("deposited", "basis"),
     [
-        (True, {"bank_branch": "MG Road", "police_station": "Kochi South"}),
-        (False, {"bank_branch": None, "police_station": "Ernakulam Central"}),
+        (
+            True,
+            {"branch_of": "COMPLAINANT", "bank_branch": "MG Road", "police_station": "Kochi South"},
+        ),
+        (
+            False,
+            {"branch_of": "ACCUSED", "bank_branch": "Kochi", "police_station": "Ernakulam Central"},
+        ),
+        (None, {"branch_of": None, "bank_branch": None, "police_station": None}),
     ],
 )
 def test_summary_jurisdiction_follows_who_deposited_the_cheque(
     filer, establishment, deposited, basis
 ):
-    """The payee's branch when the payee deposited the cheque, else the drawer's (JUR-1)."""
+    """The complainant's branch when the payee deposited the cheque, else cheque 1's (JUR-1)."""
     case = make_case(filer, establishment)
+    # The drawer's police station is asked once for the case, so a second cheque
+    # drawn on another branch does not change the branch shown (SYN-23).
+    add_cheque(case, 2)
+    second = CaseEvidence.objects.get(case=case, evidence_type=EvidenceType.CHEQUE, ordinal=2)
+    second.evidence_info = {**second.evidence_info, "bank_branch": "Aluva"}
+    second.save()
     row = ports.detail(case)
     # Both bases stored, as when the filer changed the answer: only the one that applies is shown.
     row.jurisdiction_limitation = {
@@ -540,6 +570,102 @@ def test_summary_jurisdiction_follows_who_deposited_the_cheque(
 
     summary = case_selectors.get_registration_summary(case)
     assert summary["cause_of_action"]["jurisdiction"] == basis
+
+
+def test_summary_lists_each_party_and_the_persons_responsible(case):
+    """Every complainant and accused in filing order; an institution once (SYN-1/2, SYN-2a)."""
+    CaseParticipant.objects.filter(case=case).delete()
+    beta = make_institution(entity_name="Beta Finance Ltd")
+    acme = make_institution(entity_name="Acme Traders Pvt Ltd")
+    add_party(case, ParticipantRole.COMPLAINANT, "Prateek", 1)
+    add_institution_party(case, ParticipantRole.COMPLAINANT, 2, acme, "Ravi Kumar", "Director")
+    add_institution_party(case, ParticipantRole.ACCUSED, 1, beta, "Anil Menon", "Managing Director")
+    add_party(case, ParticipantRole.ACCUSED, "Deepak", 2)
+    add_institution_party(case, ParticipantRole.ACCUSED, 3, beta, "Priya Nair")
+    # A PoA holder is not a party here.
+    add_party(case, ParticipantRole.POA_HOLDER, "Holder", 1)
+
+    assert case_selectors.get_registration_summary(case)["parties"] == {
+        "complainants": [
+            {"type": "INDIVIDUAL", "name": "Prateek"},
+            {"type": "INSTITUTION", "name": "Acme Traders Pvt Ltd"},
+        ],
+        "accused": [
+            {
+                "type": "INSTITUTION",
+                "name": "Beta Finance Ltd",
+                "persons_responsible": [
+                    {"name": "Anil Menon", "designation": "Managing Director"},
+                    {"name": "Priya Nair", "designation": None},
+                ],
+            },
+            {"type": "INDIVIDUAL", "name": "Deepak", "persons_responsible": []},
+        ],
+    }
+
+
+def test_summary_gives_the_account_a_cheque_is_drawn_on(case):
+    """CHQ-7a, with the bank and branch."""
+    cheque = case_selectors.get_registration_summary(case)["cheques"][0]
+    assert cheque["drawn_on"] == {"bank": "SBI", "branch": "Kochi", "account_number": "30012345678"}
+
+
+@pytest.mark.parametrize("delivered", [True, False])
+def test_summary_says_how_the_notice_came_back(filer, establishment, delivered):
+    """Its return date and reason only when it was not delivered (LDN-5, LDN-7, LDN-8)."""
+    case = make_case(filer, establishment, delivered=delivered)
+    notice = CaseEvidence.objects.get(case=case, evidence_type=EvidenceType.LEGAL_DEMAND_NOTICE)
+    if delivered:
+        # Left from before the filer answered that the notice was delivered.
+        notice.evidence_info.update(return_date="2026-01-01", non_delivery_reason="UNCLAIMED")
+        notice.save()
+
+    summary = case_selectors.get_registration_summary(case)
+    assert summary["cheques"][0]["demand_notice"] == {
+        "mode": "REGISTERED_POST",
+        "tracking_number": None,
+        "delivered": delivered,
+        "returned_on": None if delivered else notice.evidence_info["return_date"],
+        "non_delivery_reason": None if delivered else "UNCLAIMED",
+        "replied": False,
+    }
+
+
+@pytest.mark.parametrize(
+    ("pending", "listed"),
+    [(True, [{"court": "JFCM-I, Ernakulam", "case_number": "CC 12/2025"}]), (False, [])],
+)
+def test_summary_lists_other_complaints_only_when_pending(case, pending, listed):
+    """Each one's court and case number (JUR-7, JUR-8); none once the filer answers No."""
+    row = ports.detail(case)
+    row.jurisdiction_limitation = {
+        **row.jurisdiction_limitation,
+        "other_complaints_pending": pending,
+        # Stored either way, as when the filer changed the answer to No.
+        "other_complaints": [{"court": "JFCM-I, Ernakulam", "case_number": "CC 12/2025"}],
+    }
+    row.save()
+
+    cause = case_selectors.get_registration_summary(case)["cause_of_action"]
+    assert (cause["other_complaints_pending"], cause["other_complaints"]) == (pending, listed)
+
+
+def test_summary_serializer_renders_the_summary_unchanged(case):
+    """The shape Swagger documents drops and changes nothing; a whole amount stays whole."""
+    beta = make_institution(entity_name="Beta Finance Ltd")
+    add_institution_party(case, ParticipantRole.ACCUSED, 2, beta, "Anil Menon", "Managing Director")
+    row = ports.detail(case)
+    row.jurisdiction_limitation = {
+        **row.jurisdiction_limitation,
+        "other_complaints_pending": True,
+        "other_complaints": [{"court": "JFCM-I, Ernakulam", "case_number": "CC 12/2025"}],
+    }
+    row.save()
+
+    summary = case_selectors.get_registration_summary(case)
+    rendered = RegistrationSummarySerializer(summary).data
+    assert rendered == summary
+    assert isinstance(rendered["cheques"][0]["amount"], int)
 
 
 def test_rows_for_a_registration_send_back_and_a_registration(

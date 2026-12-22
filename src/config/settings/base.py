@@ -358,6 +358,10 @@ SPECTACULAR_SETTINGS = {
         # A physical upload's `reason` and scrutiny's paper upload `reason` share these
         # choices; pinned to the name the enum already had, so it does not change.
         "PhysicalUploadRequestReasonEnum": "apps.cases.models.PhysicalSignReason",
+        # The registration summary's party type and notice mode, named for what they are
+        # rather than after the generic `type` and `mode` fields.
+        "PartyTypeEnum": [("INDIVIDUAL", "INDIVIDUAL"), ("INSTITUTION", "INSTITUTION")],
+        "ModeOfServiceEnum": "apps.cases.services.case_types.ModeOfService",
         # Otherwise named after the generic `supports` field.
         "LanguageSupportEnum": "apps.core.models.Language.LanguageSupport",
     },

@@ -67,6 +67,48 @@ def _local_date(moment):
     return timezone.localdate(moment) if moment else None
 
 
+def _party_list(participants):
+    """Return the complainants and the accused, in filing order (efiling ``SYN-1/2``).
+
+    An institution is one party however many rows it has. Each row holds a
+    person acting for it (``name_at_filing``), so it is named by its own name;
+    an accused institution's persons are its persons responsible (``SYN-2a``).
+    """
+    sides = {role: [] for role in PARTY_ROLES}
+    institutions = {}
+    for participant in participants:
+        if participant.role not in sides:
+            continue
+        if participant.institution_id is None:
+            party = _party(participant, ports.INDIVIDUAL, participant.name_at_filing)
+            sides[participant.role].append(party)
+            continue
+        key = (participant.role, participant.institution_id)
+        if key not in institutions:
+            name = ports.party_name(participant)
+            institutions[key] = _party(participant, ports.INSTITUTION, name)
+            sides[participant.role].append(institutions[key])
+        if participant.person_id and participant.role == ParticipantRole.ACCUSED:
+            institutions[key]["persons_responsible"].append(
+                {
+                    "name": participant.name_at_filing,
+                    "designation": participant.designation_at_filing,
+                }
+            )
+    return {
+        "complainants": sides[ParticipantRole.COMPLAINANT],
+        "accused": sides[ParticipantRole.ACCUSED],
+    }
+
+
+def _party(participant, kind, name):
+    """Return a party; an accused one has a list of its persons responsible, empty for a person."""
+    party = {"type": kind, "name": name}
+    if participant.role == ParticipantRole.ACCUSED:
+        party["persons_responsible"] = []
+    return party
+
+
 def _parties(participants):
     """Return ``"A v. B"``: the first party of each side, "and others" when there are more."""
     names = defaultdict(list)
@@ -327,42 +369,28 @@ def missing_facts_alerts(case):
 
 
 def get_registration_summary(case):
-    """Return the *Register case* summary: parties, cheques, dishonour, notice, cause, prayer."""
+    """Return the *Register case* summary: parties, cheques, dishonour, notice, cause, prayer.
+
+    The synopsis's values (efiling §15) but for its dates, which the timeline
+    states.
+    """
     records = _evidence(case)
     detail = ports.detail(case)
     jurisdiction = getattr(detail, "jurisdiction_limitation", {}) or {}
     prayer = getattr(detail, "adr_other_prayer", {}) or {}
+    participants = (
+        CaseParticipant.objects.active()
+        .filter(case=case, role__in=PARTY_ROLES)
+        .order_by(*PARTICIPANT_ORDERING)
+    )
+    cheques = [record[EvidenceType.CHEQUE] for record in records if EvidenceType.CHEQUE in record]
     return {
-        "parties": get_case_summary(case)["parties"],
-        "cheques": [
-            {
-                "amount": record.get(EvidenceType.CHEQUE, {}).get("amount"),
-                "number": record.get(EvidenceType.CHEQUE, {}).get("cheque_number"),
-                "drawn_on": {
-                    "bank": record.get(EvidenceType.CHEQUE, {}).get("bank_name"),
-                    "branch": record.get(EvidenceType.CHEQUE, {}).get("bank_branch"),
-                },
-                "dishonour": {
-                    "presented_on": record.get(EvidenceType.RETURN_MEMO, {}).get(
-                        "presentation_date"
-                    ),
-                    "return_reason": record.get(EvidenceType.RETURN_MEMO, {}).get("return_reason"),
-                },
-                "demand_notice": {
-                    "mode": record.get(EvidenceType.LEGAL_DEMAND_NOTICE, {}).get("mode_of_service"),
-                    "tracking_number": record.get(EvidenceType.LEGAL_DEMAND_NOTICE, {}).get(
-                        "tracking_number"
-                    ),
-                    "replied": record.get(EvidenceType.LEGAL_DEMAND_NOTICE, {}).get(
-                        "accused_replied"
-                    ),
-                },
-            }
-            for record in records
-        ],
+        "parties": _party_list(participants),
+        "cheques": [_cheque_summary(record) for record in records],
         "cause_of_action": {
-            "jurisdiction": _jurisdiction_basis(jurisdiction),
+            "jurisdiction": _jurisdiction_basis(jurisdiction, cheques[0] if cheques else {}),
             "other_complaints_pending": jurisdiction.get("other_complaints_pending"),
+            "other_complaints": _other_complaints(jurisdiction),
         },
         "prayer": {
             "final_relief": prayer.get("final_relief"),
@@ -371,19 +399,79 @@ def get_registration_summary(case):
     }
 
 
-def _jurisdiction_basis(jurisdiction):
-    """Return the branch and police station that ground jurisdiction under s.142(2).
+def _cheque_summary(record):
+    """Return a cheque as drawn, its dishonour and the demand notice of its number."""
+    cheque = record.get(EvidenceType.CHEQUE, {})
+    memo = record.get(EvidenceType.RETURN_MEMO, {})
+    return {
+        "amount": cheque.get("amount"),
+        "number": cheque.get("cheque_number"),
+        "drawn_on": {
+            "bank": cheque.get("bank_name"),
+            "branch": cheque.get("bank_branch"),
+            "account_number": cheque.get("bank_account_number"),
+        },
+        "dishonour": {
+            "presented_on": memo.get("presentation_date"),
+            "return_reason": memo.get("return_reason"),
+        },
+        "demand_notice": _notice_summary(record.get(EvidenceType.LEGAL_DEMAND_NOTICE, {})),
+    }
 
-    The payee's branch when the payee deposited the cheque, otherwise the
-    drawer's bank's police station (efiling ``JUR-1``). A value stored for the
-    other basis no longer applies, so it is not shown.
+
+def _notice_summary(notice):
+    """Return how a demand notice was sent and, if it came back undelivered, when and why.
+
+    The return date and reason apply only to a notice that was not delivered
+    (efiling ``LDN-5``): ones stored before the filer answered otherwise are
+    not shown.
     """
-    if jurisdiction.get("cheque_deposited_by_payee"):
+    undelivered = notice.get("is_delivered") is False
+    return {
+        "mode": notice.get("mode_of_service"),
+        "tracking_number": notice.get("tracking_number"),
+        "delivered": notice.get("is_delivered"),
+        "returned_on": notice.get("return_date") if undelivered else None,
+        "non_delivery_reason": notice.get("non_delivery_reason") if undelivered else None,
+        "replied": notice.get("accused_replied"),
+    }
+
+
+def _other_complaints(jurisdiction):
+    """Return the court and case number of each other complaint pending (efiling ``JUR-7/8``).
+
+    Empty when the filer answered that none is pending, even if a list is stored.
+    """
+    if not jurisdiction.get("other_complaints_pending"):
+        return []
+    return [
+        {"court": complaint.get("court"), "case_number": complaint.get("case_number")}
+        for complaint in jurisdiction.get("other_complaints") or []
+    ]
+
+
+def _jurisdiction_basis(jurisdiction, first_cheque):
+    """Return the s.142(2) branch, whose branch it is, and its police station.
+
+    The complainant's branch when the payee deposited the cheque, otherwise the
+    branch the first cheque is drawn on, since the drawer's police station is
+    asked once for the case (efiling ``JUR-1``, ``SYN-23``). A value stored for
+    the other basis no longer applies, so it is not shown.
+    """
+    deposited = jurisdiction.get("cheque_deposited_by_payee")
+    if deposited is True:
         return {
+            "branch_of": ParticipantRole.COMPLAINANT,
             "bank_branch": jurisdiction.get("payee_bank_branch"),
             "police_station": jurisdiction.get("payee_bank_police_station"),
         }
-    return {"bank_branch": None, "police_station": jurisdiction.get("drawer_bank_police_station")}
+    if deposited is False:
+        return {
+            "branch_of": ParticipantRole.ACCUSED,
+            "bank_branch": first_cheque.get("bank_branch"),
+            "police_station": jurisdiction.get("drawer_bank_police_station"),
+        }
+    return {"branch_of": None, "bank_branch": None, "police_station": None}
 
 
 def get_registration_timeline(case, scrutiny_entered_on, cleared_on, today):
