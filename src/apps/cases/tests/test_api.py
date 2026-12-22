@@ -23,11 +23,13 @@ from apps.cases.models import (
     ContactType,
     FilingDemand,
     ParticipantRole,
+    PoaMandate,
     Representation,
     SigningOption,
 )
 from apps.cases.services import case_types
 from apps.cases.services.case_types import DocumentType
+from apps.cases.services.signing import required_signatories, slot_rows
 from apps.files.models import File
 from apps.files.tests.factories import make_file
 from apps.organizations.models import OrganizationType
@@ -309,6 +311,13 @@ def add_mobile(participant, number):
     )
 
 
+def give_poa(complainant, holder):
+    """Record that ``complainant`` gave ``holder`` a power of attorney on their case."""
+    return PoaMandate.objects.create(
+        case=complainant.case, poa_participant=holder, represented_participant=complainant
+    )
+
+
 def represent(make_user, participant, user=None):
     """Make an approved advocate (``user``, else a new account) represent ``participant``."""
     advocate = AdvocateProfile.objects.create(
@@ -527,6 +536,9 @@ class TestListRowsSayWhereTheCallerStands:
         participant = add_party(case, role, "Rajesh")
         participant.person.user = user
         participant.person.save()
+        if role == ParticipantRole.POA_HOLDER:
+            # A holder signs only for a complainant they hold a mandate from (D9).
+            give_poa(add_party(case, ParticipantRole.COMPLAINANT, "Meena"), participant)
 
         row = listed(client, case)
 
@@ -582,6 +594,8 @@ class TestListRowsSayWhereTheCallerStands:
             complaint_file=file,
             signing_file=file,
             current_file=file,
+            # The round's slots, stored on the package as it is built.
+            signatories=slot_rows(required_signatories(case)),
             physical_confirmed=[str(other.pk)],
         )
 

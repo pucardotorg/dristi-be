@@ -15,7 +15,6 @@ from apps.payments.models import Demand
 from ..access import filing_side
 from ..models import (
     FILING_SIDE_ROLES,
-    SIGNING_ROLES,
     Case,
     CaseParticipant,
     CaseStatus,
@@ -80,8 +79,9 @@ def list_rows(cases, user) -> dict[UUID, ListRow]:
     )
     for case_id, pk, role in parties:
         is_party.setdefault(case_id, set()).add(role)
-        if role in SIGNING_ROLES:
-            signs_as.setdefault(case_id, set()).add(str(pk))
+        signs_as.setdefault(case_id, set()).add(str(pk))
+    # Who must sign comes from the round's slots, so a complainant who gave a
+    # PoA (no slot, D9) owes no signature; only slots the caller signs as count.
     progress = signature_progress(cases)
     due = _amounts_due([case for case in cases if case.status == CaseStatus.PENDING_PAYMENT])
 
@@ -106,7 +106,7 @@ def list_rows(cases, user) -> dict[UUID, ListRow]:
             signatures_done=len(signing.signed) if counted else None,
             signatures_total=len(signing.signers) if counted else None,
             my_signature_owed=case.status == CaseStatus.PENDING_SIGN
-            and bool(signs_as.get(case.pk, set()) - signing.signed),
+            and bool((signs_as.get(case.pk, set()) & signing.signers) - signing.signed),
             amount_due=due.get(case.pk),
         )
     return rows
