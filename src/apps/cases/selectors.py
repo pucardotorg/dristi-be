@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from django.db.models import Exists, OuterRef, Q
+from django.db.models.functions import Coalesce
 
 from .models import (
     Case,
@@ -218,7 +219,8 @@ class CaseSummary:
     """What a hearing shows of its case.
 
     ``display_number`` is the case number, else the filing number. ``title``
-    is "first complainant v. first accused". ``stage`` is None until case
+    is "first complainant v. first accused", an institution by its own name
+    rather than the person acting for it. ``stage`` is None until case
     stages are modelled (``case-lifecycle.md``).
     """
 
@@ -242,7 +244,8 @@ def get_case_summaries(case_ids) -> dict[UUID, CaseSummary]:
             case_id__in=case_ids, role__in=(ParticipantRole.COMPLAINANT, ParticipantRole.ACCUSED)
         )
         .order_by("ordinal")
-        .values_list("case_id", "role", "name_at_filing")
+        .annotate(party_name=Coalesce("entity_name_at_filing", "name_at_filing"))
+        .values_list("case_id", "role", "party_name")
     )
     for case_id, role, name in parties:
         first_party.setdefault((case_id, role), name)
@@ -344,8 +347,9 @@ def search_case_ids(text, court_id=None):
     """Return the ids of cases matching ``text`` (spec 0023 #10.3, ``?search=``).
 
     Case-insensitive, anywhere in the case number, filing number, an active
-    party's name (which covers the "A v. B" title) or an active advocate's
-    name. ``court_id`` limits it to one court. A lazy ``QuerySet`` of ids.
+    party's name, an institution's own or the person acting for it (which
+    covers the "A v. B" title), or an active advocate's name. ``court_id``
+    limits it to one court. A lazy ``QuerySet`` of ids.
     """
     text = (text or "").strip()
     cases = Case.objects.all()
@@ -354,7 +358,9 @@ def search_case_ids(text, court_id=None):
     if not text:
         return cases.values_list("pk", flat=True)
     party = CaseParticipant.objects.active().filter(
-        case=OuterRef("pk"), role__in=PARTY_ROLES, name_at_filing__icontains=text
+        Q(name_at_filing__icontains=text) | Q(entity_name_at_filing__icontains=text),
+        case=OuterRef("pk"),
+        role__in=PARTY_ROLES,
     )
     advocate = Representation.objects.active().filter(
         Q(advocate__name__icontains=text) | Q(advocate__user__name__icontains=text),
