@@ -257,8 +257,10 @@ def _latest_rounds():
 
 
 def _search(rounds, text):
+    # An institution's own name, which the list shows, or the person acting for it.
     names = CaseParticipant.objects.active().filter(
-        case=OuterRef("case"), name_at_filing__icontains=text
+        Q(name_at_filing__icontains=text) | Q(entity_name_at_filing__icontains=text),
+        case=OuterRef("case"),
     )
     return rounds.filter(
         Q(case__filing_number__icontains=text)

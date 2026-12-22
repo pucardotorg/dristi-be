@@ -785,6 +785,25 @@ def test_list_names_an_institution_once_by_its_own_name(case):
     assert parties() == "Acme Traders Pvt Ltd v. Beta Finance Ltd and others"
 
 
+def test_search_finds_an_institution_by_its_own_name(case, officer, registerer, establishment):
+    """The name the list shows, or the person acting for it (spec 0024 #7.1)."""
+    CaseParticipant.objects.filter(case=case).delete()
+    acme = make_institution(entity_name="Acme Traders Pvt Ltd")
+    add_institution_party(case, ParticipantRole.COMPLAINANT, 1, acme, "Ravi Kumar", "Director")
+    add_party(case, ParticipantRole.ACCUSED, "Deepak", 1)
+
+    for text in ("acme traders", "Ravi"):
+        counts, rows = list_rows(officer, search=text)
+        assert ([row["case_id"] for row in rows], counts["registry"]) == ([case.pk], 1)
+    assert list_rows(officer, search="Beta")[1] == []
+
+    rounds.forward(case.pk, officer)
+    found = selectors.registration_list(
+        registerer, establishment_ids=[establishment.pk], search="acme traders"
+    )
+    assert [round_.case_id for round_ in found] == [case.pk]
+
+
 def test_history_names_the_routing_reason(case):
     ScrutinyRound.objects.filter(case=case).delete()
     rounds.open_round(case, routing_reason=RoutingReason.RANDOM_CHECK)
