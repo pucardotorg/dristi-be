@@ -897,8 +897,8 @@
     "application-lifecycle.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-yA8zFlV5mk",
       "title": "Application Lifecycle",
-      "contentHash": "eb9d62223ef6",
-      "pageUpdatedAt": 1797045275.27,
+      "contentHash": "c8d68541e2fb",
+      "pageUpdatedAt": 1798017331.113,
       "calloutElementId": "cl-iJh3FH3Nwg",
       "sections": [
         {
@@ -1061,9 +1061,7 @@
           "elementId": "cl-qEP_nHAiwB",
           "hash": "d4f50a470c78"
         }
-      ],
-      "note": "2026-12-23: not synced; page edited in Coda by Sathyajith MS (updatedAt 1797946381.761) after last sync, and local file changed too",
-      "pageDirty": true
+      ]
     },
     "court-roles.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-QZMTyidPZD",
