@@ -1,6 +1,6 @@
 # Process — Notice, Summons, Warrant, Proclamation, Attachment
 
-**Status:** v14.16 — 2026-12-23; an attachment is posted to the Collector's office entered on the order. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v14.17 — 2026-12-23; the process templates are on the Process Templates page, and `Q-16` is closed. What changed in each version is in the [change log](#change-log) at the end.
 
 **Referenced by ID, from outside this document — do not renumber these sections:**
 `PRC-03` (`order-generation.md`), `SGN-01` at §9, `DSP-02` at §10, `EXP-01`/`EXP-02` at
@@ -324,6 +324,8 @@ Further fill-in and pre-selection rules are added to this section as they are de
 | `TPL-03` | A process's template may use any of the process's attributes, including its order item fields (§3.1) — for example, a bailable warrant shows the bond amount and the number of sureties. |
 | `TPL-04` | A process's order item fields may be shown wherever processes are listed, as any other attribute is. |
 
+The templates themselves are on the [Process Templates](https://docs.superhuman.com/d/_dKtL_rwN6Qw/_suacCO2uUvDZ) page, one row per template, with the states, recipients and channels each is used for.
+
 **Custom templates** — templates a court creates itself, beyond the fixed
 PDF templates, deciding who each goes to: they are out of scope for launch.
 
@@ -583,7 +585,6 @@ filter: PRDs.Contains("process")
 | # | Question | Blocking? |
 |---|---|---|
 | `Q-15` | The police-station master data for all the states (`PRC-08`) is yet to be received. | No |
-| `Q-16` | What is the format of each process type — the PDF template for notice, summons, warrant, proclamation, attachment and custom process (`TPL-01`)? A warrant has two formats, bailable and non-bailable. The case page that a process's QR code and printed link open is set in [`landing-page.md`](landing-page.md) `WEB-03`. | Yes |
 
 ---
 
@@ -605,6 +606,7 @@ Not at launch. Recorded so they are designed for, not built.
 
 ## Change log
 
+- v14.17 — 2026-12-23; [OWNER] §6.1 links to the Process Templates page, which holds every process template needed for launch; `Q-16` (the format of each process type) is answered there and removed.
 - v14.16 — 2026-12-23; [OWNER] an attachment's RPAD or e-Post destination is the Collector's office entered on the order, not the recipient's address (`PRC-05`, §6.2).
 - v14.15 — 2026-12-22; [OWNER] **an attachment goes by post, not by police** (§A1, §3, §6.3): it is addressed to the District Magistrate or Collector and takes RPAD (default) or e-Post; it no longer takes police channels.
 - v14.14 — 2026-12-21; `Q-16`: the question whether a warrant carries a QR code opening the latest hearing date is removed; it now links to [`landing-page.md`](landing-page.md) `WEB-03`, which sets the case page that the summons, warrants and proclamation print and open by QR code.

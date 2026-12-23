@@ -1,6 +1,6 @@
 # Order item catalogue
 
-**Status:** 2026-12-23 (44) — Issue of attachment gains the land to be attached and the Collector's office it is sent to. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** 2026-12-23 (45) — Issue of attachment gains the accused's address printed on the order. What changed in each version is in the [change log](#change-log) at the end.
 
 Source: `Untitled spreadsheet.xlsx` (Sheet2) · 2026-09-07. Combination restrictions and
 workflow order: `Composite Order.pdf` (old system PRD).
@@ -176,6 +176,7 @@ The rules for channels, addresses and police station are owned by
 | Variable | Meaning | Input type | Logic |
 |---|---|---|---|
 | `[Party Name]` | Accused whose land is attached | Dropdown — the accused in the case | Mandatory. |
+| Accused's address | The accused's address printed on the attachment order | Dropdown — from the accused's own record | Mandatory. Defaults to the first address on the record. |
 | `[Party Type]` | Party directed to take steps | Dropdown — Complainant, Accused *(proposed)* | Mandatory. Defaults to the complainant. |
 | `[Property Details]` | The land to be attached, with where it lies | Text | Mandatory. Printed on the attachment order. |
 | `[Collector's Office]` | District Magistrate or Collector the order is sent to | State and District (dropdowns), then the address composite ([`efiling.md`](efiling.md) §8) | Mandatory. State and District are chosen first; if an address for that district's office has been saved before, it is filled in and can be changed. The address entered is saved for that district for next time. The district is printed on the order, and the order is posted to this address (`PRC-05`). |
@@ -398,6 +399,7 @@ rejected or because they need further evaluation against *Which things are order
 
 ## Change log
 
+- 2026-12-23 (45) — **[OWNER]** **#21 Issue of attachment** gains **Accused's address**: one address from the accused's own record, defaulting to the first, printed on the attachment order.
 - 2026-12-23 (44) — **[OWNER]** **#21 Issue of attachment has its own variables table**, no longer shared with #9 and #20. It is addressed to the accused, keeps Party Type (defaulting to the complainant), and takes RPAD or e-Post. It gains **Property Details**, the land to be attached with where it lies, entered as text and printed on the attachment order, and **Collector's Office**: State and District chosen first, then the office's address in the address composite; an address entered is saved for that district and filled in next time, and the order is posted there. It has no Addresses, Police station or Service Deadline.
 - 2026-12-22 (43) — **[OWNER]** **#12 Issue of notice**: Kerala gains a second notice type, *Section 223 notice* (notice to the accused before cognizance under Section 223 BNSS), next to *Delay condonation notice*. Gujarat and Punjab & Haryana are unchanged. Kerala's default stays Delay condonation notice. The note that each state has one notice type is removed.
 - 2026-12-18 (42) — **[OWNER]** **#20 Issue of proclamation** gains **Service Deadline**, the date by which the proclamation must be served; it is printed on the proclamation. The row sits in the table shared with #9 and #21 and is shown only for a proclamation.
