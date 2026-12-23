@@ -2304,25 +2304,25 @@
     "tickets/compressed-document-preview.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-y6E7o6ihcE",
       "title": "Compressed previews of large case documents, with the original one click away",
-      "contentHash": "f6c9836917aa",
-      "pageUpdatedAt": 1797943638.639,
+      "contentHash": "fab27b9e0a19",
+      "pageUpdatedAt": 1798021664.338,
       "calloutElementId": "cl-z0A8iQeItK",
-      "note": "2026-12-22: created under Tickets and Other Documentation from Zara's draft (Slack DM, 22 Dec). The H1 is the page title and is not repeated in the body; the file has no Status line, so the callout says \"Draft from Zara\".",
+      "note": "2026-12-22: created under Tickets and Other Documentation from Zara's draft (Slack DM, 22 Dec). The H1 is the page title and is not repeated in the body; the file has no Status line, so the callout says \"Draft from Zara\". 2026-12-23: Zara reworked the ticket; the page body was replaced with her go-ahead (Anshumanth's page edit of 22 Dec 13:01 UTC, after the last sync, looked like the title rename only). The file's new H1, \"Open case documents quickly, even on a slow network\", is NOT yet the page title: renaming needs Doc Maker access, which Zara lacks. Rename the page to match, then update title here.",
       "sections": [
         {
           "key": "## Ticket Contents",
-          "elementId": "cl-4S0X3QDP9K",
-          "hash": "d58b52d7a0cd"
+          "elementId": "cl-QSfrYB0X5C",
+          "hash": "c08fad063ac4"
         },
         {
           "key": "### Acceptance Criteria",
-          "elementId": "cl-0Jh3-LpNkp",
-          "hash": "66ab0a70f8e6"
+          "elementId": "cl-UZ4k2g-8EE",
+          "hash": "be35bd1127e4"
         },
         {
           "key": "### Background reading",
-          "elementId": "cl-RCe9RWhwT_",
-          "hash": "ce01f0857024"
+          "elementId": "cl-MzRnJ9Wxef",
+          "hash": "ccf664714192"
         }
       ]
     },
