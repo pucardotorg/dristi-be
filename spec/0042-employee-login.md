@@ -15,7 +15,10 @@ Settles 0029's open question `O-1` (#1).
   `REG-06`, `REG-30`–`REG-38`, `REG-40`–`REG-44`), `court-roles.md` v10.16
   (`RLE-02c`, `RLE-06`)
 - Specs: [`0005`](0005-registration-and-login.md) §2, §4.1, §4.4, §4.5,
-  [`0029`](0029-court-roles.md) #3.2, #6, #9.1, #9.2, `O-1`
+  [`0029`](0029-court-roles.md) #3.2, #6, #9.1, #9.2, `O-1`,
+  [`0040`](0040-access-control.md) #2, #5, #9 (Access section),
+  [`0010`](0010-simple-requests-flow.md) RQ-2, [`0023`](0023-hearings.md) and
+  [`0024`](0024-scrutiny.md) (the court-collection gate)
 
 > **Scope note.** This spec owns **how a court employee gets an account and
 > logs in**: an administrator creates it in Django admin with a password, and
@@ -53,11 +56,13 @@ existing field already means something else:
   none passed. That includes a citizen who verified an OTP and never finished
   the wizard. Such an account could be given court roles, and could not be told
   apart from an employee (0029 `O-1`).
-- **`is_staff`** opens Django admin, and `apps.dristi_requests` treats it as
-  "may see every request and its documents" (`services.can_access_request`, the
-  request viewset). Giving it to every bench clerk would open admin and every
-  litigant's requests to them. The administrator needs `is_staff` and is not a
-  court employee.
+- **`is_staff`** opens Django admin, and when this spec was written
+  `apps.dristi_requests` treated it as "may see every request and its
+  documents" (`services.can_access_request`, the request viewset; removed by
+  [0010](0010-simple-requests-flow.md) RQ-2, since 0040 A-10 allows no staff
+  bypass in the API). Giving it to every bench clerk would have opened admin
+  and every litigant's requests to them, and still opens admin. The
+  administrator needs `is_staff` and is not a court employee.
 - **Django groups** are permission sets, not account types.
 
 Court access, the admin and the client all need to ask "is this an employee's
@@ -152,7 +157,7 @@ The same `users_user` table; `Employee` is a proxy model with its own admin.
   terms. `HasAcceptedCurrentTerms` and `next_step()` both use it, so the gate
   and `next` agree: an employee passes, and `next` is never `"terms"` for one,
   even after the terms version changes. Citizens, and staff accounts not yet
-  converted (#8), are gated as before.
+  converted (#7), are gated as before.
 * `has_current_terms` in `GET /users/me/` still reports whether the current
   terms were accepted, so it is `false` for most employees. Clients route on
   `next`, not on this field. `POST /users/me/terms` still records an employee's
@@ -216,7 +221,91 @@ No data migration (`AGENTS.md`). Right after deploying:
 Neither step is deployed on its own: step 2 merges before the first deployment,
 so no client sees an employee sent to the terms screen.
 
-No new error codes or settings.
+Neither step adds an error code or a setting. `E01016` (`IsCourtEmployee`)
+came later, with the court-collection gate of 0040 #2 (Access).
+
+## Access
+
+In the format of [0040](0040-access-control.md) #5. The rules there (A-1 to
+A-11) apply; this section says only what is particular to employee accounts.
+
+This spec adds no endpoint. It changes what four rows of
+[0005](0005-registration-and-login.md)'s Access table (seven endpoints)
+answer an employee, and the default gate 4 for every endpoint. Per 0040 #5, it
+repeats only the rows it changes; only their Court column says more than
+0005's, and 0005's table is the source of truth for the rest.
+
+### Court actions
+
+None. This spec declares no court action and checks none. What it decides is
+who can hold one: the selectors grant 0029 actions only to active employee
+accounts (#5). Every module's Court column therefore stands for an employee's
+account holding the action; an assignment on any other account grants nothing,
+`is_staff` and `is_superuser` included (0040 #9).
+
+### Access table
+
+The rows of 0005's table that change for an employee. No endpoint opts out of
+anything new.
+
+| Part | Endpoints | Filing side | Complainant's advocate | Accused side | Accused's advocate | Clerk | Court | Refused with | PRD |
+| --- | --- | :-: | :-: | :-: | :-: | :-: | --- | --- | --- |
+| Sign in. Gate opt-out: `AllowAny` (0005) | `POST sessions/` | ✓ own account | ✓ own account | ✓ own account | ✓ own account | ✓ own account | ✓ own account, by password or OTP; `is_employee: true`, `next` never `"terms"` | `400 E00002` (`mobile_number`), `E01008`; `401 E01003`; `403 E01013` (advocate or clerk `PENDING`; never an employee) | `REG-34` (not followed, #4), `REG-55`–`REG-57` |
+| Read own account. Gate opt-out: signed-in only (0005) | `GET users/me/` | ✓ own account | ✓ own account | ✓ own account | ✓ own account | ✓ own account | ✓ own account; `is_employee: true` | `403 E00102` | — |
+| Create or resume an account. Gate opt-out: `AllowAny` (0005) | `POST users/` | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ (an employee's account is `COMPLETE`) | `400 E00001`, `E00002` (`mobile_number`, `otp`); `401 E01001`; `409 E01002` | `REG-30` |
+| Finish registration. Gate opt-out: signed-in only (0005) | `POST litigants/`, `power-of-attorneys/`, `advocates/`, `clerks/` | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ (an employee's account is `COMPLETE` with no `role`) | `403 E00102`; `409 E01004`; for a `PENDING_PROFILE` account, 0005's `400` and `415` codes | `REG-30` |
+
+- **Gate 4 for every endpoint** (#4): `HasAcceptedCurrentTerms` lets an
+  employee through without the current terms (`owes_terms`), so no Court
+  column anywhere is refused `403 E01007`, and login's `next` is never
+  `"terms"` for one. Citizens, and `is_staff` or superuser accounts not
+  converted to an employee's (#7), are still gated (`403 E01007`,
+  `next: "terms"`). `POST users/me/terms/` records an employee's acceptance
+  like anyone else's (`200`).
+- **Gates 2 and 3** never refuse an employee: the account is `COMPLETE`
+  (#1), and gate 3 applies only to advocate and clerk profiles.
+- **The court-collection gate** of 0040 #2 lives in this app
+  (`apps.users.services.permissions`): `IsCourtEmployee`, which refuses an
+  account that is not an employee's with `403 E01016`, and
+  `EmployeeOnlyMixin`, which adds it to a viewset's collection routes only.
+  `apps.users` applies it to none of its own endpoints. The modules that add
+  it list it in their own tables: scrutiny and registration lists
+  ([0024](0024-scrutiny.md)), the hearings board and its collections
+  ([0023](0023-hearings.md)). An employee passes it and may still hold
+  nothing at the court asked about; that is the owning module's check.
+- **Password reset** (0005 §4.5) works for an employee as for anyone, by OTP
+  (Q-2). There is no administrator reset through the API (Out of scope).
+
+### Visibility notes
+
+- **Creating employees:** no endpoint creates or converts an employee.
+  `is_employee` is never read from a request, is not an editable admin field
+  (#1), and is set only by `create_employee` (the Employees admin, #3) and the
+  **Convert to employee account** action (#7). Both are Django admin, used by
+  a system admin with `is_staff` and the user permissions (0040 #9, Q-4), and
+  recorded in the model history and the admin log.
+- **Courtrooms and roles:** assigned on 0029's admin pages only (`REG-31`,
+  `REG-35`, `REG-38`). The User picker there lists active employees only (#5).
+- **Current courtroom:** client-held (#6). No endpoint stores it, so it
+  grants nothing: each check uses the court of the thing acted on.
+- **Fixed OTP:** on a deployment with `OTP_FIXED_CODE_ENABLED` (0005 Access),
+  anyone who knows an employee's mobile number can log in as that employee by
+  OTP, and so act as the court. Production settings refuse the setting outside
+  `OTP_FIXED_CODE_ALLOWED_ENVS`.
+- **Open questions:** Q-2 (OTP login for employees), Q-4 (who the
+  administrator is).
+
+### Changes to the code
+
+None. Probed with `APIClient` against the test database, an employee with
+and without a court action gets the rows above: login `200` by password and by
+OTP with `is_employee: true` and `next: null` without the current terms;
+`GET users/me/` `200`; `POST users/` `409 E01002`; the four completion
+endpoints `409 E01004`; a default-gated endpoint (the advocate search) `200`
+without the terms, where an unconverted staff account and a superuser get
+`403 E01007`. The matrix test of 0005's table (0005 Access, RL-3) covers the
+Court column with an employee with and without an action, and an unconverted
+staff account.
 
 ## Design decisions
 
@@ -274,3 +363,9 @@ No new error codes or settings.
   employees use its login and are refused by its registration paths.
 - [`0029`](0029-court-roles.md) — what an employee may do; `O-1` settled here.
 - [`0037`](0037-integration-testing.md) — the end-to-end employee flow.
+- [`0040`](0040-access-control.md) — access rules; the court-collection gate
+  (#2) is defined in this app.
+- [`0010`](0010-simple-requests-flow.md) — RQ-2 removed the request module's
+  `is_staff` bypass (Context).
+- [`0023`](0023-hearings.md), [`0024`](0024-scrutiny.md) — apply the
+  court-collection gate to their collections.

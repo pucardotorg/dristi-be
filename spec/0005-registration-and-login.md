@@ -3,6 +3,18 @@
 ## Status
 Proposed
 
+## References
+
+- PRDs (`prds` branch): `account-creation.md` v19.5 (§3, §4, §5; `REG-01`–`REG-08`,
+  `REG-12`–`REG-16a`, `REG-21`–`REG-24`, `REG-55`–`REG-57`, `REG-61`–`REG-63`)
+- Specs: [`0000`](0000-api-coding-spec.md) §9 (errors);
+  [`0010`](0010-simple-requests-flow.md) (verification requests, RQ-7);
+  [`0016`](0016-pdf-services.md) Access (gate 3's code);
+  [`0021`](0021-case-filing-api.md) §4.4, §13 (advocate search);
+  [`0029`](0029-court-roles.md) #10.2;
+  [`0040`](0040-access-control.md) (access rules and the Access section format);
+  [`0042`](0042-employee-login.md) (employee accounts)
+
 ## 1. Goal
 
 Create user accounts for four user types — litigant, power of attorney, advocate and advocate clerk — over a multi-step wizard, such that:
@@ -178,16 +190,19 @@ never echoed back, consumed on use — section 5.1).
 
 ```http
 201 Created
-Location: /users/8f2a.../
 
 { "user_id": "8f2a...", "registration_status": "PENDING_PROFILE", "next": "profile" }
 ```
+
+There is no `Location` header: no `GET /users/{id}/` route exists for it to
+point at. `user_id` in the body is what clients use.
 
 | Code | Condition |
 |---|---|
 | `201` | New account created |
 | `200` | Incomplete account already existed — resumed, cookie set |
-| `409` | Account already `COMPLETE`; the caller should use `POST /sessions/` |
+| `401` | Wrong, expired or already used code (`E01001`) |
+| `409` | Account already `COMPLETE`, an employee's included (`E01002`); the caller should use `POST /sessions/` |
 
 #### 4.1.1 Why is the endpoint named `/users/` and not `/auth/otp/verify/`?
 
@@ -199,11 +214,11 @@ An incomplete account can log in. Without the status in the response, the client
 
 The same holds for approval and for terms. The response also carries
 `approval_status` (null for litigants, power of attorney holders, and an
-account with no profile yet)
+account with no profile yet), `is_employee` (spec 0042 #4)
 and `next`:
 
 ```json
-{ "user_id": "8f2a...", "registration_status": "COMPLETE", "approval_status": "REJECTED", "next": "resubmit" }
+{ "user_id": "8f2a...", "is_employee": false, "registration_status": "COMPLETE", "approval_status": "REJECTED", "next": "resubmit" }
 ```
 
 | Account state | Code | Session | `next` |
@@ -211,7 +226,7 @@ and `next`:
 | `PENDING_PROFILE` | `200` | issued | `"profile"` |
 | Advocate or clerk, `PENDING` | `403` | not issued | `null` |
 | Advocate or clerk, `REJECTED` | `200` | issued, gated (section 7.5) | `"resubmit"` |
-| Current terms not held (section 4.4) | `200` | issued, gated | `"terms"` |
+| Current terms not held (section 4.4), not an employee's (spec 0042 #4) | `200` | issued, gated | `"terms"` |
 | Advocate or clerk `ACCEPTED`, litigant or power of attorney | `200` | issued | `null` |
 
 The rows are checked in that order and the first match wins. The wizard
@@ -411,6 +426,7 @@ Returns the account and the profile for its role:
   "name": "...",
   "email": "...",
   "role": "ADVOCATE",
+  "is_employee": false,
   "registration_status": "COMPLETE",
   "terms_accepted_at": "2026-10-13T09:30:00Z",
   "terms_version_accepted": 3,
@@ -427,6 +443,7 @@ Returns the account and the profile for its role:
 }
 ```
 
+`is_employee` is spec 0042's (#4), as in the login response.
 `profile` holds the role's fields from section 3 plus `id`, `created_at` and
 `updated_at` (a litigant's or power of attorney holder's has only those
 three). It is `null` before registration completes. The profile's `name` is not
@@ -677,8 +694,10 @@ is linked to the request by `file_id`, not uploaded again.
 
 The actor is idempotent: it locks the user row and does nothing if a
 non-cancelled verification request already exists. If the user or profile is
-gone, it logs and drops the message; if the request type or approver is
-missing, it raises so Dramatiq retries.
+gone, it logs and drops the message; if the request type is missing, it raises
+so Dramatiq retries. A missing approver does not raise: the request is created
+unrouted and routed once an approver exists (0010 RQ-7), so a registration is
+never dropped.
 
 #### 7.1.1 Why after commit, and in the background
 
@@ -803,15 +822,25 @@ sends the client there.
 
 | `approval_status` | Session | Reachable |
 |---|---|---|
-| `PENDING` | none | nothing gated |
+| `PENDING` | none issued at login (see below) | nothing gated |
 | `REJECTED` | gated | the section 7.4 endpoint, `GET /users/me/`, `POST /users/me/terms/`, `DELETE /sessions/` |
 | `ACCEPTED` | full | everything a registered account can reach |
+
+Besides these, any session reaches the endpoints that need none (OTP
+request, `POST /users/`, login, password reset), and the four completion
+endpoints of section 4.2, which answer a complete account `409 E01004`.
 
 `IsNotAwaitingApproval`, in the default permission classes after
 `IsAuthenticatedAndRegistered` and before `HasAcceptedCurrentTerms`, refuses a
 `PENDING` or `REJECTED` advocate or clerk. The section 7.4 endpoint opts out
 of the defaults with `IsAuthenticated` alone and checks for a `REJECTED`
 registration itself, answering `404` or `409` (section 7.4.2).
+
+Login issues no session to a `PENDING` account, and registration and
+resubmission end the session they are called from. A session opened on
+another device while the registration was `REJECTED` survives a resubmission
+today, so a `PENDING` account can still hold one; gate 3 refuses it every
+gated endpoint (Access, RL-2).
 
 ### 7.6 Notifications
 
@@ -852,3 +881,218 @@ An abandoned registration keeps personal data for an account that was never comp
 17. **Keep the rejection reason on the request, not the profile.**
 18. **Resubmit the same request** rather than raising a new one.
 19. **Give a pending advocate or clerk no session, and a rejected one a gated session** — one can only wait, the other must correct and resubmit.
+
+## Access
+
+In the format of [0040](0040-access-control.md) #5. The rules there (A-1 to
+A-11) apply; this section says only what is particular to registration and
+login. It covers every endpoint `apps.users` serves (`apps/users/urls.py`).
+Spec [0042](0042-employee-login.md) adds no endpoint; its Access section
+repeats the rows it changes for employees.
+
+Every endpoint here acts on the caller's **own account**, never on a case or
+on another user: no route takes a user id. No row depends on a case
+relationship, so the four party columns state one rule and a case
+relationship adds nothing to it. The Clerk column states the same rule, for
+the reason [0010](0010-simple-requests-flow.md) gives for requests: an account
+is the clerk's own, not shared through an office (0040 #3.1). The Court column
+is a court employee's account (`User.is_employee`, 0042); a court action adds
+nothing to it.
+
+What decides a row is the **state of the account**, not the profile: signed
+in or not, registration finished (`registration_status`), approval
+(`approval_status`, §7.5) and terms (§6). Each column stands for an account of
+that kind that passes the default gates: registration complete, approved
+where approval applies, current terms held. The Part cell and the notes name
+the other states a row serves.
+
+Served here but owned elsewhere (A-11):
+
+| Endpoint | Owned by, and its access table |
+| --- | --- |
+| `GET advocates/?search=` (and `HEAD`) | [0021](0021-case-filing-api.md) §4.4; its access row is "Look up" in 0021 §13.2. It shares `AdvocateRegistrationView` with `POST advocates/`: `get_permissions` gives the search the default gates and the registration `IsAuthenticated` only. |
+
+`GET court-roles/me/`, which an employee reads after login (0042 #6), is
+served by `apps.organizations` and specified in
+[0029](0029-court-roles.md) #9.2.
+
+### Court actions
+
+None. This module declares no court action and checks none. Approving or
+rejecting an advocate's or clerk's registration is
+`requests.approve_registration` / `requests.reject_registration`, declared and
+checked by `apps.dristi_requests` (0010 Access). This module only applies the
+outcome, through its hooks (§7.2, §7.3). `apps.users` also defines the
+court-collection gate of 0040 #2 (`IsCourtEmployee`, `EmployeeOnlyMixin`,
+`E01016`) but applies it to none of its own endpoints (0042 Access).
+
+### Access table
+
+Only the advocate search, whose row is 0021's, stays on the default gates
+(0040 #2). Every endpoint of this section opts out, for a reason 0040 #2
+allows:
+
+- **`AllowAny`, with empty `authentication_classes`** ("reached before
+  sign-in"): `POST auth/otp/request/`, `POST users/`, `POST` and
+  `DELETE sessions/`, `POST auth/password-reset/verify/` and
+  `POST auth/password-reset/`. Anonymous callers are allowed, and a session
+  sent with the request is not read by DRF.
+- **Signed-in only, `IsAuthenticated`** ("part of finishing or fixing a
+  registration"): `GET users/me/`, `POST users/me/terms/`, the four completion
+  endpoints and both methods of the resubmission endpoint. They replace all
+  four gates, so an unfinished, awaiting, rejected or terms-owing account
+  reaches them.
+
+Gate 1 refuses with `403 E00102`, not `401`: the first authentication class,
+Session, sends no `WWW-Authenticate` header.
+
+| Part | Endpoints | Filing side | Complainant's advocate | Accused side | Accused's advocate | Clerk | Court | Refused with | PRD |
+| --- | --- | :-: | :-: | :-: | :-: | :-: | --- | --- | --- |
+| Request a code. Gate opt-out: `AllowAny`, reached before sign-in; anonymous callers allowed | `POST auth/otp/request/` | any user | any user | any user | any user | any user | any user | `400 E00001`, `E00002` (`mobile_number`), `E00005` (`purpose`); `429 E01005` | `REG-01`, `REG-02`, `REG-55` |
+| Create or resume an account. Gate opt-out: `AllowAny`, the OTP is the credential (§4.1); for a number with no account or a `PENDING_PROFILE` one | `POST users/` | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | `400 E00001`, `E00002` (`mobile_number`, `otp`); `401 E01001`; `409 E01002` (any `COMPLETE` account, an employee's included) | `REG-57`, `REG-62`, `REG-63` |
+| Sign in. Gate opt-out: `AllowAny`, the OTP or password is the credential | `POST sessions/` | ✓ own account | ✓ own account | ✓ own account | ✓ own account | ✓ own account | ✓ own account | `400 E00002` (`mobile_number`), `E01008`; `401 E01003` (wrong credential, inactive account); `403 E01013` (advocate or clerk `PENDING`) | `REG-24`, `REG-55`–`REG-57` |
+| Sign out. Gate opt-out: `AllowAny` | `DELETE sessions/` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | — (`204`, with or without a session) | — |
+| Reset the password. Gate opt-out: `AllowAny`, the OTP and then the verified session are the credential (§4.5) | `POST auth/password-reset/verify/`, `auth/password-reset/` | ✓ own account | ✓ own account | ✓ own account | ✓ own account | ✓ own account | ✓ own account | `400 E00001`, `E00002` (`mobile_number`, `otp`); `401 E01001` (wrong code, unknown number, inactive or `PENDING_PROFILE` account); `401 E01014`; `400 E01011` | `REG-61` |
+| Read own account. Gate opt-out: signed-in only, so a client learns where its registration stands | `GET users/me/` | ✓ own account | ✓ own account | ✓ own account | ✓ own account | ✓ own account | ✓ own account | `403 E00102` | — |
+| Accept the terms. Gate opt-out: signed-in only, it is what gate 4 asks for | `POST users/me/terms/` | ✓ own account | ✓ own account | ✓ own account | ✓ own account | ✓ own account | ✓ own account | `403 E00102`; `400 E00002`, `E01010` (`terms_accepted`) | `REG-06`, `REG-16a` |
+| Finish registration. Gate opt-out: signed-in only, it grants a complete registration; a `PENDING_PROFILE` account only | `POST litigants/`, `power-of-attorneys/`, `advocates/`, `clerks/` | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | `403 E00102`; `409 E01004` (any `COMPLETE` account); for a `PENDING_PROFILE` account `400 E00002`, `E00001` (`bar_id_document`), `E00010` (`profile.bar_registration_id`, `profile.clerk_registration_number`), `E01009`, `E01010`, `E01011`, and `415 E00109` (JSON to `advocates/` or `clerks/`) | `REG-03`–`REG-08`, `REG-12`–`REG-16a` |
+| Correct a rejected registration. Gate opt-out: signed-in only, gate 3 refuses the caller it serves; the caller's own `REJECTED` advocate or clerk registration only | `GET`, `POST users/me/registration/resubmission/` | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | `403 E00102`; `404 E01015` (`GET`), `409 E01012` (`POST`) for an account with no `REJECTED` registration; `400 E00002`, `E00010`, `E01009`, `E00001` (`bar_id_document`) | `REG-21`–`REG-23a` |
+
+- **`✗` in the Create-or-resume, Finish-registration and Correct rows:**
+  every column is a finished, approved account, which these rows do not serve.
+  They serve the states named in their Part cell, and refuse every other
+  account with the row's `409` or `404`, an employee's included. These are
+  state refusals, not access refusals (§7.4.2), so here `✗` departs from
+  0040 #5.2, where it means `404` or `403` under A-1 and A-2.
+- **Sign in, advocate and clerk columns:** `✓` for an approved account. A
+  `PENDING` one gets no session (`403 E01013`); a `REJECTED` one gets a gated
+  session and `next: "resubmit"` (§4.1.2).
+- **Court column:** an employee signs in by password or OTP (0042 #4, Q-2)
+  and is never sent to the terms (`next` is not `"terms"`). The completion
+  endpoints answer an employee `409 E01004` and `POST users/` `409 E01002`
+  (0042 #4).
+- **Not served:** a method a route does not offer is `405 E00106`, for example
+  `GET users/`, `GET sessions/`, `GET users/me/terms/`, `PATCH users/me/`, and
+  `GET` on `litigants/`, `power-of-attorneys/` or `clerks/`. On a signed-in-only
+  route an anonymous caller gets `403 E00102` first, since DRF checks
+  permissions before the method.
+
+### Visibility notes
+
+- **Lists:** none. No endpoint here lists rows; the advocate search is
+  0021's.
+- **Own account only:** the signed-in routes act on `request.user`. The public
+  routes act on the account the credential proves: the OTP for the number, the
+  password, or the verified reset session. No staff or superuser reaches
+  another account through the API (A-10).
+- **Account states:**
+  - anonymous: the public rows only;
+  - `PENDING_PROFILE`: the public rows (login gives `next: "profile"`; reset
+    verify answers `401 E01001`), reading the account, accepting the terms and
+    finishing registration;
+  - advocate or clerk `PENDING`: the public rows except sign in
+    (`403 E01013`). A session opened on another device while `REJECTED`
+    survives resubmission today (RL-2) and reaches the signed-in-only rows;
+    gate 3 refuses it everything else;
+  - advocate or clerk `REJECTED`: the public rows, sign in
+    (`next: "resubmit"`) and the signed-in-only rows; gate 3 refuses
+    everything else;
+  - an account owing the current terms: the public rows, sign in
+    (`next: "terms"`) and the signed-in-only rows; gate 4 refuses
+    everything else (`403 E01007`). An employee never owes them (0042 #4).
+- **Gate 3's code:** gate 3 (`IsNotAwaitingApproval`) refuses with the generic
+  `403 E00104` today, not a code of this module (RL-1).
+- **No account enumeration** (`REG-56`): the OTP request answers `202` for
+  every well-formed number. `POST users/` and login reveal an account's state
+  only once the credential is proven, and reset verify answers every failure
+  with the same `401 E01001` (§4.5).
+- **Hidden fields:** none per profile. `GET users/me/` returns the caller's own
+  account and profile. The bar ID document is reached by `file_id` only in the
+  caller's own resubmission body and through 0010's document download.
+- **States:** finishing registration needs `PENDING_PROFILE` (`409 E01004`);
+  the resubmission needs `REJECTED` (`404 E01015`, `409 E01012`); login
+  refuses `PENDING` (`403 E01013`).
+- **No staff bypass:** nothing in the API views or services of `apps.users`
+  reads `is_staff`, `is_superuser` or groups (A-10). A staff or superuser
+  account that is not an employee's is treated like any account with no role:
+  it is sent to the terms and refused by gate 4 until it accepts them. System
+  admins create employees and convert accounts only in Django admin (0042 #3,
+  #7; 0040 #9).
+- **Fixed OTP:** with `OTP_FIXED_CODE_ENABLED`, registration and login accept
+  one shared code for every number, an employee's included. Production
+  settings refuse it outside `OTP_FIXED_CODE_ALLOWED_ENVS`, and Django admin
+  shows a banner while it is on. Password reset codes stay random.
+- **CSRF:** the `AllowAny` routes have no authentication class, so DRF runs
+  no CSRF check on them, and `APIView` is CSRF-exempt: login, logout and the
+  password reset are accepted without a CSRF token (Q-1). The signed-in-only
+  routes are checked through `SessionAuthentication` (`403 E00104` on failure).
+- **`allowed_actions`:** none. The module offers no actions on an entity;
+  login's and `GET users/me/`'s state fields and `next` tell the client which
+  screen comes next, computed by the gates' own checks (`next_step`).
+- **Open questions:** Q-1.
+
+### Changes to the code
+
+The table above is the target. Today's code differs as follows. 0040 #8 has a
+module fix its code with its access section; here the section lands first, so
+the target is agreed before the code, and the changes below follow in later
+code changes.
+
+- **RL-1, gate 3's own code** (A-2): `IsNotAwaitingApproval` sets a `message`
+  but no `code`, so DRF answers a `PENDING` or `REJECTED` advocate or clerk
+  with the generic `403 E00104`, which the client cannot tell from any other
+  refusal. Define `E01017`, "Account approval is pending or was not
+  approved.", status `403`, in `apps/users/errors.py`, and set it as the
+  class's `code` and `message`, as gates 2 and 4 do. `E01013` stays login's
+  code for a `PENDING` account: gate 3 also refuses `REJECTED` ones. 0040 #2
+  then names `E01017` for gate 3, and the Access sections that cite `E00104`
+  for gate 3 ([0016](0016-pdf-services.md)) change with it, as does the esign
+  gate-3 test, which asserts `E00104` today.
+- **RL-2, a pending account holds no session** (§7.5, best practice 19):
+  resubmission ends only the session it is called from. An advocate signed in
+  on two devices while `REJECTED`, who resubmits from one, keeps the other
+  session while `PENDING`: it still reads `GET users/me/` and accepts the
+  terms, and gate 3 refuses it everything else. Registration does not have the
+  problem, because setting the first password changes the session hash and
+  ends every other session. The resubmission ends every session of the
+  account. One way, independent of the session backend: mix a per-account
+  value into `User.get_session_auth_hash()`, which
+  `django.contrib.auth.get_user` checks on every request, change it in
+  `resubmit_registration`, and keep the calling session's logout as today.
+  Mix the value in only once it is set, so existing sessions survive the
+  deploy instead of every user being logged out once. Until this change
+  lands, such a session's `POST users/me/terms/` also reads `next: null`,
+  since `next_step` has no `PENDING` branch.
+- **RL-3, tests:** `apps/users/tests/test_access.py`, the matrix test of the
+  table (0040 #10). Each row as each column (an approved litigant, PoA holder,
+  advocate and clerk, an employee with and without a court action); each row
+  as each account state of the visibility notes, anonymous included; `is_staff`
+  and `is_superuser` accounts get no more than an account with no role; the
+  `405 E00106` routes; a second session after resubmission is refused
+  (`403 E00102`, RL-2); gate 3's code (RL-1). Every refusal asserts the error
+  code.
+
+Files:
+- `src/apps/users/errors.py`, `services/permissions.py`; `src/apps/esign/tests/test_access.py` (gate 3 asserts `E01017`) (RL-1)
+- `src/apps/users/models.py`, a migration in `src/apps/users/migrations/`, `services/registration.py` (RL-2)
+- `src/apps/users/tests/test_access.py` (RL-3)
+
+## Open questions
+
+| # | Question | Proposed |
+| --- | --- | --- |
+| Q-1 | Login, logout and the password reset run no CSRF check (Access, visibility notes). Without one, another site can sign a visitor's browser into an account the site controls (login CSRF), or sign them out. Should these routes require Django's CSRF token? | Yes, once the clients can fetch a CSRF cookie before login (a `GET` that sets it), with `csrf_protect` on these views |
+
+## Related specs
+
+- [`0000`](0000-api-coding-spec.md) — error format and codes (§9).
+- [`0010`](0010-simple-requests-flow.md) — the verification request and its
+  approval; its Access section has the approvers' rows.
+- [`0016`](0016-pdf-services.md) — cites gate 3's code (RL-1).
+- [`0021`](0021-case-filing-api.md) — owns the advocate search served from
+  `GET advocates/`.
+- [`0029`](0029-court-roles.md) — court actions; `GET court-roles/me/`.
+- [`0040`](0040-access-control.md) — the access rules and the Access section
+  format.
+- [`0042`](0042-employee-login.md) — employee accounts, their login and the
+  terms gate.
