@@ -1,6 +1,6 @@
 # Join a Case
 
-**Status:** v7.5 — 2026-12-12; version history moved from here to the change log; no requirement changed. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v7.6 — 2026-12-23; a process document's QR code opens a secure link to the join flow, and the flow is written for any process document that carries it, not only the summons. What changed in each version is in the [change log](#change-log) at the end.
 **Date:** 2026-10-06
 **Audience:** developers and agents building the Join a Case module (front end and backend)
 
@@ -25,7 +25,7 @@ Requirement IDs: `JOIN-*` — use in tickets, commits, test names.
 
 # 1. Scope
 
-The Join a Case flow: from first contact (summons or manual lookup) through gaining
+The Join a Case flow: from first contact (a process document or manual lookup) through gaining
 access to a case. Covers the accused side (litigant, party in person), and both sides
 for PoA holders and advocates.
 
@@ -54,32 +54,32 @@ does use it (§9b).
 `JOIN-02` — Two entry points into the flow. The steps after entry are the same; the
 difference is what the system already knows.
 
-### 2a. Summons entry (QR code or link)
+### 2a. Process entry (QR code)
 
 The accused learns about the case through a process document (summons, warrant,
 proclamation) or other communication (SMS, email, WhatsApp). All communications must
 provide clear next steps and an entry path into the system (`JOIN-03`).
 
-The summons contains a unique URL (QR code + printed link). This URL embeds the case
-identity and the access code, so the user does not need to look up the case or enter
-the code manually.
+**[OWNER]** A process document's QR code can open a secure link to the join flow
+([`process.md`](process.md) `TPL-05`). Which process documents carry it is set in their
+templates on the [Process Templates](https://docs.superhuman.com/d/_dKtL_rwN6Qw/_suacCO2uUvDZ) page. Arriving from it, the user does not look up
+the case, and the access code is filled in (§6). Opening the link needs no further
+check, such as an OTP.
 
-**Before sign-in:** an onboarding journey explains the summons, the case, and the
-person's options (see §2c below). The summons document itself is viewable within the
-onboarding flow (`JOIN-04`).
+**Before sign-in:** an onboarding journey explains the process document, the case, and the
+person's options (see §2c below). The process document that brought the user in is
+viewable within the onboarding flow, through its secure link (`JOIN-04`).
 
 `JOIN-05` — **[OWNER]** Multiple process documents (several summons, a warrant) may
-have been issued to the same person. The system shows the **latest summons** that has
-been issued for them. The screen stays the same regardless of which document brought
-them in. The system tracks which process document was used in the background; this does
-not change anything in the user-facing flow.
+have been issued to the same person. The system shows the process document that brought
+them in. The screen stays the same whichever document it is.
 
 `JOIN-06` — After the onboarding journey, the user signs in or creates an account.
 If they do not already have an account, they are taken through the account creation
 process first (see `../handovers/account-creation.md`).
 
 After sign-in, the join flow opens with the case details already loaded and the access
-code already verified (both embedded in the summons URL).
+code filled in (§6).
 
 ### 2b. Manual entry (logged in)
 
@@ -88,34 +88,31 @@ code already verified (both embedded in the summons URL).
 The user is already signed in. They navigate to Join a Case from the home screen or
 the app navigation. The flow starts at the case lookup step.
 
-### 2c. Summons onboarding journey
+### 2c. Onboarding journey
 
 The onboarding journey is a full-screen walkthrough shown **before sign-in** when the
-user arrives from a summons URL. It opens automatically after landing. Someone who
+user arrives from a process document's QR code. It opens automatically after landing. Someone who
 reaches the site directly (e.g. through search) goes straight to sign-in; a "Seek
 help" button on the sign-in screen can open the onboarding manually.
 
-The journey must be available in **English and Malayalam** (language toggle at the top).
+The journey is available in every language the state offers
+([`state-configuration.md`](state-configuration.md) §3).
 
-**Step 1 — Your papers.** What the summons is. Explains the complainant's claim (a
+**Step 1 — Your papers.** What the process document is. Explains the complainant's claim (a
 cheque returned unpaid) and that being named as the accused does not mean the court has
 found the person guilty. Shows a case summary card (case number, complainant, cheque
-amount, cheque number) from the summons data, with fallbacks ("On your summons") when
-the case is not yet in the system. Link to view the original summons document
+amount, cheque number) from the process document, with fallbacks ("On your papers") when
+the case is not yet in the system. Link to view the process document
 (`JOIN-04`). An expandable "This is not about me" section directs the person to call
-the court if the summons reached the wrong person.
+the court if the document reached the wrong person.
 
-**Step 2 — Your choices.** Three ways forward, explained plainly:
-1. **Pay the cheque amount** — fastest resolution. Includes a warning about fake
-   payment links (anti-fraud).
-2. **Settle** — pay less or over time, or through Lok Adalat / mediation (both free).
-   Names the complainant's advocate from the summons for contact.
-3. **Contest the case** — with a lawyer or by representing yourself. Warning about the
-   20% deposit requirement if pleading not guilty.
+**Step 2 — Your choices.** The ways forward that the process document sets out,
+explained plainly. They are set in its template on the [Process Templates](https://docs.superhuman.com/d/_dKtL_rwN6Qw/_suacCO2uUvDZ) page; a
+summons and a notice offer different choices.
 
 **Step 3 — Your date.** When and where the person must appear. Hearing date, court
-name, and court address (from the summons data). Key facts: come in person, send a
-lawyer, or join by video; if you cannot make it, ask the court for a new date
+name, and court address (from the process document). Key facts: come in person or send a
+lawyer; if you cannot make it, ask the court for a new date
 beforehand — do not stay away.
 
 **Step 4 — Get help.** Free legal aid eligibility: women, children (any income),
@@ -123,7 +120,7 @@ anyone earning under ₹3 lakh/year. A signed statement of income is enough — 
 certificate required. Contact card for the District Legal Services Authority.
 
 **Step 5 — Join.** Directs the person to sign in or register. Notes that the access
-code is on the summons and should be shared only with their lawyer. CTA closes the
+code is on the process document and should be shared only with their lawyer. CTA closes the
 modal and returns to the sign-in screen.
 
 Each step has a companion area for a video and a help panel (common questions,
@@ -139,7 +136,7 @@ the prototype.
 | `JOIN-07` | The user has an account and is signed in | If not, account creation happens first |
 | `JOIN-08` | The case exists in the system | If the case is not yet in the system, the lookup returns no result and the user is told to check their papers |
 | `JOIN-08a` | The case has been registered | **[OWNER]** Registration is the **hard cut-off**: a case cannot be joined before it is registered, whatever stage it is at (pending signature, pending payment, at scrutiny) |
-| `JOIN-09` | The user has the six-digit access code | Printed on the summons; parties who have already joined the case can also share it |
+| `JOIN-09` | The user has the six-digit access code | Printed on the process document; parties who have already joined the case can also share it |
 
 ---
 
@@ -148,10 +145,10 @@ the prototype.
 The join flow is a single linear sequence. Every user goes through the same steps; what
 changes at each step depends on their role and circumstances.
 
-| Step | What happens | Summons entry | Manual entry |
+| Step | What happens | Process entry | Manual entry |
 | --- | --- | --- | --- |
 | 1. Case lookup | Enter case number or filing number | *Skipped* — case known from URL | User enters it |
-| 2. Access code | Enter the six-digit code | *Skipped* — code embedded in URL | User enters it |
+| 2. Access code | Enter the six-digit code | Shown, with the code filled in | User enters it |
 | 3. Case details | Review the case before joining | Shown | Shown |
 | 4. Role selection | "How are you joining this case?" | Asked | Asked |
 | 5. Role-specific steps | Identity, party selection, documents | Varies by role | Varies by role |
@@ -161,7 +158,7 @@ changes at each step depends on their role and circumstances.
 
 # 5. Step 1 — Case lookup
 
-**Applies to:** manual entry only (summons entry skips this step).
+**Applies to:** manual entry only (process entry skips this step).
 
 `JOIN-10` — The user enters a case number or filing number. The system looks up the
 case and returns basic identifying information.
@@ -176,19 +173,19 @@ verified. Before the code, the card shows: title, case number, court. This is
 sufficient.
 
 `JOIN-12` — If no case matches, the user is told: the case may not be in the system
-yet, check the summons.
+yet, check their papers.
 
 ---
 
 # 6. Step 2 — Access code
 
-**Applies to:** manual entry only (summons entry skips this step — the code is embedded
-in the URL).
+**Applies to:** every entry. The code is filled in automatically where it is already
+known, for example when the user scans a process document's QR code.
 
 `JOIN-13` — **[OWNER]** The access code is required from **everyone** joining the case
 — litigants, advocates, and PoA holders alike. It is a six-digit numeric code.
 
-The access code is printed on the summons. Parties who have already joined the case can
+The access code is printed on the process document. Parties who have already joined the case can
 also share it with the joining user.
 
 The screen shows the basic case information from step 1 (title, case number, court —
@@ -201,7 +198,7 @@ code.
 
 # 7. Step 3 — Case details
 
-`JOIN-15` — After the access code is verified (or immediately for summons entry), the
+`JOIN-15` — After the access code is verified, the
 full case details are shown:
 
 | Field | Shown |
@@ -223,8 +220,8 @@ an implementation choice; the data is the same.
 
 `JOIN-16` — The user can view/download the case file from this screen.
 
-`JOIN-17` — **[PROTO]** For summons entry, an info note says: "By joining this case you
-confirm that the summons has reached you."
+`JOIN-17` — **[PROTO]** For process entry, an info note says: "By joining this case you
+confirm that the [name of the process document, for example summons] has reached you."
 
 ---
 
@@ -249,7 +246,7 @@ the flow proceeds as a litigant.
 
 `JOIN-21` — **[OWNER]** The PoA holder option is available in all entry modes —
 including when the user initiates the flow from within the app (not only from a
-summons).
+process document).
 
 ---
 
@@ -315,7 +312,7 @@ where the system does not have it.
 ### Which side?
 
 `JOIN-63` — **[OWNER]** The user is asked: "Are you a PoA holder for a complainant or an
-accused?" If the user is entering from a summons, the accused side is pre-selected; the
+accused?" If the user is entering from a process document, the accused side is pre-selected; the
 user can still change it.
 
 ### Which parties?
@@ -389,12 +386,12 @@ existing advocate, litigant contact details (if needed), and the vakalatnama.
 
 `JOIN-36` — The user is asked: "Are you representing a complainant or an accused?"
 
-`JOIN-37` — **[OWNER]** If the user is entering from a summons, the accused side is
-pre-selected (since summons are served to the accused). The user can still change
+`JOIN-37` — **[OWNER]** If the user is entering from a process document, the accused side is
+pre-selected (since the process documents that open the join flow are served to the accused). The user can still change
 this.
 
 `JOIN-38` — **[PROTO]** If the advocate selects the accused side, an info note says:
-"By joining for the accused, you confirm that the summons has reached them."
+"By joining for the accused, you confirm that the [name of the process document, for example summons] has reached them."
 
 ### Which parties?
 
@@ -487,10 +484,10 @@ user. Specific rules:
 
 | Condition | What is auto-filled |
 | --- | --- |
-| Summons entry | The case is pre-loaded; the access code is pre-verified; the accused side is pre-selected (for advocates) |
+| Process entry | The case is pre-loaded; the access code is filled in; the accused side is pre-selected (for advocates) |
 | Only one accused party (litigant flow) | The "which party" dropdown is auto-selected |
 | Only one party on the selected side (advocate and PoA flows) | The party multi-select is auto-selected |
-| Summons entry (PoA flow) | The accused side is pre-selected |
+| Process entry (PoA flow) | The accused side is pre-selected |
 
 `JOIN-59` — Auto-fill never skips a step. The auto-filled value is shown to the user so
 they can confirm or change it. The step is still displayed; only the selection is
@@ -589,6 +586,7 @@ These are deliberate shortcuts. Each must be revisited before V1 exits pilot.
 
 ## Change log
 
+- v7.6 — 2026-12-23; [OWNER] §2a: a process document's QR code can open a secure link to the join flow ([`process.md`](process.md) `TPL-05`), with no further check such as an OTP; which process documents carry it is set in their templates on the [Process Templates](https://docs.superhuman.com/d/_dKtL_rwN6Qw/_suacCO2uUvDZ) page. Summons entry is renamed Process entry, and the flow speaks of the process document that brought the user in wherever it said summons (§1, §2a, §2c, `JOIN-09`, §4, §5, §6, `JOIN-12`, `JOIN-17`, `JOIN-21`, `JOIN-37`, `JOIN-38`, `JOIN-63`, §10). §2c: the onboarding is in every language the state offers, step 3 no longer offers joining by video ([`state-configuration.md`](state-configuration.md) §3); Step 2 shows the choices set in the process document's template. `JOIN-04` and `JOIN-05`: the flow shows the process document that brought the user in, through its secure link. §6 Step 2 applies to every entry, with the code filled in where it is already known; §4 flow table, `JOIN-15` and §10 auto-fill table reworded to match.
 - v7.5 — 2026-12-12; version history moved from the Status line to this change log, word for word. No requirement changed.
 - v7.4 — 2026-11-17; **the advocate says who else is named on each vakalatnama, and the first advocate pays for it** (§9c): `JOIN-51` asks, for each litigant's vakalatnama, whether other advocates are named on it, replacing the question whether another advocate already paid; `JOIN-52` has the advocate add exactly that many registered advocates, who get an invite; `JOIN-53` says the uploading advocate pays and every other advocate named on the vakalatnama gets access once it is paid; two open questions added (`Q-1`, `Q-2`, §14); "Vakalatnama payment logic" (§9c) now links to [`payment-logic.md`](payment-logic.md) §3 for the fees; `JOIN-50a` now gives the reason for one vakalatnama per litigant.
 - v7.3 — 2026-11-17; **each litigant has a separate vakalatnama**: an advocate representing several litigants uploads one for each (`JOIN-50a`, new, §9c); `JOIN-39` no longer says one vakalatnama covers several litigants.

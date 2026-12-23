@@ -1493,3 +1493,19 @@ Dropped: replaced by hiding a document, [`view-case.md`](view-case.md) §10.4, w
 ### templates.md — `TMP-34`, `TMP-35` (2026-12-17)
 
 `TMP-34` On the order text and in Additional details, a user can change a template for all users for themselves; their changed version is saved as their own and offered in its place. `TMP-35` Deleting their version brings back the template for all users. Dropped the same day: too much overhead. A user can save a copy of a default as their own instead (`TMP-24`).
+
+### landing-page.md — `WEB-03` (2026-12-23)
+
+`WEB-03` Processes that point the reader to the next hearing date print this link, and their QR code opens it: the summons, the warrants and the proclamation (see the Process Templates page). Dropped: which processes print the case page's link is set in their templates on the Process Templates page; `WEB-02` keeps the link itself.
+
+### join-a-case.md — §2c Step 2 choices (2026-12-23)
+
+> **Step 2 — Your choices.** Three ways forward, explained plainly:
+> 1. **Pay the cheque amount** — fastest resolution. Includes a warning about fake
+>    payment links (anti-fraud).
+> 2. **Settle** — pay less or over time, or through Lok Adalat / mediation (both free).
+>    Names the complainant's advocate from the summons for contact.
+> 3. **Contest the case** — with a lawyer or by representing yourself. Warning about the
+>    20% deposit requirement if pleading not guilty.
+
+Dropped: Step 2 now shows the choices set in the process document's template on the Process Templates page, since a summons and a notice offer different choices.

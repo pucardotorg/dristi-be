@@ -1,6 +1,6 @@
 # Bulk Filing
 
-**Status:** v8.53 — 2026-12-17; the link to later versions of templates points to templates §7. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v8.54 — 2026-12-22; the template takes one mobile number and one email for each accused, person responsible and witness. What changed in each version is in the [change log](#change-log) at the end.
 **Date:** 2026-10-24
 **Audience:** developers and agents building bulk filing (front end and backend)
 
@@ -243,6 +243,10 @@ the template's row 2 states them for the filer. A group or column marked for one
 is only in that case type's template. A group's required columns apply only when the group is present
 (`BLK-28`).
 
+**[OWNER]** The template has one mobile column and one email column for each accused, person
+responsible and witness (`ACC-6`, `ACC-7`, `ACC-16`, `ACC-17`, `WIT-5`, `WIT-6`), though e-filing
+allows several of each.
+
 **Accused N** — 18 columns per accused: 10 for the accused, 8 for their person responsible
 
 | Header | Field |
@@ -423,6 +427,7 @@ separately. This section sets out how the bulk filing flow works for a batch sen
 
 ## Change log
 
+- v8.54 — 2026-12-22; §4.3: the template has one mobile column and one email column for each accused, person responsible and witness, though e-filing now allows several ([`efiling.md`](efiling.md) v50.63). No column changed.
 - v8.53 — 2026-12-17; §6: the link to later versions of templates points to [`templates.md`](templates.md) §7, its Enhancements section after a restructure. No requirement changed.
 - v8.52 — 2026-12-12; version history moved from the Status line to this change log, word for word. No requirement changed.
 - v8.51 — 2026-12-07; **`BLK-08`: the cases of a batch move through the steps together.** The batch is at one step at a time and goes on once every case has finished the current step, and goes back to a step that a case has to go through again, such as after an edit to a signed case; within a step, cases can be at different points, such as some signed and others not. The one exception: each case moves between Fix & check and Add documents on its own. Until it is filed, a case can be taken out at any step and becomes an individual filing at the step it had reached, no longer deleted. A batch ends when every case has left it.

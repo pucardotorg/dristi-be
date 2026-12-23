@@ -1,6 +1,6 @@
 # Application Lifecycle
 
-**Status:** v51 — 2026-12-12; version history moved from here to the change log; no requirement changed. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v52 — 2026-12-22; an accused or witness can have any number of mobile numbers and emails, as in e-filing. What changed in each version is in the [change log](#change-log) at the end.
 
 The life of an application from submission to disposal. Order drafting and signing are
 owned by [`order-generation.md`](order-generation.md), pending task attributes by
@@ -441,8 +441,8 @@ changed. Addresses use the e-filing address composite (§5).
 |---|---|---|
 | Full name (`ACC-2`) | Text | Alphabetic; special characters allowed. |
 | Designation (`ACC-15`) | Text | Optional. Prefilled for a person responsible for an institution, from the designation entered at e-filing. |
-| Mobile number (`ACC-6`) | Phone | |
-| Email ID (`ACC-7`) | Email | |
+| Mobile number (`ACC-6`) | Phone | Add as many. |
+| Email ID (`ACC-7`) | Email | Add as many. |
 | Addresses (`ACC-8…12`) | Address | Add as many. |
 | Police station (`ACC-13`) | Dropdown, single select | One per address. Mandatory. |
 
@@ -452,8 +452,8 @@ changed. Addresses use the e-filing address composite (§5).
 |---|---|---|
 | Type of institution (`ACC-4`) | Dropdown, single select | The same options as in e-filing ([e-filing handover](efiling.md) `ACC-4`). |
 | Institution name (`ACC-5`) | Text | |
-| Mobile number (`ACC-6`) | Phone | |
-| Email ID (`ACC-7`) | Email | |
+| Mobile number (`ACC-6`) | Phone | Add as many. |
+| Email ID (`ACC-7`) | Email | Add as many. |
 | Addresses (`ACC-8…12`) | Address | Add as many. |
 | Police station (`ACC-13`) | Dropdown, single select | One per address. Mandatory. |
 
@@ -535,8 +535,8 @@ the same field types and validations. One set per witness; add as many.
 | Age (`WIT-2`) | Number | Integer, 1 or more. Optional. |
 | What will the witness prove (`WIT-3`) | Text | Optional. |
 | Designation (`WIT-4`) | Text | Optional if Full name is entered. |
-| Mobile number (`WIT-5`) | Phone | Optional. |
-| Email ID (`WIT-6`) | Email | Optional. |
+| Mobile number (`WIT-5`) | Phone | Optional. Add as many. |
+| Email ID (`WIT-6`) | Email | Optional. Add as many. |
 | Addresses (`WIT-7`) | Address | Mandatory. Add as many. Uses the e-filing address composite (§5). |
 
 ### Warrant by Hand
@@ -704,6 +704,7 @@ filter: PRDs.Contains("application-lifecycle")
 
 ## Change log
 
+- v52 — 2026-12-22; Edit Litigant Details: an accused (individual or institution) and a witness can have any number of mobile numbers (`ACC-6`, `WIT-5`) and emails (`ACC-7`, `WIT-6`), as in [`efiling.md`](efiling.md) v50.63.
 - v51 — 2026-12-12; version history moved from the Status line to this change log, word for word. No requirement changed.
 - v50 — 2026-12-04; new `Q-19`: whether the delay condonation application filed with the complaint becomes an application, and how the delay is condoned if it does not.
 - v49 — 2026-12-04; Edit Litigant Details: the complainant's phone number (`LIT-3`) follows e-filing's rule, linked; the accused's age (`ACC-3`) is removed, as it is no longer asked at e-filing.

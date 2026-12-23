@@ -1,6 +1,6 @@
 # E-Filing
 
-**Status:** v50.62 — 2026-12-17; the prefilled fields come from templates. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v50.63 — 2026-12-22; an accused, an accused institution's person responsible or a witness can have any number of mobile numbers and emails. What changed in each version is in the [change log](#change-log) at the end.
 
 **Date:** 2026-10-19
 **Audience:** developers and agents building the e-filing module (front end and backend)
@@ -274,14 +274,14 @@ Repeats per accused. Individual vs Institution branches.
 | ACC-2 | Full Name | Text | Alphabetic; special characters allowed | Visible when `ACC-1` is Individual |
 | ACC-4 | Type of Institution | Dropdown | MDMS: the same values as `LIT-17` | Visible when `ACC-1` is Institution |
 | ACC-5 | Institution Name | Text | — | Visible when `ACC-1` is Institution |
-| ACC-6 | Mobile Number (contact) | Phone | Valid | **At least one of mobile and email**, unless the filer declares they know neither (below) |
-| ACC-7 | Email ID (contact) | Email | Valid | **At least one of mobile and email**, unless the filer declares they know neither (below) |
+| ACC-6 | Mobile Number (contact) | Phone — **[OWNER]** repeatable: as many as the filer has | Valid | **At least one of mobile and email**, unless the filer declares they know neither (below) |
+| ACC-7 | Email ID (contact) | Email — **[OWNER]** repeatable: as many as the filer has | Valid | **At least one of mobile and email**, unless the filer declares they know neither (below) |
 | ACC-8…12 | Address | Address composite (§5) — **repeatable: multiple addresses per accused** (process fees are per address, §19) | — | — |
 | ACC-13 | Police Station | Dropdown, MDMS: the same list as `JUR-5` | — | per address |
 | ACC-14 | Representative Full Name | Text | — | Visible when `ACC-1` is Institution; **repeatable, at least one** (below) |
 | ACC-15 | Representative Designation | Text | Optional | Visible when `ACC-1` is Institution |
-| ACC-16 | Representative Mobile | Phone | Valid | Visible when `ACC-1` is Institution; **at least one of mobile and email for each person responsible**, unless the filer declares they know neither (below) |
-| ACC-17 | Representative Email | Email | Valid | Visible when `ACC-1` is Institution; **at least one of mobile and email for each person responsible**, unless the filer declares they know neither (below) |
+| ACC-16 | Representative Mobile | Phone — **[OWNER]** repeatable: as many as the filer has | Valid | Visible when `ACC-1` is Institution; **at least one of mobile and email for each person responsible**, unless the filer declares they know neither (below) |
+| ACC-17 | Representative Email | Email — **[OWNER]** repeatable: as many as the filer has | Valid | Visible when `ACC-1` is Institution; **at least one of mobile and email for each person responsible**, unless the filer declares they know neither (below) |
 | ACC-18…22 | Representative Address | Address composite (§5) | — | Visible when `ACC-1` is Institution |
 | ACC-23 | Representative Police Station | Dropdown, MDMS: the same list as `JUR-5` | — | per representative address |
 | ACC-24 | Resides within jurisdiction — "jurisdiction" links to https://oncourts.kerala.gov.in/about | Radio Yes/No | — | **[OWNER]** no in-flow effect on No — information for the magistrate's judgment |
@@ -415,8 +415,8 @@ and address are required.
 | WIT-2 | Age | Number | Positive integer; nothing else; optional |
 | WIT-3 | What will the witness prove | Text | Optional |
 | WIT-4 | Designation | Text | Optional if Name entered *(sheet wording corrected)* |
-| WIT-5 | Mobile Number | Phone | Valid; optional |
-| WIT-6 | Email ID | Email | Valid; optional |
+| WIT-5 | Mobile Number | Phone — **[OWNER]** repeatable: as many as the filer has | Valid; optional |
+| WIT-6 | Email ID | Email — **[OWNER]** repeatable: as many as the filer has | Valid; optional |
 | WIT-7 | Address | Address composite (§5) — **mandatory; repeatable (multiple addresses, same as accused)** | — |
 | WIT-8 | Police Station | Dropdown, MDMS: the same list as `JUR-5` | Optional; per address |
 
@@ -1281,6 +1281,7 @@ on 2026-09-03 and now matches it.
 
 ## Change log
 
+- v50.63 — 2026-12-22; **an accused, an accused institution's person responsible or a witness can have any number of mobile numbers and emails** (`ACC-6`, `ACC-7`, `ACC-16`, `ACC-17`, §8; `WIT-5`, `WIT-6`, §13). Owner decision, given in reply to [dristi-be issue 524](https://github.com/pucardotorg/dristi-be/issues/524) item 14.
 - v50.62 — 2026-12-17; **the prefilled fields come from templates** ([`templates.md`](templates.md) §5.1): `LIT-27`, `PRY-2`, `PRY-3` and `PRY-4` are pre-populated from their template and can be reset; §17's texts 1, 2, 4 and 5 are the starting text of each template.
 - v50.61 — 2026-12-12; the owner decisions log (was §20.2) is merged into this change log: each decision is its own entry, by date, with its batch number; batches 2–4 have no date and sit after batch 1. §20 is now Pending tasks, notifications and events. The scrutiny and registration decisions are in the change log of [`scrutiny-registration.md`](scrutiny-registration.md#change-log). No decision was reworded.
 - v50.60 — 2026-12-10; §16.5: the case title reads **Untitled case** while neither side has a name, and a blank line stands in for a side whose name is not entered yet. Version history moved from the Status line to this change log.

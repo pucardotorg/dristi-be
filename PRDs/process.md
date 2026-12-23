@@ -1,6 +1,6 @@
 # Process — Notice, Summons, Warrant, Proclamation, Attachment
 
-**Status:** v14.17 — 2026-12-23; the process templates are on the Process Templates page, and `Q-16` is closed. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v14.18 — 2026-12-23; each process document has its own secure link, and a proclamation may also go by Police (iCOPS). What changed in each version is in the [change log](#change-log) at the end.
 
 **Referenced by ID, from outside this document — do not renumber these sections:**
 `PRC-03` (`order-generation.md`), `SGN-01` at §9, `DSP-02` at §10, `EXP-01`/`EXP-02` at
@@ -40,7 +40,7 @@ process goes to the police station, and the police serve or execute it on the re
 A warrant is addressed to the police, so it takes police channels — and a summons or a
 warrant may also go By hand. An attachment is addressed to the District Magistrate or
 Collector and goes by post: RPAD or e-Post. A proclamation is published, not sent: it is printed and
-affixed, so it goes By hand only. Which process type takes which channel is in §6.3.
+affixed. Which process type takes which channel is in §6.3.
 
 **The document** — the final PDF of the process that users see — is set by the process
 type, the recipient's party type and the channel, and where configured by the value of one of its order item fields, such as a warrant's type. One template is created for all channels, and is used on each unless a channel's own is specified (`TPL-01`, `TPL-02`). The template may use any of the process's attributes, including its order item fields (`TPL-03`).
@@ -323,6 +323,7 @@ Further fill-in and pre-selection rules are added to this section as they are de
 | `TPL-02` | Templates are not made per channel by default. One template is made for each process type and recipient's party type, and is used on every channel; a channel has its own template only where one is specified. Where a template is set by an order item field (`TPL-01`), one is made for each of that field's values — for example, one for a bailable warrant and one for a non-bailable warrant. |
 | `TPL-03` | A process's template may use any of the process's attributes, including its order item fields (§3.1) — for example, a bailable warrant shows the bond amount and the number of sureties. |
 | `TPL-04` | A process's order item fields may be shown wherever processes are listed, as any other attribute is. |
+| `TPL-05` | [OWNER] Each process document has its own secure link. A secure link cannot be guessed or worked out from the case details, can be revoked, and is short enough that an SMS carrying it fits in a single message. A process sent by SMS or Email carries its secure link. |
 
 The templates themselves are on the [Process Templates](https://docs.superhuman.com/d/_dKtL_rwN6Qw/_suacCO2uUvDZ) page, one row per template, with the states, recipients and channels each is used for.
 
@@ -373,7 +374,7 @@ A new delivery mechanism is added as a new channel row.
 | Notice | ● Default | ● Default | ● Default | ● | | | | |
 | Summons | ● Default | ● Default | ● Default | ● | ● | ● | ● | ● |
 | Warrant | | | | | ● | ● Default | ● Default | ● |
-| Proclamation | | | | | | | | ● Default |
+| Proclamation | | | | | | | ● | ● Default |
 | Attachment | | | ● Default | ● | | | | |
 | Custom process | ● | ● | ● | ● | ● | ● | ● | ● |
 
@@ -381,10 +382,7 @@ A new delivery mechanism is added as a new channel row.
 each deployment offers only one of Police (NSTEP) and Police (iCOPS) (§13.1), and that
 one is selected by default. A deployment may offer both in a later version.
 
-A warrant is addressed to the police, so it takes police channels; a warrant may also go
-By hand. An attachment is addressed to the District Magistrate or Collector, so it goes by
-RPAD or e-Post. A proclamation is printed and affixed, so it takes By hand
-only. By hand is available for summons, warrant, proclamation and custom process only. Notice takes SMS, Email, RPAD and e-Post only — no police channel. This matrix is a default; a deployment only offers the channels
+This matrix is a default; a deployment only offers the channels
 configured for it (`PRC-04`), and may narrow the matrix further.
 
 ---
@@ -598,6 +596,8 @@ Not at launch. Recorded so they are designed for, not built.
 - **Exclude addresses where delivery is not taking place.** Ways to stop pre-selecting an
   address where we know delivery is not taking place — for example, an earlier process
   came back because the address is incorrect (`AUT-07`).
+- **Revoking a secure link.** In a later version, the system revokes a process document's
+  secure link — when, and whether after a set time, is decided then (`TPL-05`).
 - **Processes waiting for the court fee.** In a later version, court staff can see the
   processes at Pending steps whose court fee balance the party has not yet paid (§7,
   §10.1). There is no action for court staff on them. It is not needed in Gujarat or
@@ -606,6 +606,7 @@ Not at launch. Recorded so they are designed for, not built.
 
 ## Change log
 
+- v14.18 — 2026-12-23; [OWNER] new `TPL-05` (§6.1): each process document has its own secure link, which cannot be guessed or worked out from the case details, can be revoked, and fits in a single SMS; a process sent by SMS or Email carries it. Revoking a secure link added to §15 Future enhancements. §6.3: a proclamation may also go by Police (iCOPS), matching its template; the sentences under the matrix that repeated it in words are removed, and §A2 no longer says a proclamation goes By hand only.
 - v14.17 — 2026-12-23; [OWNER] §6.1 links to the Process Templates page, which holds every process template needed for launch; `Q-16` (the format of each process type) is answered there and removed.
 - v14.16 — 2026-12-23; [OWNER] an attachment's RPAD or e-Post destination is the Collector's office entered on the order, not the recipient's address (`PRC-05`, §6.2).
 - v14.15 — 2026-12-22; [OWNER] **an attachment goes by post, not by police** (§A1, §3, §6.3): it is addressed to the District Magistrate or Collector and takes RPAD (default) or e-Post; it no longer takes police channels.

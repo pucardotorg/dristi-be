@@ -1,6 +1,6 @@
 # State configuration
 
-**Status:** v1.4 — 2026-12-22; each state's SMS sign-off is set in §2.1. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v1.5 — 2026-12-23; the CIS integration line in §1.9 links its two state documents. What changed in each version is in the [change log](#change-log) at the end.
 
 DRISTI is one national core, configured for each state. This document lists every way the
 product differs between states. Where another PRD owns a difference, this document names
@@ -96,7 +96,7 @@ values are in the linked section.
 
 These differ by state, but no PRD sets them:
 
-- CIS integration: what goes to and from CIS ([`cis-integration.md`](cis-integration.md) is not written yet).
+- CIS integration: what goes to and from CIS ([`cis-integration-punjab-haryana.md`](cis-integration-punjab-haryana.md); [`cis-integration-gujarat.md`](cis-integration-gujarat.md)).
 - Order and Roznama number formats.
 - The deployment's name in messages and links (SARAS, OnCourts).
 - e-Post rates ([`e-post.md`](e-post.md) `Q-9`).
@@ -203,6 +203,7 @@ filter: PRDs.Contains("state-configuration")
 
 ## Change log
 
+- v1.5 — 2026-12-23; §1.9: the CIS integration line links its two state documents, one for Punjab & Haryana and one for Gujarat.
 - v1.4 — 2026-12-22; new §2.1 **SMS sign-off**: each state's sign-off, which ends every SMS (`{#courtsignature}` in the master Notifications table). Punjab & Haryana: ON Courts, District and Subordinate Courts PHC. Gujarat open (new `Q-4`).
 - v1.3 — 2026-12-18; §1.5 lists the notice types offered, which differ by state ([`order-template-catalogue.md`](order-template-catalogue.md) #12 Issue of notice).
 - v1.2 — 2026-12-10; §1.1 lists the courtroom shown in a citizen's lists of cases and filings, only where the state has more than one courtroom ([`navigation.md`](navigation.md) `CSL-22`, `FLS-13`).
