@@ -16,6 +16,7 @@ from apps.cases.services.case_types import (
     draft_schema,
     evidence_errors,
     limitation_deadline,
+    notice_late,
     section_errors,
 )
 
@@ -66,6 +67,29 @@ def test_an_evidence_scan_is_linked_from_the_evidence_only():
 )
 def test_the_limitation_period_is_one_calendar_month(arose, deadline):
     assert limitation_deadline(arose) == deadline
+
+
+@pytest.mark.parametrize(
+    ("dispatched", "returns", "late"),
+    [
+        (date(2026, 3, 4), [date(2026, 2, 2)], False),  # 30 days after the return: in time
+        (date(2026, 3, 5), [date(2026, 2, 2)], True),  # 31 days: late
+        (date(2026, 2, 2), [date(2026, 2, 2)], False),  # dispatched the day it was returned
+        # Measured from the latest return on or before the dispatch: in time for cheque 2.
+        (date(2026, 2, 20), [date(2026, 1, 1), date(2026, 2, 10)], False),
+        # A cheque returned after the dispatch is not measured from.
+        (date(2026, 2, 20), [date(2026, 1, 1), date(2026, 3, 10)], True),
+        (date(2026, 2, 20), [None, date(2026, 2, 10)], False),  # a missing return is skipped
+        # Cannot be told: no cheque returned by the dispatch, or no dates.
+        (date(2026, 2, 20), [date(2026, 3, 10)], None),
+        (date(2026, 2, 20), [None], None),
+        (date(2026, 2, 20), [], None),
+        (None, [date(2026, 2, 2)], None),
+    ],
+)
+def test_a_notice_is_late_after_30_days_from_the_last_return_before_it(dispatched, returns, late):
+    """PRD LDN-2: more than 30 days after the return of every cheque returned on or before it."""
+    assert notice_late(dispatched, returns) is late
 
 
 def _keys(schema, found=None):

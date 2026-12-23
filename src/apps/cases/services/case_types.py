@@ -540,6 +540,26 @@ def service_date(info):
     return None
 
 
+# A demand notice dispatched later than this after the cheque's return is
+# warned about, never refused (PRD LDN-2).
+NOTICE_DAYS_AFTER_RETURN = 30
+
+
+def notice_late(dispatched, returns):
+    """Whether a demand notice was dispatched late (PRD LDN-2).
+
+    Late is more than 30 days after the return of every cheque returned on or
+    before the dispatch date. A notice is tied to no cheque, so it is measured
+    from the latest of those returns. ``None`` when that cannot be told: no
+    dispatch date, or no cheque returned by then (``_evidence_set_errors``
+    refuses such a filing).
+    """
+    returned = [day for day in returns if dispatched and day and day <= dispatched]
+    if not returned:
+        return None
+    return dispatched > max(returned) + timedelta(days=NOTICE_DAYS_AFTER_RETURN)
+
+
 def _earliest_service(evidence):
     """Return ``(date, ordinal)`` of the earliest served demand notice, or ``None`` if none is.
 
