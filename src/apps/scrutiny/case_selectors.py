@@ -33,7 +33,6 @@ from . import ports
 PARTY_ROLES = (ParticipantRole.COMPLAINANT, ParticipantRole.ACCUSED)
 # A cheque is valid for three months from its date (RBI; SCR-08a).
 CHEQUE_VALIDITY_MONTHS = 3
-NOTICE_WINDOW_DAYS = 30
 # The return memo facts the rule needs to check a cheque's dishonour, and what
 # the officer is told is missing when a cheque has none.
 DISHONOUR_FACTS = {
@@ -255,10 +254,20 @@ def checklist(case):
 
 
 def _evidence(case):
-    records = defaultdict(dict)
-    for item in CaseEvidence.objects.active().filter(case=case).select_related("case_document"):
-        records[item.ordinal][item.evidence_type] = item.evidence_info
-    return [records[ordinal] for ordinal in sorted(records)]
+    """Return the case's cheques and its demand notices, each in number order.
+
+    A cheque is ``(ordinal, record)``, the record holding the infos of the
+    cheque and of its return memo, the memo of the same number. A notice is its
+    ``CaseEvidence`` row, tied to no cheque: one notice may cover several
+    cheques, and the counts may differ.
+    """
+    cheques, notices = defaultdict(dict), []
+    for item in CaseEvidence.objects.active().filter(case=case).order_by("ordinal"):
+        if item.evidence_type == EvidenceType.LEGAL_DEMAND_NOTICE:
+            notices.append(item)
+        else:
+            cheques[item.ordinal][item.evidence_type] = item.evidence_info
+    return sorted(cheques.items()), notices
 
 
 def _date(value):
@@ -270,14 +279,18 @@ def _cheque_valid_until(cheque_date):
 
 
 def _cheque_facts(records):
-    """Return each cheque's facts, leaving out the ones the filing does not have."""
+    """Return each cheque's facts, leaving out the ones the filing does not have.
+
+    ``index`` is the cheque's number less one, as its field refs count it
+    (``CHQ-9[0]``), so they still match when a removed cheque left a gap.
+    """
     cheques = []
-    for index, record in enumerate(records):
+    for ordinal, record in records:
         cheque = record.get(EvidenceType.CHEQUE, {})
         memo = record.get(EvidenceType.RETURN_MEMO, {})
         cheque_date = _date(cheque.get("cheque_date"))
         facts = {
-            "index": index,
+            "index": ordinal - 1,
             "cheque_date": cheque.get("cheque_date"),
             "presented_on": memo.get("presentation_date"),
             "valid_until": cheque_date and _cheque_valid_until(cheque_date).isoformat(),
@@ -300,9 +313,9 @@ def check_facts(case, today):
     out; ``missing_facts_alerts`` tells the officer instead of the whole check
     failing on the contract.
     """
-    records = _evidence(case)
+    records, notices = _evidence(case)
     cheques = [cheque for cheque in _cheque_facts(records) if not _missing_dishonour(cheque)]
-    notice = records[0].get(EvidenceType.LEGAL_DEMAND_NOTICE, {}) if records else {}
+    notice = notices[0].evidence_info if notices else {}
     uploaded = set(
         CaseDocument.objects.active().filter(case=case).values_list("document_type", flat=True)
     )
@@ -338,15 +351,23 @@ def check_facts(case, today):
     }
 
 
+def _return_dates(records):
+    """Return each cheque's date of return, ``None`` where it has none."""
+    return [
+        _date(record.get(EvidenceType.RETURN_MEMO, {}).get("return_date")) for _, record in records
+    ]
+
+
 def missing_facts_alerts(case):
     """Return a ``DISHONOUR_DETAILS_MISSING`` alert for each cheque the checks had to skip.
 
     Raised here rather than by the rule, which never sees such a cheque. It
     sits under the cheque's presentation date, return date and return reason,
-    shown empty (#2.4, #3.2).
+    shown empty (#2.4, #3.2). Only cheques count: a demand notice is no cheque's.
     """
     alerts = []
-    for cheque in _cheque_facts(_evidence(case)):
+    records, _notices = _evidence(case)
+    for cheque in _cheque_facts(records):
         missing = _missing_dishonour(cheque)
         if not missing:
             continue
@@ -367,12 +388,13 @@ def missing_facts_alerts(case):
 
 
 def get_registration_summary(case):
-    """Return the *Register case* summary: parties, cheques, dishonour, notice, cause, prayer.
+    """Return the *Register case* summary: parties, cheques, dishonour, notices, cause, prayer.
 
     The synopsis's values (efiling §15) but for its dates, which the timeline
-    states.
+    states. The demand notices are listed on their own, each once (``SYN-14…21``):
+    a notice is tied to no cheque.
     """
-    records = _evidence(case)
+    records, notices = _evidence(case)
     detail = ports.detail(case)
     jurisdiction = getattr(detail, "jurisdiction_limitation", {}) or {}
     prayer = getattr(detail, "adr_other_prayer", {}) or {}
@@ -381,10 +403,13 @@ def get_registration_summary(case):
         .filter(case=case, role__in=PARTY_ROLES)
         .order_by(*PARTICIPANT_ORDERING)
     )
-    cheques = [record[EvidenceType.CHEQUE] for record in records if EvidenceType.CHEQUE in record]
+    cheques = [
+        record[EvidenceType.CHEQUE] for _, record in records if EvidenceType.CHEQUE in record
+    ]
     return {
         "parties": _party_list(participants),
-        "cheques": [_cheque_summary(record) for record in records],
+        "cheques": [_cheque_summary(record) for _, record in records],
+        "demand_notices": [_notice_summary(notice.evidence_info) for notice in notices],
         "cause_of_action": {
             "jurisdiction": _jurisdiction_basis(jurisdiction, cheques[0] if cheques else {}),
             "other_complaints_pending": jurisdiction.get("other_complaints_pending"),
@@ -398,7 +423,7 @@ def get_registration_summary(case):
 
 
 def _cheque_summary(record):
-    """Return a cheque as drawn, its dishonour and the demand notice of its number."""
+    """Return a cheque as drawn and its dishonour."""
     cheque = record.get(EvidenceType.CHEQUE, {})
     memo = record.get(EvidenceType.RETURN_MEMO, {})
     return {
@@ -413,7 +438,6 @@ def _cheque_summary(record):
             "presented_on": memo.get("presentation_date"),
             "return_reason": memo.get("return_reason"),
         },
-        "demand_notice": _notice_summary(record.get(EvidenceType.LEGAL_DEMAND_NOTICE, {})),
     }
 
 
@@ -473,23 +497,23 @@ def _jurisdiction_basis(jurisdiction, first_cheque):
 
 
 def get_registration_timeline(case, scrutiny_entered_on, cleared_on, today):
-    """Return the *Register case* timeline, one line per step and per cheque.
+    """Return the *Register case* timeline, one line per step.
 
-    The statutory qualifier under a step takes ``warning`` only when the step
-    is outside its window (``SCR-08a``); no warning stops an action.
+    A cheque's steps come once per cheque, with its place in the summary's
+    cheques as ``cheque_index``; a demand notice's once per notice, with its
+    place in the summary's notices as ``notice_index``, as a notice is tied to
+    no cheque. The statutory qualifier under a step takes ``warning`` only when
+    the step is outside its window (``SCR-08a``, ``LDN-2``); no warning stops
+    an action.
     """
     lines = []
     jurisdiction = getattr(ports.detail(case), "jurisdiction_limitation", {}) or {}
-    for index, record in enumerate(_evidence(case)):
+    records, notices = _evidence(case)
+    for index, (_ordinal, record) in enumerate(records):
         cheque = record.get(EvidenceType.CHEQUE, {})
         memo = record.get(EvidenceType.RETURN_MEMO, {})
-        notice = record.get(EvidenceType.LEGAL_DEMAND_NOTICE, {})
         dated, presented = _date(cheque.get("cheque_date")), _date(memo.get("presentation_date"))
-        returned, sent = _date(memo.get("return_date")), _date(notice.get("dispatch_date"))
         late_presentation = bool(dated and presented and presented > _cheque_valid_until(dated))
-        late_notice = bool(
-            returned and sent and sent > returned + datetime.timedelta(days=NOTICE_WINDOW_DAYS)
-        )
         lines += [
             _line("CHEQUE_DATED", dated, index),
             _line(
@@ -504,20 +528,27 @@ def get_registration_timeline(case, scrutiny_entered_on, cleared_on, today):
                 ),
                 late_presentation,
             ),
-            _line("RETURNED", returned, index),
+            _line("RETURNED", _date(memo.get("return_date")), index),
+        ]
+    returns = _return_dates(records)
+    for index, notice in enumerate(notices):
+        info = notice.evidence_info
+        sent = _date(info.get("dispatch_date"))
+        late = ports.notice_late(sent, returns)
+        lines += [
             _line(
                 "NOTICE_SENT",
                 sent,
-                index,
-                _qualifier(
-                    returned and sent,
-                    late_notice,
+                qualifier=_qualifier(
+                    late is not None,
+                    late,
                     "within 30 days of the return",
                     "beyond 30 days of the return",
                 ),
-                late_notice,
+                warning=bool(late),
+                notice_index=index,
             ),
-            _line("NOTICE_SERVED", ports.service_date(notice), index),
+            _line("NOTICE_SERVED", ports.service_date(info), notice_index=index),
         ]
     filed, cause = _local_date(case.filed_at), _date(jurisdiction.get("cause_of_action_date"))
     delayed = ports.delay_applicable(case, filed) if filed else False
@@ -553,11 +584,12 @@ def _qualifier(measurable, late, within, beyond):
     return beyond if late else within
 
 
-def _line(step, on, cheque_index=None, qualifier=None, warning=False):
+def _line(step, on, cheque_index=None, qualifier=None, warning=False, notice_index=None):
     return {
         "step": step,
         "date": on,
         "cheque_index": cheque_index,
+        "notice_index": notice_index,
         "qualifier": qualifier,
         "warning": warning,
     }

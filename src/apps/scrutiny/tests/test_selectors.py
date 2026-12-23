@@ -38,6 +38,7 @@ from .factories import (
     add_address,
     add_cheque,
     add_courtroom,
+    add_notice,
     code,
     correct_amount,
     draft_field,
@@ -532,6 +533,113 @@ def test_a_notice_is_served_when_delivered_or_returned(filer, establishment, del
     assert case_selectors.check_facts(case, today)["notice"]["served_on"] == served
 
 
+def _evidence_steps(case, today):
+    """Return the timeline's cheque and notice lines as ``(step, cheque_index, notice_index)``."""
+    return [
+        (line["step"], line["cheque_index"], line["notice_index"])
+        for line in case_selectors.get_registration_timeline(case, None, None, today)
+        if line["cheque_index"] is not None or line["notice_index"] is not None
+    ]
+
+
+def _alerts(case, officer, *codes):
+    """Return the scrutiny detail's alerts of ``codes`` as ``(code, field_refs)``."""
+    detail = selectors.scrutiny_detail(case, open_round(case), officer)
+    return [
+        (alert["code"], alert["field_refs"]) for alert in detail["alerts"] if alert["code"] in codes
+    ]
+
+
+def test_one_notice_for_two_cheques_is_listed_once(case, officer):
+    """A notice is tied to no cheque: one may cover several (efiling SYN-14…21)."""
+    add_cheque(case, 2, notice=False)
+    today = timezone.localdate()
+
+    summary = case_selectors.get_registration_summary(case)
+    assert len(summary["cheques"]) == 2
+    assert all("demand_notice" not in cheque for cheque in summary["cheques"])
+    assert [notice["delivered"] for notice in summary["demand_notices"]] == [True]
+    assert _evidence_steps(case, today) == [
+        ("CHEQUE_DATED", 0, None),
+        ("PRESENTED", 0, None),
+        ("RETURNED", 0, None),
+        ("CHEQUE_DATED", 1, None),
+        ("PRESENTED", 1, None),
+        ("RETURNED", 1, None),
+        ("NOTICE_SENT", None, 0),
+        ("NOTICE_SERVED", None, 0),
+    ]
+    facts = case_selectors.check_facts(case, today)
+    assert [cheque["index"] for cheque in facts["cheques"]] == [0, 1]
+    assert case_selectors.missing_facts_alerts(case) == []
+    notice_checks = ("NOTICE_AFTER_30_DAYS", "NO_POSTAL_RECEIPT", "NO_DELIVERY_PROOF")
+    assert _alerts(case, officer, "CHECKS_UNAVAILABLE", *notice_checks) == []
+
+
+def test_two_notices_for_one_cheque_are_each_checked(case):
+    """A second notice makes up no cheque, and each is measured on its own (efiling LDN-2)."""
+    # 36 days after the cheque's return on 5 May; notice 1 went on 10 May.
+    add_notice(case, 2, dispatched="2026-06-10")
+    today = timezone.localdate()
+
+    summary = case_selectors.get_registration_summary(case)
+    assert (len(summary["cheques"]), len(summary["demand_notices"])) == (1, 2)
+    assert _evidence_steps(case, today) == [
+        ("CHEQUE_DATED", 0, None),
+        ("PRESENTED", 0, None),
+        ("RETURNED", 0, None),
+        ("NOTICE_SENT", None, 0),
+        ("NOTICE_SERVED", None, 0),
+        ("NOTICE_SENT", None, 1),
+        ("NOTICE_SERVED", None, 1),
+    ]
+    sent = [
+        (line["qualifier"], line["warning"])
+        for line in case_selectors.get_registration_timeline(case, None, None, today)
+        if line["step"] == "NOTICE_SENT"
+    ]
+    assert sent == [("within 30 days of the return", False), ("beyond 30 days of the return", True)]
+    # No "Cheque 2 is missing its …" for a number that only has a notice.
+    assert case_selectors.missing_facts_alerts(case) == []
+
+
+def test_a_notice_is_measured_from_the_last_cheque_returned_before_it(case):
+    """Late only when more than 30 days after every cheque returned by then (efiling LDN-2)."""
+    # Cheque 2 came back on 20 June and the one notice went 5 days later: more
+    # than 30 days after cheque 1's return on 5 May, but in time for cheque 2.
+    add_cheque(case, 2, presented="2026-06-15", returned="2026-06-20", notice=False)
+    notice = CaseEvidence.objects.get(case=case, evidence_type=EvidenceType.LEGAL_DEMAND_NOTICE)
+    notice.evidence_info["dispatch_date"] = "2026-06-25"
+    notice.save()
+    today = timezone.localdate()
+
+    sent = next(
+        line
+        for line in case_selectors.get_registration_timeline(case, None, None, today)
+        if line["step"] == "NOTICE_SENT"
+    )
+    assert (sent["qualifier"], sent["warning"]) == ("within 30 days of the return", False)
+
+
+def test_refs_keep_the_number_of_a_removed_cheque(case):
+    """A removed cheque's number is not reused, so the checks' refs count by number, as fields do."""
+    CaseEvidence.objects.filter(case=case, ordinal=1).update(is_active=False)
+    add_cheque(case, 2)
+    CaseEvidence.objects.create(
+        case=case,
+        evidence_type=EvidenceType.CHEQUE,
+        ordinal=3,
+        evidence_info={"cheque_date": "2026-05-01", "amount": 100},
+    )
+
+    facts = case_selectors.check_facts(case, timezone.localdate())
+    assert [cheque["index"] for cheque in facts["cheques"]] == [1]
+    missing = case_selectors.missing_facts_alerts(case)
+    assert [alert["field_refs"] for alert in missing] == [["CHQ-8[2]", "CHQ-9[2]", "CHQ-10[2]"]]
+    assert missing[0]["message"].startswith("Cheque 3 is missing")
+    assert set(missing[0]["field_refs"]) <= set(ports.fields(case))
+
+
 @pytest.mark.parametrize(
     ("deposited", "basis"),
     [
@@ -621,14 +729,16 @@ def test_summary_says_how_the_notice_came_back(filer, establishment, delivered):
         notice.save()
 
     summary = case_selectors.get_registration_summary(case)
-    assert summary["cheques"][0]["demand_notice"] == {
-        "mode": "REGISTERED_POST",
-        "tracking_number": None,
-        "delivered": delivered,
-        "returned_on": None if delivered else notice.evidence_info["return_date"],
-        "non_delivery_reason": None if delivered else "UNCLAIMED",
-        "replied": False,
-    }
+    assert summary["demand_notices"] == [
+        {
+            "mode": "REGISTERED_POST",
+            "tracking_number": None,
+            "delivered": delivered,
+            "returned_on": None if delivered else notice.evidence_info["return_date"],
+            "non_delivery_reason": None if delivered else "UNCLAIMED",
+            "replied": False,
+        }
+    ]
 
 
 @pytest.mark.parametrize(

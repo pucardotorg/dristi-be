@@ -260,9 +260,11 @@ class Field:
 
 
 # PRD field id -> (label, the evidence type it is read from and its key), in
-# the form's order. One record per evidence item, matched by ordinal: cheque 1,
-# its return memo, its notice. CHQ-4 (bank details same as the previous
-# cheque) is not stored: the bank is copied onto each cheque.
+# the form's order. A record's fields carry its number less one: cheque 1 and
+# its return memo, matched by number, are ``CHQ-x[0]``; demand notice 1 is
+# ``LDN-x[0]``, tied to no cheque (a notice may cover several, and the counts
+# may differ). CHQ-4 (bank details same as the previous cheque) is not stored:
+# the bank is copied onto each cheque.
 _EVIDENCE_FIELDS = {
     "CHQ-1": ("Date on cheque", EvidenceType.CHEQUE, "cheque_date"),
     "CHQ-2": ("Amount", EvidenceType.CHEQUE, "amount"),
@@ -765,6 +767,11 @@ delay_applicable = fees.delay_condonation_applies
 # When a demand notice was served: its delivery date, or its return date when
 # it was not delivered (efiling JUR-9).
 service_date = case_types.service_date
+
+
+# Whether a demand notice was dispatched more than 30 days after the return of
+# every cheque returned on or before it (efiling LDN-2).
+notice_late = case_types.notice_late
 
 
 def delay_prayer_present(case):

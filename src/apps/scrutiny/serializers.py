@@ -409,7 +409,13 @@ class TimelineLineSerializer(serializers.Serializer):
 
     step = serializers.CharField()
     date = serializers.DateField(allow_null=True)
-    cheque_index = serializers.IntegerField(allow_null=True)
+    cheque_index = serializers.IntegerField(
+        allow_null=True, help_text="A cheque's step: its place in `summary.cheques`; else null."
+    )
+    notice_index = serializers.IntegerField(
+        allow_null=True,
+        help_text="A demand notice's step: its place in `summary.demand_notices`; else null.",
+    )
     qualifier = serializers.CharField(allow_null=True)
     warning = serializers.BooleanField()
 
@@ -480,7 +486,7 @@ class SummaryDishonourSerializer(serializers.Serializer):
 
 
 class SummaryDemandNoticeSerializer(serializers.Serializer):
-    """The demand notice; how it came back only when it was not delivered."""
+    """A demand notice; how it came back only when it was not delivered."""
 
     mode = serializers.ChoiceField(choices=ModeOfService.choices, allow_null=True)
     tracking_number = serializers.CharField(allow_null=True)
@@ -495,13 +501,12 @@ class SummaryDemandNoticeSerializer(serializers.Serializer):
 
 
 class SummaryChequeSerializer(serializers.Serializer):
-    """One cheque, its dishonour and the demand notice of the same number."""
+    """One cheque and its dishonour."""
 
     amount = _FiledNumberField(allow_null=True, help_text="Rupees, as filed.")
     number = serializers.CharField(allow_null=True)
     drawn_on = SummaryDrawnOnSerializer()
     dishonour = SummaryDishonourSerializer()
-    demand_notice = SummaryDemandNoticeSerializer()
 
 
 class SummaryJurisdictionSerializer(serializers.Serializer):
@@ -549,6 +554,11 @@ class RegistrationSummarySerializer(serializers.Serializer):
 
     parties = SummaryPartiesSerializer()
     cheques = SummaryChequeSerializer(many=True)
+    demand_notices = SummaryDemandNoticeSerializer(
+        many=True,
+        help_text="Each demand notice once, in filing order. A notice is tied to no cheque: "
+        "one may cover several cheques, and the counts may differ (`SYN-14…21`).",
+    )
     cause_of_action = SummaryCauseOfActionSerializer()
     prayer = SummaryPrayerSerializer()
 
