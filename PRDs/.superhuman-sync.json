@@ -264,8 +264,8 @@
     "order-template-catalogue.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-kK7FwGLrKj",
       "title": "Order Item Catalogue",
-      "contentHash": "4498ac702136",
-      "pageUpdatedAt": 1798001458.644,
+      "contentHash": "057e5bb726c3",
+      "pageUpdatedAt": 1798002370.69,
       "sections": [
         {
           "key": "# Order item catalogue",
@@ -319,7 +319,7 @@
         }
       ],
       "calloutElementId": "cl--FeemPAxJA",
-      "note": "2026-12-23 (44): patched in place: callout, Status, #9/#20 heading, new #21 section (heading cl-Jw1ybW40_B, grid-HI5ssRE7r0), change-log entry cl-4_CRUjx_G8. `sections` not recomputed."
+      "note": "2026-12-23 (44): patched in place: callout, Status, #9/#20 heading, new #21 section (heading cl-Jw1ybW40_B, grid-HI5ssRE7r0), change-log entry cl-4_CRUjx_G8. `sections` not recomputed. 2026-12-23 (45): Accused's address row added to grid-HI5ssRE7r0 (rows rewritten in place to keep order; cell names plain text, not monospace); callout, Status, change log patched."
     },
     "join-a-case.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-WxtSmHU5wu",
@@ -661,8 +661,8 @@
     "process.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-7id_OHaaSJ",
       "title": "Process",
-      "contentHash": "d27d34bef5ba",
-      "pageUpdatedAt": 1798001383.547,
+      "contentHash": "f7a1f02ba875",
+      "pageUpdatedAt": 1798002283.176,
       "calloutElementId": "cl-XtYa7aTzg5",
       "sections": [
         {
@@ -741,7 +741,7 @@
           "hash": "patched-2026-12-22"
         }
       ],
-      "note": "2026-12-23 v14.16: patched in place: callout, Status, §A1/§3/§6.3 note text, §6.3 Attachment row (grid-1lrwlVVBIc), PRC-05 (grid-16qIL8-Jle), RPAD and e-Post destination cells (grid-KgaNw-p4Cw), change-log entries v14.15–v14.16. `sections` not recomputed."
+      "note": "2026-12-23 v14.16: patched in place: callout, Status, §A1/§3/§6.3 note text, §6.3 Attachment row (grid-1lrwlVVBIc), PRC-05 (grid-16qIL8-Jle), RPAD and e-Post destination cells (grid-KgaNw-p4Cw), change-log entries v14.15–v14.16. `sections` not recomputed. 2026-12-23 v14.17: §6.1 link inserted after grid-s9HE7gXw8I; Q-16 row deleted from grid-FM_n7acnmx; callout and Status (which the previous sync had missed) and change log patched."
     },
     "dashboards-proposal.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-RwijzgVqck",
