@@ -57,7 +57,7 @@ def status_of(flag):
 
 
 def test_setting_the_flagged_value_back_unanswers_the_flag(case, officer, filer):
-    flag = draft_field(case, officer, "CHQ-3[0]")[0]
+    flag = draft_field(case, officer, "CHQ-2[0]")[0]
     assert flag.value_at_flag == FLAGGED_AMOUNT
     rounds.send_back(case.pk, officer)
     correct_amount(case, filer)
@@ -177,7 +177,7 @@ def test_record_again_at_signing_answers_an_oath(case, officer, filer, oaths):
 
 
 def test_only_an_oath_flag_is_recorded_again(case, officer, filer):
-    flag = draft_field(case, officer, "CHQ-3[0]")[0]
+    flag = draft_field(case, officer, "CHQ-2[0]")[0]
     rounds.send_back(case.pk, officer)
     with pytest.raises(BusinessError) as excinfo:
         responses.will_rerecord(case.pk, flag.pk, filer)
@@ -225,7 +225,7 @@ def test_a_first_recording_is_ignored(case, filer):
 
 
 def test_resubmission_lists_every_unanswered_flag(case, officer, filer):
-    amount = draft_field(case, officer, "CHQ-3[0]")[0]
+    amount = draft_field(case, officer, "CHQ-2[0]")[0]
     prayer = flags.draft(
         case.pk, officer, target_type=FlagTarget.SECTION, target_ref="PRY", note="x"
     )[0]
@@ -258,7 +258,7 @@ def open_or_last(case):
 # Raise again (#4.5)
 
 
-def answered_and_back(case, officer, filer, ref="CHQ-3[0]"):
+def answered_and_back(case, officer, filer, ref="CHQ-2[0]"):
     flag = draft_field(case, officer, ref)[0]
     rounds.send_back(case.pk, officer)
     responses.explain(case.pk, flag.pk, filer, "It is right.")
@@ -267,7 +267,7 @@ def answered_and_back(case, officer, filer, ref="CHQ-3[0]"):
 
 
 def test_raise_again_measures_from_the_value_now(case, officer, filer):
-    flag = draft_field(case, officer, "CHQ-3[0]")[0]
+    flag = draft_field(case, officer, "CHQ-2[0]")[0]
     rounds.send_back(case.pk, officer)
     correct_amount(case, filer)
     resubmit(case, filer)
@@ -287,7 +287,7 @@ def test_raise_again_takes_a_new_note_and_refuses_a_duplicate(case, officer, fil
         flags.raise_again(case.pk, flag.pk, officer)
     assert code(excinfo) == "E09009"
     flags.withdraw(case.pk, again.pk, officer)
-    draft_field(case, officer, "CHQ-3[0]")
+    draft_field(case, officer, "CHQ-2[0]")
     with pytest.raises(BusinessError) as excinfo:
         flags.raise_again(case.pk, flag.pk, officer)
     assert code(excinfo) == "E09009"
@@ -351,7 +351,7 @@ def test_a_linked_issue_is_relinked_only_when_raised_again_too(case, officer, fi
         case.pk,
         officer,
         target_type=FlagTarget.FIELD,
-        target_ref="CHQ-3[0]",
+        target_ref="CHQ-2[0]",
         note="Amount differs.",
         document_issue={"document_id": str(document.pk), "reason_code": DocumentIssue.OTHER},
     )
@@ -370,7 +370,7 @@ def test_a_linked_issue_is_relinked_only_when_raised_again_too(case, officer, fi
 
 
 def test_send_back_settles_the_previous_round(case, officer, filer):
-    kept = draft_field(case, officer, "CHQ-3[0]")[0]
+    kept = draft_field(case, officer, "CHQ-2[0]")[0]
     accepted = draft_field(case, officer, "CHQ-1[0]", note="Date differs.")[0]
     rounds.send_back(case.pk, officer)
     responses.explain(case.pk, kept.pk, filer, "It is right.")
@@ -386,7 +386,7 @@ def test_send_back_settles_the_previous_round(case, officer, filer):
     assert status_of(accepted) == FlagStatus.RESOLVED
     assert accepted.resolved_by == officer
     assert (status_of(again), status_of(new)) == (FlagStatus.RAISED, FlagStatus.RAISED)
-    assert set(ports.correction_scope(case)["fields"]) >= {"CHQ-3[0]", "LDN-2[0]"}
+    assert set(ports.correction_scope(case)["fields"]) >= {"CHQ-2[0]", "LDN-2[0]"}
     assert "CHQ-1[0]" not in ports.correction_scope(case)["fields"]
 
     responses.explain(case.pk, again.pk, filer, "Still right.")
@@ -400,7 +400,7 @@ def test_send_back_settles_the_previous_round(case, officer, filer):
 
 
 def test_register_at_scrutiny_settles_the_previous_round(case, officer, officer_registerer, filer):
-    flag = draft_field(case, officer_registerer, "CHQ-3[0]")[0]
+    flag = draft_field(case, officer_registerer, "CHQ-2[0]")[0]
     rounds.send_back(case.pk, officer_registerer)
     correct_amount(case, filer)
     resubmit(case, filer)

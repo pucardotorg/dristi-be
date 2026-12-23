@@ -524,6 +524,9 @@ def scrutiny_detail(case, round_, user, today=None):
     }
     if ports.oath_required(case):
         detail["oaths"] = ports.oaths(case)
+    paper_upload = case_selectors.paper_upload_reason(case)
+    if paper_upload is not None:
+        detail["paper_upload"] = paper_upload
     return detail
 
 

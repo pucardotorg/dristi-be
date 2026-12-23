@@ -215,6 +215,74 @@ def test_an_individual_accused_has_no_age_to_flag(case):
     assert not any(ref.startswith("ACC-3[") for ref in catalogue)
 
 
+def add_address_to(participant, ordinal, **address):
+    CaseContact.objects.create(
+        case=participant.case,
+        case_participant=participant,
+        contact_type=ContactType.ADDRESS,
+        address=make_address(**address),
+        ordinal=ordinal,
+    )
+
+
+def test_police_stations_are_fields_of_their_own(case, officer):
+    """The police station is not part of an address (efiling §5): one per address."""
+    accused = party(case, ParticipantRole.ACCUSED)
+    add_address_to(accused, 2, line1="2 Second Street", police_station="Kochi South")
+    company = CaseParticipant.objects.create(
+        case=case,
+        person=Person.objects.create(name="Ravi"),
+        institution=make_institution(entity_name="Drawer Pvt Ltd", cin="U12345KL2020PTC000002"),
+        role=ParticipantRole.ACCUSED,
+        ordinal=2,
+        name_at_filing="Ravi",
+        entity_name_at_filing="Drawer Pvt Ltd",
+        resides_within_jurisdiction=True,
+    )
+    add_address_to(company, 1, line1="9 Rep Lane", police_station="Ernakulam North")
+    witness = CaseParticipant.objects.create(
+        case=case,
+        person=Person.objects.create(name="Witness"),
+        role=ParticipantRole.WITNESS,
+        ordinal=1,
+        name_at_filing="Witness",
+    )
+    Witness.objects.create(case_participant=witness, side=WitnessSide.COMPLAINANT)
+    add_address_to(witness, 1, line1="4 Witness Road", police_station="")
+
+    found = sections(case, officer)
+    first, second = values(found["ACC"])["Accused 1"], values(found["ACC"])["Accused 2"]
+    assert first["ACC-13[0]"]["value"] == ["Cubbon Park", "Kochi South"]
+    assert [address["line1"] for address in first["ACC-8[0]"]["value"]] == [
+        "12 MG Road",
+        "2 Second Street",
+    ]
+    assert second["ACC-23[1]"]["value"] == ["Ernakulam North"]
+    witness_fields = values(found["WIT"])["Witness 1"]
+    assert witness_fields["WIT-8[0]"]["value"] == [None]
+    addresses = [
+        address
+        for section in found.values()
+        for group in section["groups"]
+        for field in group["fields"]
+        if field["ref"].split("[")[0] in ("LIT-9", "ACC-8", "ACC-18", "WIT-7")
+        for address in (field["value"] if isinstance(field["value"], list) else [field["value"]])
+    ]
+    assert addresses and not any("police_station" in address for address in addresses)
+
+
+def test_a_police_station_flag_opens_its_party_for_correction(case, officer, filer):
+    flag = draft_field(case, officer, "ACC-13[0]", note="Wrong police station.")[0]
+    assert (flag.target_label, flag.value_at_flag) == ("Police stations", ["Cubbon Park"])
+    rounds.send_back(case.pk, officer)
+    assert ports.correction_scope(case)["records"] == ["ACC[0]"]
+    participants.update_participant(
+        party(case, ParticipantRole.ACCUSED), filer, {"name_at_filing": "Accused K"}
+    )
+    flag.refresh_from_db()
+    assert flag.status == FlagStatus.RESPONDED
+
+
 # Flagging (#3.2)
 
 
@@ -372,7 +440,7 @@ def test_a_poa_holder_flag_opens_the_holder(case, officer, filer):
 
 def test_an_evidence_write_does_not_answer_other_field_flags(case, officer, filer):
     # Only party sections are answered as a whole; a cheque keeps its field refs.
-    draft_field(case, officer, "CHQ-3[0]", note="Amount.")
+    draft_field(case, officer, "CHQ-2[0]", note="Amount.")
     flag = draft_field(case, officer, "LIT-4[0]", note="Name.")[0]
     rounds.send_back(case.pk, officer)
 
@@ -397,7 +465,7 @@ def test_a_flagged_affidavit_may_be_corrected(case, officer, filer):
 
 
 def test_an_unflagged_affidavit_is_closed_in_correction(case, officer, filer):
-    draft_field(case, officer, "CHQ-3[0]", note="Amount.")
+    draft_field(case, officer, "CHQ-2[0]", note="Amount.")
     rounds.send_back(case.pk, officer)
 
     # Saving it unchanged (an autosave) is not a change.

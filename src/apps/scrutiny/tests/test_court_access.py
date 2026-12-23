@@ -168,7 +168,7 @@ def test_rule_sends_cases_to_another_establishment(filer, establishment, other_e
 def test_a_case_back_in_scrutiny_keeps_its_establishment(
     case, officer, establishment, other_establishment
 ):
-    draft_field(case, officer, "CHQ-3[0]")
+    draft_field(case, officer, "CHQ-2[0]")
     rounds.send_back(case.pk, officer)
     route_to(other_establishment)  # a later rule change affects new cases only
 
@@ -205,7 +205,7 @@ def test_a_role_at_a_courtroom_acts_at_its_establishment(case, filer, establishm
 def test_flag_without_forward_is_not_offered_forward(case, establishment):
     flagger = make_user(actions.FLAG, at=establishment)
     assert offered(case, flagger) == ["start", "flag"]
-    draft_field(case, flagger, "CHQ-3[0]")
+    draft_field(case, flagger, "CHQ-2[0]")
     with pytest.raises(BusinessError) as excinfo:
         rounds.forward(case.pk, flagger)
     assert code(excinfo) == "E09008"
@@ -380,7 +380,7 @@ def test_other_courts_cases_cannot_be_acted_on(other_case, officer_registerer, a
 
 def test_services_refuse_another_courts_case(other_case, officer, officer_registerer):
     with pytest.raises(BusinessError) as excinfo:
-        draft_field(other_case, officer, "CHQ-3[0]")
+        draft_field(other_case, officer, "CHQ-2[0]")
     assert code(excinfo) == "E09008"
     for decide in (rounds.send_back, rounds.forward, rounds.register_at_scrutiny):
         with pytest.raises(BusinessError) as excinfo:
@@ -397,7 +397,7 @@ def test_access_removed_mid_way_is_refused_at_once(case, officer, establishment)
     court_services.revoke_role(officer, establishment, assignment.role, actor=None)
     officer.refresh_from_db()
     with pytest.raises(BusinessError) as excinfo:
-        draft_field(case, officer, "CHQ-3[0]")
+        draft_field(case, officer, "CHQ-2[0]")
     assert code(excinfo) == "E09008"
 
 

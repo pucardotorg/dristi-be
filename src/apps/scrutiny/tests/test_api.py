@@ -152,7 +152,7 @@ def test_draft_needs_the_scrutiny_officer_role(case, registerer):
 
 
 def test_edit_and_withdraw_a_draft(case, officer):
-    flag = draft_field(case, officer, "CHQ-3[0]")[0]
+    flag = draft_field(case, officer, "CHQ-2[0]")[0]
     client = client_for(officer)
     response = client.patch(url(case, "flags", str(flag.pk)), {"note": "Amount?"}, format="json")
     assert (response.status_code, response.json()["note"]) == (200, "Amount?")
@@ -163,7 +163,7 @@ def test_edit_and_withdraw_a_draft(case, officer):
 
 
 def test_raised_flag_cannot_be_edited(case, officer):
-    flag = draft_field(case, officer, "CHQ-3[0]")[0]
+    flag = draft_field(case, officer, "CHQ-2[0]")[0]
     client = client_for(officer)
     client.post(url(case, "send-back"))
     enter_scrutiny_again(case, officer)
@@ -181,7 +181,7 @@ def enter_scrutiny_again(case, officer):
 
 
 def test_send_back_checks_if_match(case, officer):
-    draft_field(case, officer, "CHQ-3[0]")
+    draft_field(case, officer, "CHQ-2[0]")
     client = client_for(officer)
     response = client.post(url(case, "send-back"), HTTP_IF_MATCH="1")
     assert (response.status_code, error_codes(response)) == (412, {None: ["E08005"]})
@@ -237,7 +237,7 @@ def test_edit_title_is_gone(case, officer):
 
 
 def test_start_and_raise_again(case, officer, filer):
-    flag = draft_field(case, officer, "CHQ-3[0]")[0]
+    flag = draft_field(case, officer, "CHQ-2[0]")[0]
     client = client_for(officer)
     client.post(url(case, "send-back"))
     client_for(filer).post(
@@ -277,13 +277,13 @@ def test_start_and_raise_again(case, officer, filer):
 
 
 def test_resolve_is_gone(case, officer):
-    flag = draft_field(case, officer, "CHQ-3[0]")[0]
+    flag = draft_field(case, officer, "CHQ-2[0]")[0]
     response = client_for(officer).post(url(case, "flags", str(flag.pk), "resolve"))
     assert response.status_code == 404
 
 
 def test_raise_again_refuses_a_flag_not_sent_back(case, officer):
-    flag = draft_field(case, officer, "CHQ-3[0]")[0]
+    flag = draft_field(case, officer, "CHQ-2[0]")[0]
     response = client_for(officer).post(
         url(case, "flags", str(flag.pk), "raise-again"), {}, format="json"
     )
@@ -353,7 +353,7 @@ def test_registration_send_back_takes_one_comment(case, officer, registerer, bod
 
 
 def test_filer_corrects_and_resubmits(case, officer, filer):
-    flag = draft_field(case, officer, "CHQ-3[0]")[0]
+    flag = draft_field(case, officer, "CHQ-2[0]")[0]
     client_for(officer).post(url(case, "send-back"))
     client = client_for(filer)
     view = client.get(filer_url(case, "corrections")).json()
@@ -379,7 +379,7 @@ def test_filer_chooses_to_record_a_flagged_oath_again(case, officer, filer, monk
     oath = flags.draft(
         case.pk, officer, target_type=FlagTarget.OATH, target_ref="oath-1", note="Inaudible."
     )[0]
-    amount = draft_field(case, officer, "CHQ-3[0]")[0]
+    amount = draft_field(case, officer, "CHQ-2[0]")[0]
     client_for(officer).post(url(case, "send-back"))
     client = client_for(filer)
     view = client.get(filer_url(case, "corrections")).json()
@@ -408,7 +408,7 @@ def test_filer_corrects_through_the_filing_endpoints(case, officer, filer, docum
     # A cheque's scan is a bounced cheque (spec 0020 §11.4).
     CaseDocument.objects.filter(pk=document.pk).update(document_type=DocumentType.BOUNCED_CHEQUE)
     CaseEvidence.objects.filter(pk=cheque.pk).update(case_document=document)
-    field_flag = draft_field(case, officer, "CHQ-3[0]")[0]
+    field_flag = draft_field(case, officer, "CHQ-2[0]")[0]
     document_flag = flags.draft(
         case.pk,
         officer,
@@ -524,7 +524,7 @@ def test_filer_history_and_access(case, officer, filer):
 
 
 def test_court_readers_cannot_act_for_the_filer(case, officer):
-    flag = draft_field(case, officer, "CHQ-3[0]")[0]
+    flag = draft_field(case, officer, "CHQ-2[0]")[0]
     client_for(officer).post(url(case, "send-back"))
     # The officer reads the case as its court staff (RLE-06), but is not its filing side.
     client = client_for(officer)
@@ -541,7 +541,7 @@ def test_court_readers_cannot_act_for_the_filer(case, officer):
 
 
 def test_unreadable_if_match_is_stale(case, officer):
-    draft_field(case, officer, "CHQ-3[0]")
+    draft_field(case, officer, "CHQ-2[0]")
     response = client_for(officer).post(url(case, "send-back"), HTTP_IF_MATCH="abc")
     assert (response.status_code, error_codes(response)) == (412, {None: ["E08005"]})
 

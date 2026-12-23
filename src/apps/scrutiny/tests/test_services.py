@@ -19,7 +19,7 @@ from apps.cases.models import (
 from apps.cases.services import filing, participants
 from apps.cases.services import services as case_services
 from apps.cases.services.case_types import CaseType, EvidenceType, get_config
-from apps.scrutiny import ports
+from apps.scrutiny import case_selectors, ports
 from apps.scrutiny.enums import (
     DocumentIssue,
     FlagStatus,
@@ -114,11 +114,54 @@ def test_computed_date_is_marked_through_the_chain_only(case, officer, ref):
     assert (code(excinfo), field(excinfo)) == ("E09024", "target_ref")
 
 
+def correct_evidence(case, filer, evidence_type, **values):
+    """Change the first record's ``evidence_type`` item as the filer would, through apps.cases."""
+    item = CaseEvidence.objects.active().get(case=case, evidence_type=evidence_type, ordinal=1)
+    case_services.update_evidence(item, filer, evidence_info={**item.evidence_info, **values})
+
+
+@pytest.mark.parametrize(
+    ("ref", "evidence_type", "key", "value"),
+    [
+        ("CHQ-3[0]", EvidenceType.CHEQUE, "cheque_number", "654321"),
+        ("CHQ-10[0]", EvidenceType.RETURN_MEMO, "return_reason", "ACCOUNT_CLOSED"),
+    ],
+)
+def test_cheque_value_is_flagged_and_corrected_on_its_own(
+    case, officer, filer, ref, evidence_type, key, value
+):
+    flag = draft_field(case, officer, ref, note="Does not match the document.")[0]
+    rounds.send_back(case.pk, officer)
+    correct_evidence(case, filer, evidence_type, **{key: value})
+    response = ScrutinyFlagResponse.objects.get(flag=flag)
+    assert (response.kind, response.value_after, response.flag.status) == (
+        ResponseKind.CORRECTED,
+        value,
+        FlagStatus.RESPONDED,
+    )
+
+
+def test_flagged_ifsc_opens_the_bank_name_and_branch_it_fills(case, officer, filer):
+    draft_field(case, officer, "CHQ-5[0]", note="Wrong branch.")
+    rounds.send_back(case.pk, officer)
+    correct_evidence(
+        case,
+        filer,
+        EvidenceType.CHEQUE,
+        ifsc_code="CNRB0001234",
+        bank_name="Canara Bank",
+        bank_branch="Ernakulam",
+    )
+    with pytest.raises(BusinessError) as excinfo:
+        correct_evidence(case, filer, EvidenceType.CHEQUE, bank_account_number="30098765432")
+    assert (code(excinfo), field(excinfo)) == ("E07029", "evidence_info.bank_account_number")
+
+
 @pytest.mark.parametrize(
     ("kwargs", "expected_code", "expected_field"),
     [
         (
-            {"target_type": FlagTarget.FIELD, "target_ref": "CHQ-3[5]", "note": "x"},
+            {"target_type": FlagTarget.FIELD, "target_ref": "CHQ-2[5]", "note": "x"},
             "E09003",
             "target_ref",
         ),
@@ -133,7 +176,7 @@ def test_computed_date_is_marked_through_the_chain_only(case, officer, ref):
             "target_ref",
         ),
         (
-            {"target_type": FlagTarget.FIELD, "target_ref": "CHQ-3[0]", "note": "  "},
+            {"target_type": FlagTarget.FIELD, "target_ref": "CHQ-2[0]", "note": "  "},
             "E09004",
             "note",
         ),
@@ -157,7 +200,7 @@ def test_save_both_links_and_withdraws_independently(case, officer, document):
     field_flag, issue = draft_field(
         case,
         officer,
-        "CHQ-3[0]",
+        "CHQ-2[0]",
         document_issue={"document_id": document.pk, "reason_code": DocumentIssue.BLURRY_UNREADABLE},
     )
     assert (issue.target_type, issue.linked_flag, field_flag.linked_flag) == (
@@ -213,7 +256,7 @@ def test_send_back_raises_drafts_and_opens_scope(case, officer):
 
 
 def test_correction_round_trip(case, officer, filer):
-    flag = draft_field(case, officer, "CHQ-3[0]")[0]
+    flag = draft_field(case, officer, "CHQ-2[0]")[0]
     rounds.send_back(case.pk, officer)
     with pytest.raises(BusinessError) as excinfo:
         responses.submit_correction(case.pk, filer)
@@ -244,7 +287,7 @@ def test_correction_round_trip(case, officer, filer):
 def test_correction_clears_the_signatures(case, officer, filer):
     signer = CaseParticipant.objects.get(case=case, role=ParticipantRole.COMPLAINANT)
     CaseParticipant.objects.filter(pk=signer.pk).update(has_signed=True)
-    flag = draft_field(case, officer, "CHQ-3[0]")[0]
+    flag = draft_field(case, officer, "CHQ-2[0]")[0]
     rounds.send_back(case.pk, officer)
     responses.explain(case.pk, flag.pk, filer, "The amount is right.")
     responses.submit_correction(case.pk, filer)
@@ -302,8 +345,7 @@ def test_field_catalogue_matches_the_case_type():
     """Every value scrutiny reads is one a write in apps.cases maps back to the same ref."""
     config = get_config(CaseType.CHEQUE_BOUNCE)
     for field_id, (_label, evidence_type, key) in ports._EVIDENCE_FIELDS.items():
-        if key is not None:
-            assert config.correction_fields[(evidence_type, key)] == field_id
+        assert config.correction_fields[(evidence_type, key)] == field_id
     for field_id, (_label, key, _shown_when) in ports._JURISDICTION_FIELDS.items():
         assert config.correction_fields[("jurisdiction_limitation", key)] == field_id
     jurisdiction = "jurisdiction_limitation"
@@ -311,6 +353,43 @@ def test_field_catalogue_matches_the_case_type():
     assert config.correction_fields[(jurisdiction, "other_complaints.case_number")] == "JUR-8"
     assert config.correction_fields[("jurisdiction_limitation", "cause_of_action_date")] == "JUR-9"
     assert set(config.correction_sections.values()) == set(ports.SECTIONS)
+
+
+# Filed values ``ports.fields`` shows outside its field tables, with their field ids.
+SHOWN_OUTSIDE_THE_TABLES = {
+    # One list of pending complaints, shown as its courts and its case numbers.
+    ("jurisdiction_limitation", "other_complaints"): ("JUR-7", "JUR-8"),
+    ("jurisdiction_limitation", "cause_of_action_date"): ("JUR-9",),
+    # JUR-10 is read from the case's filing date, which this mirrors.
+    ("jurisdiction_limitation", "complaint_filing_date"): ("JUR-10",),
+    ("jurisdiction_limitation", "condonation_reason"): ("JUR-12",),
+}
+# Filed values deliberately not shown to scrutiny, with the reason. None today;
+# CHQ-4 (same bank as the previous cheque) is not stored at all.
+NOT_SHOWN = {}
+
+
+def test_every_filed_value_is_shown_to_scrutiny():
+    """A value the filing form stores is a scrutiny field, or is listed in ``NOT_SHOWN``.
+
+    Fails when a field is added to the form and not to ``ports``, as the cheque
+    number, bank and return reason once were (issue #524).
+    """
+    config = get_config(CaseType.CHEQUE_BOUNCE)
+    shown = {(evidence_type, key) for _label, evidence_type, key in ports._EVIDENCE_FIELDS.values()}
+    shown |= {
+        ("jurisdiction_limitation", key) for _l, key, _s in ports._JURISDICTION_FIELDS.values()
+    }
+    shown |= {("adr_other_prayer", key) for _label, key in ports._PRAYER_FIELDS.values()}
+    shown |= set(SHOWN_OUTSIDE_THE_TABLES)
+    filed = {
+        (part, key)
+        for schemas in (config.evidence_schemas, config.section_schemas)
+        for part, schema in schemas.items()
+        for key in schema["properties"]
+    }
+    assert filed - shown - set(NOT_SHOWN) == set()
+    assert set(NOT_SHOWN) | set(SHOWN_OUTSIDE_THE_TABLES) <= filed
 
 
 def notice_of(case):
@@ -346,7 +425,7 @@ def test_a_notice_shows_the_values_its_answers_call_for(case):
 def test_jurisdiction_shows_the_values_its_answers_call_for(case):
     set_cause_of_action(case, timezone.localdate().isoformat())
     shown = {ref for ref in ports.fields(case) if ref.startswith("JUR-")}
-    assert shown == {"JUR-1", "JUR-6a", "JUR-6b", "JUR-9", "JUR-10", "JUR-12"}
+    assert shown == {"JUR-1", "JUR-6a", "JUR-6b", "JUR-9", "JUR-10"}
 
     row = ports.detail(case)
     row.jurisdiction_limitation = {
@@ -366,7 +445,7 @@ def test_jurisdiction_shows_the_values_its_answers_call_for(case):
 
     catalogue = ports.fields(case)
     shown = {ref for ref in catalogue if ref.startswith("JUR-")}
-    assert shown == {f"JUR-{n}" for n in (1, 2, 3, 4, 5, "6b", 7, 8, 9, 10, 12)}
+    assert shown == {f"JUR-{n}" for n in (1, 2, 3, 4, 5, "6b", 7, 8, 9, 10)}
     assert catalogue["JUR-2"].value == "SBIN0001234"
     assert catalogue["JUR-7"].value == ["JMFC Kochi", "JMFC Aluva"]
     assert catalogue["JUR-8"].value == ["CC/12/2024", "CC/7/2025"]
@@ -386,7 +465,7 @@ def test_document_replacement_answers_its_flag(case, officer, filer, document):
 
 
 def test_raise_again_needs_a_flag_sent_back_last_round(case, officer):
-    flag = draft_field(case, officer, "CHQ-3[0]")[0]
+    flag = draft_field(case, officer, "CHQ-2[0]")[0]
     with pytest.raises(BusinessError) as excinfo:
         flags.raise_again(case.pk, flag.pk, officer)
     assert code(excinfo) == "E09021"
@@ -549,7 +628,7 @@ def test_prefill_survives_a_further_scrutiny_send_back(
     second = add_courtroom(establishment, "Courtroom 2")
     rounds.forward(case.pk, officer, courtroom_id=second.pk)
     back_from_registration(case, registerer, filer)
-    draft_field(case, officer, "CHQ-3[0]")
+    draft_field(case, officer, "CHQ-2[0]")
     rounds.send_back(case.pk, officer)
     correct_amount(case, filer, 3)
     responses.submit_correction(case.pk, filer)
@@ -576,7 +655,7 @@ def test_register_at_scrutiny_uses_the_prefilled_courtroom(
 
 def test_nothing_prefilled_before_any_forward(case, officer, filer, establishment):
     add_courtroom(establishment, "Courtroom 1")
-    draft_field(case, officer, "CHQ-3[0]")
+    draft_field(case, officer, "CHQ-2[0]")
     rounds.send_back(case.pk, officer)
     correct_amount(case, filer)
     responses.submit_correction(case.pk, filer)
@@ -602,7 +681,7 @@ def test_prefilled_courtroom_deactivated_must_be_chosen_again(
 
 
 def test_no_flag_goes_past_scrutiny(case, officer, officer_registerer, registerer, filer):
-    flag = draft_field(case, officer, "CHQ-3[0]")[0]
+    flag = draft_field(case, officer, "CHQ-2[0]")[0]
     rounds.send_back(case.pk, officer)
     responses.explain(case.pk, flag.pk, filer, "The amount is right.")
     responses.submit_correction(case.pk, filer)
@@ -746,6 +825,24 @@ def test_delay_is_measured_against_today(case):
     assert ports.delay_alert(case)
 
 
+@pytest.mark.parametrize("reason", ["The accused asked for time to pay.", None])
+def test_a_condonation_reason_answers_the_delay(case, officer, reason):
+    """A late filing that gives its reason (JUR-12) raises no delay alert and needs nothing more (#3.4)."""
+    today = timezone.localdate()
+    set_cause_of_action(case, (today - datetime.timedelta(days=40)).isoformat())
+    if reason:
+        row = ports.detail(case)
+        row.jurisdiction_limitation = {**row.jurisdiction_limitation, "condonation_reason": reason}
+        row.save()
+
+    assert ports.delay_applicable(case)
+    assert ports.delay_alert(case) is (reason is None)
+    assert case_selectors.check_facts(case, today)["delay_prayer_present"] is bool(reason)
+    draft_field(case, officer, "PRY-2")
+    rounds.send_back(case.pk, officer)
+    assert ports.correction_scope(case)["required"] == ([] if reason else ["JUR-11", "JUR-12"])
+
+
 def test_date_chain_passes_through_missing_dates(case, officer):
     # No return memo or notice for cheque 2: its memo dates are there, empty, to be
     # flagged as missing; its notice dates do not exist, but the jurisdiction dates
@@ -827,13 +924,13 @@ def test_unknown_flag_is_not_found(case, officer):
 
 
 def test_changes_outside_correction_are_ignored(case, filer, document):
-    assert responses.record_field_change(case.pk, "CHQ-3[0]", "CHQ", 1, 2, filer) is None
-    assert responses.record_field_change(uuid.uuid4(), "CHQ-3[0]", "CHQ", 1, 2, filer) is None
+    assert responses.record_field_change(case.pk, "CHQ-2[0]", "CHQ", 1, 2, filer) is None
+    assert responses.record_field_change(uuid.uuid4(), "CHQ-2[0]", "CHQ", 1, 2, filer) is None
     assert responses.record_document_replaced(case.pk, document.pk, document.pk, filer) is None
 
 
 def test_changes_to_unflagged_targets_are_not_answers(case, officer, filer, document):
-    draft_field(case, officer, "CHQ-3[0]")
+    draft_field(case, officer, "CHQ-2[0]")
     rounds.send_back(case.pk, officer)
     assert responses.record_field_change(case.pk, "LDN-1[0]", "LDN", 1, 2, filer) is None
     assert responses.record_field_change(case.pk, None, "LDN", None, None, filer) is None
@@ -843,7 +940,7 @@ def test_changes_to_unflagged_targets_are_not_answers(case, officer, filer, docu
 def test_explain_needs_a_known_case_and_flag(case, officer, filer):
     with pytest.raises(NotFound):
         responses.explain(uuid.uuid4(), uuid.uuid4(), filer, "Right.")
-    draft_field(case, officer, "CHQ-3[0]")
+    draft_field(case, officer, "CHQ-2[0]")
     rounds.send_back(case.pk, officer)
     with pytest.raises(NotFound):
         responses.explain(case.pk, uuid.uuid4(), filer, "Right.")

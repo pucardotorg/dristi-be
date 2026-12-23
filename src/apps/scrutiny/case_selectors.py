@@ -1,7 +1,8 @@
 """Stand-ins for the ``apps.cases`` selectors scrutiny reads (spec 0024 #1.1).
 
 ``get_case_summaries``, ``get_filing_view``, ``get_bundle``,
-``get_registration_summary``, ``plugin.checklist`` and ``plugin.check_facts``
+``get_registration_summary``, ``paper_upload_reason``, ``plugin.checklist`` and
+``plugin.check_facts``
 are not exposed by ``apps.cases`` yet. These build the same shapes from the
 case's rows, so the read models of #7 work now; each is replaced by the
 cases function of the same name when it lands. Writes stay in ``ports``.
@@ -19,8 +20,10 @@ from apps.cases.models import (
     CaseDocument,
     CaseEvidence,
     CaseParticipant,
+    ComplaintSigningPackage,
     ParticipantRole,
     Representation,
+    SigningPackageStatus,
 )
 from apps.cases.services.case_types import DocumentType, EvidenceType
 
@@ -186,6 +189,26 @@ def get_bundle(case):
     return [{"no": number, **item} for number, item in enumerate(generated + uploads, start=1)]
 
 
+def paper_upload_reason(case):
+    """Return why the case was signed on paper and when, or None if it was signed digitally.
+
+    Read from the last completed signing, so a case signed digitally after a
+    correction no longer shows an earlier paper upload (``SCR-15``, ``SIG-10``).
+    """
+    package = (
+        ComplaintSigningPackage.objects.filter(case=case, status=SigningPackageStatus.COMPLETE)
+        .order_by("-signing_round")
+        .first()
+    )
+    if package is None or package.physical_uploaded_at is None:
+        return None
+    return {
+        "reason": package.physical_reason,
+        "reason_note": package.physical_reason_note,
+        "given_at": package.physical_uploaded_at,
+    }
+
+
 def checklist(case):
     """Return the *What to check* items; display only."""
     return list(CHECKLIST)
@@ -252,13 +275,14 @@ def check_facts(case, today):
     )
     institution = complainant.institution if complainant else None
     jurisdiction = getattr(ports.detail(case), "jurisdiction_limitation", {}) or {}
+    served = ports.service_date(notice)
     return {
         "case_type": case.case_type,
         "today": today.isoformat(),
         "cheques": cheques,
         "notice": {
             "dispatched_on": notice.get("dispatch_date"),
-            "served_on": notice.get("delivery_date"),
+            "served_on": served and served.isoformat(),
             "delivered": bool(notice.get("is_delivered")),
             "postal_receipt_uploaded": DocumentType.PROOF_OF_DISPATCH in uploaded,
             "delivery_proof_uploaded": DocumentType.PROOF_OF_DELIVERY_OF_DEMAND_NOTICE in uploaded,
@@ -278,8 +302,8 @@ def missing_facts_alerts(case):
     """Return a ``DISHONOUR_DETAILS_MISSING`` alert for each cheque the checks had to skip.
 
     Raised here rather than by the rule, which never sees such a cheque. It
-    sits under the cheque's presentation and return dates, which the officer
-    can flag (#2.4, #3.2).
+    sits under the cheque's presentation date, return date and return reason,
+    shown empty (#2.4, #3.2).
     """
     alerts = []
     for cheque in _cheque_facts(_evidence(case)):
@@ -294,7 +318,7 @@ def missing_facts_alerts(case):
             {
                 "code": "DISHONOUR_DETAILS_MISSING",
                 "severity": "WARNING",
-                "field_refs": [f"CHQ-8[{index}]", f"CHQ-9[{index}]"],
+                "field_refs": [f"CHQ-8[{index}]", f"CHQ-9[{index}]", f"CHQ-10[{index}]"],
                 "message": f"Cheque {index + 1} is missing its {listed}; "
                 "the checks on its dishonour were skipped.",
             }
@@ -337,10 +361,7 @@ def get_registration_summary(case):
             for record in records
         ],
         "cause_of_action": {
-            "jurisdiction": {
-                "bank_branch": jurisdiction.get("payee_bank_branch"),
-                "police_station": jurisdiction.get("bank_police_station"),
-            },
+            "jurisdiction": _jurisdiction_basis(jurisdiction),
             "other_complaints_pending": jurisdiction.get("other_complaints_pending"),
         },
         "prayer": {
@@ -348,6 +369,21 @@ def get_registration_summary(case):
             "interim_relief": prayer.get("interim_relief"),
         },
     }
+
+
+def _jurisdiction_basis(jurisdiction):
+    """Return the branch and police station that ground jurisdiction under s.142(2).
+
+    The payee's branch when the payee deposited the cheque, otherwise the
+    drawer's bank's police station (efiling ``JUR-1``). A value stored for the
+    other basis no longer applies, so it is not shown.
+    """
+    if jurisdiction.get("cheque_deposited_by_payee"):
+        return {
+            "bank_branch": jurisdiction.get("payee_bank_branch"),
+            "police_station": jurisdiction.get("payee_bank_police_station"),
+        }
+    return {"bank_branch": None, "police_station": jurisdiction.get("drawer_bank_police_station")}
 
 
 def get_registration_timeline(case, scrutiny_entered_on, cleared_on, today):
@@ -395,7 +431,7 @@ def get_registration_timeline(case, scrutiny_entered_on, cleared_on, today):
                 ),
                 late_notice,
             ),
-            _line("NOTICE_SERVED", _date(notice.get("delivery_date")), index),
+            _line("NOTICE_SERVED", ports.service_date(notice), index),
         ]
     filed, cause = _local_date(case.filed_at), _date(jurisdiction.get("cause_of_action_date"))
     delayed = ports.delay_applicable(case, filed) if filed else False

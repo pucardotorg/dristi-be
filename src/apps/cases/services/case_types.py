@@ -477,7 +477,7 @@ def _evidence_set_errors(evidence):
 CAUSE_OF_ACTION_DAYS_AFTER_SERVICE = 16
 
 
-def _service_date(info):
+def service_date(info):
     """Return when a demand notice was served: its delivery date, or its return date if undelivered.
 
     ``None`` when undecided or the date is missing; the notice's own check reports that.
@@ -499,7 +499,7 @@ def _earliest_service(evidence):
         (day, notice.ordinal)
         for notice in evidence
         if notice.evidence_type == EvidenceType.LEGAL_DEMAND_NOTICE
-        and (day := _service_date(notice.evidence_info))
+        and (day := service_date(notice.evidence_info))
     ]
     return min(served) if served else None
 
@@ -754,9 +754,15 @@ CASE_TYPES = {
         },
         correction_fields={
             (EvidenceType.CHEQUE, "cheque_date"): "CHQ-1",
-            (EvidenceType.CHEQUE, "amount"): "CHQ-3",
+            (EvidenceType.CHEQUE, "amount"): "CHQ-2",
+            (EvidenceType.CHEQUE, "cheque_number"): "CHQ-3",
+            (EvidenceType.CHEQUE, "ifsc_code"): "CHQ-5",
+            (EvidenceType.CHEQUE, "bank_name"): "CHQ-6",
+            (EvidenceType.CHEQUE, "bank_branch"): "CHQ-7",
+            (EvidenceType.CHEQUE, "bank_account_number"): "CHQ-7a",
             (EvidenceType.RETURN_MEMO, "presentation_date"): "CHQ-8",
             (EvidenceType.RETURN_MEMO, "return_date"): "CHQ-9",
+            (EvidenceType.RETURN_MEMO, "return_reason"): "CHQ-10",
             (EvidenceType.LEGAL_DEMAND_NOTICE, "nature_of_debt"): "LDN-1",
             (EvidenceType.LEGAL_DEMAND_NOTICE, "nature_of_debt_other"): "LDN-1a",
             (EvidenceType.LEGAL_DEMAND_NOTICE, "dispatch_date"): "LDN-2",
@@ -791,6 +797,9 @@ CASE_TYPES = {
         # Fields that are only filled, or only cleared, together: a flag on
         # one opens the others of its record.
         correction_groups=(
+            # The drawer's bank: the IFSC lookup fills in the bank name and
+            # branch, so correcting one of them may change all three.
+            ("CHQ-5", "CHQ-6", "CHQ-7"),
             # The nature of the debt, and what it is when "Other liability".
             ("LDN-1", "LDN-1a"),
             # How a notice was served: correcting its delivery or return date
