@@ -1,6 +1,6 @@
 # Order item catalogue
 
-**Status:** 2026-12-22 (43) — Kerala gains the Section 223 notice. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** 2026-12-23 (44) — Issue of attachment gains the land to be attached and the Collector's office it is sent to. What changed in each version is in the [change log](#change-log) at the end.
 
 Source: `Untitled spreadsheet.xlsx` (Sheet2) · 2026-09-07. Combination restrictions and
 workflow order: `Composite Order.pdf` (old system PRD).
@@ -156,7 +156,7 @@ No variables.
 |---|---|---|---|
 | `[Disposal Type]` | How the case is disposed of | Dropdown — Dismissed, Withdrawn, Settled, Transferred, Abated | Mandatory. Dismissed is offered only until cognizance is taken. |
 
-### 9. Issue of summons · 20. Issue of proclamation · 21. Issue of attachment
+### 9. Issue of summons · 20. Issue of proclamation
 
 | Variable | Meaning | Input type | Logic |
 |---|---|---|---|
@@ -170,6 +170,16 @@ No variables.
 
 The rules for channels, addresses and police station are owned by
 [`process.md`](process.md).
+
+### 21. Issue of attachment
+
+| Variable | Meaning | Input type | Logic |
+|---|---|---|---|
+| `[Party Name]` | Accused whose land is attached | Dropdown — the accused in the case | Mandatory. |
+| `[Party Type]` | Party directed to take steps | Dropdown — Complainant, Accused *(proposed)* | Mandatory. Defaults to the complainant. |
+| `[Property Details]` | The land to be attached, with where it lies | Text | Mandatory. Printed on the attachment order. |
+| `[Collector's Office]` | District Magistrate or Collector the order is sent to | State and District (dropdowns), then the address composite ([`efiling.md`](efiling.md) §8) | Mandatory. State and District are chosen first; if an address for that district's office has been saved before, it is filled in and can be changed. The address entered is saved for that district for next time. The district is printed on the order, and the order is posted to this address (`PRC-05`). |
+| Channels | Delivery channels | Multi-select — RPAD, e-Post ([`process.md`](process.md) §6.3) | Mandatory — at least one. RPAD pre-selected. |
 
 ### 10. Issue of warrants
 
@@ -388,6 +398,7 @@ rejected or because they need further evaluation against *Which things are order
 
 ## Change log
 
+- 2026-12-23 (44) — **[OWNER]** **#21 Issue of attachment** gains **Property Details**: the land to be attached, with where it lies, entered as text and printed on the attachment order. It also gains **Collector's Office**: the district, chosen first, and then the office's address in the address composite; an address entered is saved for that district and filled in next time. The order is posted there, and the Addresses row is not shown for an attachment. Both rows sit in the table shared with #9 and #20 and are shown only for an attachment. #21 now has its own table, apart from #9 and #20: its accused, Party Type, Property Details, Collector's Office (State and District first, so the land can be in another state), and RPAD or e-Post; it has no Addresses, Police station or Service Deadline.
 - 2026-12-22 (43) — **[OWNER]** **#12 Issue of notice**: Kerala gains a second notice type, *Section 223 notice* (notice to the accused before cognizance under Section 223 BNSS), next to *Delay condonation notice*. Gujarat and Punjab & Haryana are unchanged. Kerala's default stays Delay condonation notice. The note that each state has one notice type is removed.
 - 2026-12-18 (42) — **[OWNER]** **#20 Issue of proclamation** gains **Service Deadline**, the date by which the proclamation must be served; it is printed on the proclamation. The row sits in the table shared with #9 and #21 and is shown only for a proclamation.
 - 2026-12-18 (41) — **[OWNER]** **#12 Issue of notice**: the notice types are set per state. Punjab & Haryana gets a new notice type, *Form 54 (Notice to Respondent)*, as its only one, and no longer has *Delay condonation notice*. Kerala and Gujarat keep *Delay condonation notice*.
