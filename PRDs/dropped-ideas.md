@@ -1557,3 +1557,10 @@ Dropped: applications are not sent to CIS, neither when filed nor when decided; 
 | `Q-10` | Process dispatch status (`CIS-10`): is it sent to CIS for process on every channel, or only some? | No |
 
 Dropped: only process sent through NSTEP goes to CIS; the status of process sent any other way is not sent. Panchkula records none of it in CIS.
+
+
+## cis-integration-punjab-haryana.md — Q-3 (2026-12-23)
+
+> | `Q-3` | Are there touchpoints beyond those in §3? The Punjab & Haryana report counts 19 points where DRISTI sends data to CIS without listing them. | Yes |
+
+Dropped: the owner does not recognise the 19 points; the touchpoints are those in §3.
