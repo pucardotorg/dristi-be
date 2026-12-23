@@ -1,6 +1,6 @@
 # E-Filing
 
-**Status:** v50.63 — 2026-12-22; an accused, an accused institution's person responsible or a witness can have any number of mobile numbers and emails. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v50.64 — 2026-12-23; an individual complainant's gender is mandatory, and gender is asked for each individual accused and each person responsible for an institution accused. What changed in each version is in the [change log](#change-log) at the end.
 
 **Date:** 2026-10-19
 **Audience:** developers and agents building the e-filing module (front end and backend)
@@ -216,7 +216,7 @@ Repeats per complainant. Individual vs Institution branches the section.
 | LIT-3 | Phone Number | Phone | Valid; **not same as any other complainant, accused, advocate, or this complainant's own PoA holder**. **[OWNER]** It may be the same as another complainant's PoA holder, since one complainant can hold power of attorney for another. Tooltip: If it is the advocate's number, error "Please do not enter the advocate's number here." | Visible when `LIT-2` is Individual |
 | LIT-4 | Full Name | Text | Alphabetic | Visible when `LIT-2` is Individual; self-autofill only (§5) |
 | LIT-5 | Age | Number | Positive integer; nothing else | Visible when `LIT-2` is Individual |
-| LIT-5a | Gender | Dropdown: Male / Female / Other | — | Visible when `LIT-2` is Individual; **optional** |
+| LIT-5a | Gender | Dropdown: Male / Female / Other | — | Visible when `LIT-2` is Individual |
 | LIT-5b | Differently abled? | Radio Yes/No | — | Visible when `LIT-2` is Individual; **optional** |
 | LIT-6 | Email ID | Email | Valid; optional | Visible when `LIT-2` is Individual |
 | LIT-7 | Permanent Address | Address composite (§5) | — | Visible when `LIT-2` is Individual |
@@ -272,6 +272,7 @@ Repeats per accused. Individual vs Institution branches.
 | --- | --- | --- | --- | --- |
 | ACC-1 | Accused Type | Radio Individual/Institution | — | — |
 | ACC-2 | Full Name | Text | Alphabetic; special characters allowed | Visible when `ACC-1` is Individual |
+| ACC-2a | Gender | Dropdown: Male / Female / Other | — | Visible when `ACC-1` is Individual |
 | ACC-4 | Type of Institution | Dropdown | MDMS: the same values as `LIT-17` | Visible when `ACC-1` is Institution |
 | ACC-5 | Institution Name | Text | — | Visible when `ACC-1` is Institution |
 | ACC-6 | Mobile Number (contact) | Phone — **[OWNER]** repeatable: as many as the filer has | Valid | **At least one of mobile and email**, unless the filer declares they know neither (below) |
@@ -279,6 +280,7 @@ Repeats per accused. Individual vs Institution branches.
 | ACC-8…12 | Address | Address composite (§5) — **repeatable: multiple addresses per accused** (process fees are per address, §19) | — | — |
 | ACC-13 | Police Station | Dropdown, MDMS: the same list as `JUR-5` | — | per address |
 | ACC-14 | Representative Full Name | Text | — | Visible when `ACC-1` is Institution; **repeatable, at least one** (below) |
+| ACC-14a | Representative Gender | Dropdown: Male / Female / Other | — | Visible when `ACC-1` is Institution |
 | ACC-15 | Representative Designation | Text | Optional | Visible when `ACC-1` is Institution |
 | ACC-16 | Representative Mobile | Phone — **[OWNER]** repeatable: as many as the filer has | Valid | Visible when `ACC-1` is Institution; **at least one of mobile and email for each person responsible**, unless the filer declares they know neither (below) |
 | ACC-17 | Representative Email | Email — **[OWNER]** repeatable: as many as the filer has | Valid | Visible when `ACC-1` is Institution; **at least one of mobile and email for each person responsible**, unless the filer declares they know neither (below) |
@@ -567,7 +569,7 @@ a field that only steers the form still prints, as a row like any other — `LIT
 party-in-person, `LIT-8` and `LIT-15` whether the current address is the same as the
 permanent one, `LIT-10` whether a Power of Attorney was given, `CHQ-4` whether the bank
 details match the previous cheque, `ADV-1` the number of advocates. The same goes for the
-optional personal fields — `LIT-5a`/`LIT-24a` gender, `LIT-5b`/`LIT-24b` differently
+personal fields — gender (`LIT-5a`, `LIT-24a`, `ACC-2a`, `ACC-14a`), `LIT-5b`/`LIT-24b` differently
 abled?, `ACC-24` resides within jurisdiction: they print too. There is no category of
 field that is collected and then held back. **Do not suppress any of them** on the view
 that they read as noise, or that they are personal; that is a decision already taken.
@@ -1281,6 +1283,7 @@ on 2026-09-03 and now matches it.
 
 ## Change log
 
+- v50.64 — 2026-12-23; **gender is mandatory for an individual complainant** (`LIT-5a`, no longer optional) **and asked for each individual accused and each person responsible for an institution accused** (`ACC-2a`, `ACC-14a`, new, §8). Owner decision: CIS requires gender for each individual party ([`cis-integration-punjab-haryana.md`](cis-integration-punjab-haryana.md) `CIF-17`, `CIF-21`). The list of personal fields that print (§16.1) includes the new fields.
 - v50.63 — 2026-12-22; **an accused, an accused institution's person responsible or a witness can have any number of mobile numbers and emails** (`ACC-6`, `ACC-7`, `ACC-16`, `ACC-17`, §8; `WIT-5`, `WIT-6`, §13). Owner decision, given in reply to [dristi-be issue 524](https://github.com/pucardotorg/dristi-be/issues/524) item 14.
 - v50.62 — 2026-12-17; **the prefilled fields come from templates** ([`templates.md`](templates.md) §5.1): `LIT-27`, `PRY-2`, `PRY-3` and `PRY-4` are pre-populated from their template and can be reset; §17's texts 1, 2, 4 and 5 are the starting text of each template.
 - v50.61 — 2026-12-12; the owner decisions log (was §20.2) is merged into this change log: each decision is its own entry, by date, with its batch number; batches 2–4 have no date and sit after batch 1. §20 is now Pending tasks, notifications and events. The scrutiny and registration decisions are in the change log of [`scrutiny-registration.md`](scrutiny-registration.md#change-log). No decision was reworded.

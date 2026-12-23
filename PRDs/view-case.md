@@ -1,6 +1,6 @@
 # View Case
 
-**Status:** v1.89 — 2026-12-11; new §10.4: a holder of Document hider can hide the file of a document not marked as evidence, and unhide it. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v1.90 — 2026-12-23; an individual accused and a person in charge of an institution accused show their gender. What changed in each version is in the [change log](#change-log) at the end.
 **Date:** 2026-09-11
 **Audience:** developers and agents building the View Case module (front end and backend)
 
@@ -410,9 +410,9 @@ which fields each person has.
 | `PTY-33` | Complainant — individual | Name, age, gender, phone, email and addresses ([`efiling.md`](efiling.md) §6); their advocates on record, or that they are party in person |
 | `PTY-34` | Complainant — institution | Institution type, name, CIN or PAN, contact phone and email, and address ([`efiling.md`](efiling.md) §6); its advocates on record |
 | `PTY-35` | Authorised representative of an institution complainant | Name, designation, age, gender, phone, email and address ([`efiling.md`](efiling.md) `LIT-22`–`LIT-26`); the institution they act for. They are not a party. |
-| `PTY-36` | Accused — individual | Name, age, phone, email, and addresses each with its police station ([`efiling.md`](efiling.md) §8); their advocates on record, or that they are party in person |
+| `PTY-36` | Accused — individual | Name, gender, phone, email, and addresses each with its police station ([`efiling.md`](efiling.md) §8); their advocates on record, or that they are party in person |
 | `PTY-37` | Accused — institution | Institution type, name, phone, email, and addresses each with its police station ([`efiling.md`](efiling.md) §8); its advocates on record |
-| `PTY-38` | Person in charge of an institution accused | Name, designation, phone, email, and addresses each with its police station ([`efiling.md`](efiling.md) `ACC-14`–`ACC-23`); the institution, and whether they are its representative. Each is an accused in their own right (§141). |
+| `PTY-38` | Person in charge of an institution accused | Name, designation, gender, phone, email, and addresses each with its police station ([`efiling.md`](efiling.md) `ACC-14`–`ACC-23`); the institution, and whether they are its representative. Each is an accused in their own right (§141). |
 | `PTY-39` | Power of attorney holder | Name, age, phone, email and addresses ([`efiling.md`](efiling.md) `LIT-11`–`LIT-16`); the litigant they act for. A litigant has at most one. They are not a party. |
 | `PTY-40` | Witness | Side (complainant, accused, or neither for a court witness); witness number, once given (`PTY-53`); what the witness will prove, where given; name and designation, whichever are held, age, phone, email and addresses ([`efiling.md`](efiling.md) §13, or an Addition of Witness application) |
 | `PTY-41` | Advocate on record | Name, bar registration ID ([`account-creation.md`](account-creation.md) `REG-13`), side, and the parties they appear for. Not their address. |
@@ -479,6 +479,7 @@ None.
 
 ## Change log
 
+- v1.90 — 2026-12-23; `PTY-36` and `PTY-38`: an individual accused and a person in charge of an institution accused show their gender, now collected in e-filing ([`efiling.md`](efiling.md) `ACC-2a`, `ACC-14a`). `PTY-36` no longer shows the accused's age, which e-filing does not ask (`ACC-3` dropped).
 - v1.89 — 2026-12-11; **[OWNER]** new §10.4 **Hiding a document**, not needed at launch: a holder of the new Document hider role ([`court-roles.md`](court-roles.md)) can hide any document not marked as evidence (`DOC-20`), entering a reason (`DOC-21`), with no order (`DOC-22`). A hidden document stays listed everywhere, but its file is withheld from everyone except holders of the role; opening it shows that it is hidden, the reason, and to contact the court (`DOC-23`). A holder of the role can unhide the document (`DOC-24`).
 - v1.88 — 2026-12-09; `DET-04`: Stage always shows the case's primary stage, linked to case-lifecycle.md §3, with the case outcome (§5) alongside once there is one; it no longer shows the outcome in place of the stage. Version history moved from the Status line to this change log.
 - v1.87 — 2026-11-29; `OVW-09`: the list of categories removed; the category is as set in the event catalogue, which it links to.

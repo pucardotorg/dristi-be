@@ -1,6 +1,6 @@
 # Process — Notice, Summons, Warrant, Proclamation, Attachment
 
-**Status:** v14.18 — 2026-12-23; each process document has its own secure link, and a proclamation may also go by Police (iCOPS). What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v14.22 — 2026-12-23; a Police (NSTEP) process is Errored when the court rejects its service report in CIS. What changed in each version is in the [change log](#change-log) at the end.
 
 **Referenced by ID, from outside this document — do not renumber these sections:**
 `PRC-03` (`order-generation.md`), `SGN-01` at §9, `DSP-02` at §10, `EXP-01`/`EXP-02` at
@@ -39,8 +39,8 @@ Police is a channel of its own, not a setting on the others. On a police channel
 process goes to the police station, and the police serve or execute it on the recipient.
 A warrant is addressed to the police, so it takes police channels — and a summons or a
 warrant may also go By hand. An attachment is addressed to the District Magistrate or
-Collector and goes by post: RPAD or e-Post. A proclamation is published, not sent: it is printed and
-affixed. Which process type takes which channel is in §6.3.
+Collector and goes by post: RPAD or e-Post. A proclamation is published: By hand it is printed and
+affixed; on a police channel it goes to the police, who publish it. Which process type takes which channel is in §6.3.
 
 **The document** — the final PDF of the process that users see — is set by the process
 type, the recipient's party type and the channel, and where configured by the value of one of its order item fields, such as a warrant's type. One template is created for all channels, and is used on each unless a channel's own is specified (`TPL-01`, `TPL-02`). The template may use any of the process's attributes, including its order item fields (`TPL-03`).
@@ -115,7 +115,8 @@ and when, is in §13.1.
 - **Police (RPAD)** — RPAD to the entered police station. The same envelope, dispatcher and
   reporter steps as RPAD; the outcome is the station's service or execution report.
 - **Police (NSTEP)** — to the entered police station through NSTEP. The document goes out
-  via CIS in an end-of-day batch, and the system polls CIS for the result.
+  via CIS in an end-of-day batch, and the result comes back from CIS the same way
+  ([`cis-integration-punjab-haryana.md`](cis-integration-punjab-haryana.md) §1.1).
 - **Police (iCOPS)** — Kerala's equivalent, in place of Police (NSTEP): the police system
   is called directly, and calls back with the result.
 - **By hand** — to the recipient's postal address, like RPAD but without the envelope: the
@@ -166,7 +167,7 @@ Summons, Warrant, Proclamation or Attachment. Stage rules are owned by
 The **recipient** never changes — it's the person the process names: who a summons is
 for, who a warrant is against. The recipient is not always the addressee. A summons or
 notice is addressed to the recipient; a warrant is addressed to the police,
-who execute it on the recipient; an attachment is addressed to the District Magistrate or Collector, who attaches the recipient's property; a proclamation is published rather than addressed (§A2). On a police channel the process goes
+who execute it on the recipient; an attachment is addressed to the District Magistrate or Collector, who attaches the recipient's property; a proclamation is published, By hand or by the police (§A2). On a police channel the process goes
 to the entered police station, but the recipient is still the person it names.
 
 ---
@@ -346,7 +347,7 @@ acknowledgement card says.
 | RPAD | The recipient's postal address; for an attachment, the Collector's office entered on the order | Manual — a Process dispatcher marks it sent once the envelope received by an Envelope receiver (§8) is posted | Mark as posted | Manual — a Process reporter records the outcome from the acknowledgement card |
 | e-Post | The recipient's postal address; for an attachment, the Collector's office entered on the order | Manual — a Process dispatcher marks it sent | Mark as posted | Manual — a Process reporter records the outcome |
 | Police (RPAD) | The entered police station's postal address | Manual — a Process dispatcher marks it sent once the envelope (§8) is posted | Mark as posted | Manual — a Process reporter records the station's service or execution report |
-| Police (NSTEP) | The entered police station, through NSTEP | System — via CIS in an end-of-day batch | Send | System — polls CIS periodically |
+| Police (NSTEP) | The entered police station, through NSTEP | System — via CIS in an end-of-day batch | Send | System — comes back from CIS in the end-of-day batch |
 | Police (iCOPS) | The entered police station, through Kerala's iCOPS | System — directly to iCOPS | Send | System — iCOPS calls back (a push, not a poll) |
 | By hand | The recipient's postal address — the signed document is taken there in person. For a warrant, the entered police station | Manual — a Process dispatcher marks it sent. There is no envelope (§8) | Mark as handed over. For a proclamation, Mark as published (`DSP-10`) | Manual — a Process reporter records the outcome |
 
@@ -374,7 +375,7 @@ A new delivery mechanism is added as a new channel row.
 | Notice | ● Default | ● Default | ● Default | ● | | | | |
 | Summons | ● Default | ● Default | ● Default | ● | ● | ● | ● | ● |
 | Warrant | | | | | ● | ● Default | ● Default | ● |
-| Proclamation | | | | | | | ● | ● Default |
+| Proclamation | | | | | | ● | ● | ● Default |
 | Attachment | | | ● Default | ● | | | | |
 | Custom process | ● | ● | ● | ● | ● | ● | ● | ● |
 
@@ -451,7 +452,7 @@ Pending task attributes — name, users, visibility, triggers — are owned by
 | `DSP-08` | Setting a process to a terminal outcome status carries the status itself (§10.1), an optional free-text comment, and an optional supporting file upload. This applies whether the status arrives through a person's manual entry or through an automatic webhook/poll report. |
 | `DSP-09` | Where the status set is negative — Not delivered or Not executed — an additional **reason** field is required, chosen from a dropdown. The reasons are master data, which may differ by state, process type and channel (§13.2). |
 | `DSP-10` | A proclamation By hand is signed, then sent, then Executed — three stages, each recorded separately. Since all that happens physically is that the signed copy is printed and affixed, a Process dispatcher records Sent and Executed together in one action, Mark as published (§6.2). However a proclamation is published — affixed, or in a newspaper — it is recorded Executed; publication in a newspaper is not tracked separately. |
-| `DSP-11` | A process is **Errored** when the system tries to send it and the send fails — for example, a technical issue on our side or the receiving system's, the receiving system rejecting it, or an invalid mobile number. This arises only on a channel whose send is by the system (§6.2); where a person sends, a failure at the destination is Not delivered. An Errored process may be resent by a **Process dispatcher**, as the same process — not a new one, and with no new order. It goes back to Sent. |
+| `DSP-11` | A process is **Errored** when the system tries to send it and the send fails — for example, a technical issue on our side or the receiving system's, the receiving system rejecting it, or an invalid mobile number. This arises only on a channel whose send is by the system (§6.2); where a person sends, a failure at the destination is Not delivered. A process sent by Police (NSTEP) is also Errored when the court rejects its service report in CIS ([`cis-integration-punjab-haryana.md`](cis-integration-punjab-haryana.md) `CIS-03a`). An Errored process may be resent by a **Process dispatcher**, as the same process — not a new one, and with no new order. It goes back to Sent. |
 
 ### 10.1 Process status vocabulary
 
@@ -463,7 +464,7 @@ Pending task attributes — name, users, visibility, triggers — are owned by
 | Sent | no | Dispatched. |
 | Delivered | yes | Reached its destination. Depending on the channel: for SMS and Email, whatever is decided at implementation (§6.2); an acknowledgement card signed and returned; a Process reporter's recorded outcome for e-Post; a service/execution report from the station; a Process reporter's recorded outcome for By hand. |
 | Not delivered | yes | The attempt reached the destination and failed — refused, addressee not found, returned undelivered. The reason is recorded as the remark. |
-| Errored | no | Could not be carried at all — invalid number, the receiving system rejected it. Distinct from Not delivered, where an attempt was made at the destination. The same process may be resent (`DSP-11`). |
+| Errored | no | Could not be carried at all — invalid number, the receiving system rejected it — or, for Police (NSTEP), the court rejected the service report in CIS (`DSP-11`). Distinct from Not delivered, where an attempt was made at the destination. The same process may be resent (`DSP-11`). |
 | Expired | yes | The expiry date passed before the process was sent (`EXP-02`). |
 | Recalled | yes | The process was recalled by a Process dispatcher before an outcome was reached (`PIA-01`). |
 
@@ -523,12 +524,12 @@ The reasons offered when a process is recorded Not delivered or Not executed (`D
 The list may differ by state, process type and channel. This master is held here until it has a
 document of its own.
 
-`[CURRENT]` For now, every state uses Kerala's lists from today's system, the same on every channel:
+`[OWNER]` Every state uses the same lists, on every channel. They are Kerala's lists from today's system, with the reasons NSTEP reports added so that none is lost when a result comes back from CIS ([`cis-integration-punjab-haryana.md`](cis-integration-punjab-haryana.md) `CIS-03a`):
 
 | Process type | Kerala | Gujarat | Punjab & Haryana |
 |---|---|---|---|
-| Warrant | Accused not found · SHO sought time · Accused absconding · Other | Accused not found · SHO sought time · Accused absconding · Other | Accused not found · SHO sought time · Accused absconding · Other |
-| Every other process type | Address not found · Door locked · Person not present · Delivery refused · Other | Address not found · Door locked · Person not present · Delivery refused · Other | Address not found · Door locked · Person not present · Delivery refused · Other |
+| Warrant | Accused not found · Address not found · Door locked · Person not present · Delivery refused · Absconding · SHO sought time · Other | Accused not found · Address not found · Door locked · Person not present · Delivery refused · Absconding · SHO sought time · Other | Accused not found · Address not found · Door locked · Person not present · Delivery refused · Absconding · SHO sought time · Other |
+| Every other process type | Address not found · Door locked · Person not present · Delivery refused · Absconding · Other | Address not found · Door locked · Person not present · Delivery refused · Absconding · Other | Address not found · Door locked · Person not present · Delivery refused · Absconding · Other |
 
 ---
 
@@ -606,6 +607,10 @@ Not at launch. Recorded so they are designed for, not built.
 
 ## Change log
 
+- v14.22 — 2026-12-23; `DSP-11` and §10.1: `[OWNER]` a process sent by Police (NSTEP) is also Errored when the court rejects its service report in CIS, and may then be resent ([`cis-integration-punjab-haryana.md`](cis-integration-punjab-haryana.md) `CIS-03a`).
+- v14.21 — 2026-12-23; §6.3: `[OWNER]` a proclamation may also go by Police (NSTEP), as in Panchkula, where proclamations go to the police through NSTEP; §A2 and §2 say that on a police channel the police publish it ([`cis-integration-punjab-haryana.md`](cis-integration-punjab-haryana.md) §3.7).
+- v14.20 — 2026-12-23; §13.2: `[OWNER]` the reasons for non-delivery are the same in every state and add the reasons NSTEP reports, so none is lost when a result comes back from CIS ([`cis-integration-punjab-haryana.md`](cis-integration-punjab-haryana.md) `CIS-03a`). A warrant gains Address not found, Door locked, Person not present and Delivery refused; every other process type gains Absconding; Accused absconding is renamed Absconding.
+- v14.19 — 2026-12-23; §6.2: the result of process sent by Police (NSTEP) comes back from CIS in the same end-of-day batch that sends it ([`cis-integration-punjab-haryana.md`](cis-integration-punjab-haryana.md) §1.1), not by polling CIS.
 - v14.18 — 2026-12-23; [OWNER] new `TPL-05` (§6.1): each process document has its own secure link, which cannot be guessed or worked out from the case details, can be revoked, and fits in a single SMS; a process sent by SMS or Email carries it. Revoking a secure link added to §15 Future enhancements. §6.3: a proclamation may also go by Police (iCOPS), matching its template; the sentences under the matrix that repeated it in words are removed, and §A2 no longer says a proclamation goes By hand only.
 - v14.17 — 2026-12-23; [OWNER] §6.1 links to the Process Templates page, which holds every process template needed for launch; `Q-16` (the format of each process type) is answered there and removed.
 - v14.16 — 2026-12-23; [OWNER] an attachment's RPAD or e-Post destination is the Collector's office entered on the order, not the recipient's address (`PRC-05`, §6.2).

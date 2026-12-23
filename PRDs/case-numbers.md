@@ -1,6 +1,6 @@
 # Case Numbers
 
-**Status:** v3.14 — 2026-12-23; the CIS integration link points to its two state documents; no requirement changed. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v3.15 — 2026-12-23; Punjab & Haryana's CNR and case number arrive once the CIS scripts' run is read in; the CIS filing number's format is confirmed. What changed in each version is in the [change log](#change-log) at the end.
 
 **Date:** 2026-11-20
 
@@ -73,9 +73,9 @@ A §138 case is registered as **NACT** (Negotiable Instruments Act).
 | ID | Requirement |
 |---|---|
 | `CNO-14` | When a draft case is created, DRISTI generates its filing number. This number identifies the case from then on. The developers choose its format; it should be simple, and easy for people to read and understand. |
-| `CNO-14a` | When the case is submitted, it gets a CNR (Case Number Record) from CIS. |
-| `CNO-14b` | When CIS generates its own filing number for the case, DRISTI fetches it and stores it with the case. It does not become the case's active number. |
-| `CNO-15` | When the case is registered, it gets a case number, also called the registration number, from CIS. |
+| `CNO-14a` | Once the case has been filed in CIS, it gets a CNR (Case Number Record) from CIS, read in from the CIS scripts' run ([`cis-integration-punjab-haryana.md`](cis-integration-punjab-haryana.md) `CIS-01`). |
+| `CNO-14b` | The case also gets CIS's own filing number, read in the same way, and DRISTI stores it with the case. It does not become the case's active number. It has the same format as the case number, with its own sequence. |
+| `CNO-15` | Once the case has been registered in CIS, it gets a case number, also called the registration number, read in the same way ([`cis-integration-punjab-haryana.md`](cis-integration-punjab-haryana.md) `CIS-02`). |
 | `CNO-16` | The case's active number is always the latest number it has been given: the filing number, then the case number. |
 | `CNO-17` | A case can also get a CRM number (Criminal Miscellaneous Registration Number). CIS generates it. It does not become the case's active number. In this version nothing in DRISTI triggers it (`ENH-01`). |
 
@@ -87,7 +87,7 @@ A §138 case is registered as **NACT** (Negotiable Instruments Act).
 | CNR | Panchkula Special NI Act Court: `HRPK03` + 6-digit sequence + year | `HRPK030096462026` | CIS |
 | Case number | `NACT/[sequence]/[year]` | `NACT/566/2026` | CIS |
 | CRM number | `CRM-[sequence]-[year]` | `CRM-1953-2025` | CIS |
-| CIS filing number | `NACT/[sequence]/[year]`, to be confirmed (`Q-2`) | `NACT/9642/2026` | CIS |
+| CIS filing number | `NACT/[sequence]/[year]`, with its own sequence | `NACT/9642/2026` | CIS |
 
 ---
 
@@ -104,10 +104,10 @@ A §138 case is registered as **NACT** (Negotiable Instruments Act).
 | ID | Question | Blocking |
 |---|---|---|
 | `Q-1` | Gujarat: besides DRISTI's draft number, is any other number fetched for the case from the e-filing portal or CIS — for example the e-filing portal's number (sample `AGJ20240000615C202500675`)? | No |
-| `Q-2` | Punjab & Haryana: the format given for the CIS filing number (`CNO-14b`), `NACT/[sequence]/[year]`, is the same as the case number's (`CNO-15`). Is that right, or does the CIS filing number have a different format? | No |
 
 ## Change log
 
+- v3.15 — 2026-12-23; `CNO-14a`, `CNO-14b`, `CNO-15`: Punjab & Haryana's CNR, CIS filing number and case number are read in from the CIS scripts' run once the case has been filed or registered in CIS ([`cis-integration-punjab-haryana.md`](cis-integration-punjab-haryana.md) §1.1), not when the case is submitted or registered in DRISTI. `Q-2` answered and removed: the CIS filing number has the case number's format, `NACT/[sequence]/[year]`, with its own sequence; in Panchkula's CIS, 2026 filing numbers reach 9,318 and case numbers 648.
 - v3.14 — 2026-12-23; the CIS integration is now one document per state: the link in the introduction points to both. No requirement changed.
 - v3.13 — 2026-12-12; version history moved from the Status line to this change log, word for word. No requirement changed.
 - v3.12 — 2026-12-04; new `CNO-03a`: in Gujarat, a case registered at Scrutiny gets its filing number and registration number together, at Register, and the registration number becomes its active number.

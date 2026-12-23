@@ -1,6 +1,6 @@
 # Order item catalogue
 
-**Status:** 2026-12-23 (45) — Issue of attachment gains the accused's address printed on the order. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** 2026-12-23 (46) — Judgement and Dispose case gain whether the case was contested. What changed in each version is in the [change log](#change-log) at the end.
 
 Source: `Untitled spreadsheet.xlsx` (Sheet2) · 2026-09-07. Combination restrictions and
 workflow order: `Composite Order.pdf` (old system PRD).
@@ -149,12 +149,14 @@ No variables.
 | Variable | Meaning | Input type | Logic |
 |---|---|---|---|
 | `[Result]` | Whether the accused is convicted or acquitted | Dropdown — Convicted, Acquitted | Mandatory. |
+| `[Contested]` | Whether the case was contested or uncontested | Dropdown — Contested, Uncontested | Mandatory. |
 
 ### 32. Dispose case
 
 | Variable | Meaning | Input type | Logic |
 |---|---|---|---|
 | `[Disposal Type]` | How the case is disposed of | Dropdown — Dismissed, Withdrawn, Settled, Transferred, Abated | Mandatory. Dismissed is offered only until cognizance is taken. |
+| `[Contested]` | Whether the case was contested or uncontested | Dropdown — Contested, Uncontested | Mandatory. |
 
 ### 9. Issue of summons · 20. Issue of proclamation
 
@@ -399,6 +401,7 @@ rejected or because they need further evaluation against *Which things are order
 
 ## Change log
 
+- 2026-12-23 (46) — **[OWNER]** **#15 Judgement** and **#32 Dispose case** gain **Contested**: whether the case was contested or uncontested, mandatory. CIS requires it when a case is disposed of ([`cis-integration-punjab-haryana.md`](cis-integration-punjab-haryana.md) `CIF-87`).
 - 2026-12-23 (45) — **[OWNER]** **#21 Issue of attachment** gains **Accused's address**: one address from the accused's own record, defaulting to the first, printed on the attachment order.
 - 2026-12-23 (44) — **[OWNER]** **#21 Issue of attachment has its own variables table**, no longer shared with #9 and #20. It is addressed to the accused, keeps Party Type (defaulting to the complainant), and takes RPAD or e-Post. It gains **Property Details**, the land to be attached with where it lies, entered as text and printed on the attachment order, and **Collector's Office**: State and District chosen first, then the office's address in the address composite; an address entered is saved for that district and filled in next time, and the order is posted there. It has no Addresses, Police station or Service Deadline.
 - 2026-12-22 (43) — **[OWNER]** **#12 Issue of notice**: Kerala gains a second notice type, *Section 223 notice* (notice to the accused before cognizance under Section 223 BNSS), next to *Delay condonation notice*. Gujarat and Punjab & Haryana are unchanged. Kerala's default stays Delay condonation notice. The note that each state has one notice type is removed.

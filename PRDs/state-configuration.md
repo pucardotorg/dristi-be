@@ -1,6 +1,6 @@
 # State configuration
 
-**Status:** v1.5 — 2026-12-23; the CIS integration line in §1.9 links its two state documents. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v1.6 — 2026-12-23; CIS integration has its own §1.9, since its two state documents now set what differs. What changed in each version is in the [change log](#change-log) at the end.
 
 DRISTI is one national core, configured for each state. This document lists every way the
 product differs between states. Where another PRD owns a difference, this document names
@@ -92,16 +92,21 @@ values are in the linked section.
 | Unmarking and renumbering offered or not | [`evidence-marking.md`](evidence-marking.md) `EVM-27` |
 | Case file format: Roznama as a separate document, section numbering, custom sections | [`case-file.md`](case-file.md) §6 |
 
-### 1.9 Differences no PRD sets yet
+### 1.9 CIS integration
+
+| What differs | Set in |
+|---|---|
+| What goes to and from CIS, and how the CIS scripts fill it in, for example whether names and addresses are sent in the local language | [`cis-integration-punjab-haryana.md`](cis-integration-punjab-haryana.md); [`cis-integration-gujarat.md`](cis-integration-gujarat.md) |
+
+### 1.10 Differences no PRD sets yet
 
 These differ by state, but no PRD sets them:
 
-- CIS integration: what goes to and from CIS ([`cis-integration-punjab-haryana.md`](cis-integration-punjab-haryana.md); [`cis-integration-gujarat.md`](cis-integration-gujarat.md)).
 - Order and Roznama number formats.
 - The deployment's name in messages and links (SARAS, OnCourts).
 - e-Post rates ([`e-post.md`](e-post.md) `Q-9`).
 - Which states offer bulk filing.
-- The court establishments and courtrooms in each state, by name.
+- The court establishments and courtrooms in each state, by name, and each establishment's CIS codes for its state, district and taluka ([`cis-integration-punjab-haryana.md`](cis-integration-punjab-haryana.md) `CIF-56`).
 
 ---
 
@@ -203,6 +208,7 @@ filter: PRDs.Contains("state-configuration")
 
 ## Change log
 
+- v1.6 — 2026-12-23; new §1.9 CIS integration: what goes to and from CIS, and how the CIS scripts fill it in, is set in the two state CIS documents, for example whether names and addresses are sent in the local language; it is no longer listed under differences no PRD sets, which becomes §1.10. §1.10: the court establishments line adds each establishment's CIS codes for its state, district and taluka.
 - v1.5 — 2026-12-23; §1.9: the CIS integration line links its two state documents, one for Punjab & Haryana and one for Gujarat.
 - v1.4 — 2026-12-22; new §2.1 **SMS sign-off**: each state's sign-off, which ends every SMS (`{#courtsignature}` in the master Notifications table). Punjab & Haryana: ON Courts, District and Subordinate Courts PHC. Gujarat open (new `Q-4`).
 - v1.3 — 2026-12-18; §1.5 lists the notice types offered, which differ by state ([`order-template-catalogue.md`](order-template-catalogue.md) #12 Issue of notice).

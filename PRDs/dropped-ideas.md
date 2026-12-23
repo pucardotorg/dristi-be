@@ -1509,3 +1509,51 @@ Dropped: replaced by hiding a document, [`view-case.md`](view-case.md) §10.4, w
 >    20% deposit requirement if pleading not guilty.
 
 Dropped: Step 2 now shows the choices set in the process document's template on the Process Templates page, since a summons and a notice offer different choices.
+
+### cis-integration-punjab-haryana.md — §3.4 stage changes (2026-12-23)
+
+**Sends to CIS**
+
+| ID | Requirement |
+|---|---|
+| `CIS-06` | When the case's primary stage changes ([`case-lifecycle.md`](case-lifecycle.md) §3), DRISTI sends the new stage to CIS. `[GAP]` The fields are still open (`CIF-99`, `CIF-100`). |
+
+**Still open** `[GAP]`:
+
+| ID | Field | Kind | What is open, and how to resolve |
+|---|---|---|---|
+| `CIF-99` | Case stage | CIS check | DRISTI has the primary stage ([`case-lifecycle.md`](case-lifecycle.md) §3). Get CIS's list of case stages and match each primary stage to one of them (`Q-12`); the report names cognizance, bail, evidence, arguments and disposal |
+| `CIF-100` | Other fields CIS takes when the case's stage changes | CIS check | The CIS scripts do not cover a change of stage, so it is not known which other fields CIS takes. Find out from CIS's form |
+
+| `Q-12` | CIS's list of case stages, and which CIS stage each of DRISTI's primary stages ([`case-lifecycle.md`](case-lifecycle.md) §3) maps to | Stage changes (`CIS-06`) | Yes |
+
+Dropped: Punjab & Haryana's CIS has no case stages in use; the next hearing's purpose shows where the case is, so nothing is sent when the stage changes.
+
+### cis-integration-punjab-haryana.md — §3.6.3 application action (2026-12-23)
+
+The order item that decides an application
+([`application-lifecycle.md`](application-lifecycle.md) `ALC-33`).
+
+**Sends to CIS**
+
+| ID | Requirement |
+|---|---|
+| `CIS-09` | When an application is decided, DRISTI sends its outcome to CIS. The outcome, and its list of values, are in [`application-lifecycle.md`](application-lifecycle.md) `ALC-36`; an application dismissed at review is recorded as Disposed (`ALC-19`). `[GAP]` The fields are still open (`CIF-97`, `CIF-98`). |
+
+**Still open** `[GAP]`:
+
+| ID | Field | Kind | What is open, and how to resolve |
+|---|---|---|---|
+| `CIF-97` | Outcome of the application | CIS check | DRISTI records it as order data (application-lifecycle `ALC-36`). CIS's list of values is not known (application-lifecycle `Q-15`). Get it from CIS and match DRISTI's values to it |
+| `CIF-98` | Other fields CIS takes when an application is decided | CIS check | The CIS scripts do not cover deciding an application, so it is not known which other fields CIS takes. Find out from CIS's form |
+
+Dropped: applications are not sent to CIS, neither when filed nor when decided; the order that decides one goes to CIS like any other order.
+
+### cis-integration-punjab-haryana.md — `CIS-10` process dispatch status (2026-12-23)
+
+| `CIS-10` | DRISTI sends CIS each process's dispatch status — issued, served or returned. `[GAP]` CIS's list of dispatch statuses (`Q-17`), for which channels (`Q-10`), and which fields go with each status (`Q-13`). |
+| `Q-17` | CIS's list of process dispatch statuses (issued, served, returned are the ones the report names), and which CIS status each process status in [`process.md`](process.md) maps to | Process dispatch status (`CIS-10`) | Yes |
+| `Q-13` | Process sent (§3.7) | Which fields are sent with each dispatch status (`CIS-10`)? | Yes |
+| `Q-10` | Process dispatch status (`CIS-10`): is it sent to CIS for process on every channel, or only some? | No |
+
+Dropped: only process sent through NSTEP goes to CIS; the status of process sent any other way is not sent. Panchkula records none of it in CIS.

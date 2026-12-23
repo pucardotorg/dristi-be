@@ -1,6 +1,6 @@
 # Bulk Filing
 
-**Status:** v8.54 — 2026-12-22; the template takes one mobile number and one email for each accused, person responsible and witness. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v8.55 — 2026-12-23; the template has a gender column for each accused and each person responsible. What changed in each version is in the [change log](#change-log) at the end.
 **Date:** 2026-10-24
 **Audience:** developers and agents building bulk filing (front end and backend)
 
@@ -247,12 +247,13 @@ is only in that case type's template. A group's required columns apply only when
 responsible and witness (`ACC-6`, `ACC-7`, `ACC-16`, `ACC-17`, `WIT-5`, `WIT-6`), though e-filing
 allows several of each.
 
-**Accused N** — 18 columns per accused: 10 for the accused, 8 for their person responsible
+**Accused N** — 20 columns per accused: 11 for the accused, 9 for their person responsible
 
 | Header | Field |
 | --- | --- |
 | Accused N type | `ACC-1` |
 | Accused N name | `ACC-2`; `ACC-5` for an institution |
+| Accused N gender | `ACC-2a` |
 | Accused N institution type | `ACC-4` |
 | Accused N mobile | `ACC-6` |
 | Accused N email | `ACC-7` |
@@ -263,6 +264,7 @@ allows several of each.
 | Accused N resides within jurisdiction | `ACC-24` |
 | Accused N person responsible 1 name | `ACC-14` |
 | Accused N person responsible 1 designation | `ACC-15` |
+| Accused N person responsible 1 gender | `ACC-14a` |
 | Accused N person responsible 1 mobile | `ACC-16` |
 | Accused N person responsible 1 email | `ACC-17` |
 | Accused N person responsible 1 address line | `ACC-18…22` |
@@ -369,11 +371,11 @@ paragraph.
 | Witness N address 1 city | `WIT-7` |
 | Witness N address 1 pincode | `WIT-7` |
 
-**In the template:** for Section 138, 2 × 18 accused + 8 cheque + 11 demand notice + 8
-jurisdiction + 4 + 9 witness = **76 columns**; for Section 25 PSS Act, 2 × 18 accused + 8
-mandate + 6 failed debit + 11 demand notice + 6 jurisdiction + 4 + 9 witness = **80
-columns**. Each further instance adds: accused 18, cheque 8, failed debit 6, witness 9,
-person responsible 8, demand notice 11, accused address 4, witness address 3, other
+**In the template:** for Section 138, 2 × 20 accused + 8 cheque + 11 demand notice + 8
+jurisdiction + 4 + 9 witness = **80 columns**; for Section 25 PSS Act, 2 × 20 accused + 8
+mandate + 6 failed debit + 11 demand notice + 6 jurisdiction + 4 + 9 witness = **84
+columns**. Each further instance adds: accused 20, cheque 8, failed debit 6, witness 9,
+person responsible 9, demand notice 11, accused address 4, witness address 3, other
 pending case 2.
 
 The system derives the rest, so they have no column: district and state from a pincode;
@@ -427,6 +429,7 @@ separately. This section sets out how the bulk filing flow works for a batch sen
 
 ## Change log
 
+- v8.55 — 2026-12-23; §4.3: each accused group gains **Accused N gender** (`ACC-2a`) and **Accused N person responsible 1 gender** (`ACC-14a`), now asked in e-filing ([`efiling.md`](efiling.md) v50.64): 20 columns per accused (11 for the accused, 9 for the person responsible), 80 columns in the Section 138 template and 84 in the Section 25 PSS Act template.
 - v8.54 — 2026-12-22; §4.3: the template has one mobile column and one email column for each accused, person responsible and witness, though e-filing now allows several ([`efiling.md`](efiling.md) v50.63). No column changed.
 - v8.53 — 2026-12-17; §6: the link to later versions of templates points to [`templates.md`](templates.md) §7, its Enhancements section after a restructure. No requirement changed.
 - v8.52 — 2026-12-12; version history moved from the Status line to this change log, word for word. No requirement changed.
