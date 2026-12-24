@@ -176,6 +176,7 @@ Rules:
 | `plugin.case_context(case)["delay_applicable"]` | delay alert (#3.4) |
 | `plugin.checklist()` | *What to check* items |
 | `plugin.check_facts(case)` | the `CHECKS` rule input (#2.4): dates, amounts, proof flags, complainant type — computed in code |
+| `case_types.service_date(notice)`, `case_types.notice_late(dispatched, returns)` | when a demand notice was served (`JUR-9`), and whether it was dispatched more than 30 days after the return of every cheque returned on or before it (`LDN-2`), for the `CHECKS` input (#2.4) and the timeline's qualifier (#7.4); built |
 | `selectors.establishment(case_id)` | the court establishment the case was filed in |
 | `selectors.registration_types(establishment_id)` | the state's registration types (`SCR-13`) |
 | `selectors.oath_required(case_id)`, `selectors.oaths(case_id)` | whether the state requires an oath; each oath with complainant, recorded by, recorded at, and the round it was recorded in (`SCR-14`, `OTH-2`) |
@@ -306,8 +307,10 @@ rule's schemas by 0019 and again by this module.
     { "index": 0, "cheque_date": "2019-04-05", "presented_on": "2016-04-04", "valid_until": "2019-07-04",
       "returned_on": "2016-04-04", "amount": 5205000, "return_reason": "FUNDS_INSUFFICIENT" }
   ],
-  "notice": { "dispatched_on": "2016-04-12", "served_on": "2016-04-14", "delivered": true,
-              "postal_receipt_uploaded": false, "delivery_proof_uploaded": false },
+  "notices": [
+    { "index": 0, "dispatched_on": "2016-04-12", "served_on": "2016-04-14", "delivered": true,
+      "late": false, "postal_receipt_uploaded": false, "delivery_proof_uploaded": false }
+  ],
   "cause_of_action_on": "2016-04-28",
   "filed_on": "2026-07-04",
   "delay_applicable": true,
@@ -320,16 +323,24 @@ rule's schemas by 0019 and again by this module.
   "alerts": [
     { "code": "PRESENTED_BEFORE_CHEQUE_DATE", "severity": "WARNING", "field_refs": ["CHQ-1[0]", "CHQ-8[0]"],
       "message": "Presented before the date on the cheque." },
-    { "code": "NO_POSTAL_RECEIPT", "severity": "INFO", "field_refs": ["LDN-3"],
+    { "code": "NO_POSTAL_RECEIPT", "severity": "INFO", "field_refs": ["LDN-3[0]"],
       "message": "No postal receipt uploaded." }
   ]
 }
 ```
 
-`notice.served_on` is when the notice was served: its delivery date, or its
-return date when it was not delivered (efiling `JUR-9`), the date the cause of
-action counts from. `delay_prayer_present` is true when the filing gives a
-reason for condonation of delay (`JUR-12`).
+`index` is a cheque's or a notice's number less one, as its field refs count
+it (`CHQ-9[0]`, `LDN-2[0]`), so the refs still match when a removed item left a
+gap in the numbers. The demand notices are listed on their own, not under the
+cheques: a notice is tied to no cheque, one notice may cover several cheques,
+and the counts may differ. `served_on` is when a notice was served: its delivery
+date, or its return date when it was not delivered (efiling `JUR-9`), the date
+the cause of action counts from. `late` is whether it was dispatched more than
+30 days after the return of every cheque returned on or before it
+(`case_types.notice_late`, efiling `LDN-2`), `null` when that cannot be told;
+the rule reads it and never counts the days itself. Its proofs are the
+documents linked to it (efiling `DCM-4`, `DCM-5`). `delay_prayer_present` is
+true when the filing gives a reason for condonation of delay (`JUR-12`).
 
 `severity` ∈ `INFO`, `WARNING`. An alert is shown as a warning line under its
 field and in the *What to check* panel; the officer decides whether to mark the
@@ -348,10 +359,10 @@ The checks the national default ships with:
 | --- | --- | --- |
 | `PRESENTED_AFTER_VALIDITY` | presented after the cheque's validity; message *"Presented after validity — valid until [last valid day]"* under `CHQ-8[i]` | `SCR-05a`, e-filing `CHQ-11` |
 | `PRESENTED_BEFORE_CHEQUE_DATE` | presented before the date on the cheque | e-filing `VAL-01/02` |
-| `NOTICE_AFTER_30_DAYS` | notice dispatched more than 30 days after the cheque's return | e-filing `LDN-2` |
+| `NOTICE_AFTER_30_DAYS` | a notice that is `late`: dispatched more than 30 days after the return of every cheque returned on or before it; under its `LDN-2[i]` | e-filing `LDN-2` |
 | `DELAY_WITHOUT_PRAYER` | `delay_applicable` and no condonation prayer | `SCR-05` |
 | `NON_FUNDS_RETURN_REASON` | return reason other than insufficiency of funds — check S.138 applies | e-filing §22 |
-| `NO_POSTAL_RECEIPT`, `NO_DELIVERY_PROOF` | proof of dispatch or service not uploaded | screens |
+| `NO_POSTAL_RECEIPT`, `NO_DELIVERY_PROOF` | a notice without its own proof of dispatch, under its `LDN-3[i]`; a notice without its own proof of delivery, under its `LDN-6[i]`, delivered or not (spec 0021: the proof is optional either way) | screens, e-filing `DCM-4`, `DCM-5` |
 | `INSTITUTION_WITHOUT_CIN_OR_PAN` | institutional complainant filed without CIN or PAN | e-filing `LIT-18a` |
 
 **Engine.** `SCRUTINY_CHECKS_DEFAULT` is a `gorules` decision table with a
@@ -1004,9 +1015,9 @@ the same way.
 
 `GET /api/v1/registration/cases/{case_id}/` returns:
 
-* `summary` — from `apps.cases.selectors.get_registration_summary`, the synopsis (efiling §15) but for its dates, which the timeline states: parties — each complainant and accused in filing order, a person by their own name and an institution by its name, listed once, an accused institution with the name and designation of each person responsible (`SYN-2a`); cheque amount, number, drawee bank, branch and account number (`CHQ-7a`); dishonour presentation date and return reason; demand notice mode, tracking number, whether it was delivered and, only when it was not, its return date and reason for non-delivery (`LDN-5`, `LDN-7`, `LDN-8`), and reply; jurisdiction under S.142(2) as `JUR-1` answers it — the payee's bank branch and its police station when the payee deposited the cheque, otherwise the branch the first cheque is drawn on and the police station of the drawer's bank branch, with `branch_of` saying whose branch it is, so a value stored for the other basis is not shown; other complaints between the parties, with each one's court and case number when the filer says some are pending (`JUR-7`, `JUR-8`); prayer — compensation and interim compensation under S.143A;
+* `summary` — from `apps.cases.selectors.get_registration_summary`, the synopsis (efiling §15) but for its dates, which the timeline states: parties — each complainant and accused in filing order, a person by their own name and an institution by its name, listed once, an accused institution with the name and designation of each person responsible (`SYN-2a`); cheque amount, number, drawee bank, branch and account number (`CHQ-7a`); dishonour presentation date and return reason; `demand_notices`, each demand notice once, listed on its own and not under a cheque, as a notice is tied to no cheque and the counts may differ (`SYN-14…21`, repeated per notice): its mode, tracking number, whether it was delivered and, only when it was not, its return date and reason for non-delivery (`LDN-5`, `LDN-7`, `LDN-8`), and reply; jurisdiction under S.142(2) as `JUR-1` answers it — the payee's bank branch and its police station when the payee deposited the cheque, otherwise the branch the first cheque is drawn on and the police station of the drawer's bank branch, with `branch_of` saying whose branch it is, so a value stored for the other basis is not shown; other complaints between the parties, with each one's court and case number when the filer says some are pending (`JUR-7`, `JUR-8`); prayer — compensation and interim compensation under S.143A;
 * `scrutiny` — cleared by, rounds (count of scrutiny-stage rounds), days taken from first entry into scrutiny to forward, and `rounds` for *Show rounds* (#7.5);
-* `timeline` — cheque dated, presented, returned, notice sent, notice served (on delivery, or on return when not delivered, as `notice.served_on` in #2.4), cause of action, complaint filed, scrutiny, waiting, each with its date and a qualifier computed by the plugin: *within 3 months of the cheque date* (or *beyond 3 months of the cheque date* with `warning: true`, `SCR-08a`), *within 30 days of the return*, *beyond 1 month of the cause of action*. Multiple cheques give one line per cheque;
+* `timeline` — cheque dated, presented, returned, notice sent, notice served (on delivery, or on return when not delivered, as `notices[].served_on` in #2.4), cause of action, complaint filed, scrutiny, waiting, each with its date and a qualifier computed by the plugin: *within 3 months of the cheque date* (or *beyond 3 months of the cheque date* with `warning: true`, `SCR-08a`), *within 30 days of the return* (or *beyond 30 days of the return* with `warning: true`: more than 30 days after the return of every cheque returned on or before the dispatch, `LDN-2`), *beyond 1 month of the cause of action*. A cheque's steps come once per cheque, with `cheque_index` its place in `summary.cheques`; a notice's steps once per demand notice, after the cheques', with `notice_index` its place in `summary.demand_notices`; the other index is `null`;
 * `courtroom` (pre-filled with Forward's choice while it is active, else `null`; editable) and `courtrooms`, the establishment's active courtrooms (a single one means no choice is shown, `SCR-16`);
 * `registration_type` (pre-selected, editable) and `registration_types`;
 * `allowed_actions` — `register`, `send_back`;
