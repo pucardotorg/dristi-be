@@ -24,7 +24,8 @@ from dataclasses import dataclass
 from django.db.models import OuterRef, Q, Subquery
 from rest_framework.exceptions import NotFound
 
-from apps.esign.constants import ACTIVE_STATUSES, EntityType
+from apps.esign.constants import ACTIVE_STATUSES, EntityType, ESignStatus
+from apps.esign.exceptions import ESignAlreadyInProgress
 from apps.esign.models import ESignTransaction
 from apps.users.models import Role
 
@@ -54,6 +55,14 @@ def can_sign_case_filing(*, user, entity_type, entity_id, organization_id=None, 
     signing package's current file, ``user`` is a signer of the case who has
     not signed yet, and no other e-sign of the case is in progress. Compares
     ids only and never reads storage (spec 0015 ES-11).
+
+    A signer who may sign but must wait for another signer's live attempt, or
+    for one already ``SIGNING`` (the ESP has answered), gets
+    ``ESignAlreadyInProgress`` (``409 E03011``) instead of ``False``: only
+    such a signer reaches that check, so anyone else refused learns nothing
+    about a signature in progress. Their own ``PENDING`` attempt is not
+    "another" e-sign: having closed the ESP window, they may start again, and
+    ``apps.esign`` supersedes it (after ``ESIGN_RESTART_COOLDOWN_SECONDS``).
     """
     # Imported here: the selectors import the services, which import this module.
     from ..selectors import case_ids_visible_to
@@ -87,11 +96,18 @@ def can_sign_case_filing(*, user, entity_type, entity_id, organization_id=None, 
         return False
     if not signatories.filter(has_signed=False).filter(signer_q(user)).exists():
         return False
-    return not ESignTransaction.objects.filter(
-        status__in=ACTIVE_STATUSES,
-        entity_type=EntityType.CASE_FILING.value,
-        entity_id=str(package.case_id),
-    ).exists()
+    # Only now, for someone who may sign this copy: one signer at a time.
+    if (
+        ESignTransaction.objects.filter(
+            status__in=ACTIVE_STATUSES,
+            entity_type=EntityType.CASE_FILING.value,
+            entity_id=str(package.case_id),
+        )
+        .exclude(status=ESignStatus.PENDING.value, signer_id=getattr(user, "pk", None))
+        .exists()
+    ):
+        raise ESignAlreadyInProgress()
+    return True
 
 
 def signer_q(user):

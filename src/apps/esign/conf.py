@@ -14,6 +14,7 @@ DEFAULT_TRANSACTION_TTL = 900
 DEFAULT_CALLBACK_GRACE_PERIOD = 300
 DEFAULT_SIGNING_STUCK_TIMEOUT = 300
 DEFAULT_MAX_ATTEMPTS = 3
+DEFAULT_RESTART_COOLDOWN_SECONDS = 30
 DEFAULT_PLACEHOLDER_RETENTION_DAYS = 7
 DEFAULT_CALLBACK_THROTTLE_RATE = "60/min"
 DEFAULT_CALLBACK_MAX_BODY_BYTES = 262144
@@ -99,6 +100,16 @@ def max_attempts() -> int:
     """Maximum ESP attempts per source document."""
 
     return int(getattr(settings, "ESIGN_MAX_ATTEMPTS", DEFAULT_MAX_ATTEMPTS))
+
+
+def restart_cooldown() -> timedelta:
+    """How old a signer's own ``PENDING`` attempt must be before they may start again over it."""
+
+    return timedelta(
+        seconds=int(
+            getattr(settings, "ESIGN_RESTART_COOLDOWN_SECONDS", DEFAULT_RESTART_COOLDOWN_SECONDS)
+        )
+    )
 
 
 def placeholder_retention() -> timedelta:

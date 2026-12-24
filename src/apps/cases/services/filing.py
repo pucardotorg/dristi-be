@@ -40,6 +40,7 @@ from rest_framework.exceptions import NotFound, ValidationError
 from apps.api.errors import BusinessError
 from apps.esign.constants import ACTIVE_STATUSES, EntityType, ESignStatus
 from apps.esign.models import ESignTransaction
+from apps.esign.services.initiation import abandon_pending
 from apps.files import services as files
 from apps.parties.models import PAN_CIN_REQUIRED_MESSAGE
 from apps.pdf.services.documents import delete_documents
@@ -987,8 +988,11 @@ def return_to_draft(case_id, user, reason):
     Any edit invalidates every signature (efiling ``LIFE-13``, §18), so every
     signature is cleared and the open signing package is superseded; the next
     ``submit-for-signing`` starts a new round with a newly rendered complaint.
-    Refused while a signature is being made, so none completes against a
-    draft. The superseded package's files -- the complaint, the copy with
+    An e-sign still ``PENDING`` (a signer left the ESP window, or has not come
+    back yet) is abandoned, so its late callback is refused and no signature
+    completes against a draft; the frontend warns that returning to draft
+    discards every signature. Refused only while a signature is being written
+    (``SIGNING``: the ESP has answered). The superseded package's files -- the complaint, the copy with
     documents and every signed version -- are deleted once this commits (§16,
     "no retention of superseded versions"); the e-sign transactions are kept.
     A plain ``save()``, so the step is kept in the case's history with
@@ -1002,11 +1006,9 @@ def return_to_draft(case_id, user, reason):
                 f"Only a case in {CaseStatus.PENDING_SIGN} can return to "
                 f"{CaseStatus.DRAFT_IN_PROGRESS}; this one is {case.status}.",
             )
-        if ESignTransaction.objects.filter(
-            entity_type=EntityType.CASE_FILING.value,
-            entity_id=str(case.pk),
-            status__in=ACTIVE_STATUSES,
-        ).exists():
+        if abandon_pending(entity_type=EntityType.CASE_FILING.value, entity_id=case.pk):
+            # A signature is being written right now: let it finish first. The
+            # whole step rolls back, so no attempt is abandoned either.
             raise BusinessError(errors.SIGNING_IN_PROGRESS)
         _clear_signatures(case, user)
         if case.filed_at is None:
