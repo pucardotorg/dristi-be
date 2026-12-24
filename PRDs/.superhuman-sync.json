@@ -442,37 +442,72 @@
     "pending-tasks.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-brLkhW_t8M",
       "title": "Pending Tasks",
-      "contentHash": "4181f9108805",
-      "pageUpdatedAt": 1797044425.584,
+      "contentHash": "039b91723258",
+      "pageUpdatedAt": 1798120514.055,
       "calloutElementId": "cl-KnBdD20uG4",
       "sections": [
         {
-          "key": "# Pending Tasks — Developer Handover",
+          "key": "# Pending Tasks",
           "elementId": "cl-tEjrxzjR5d",
-          "hash": "484d16b102b7"
+          "hash": "a6dd8717cb8a"
         },
         {
-          "key": "## 1. What a pending task is",
+          "key": "## 1. Context",
           "elementId": "cl-zUofCWfkud",
-          "hash": "e899759177d8"
+          "hash": "333d79cb3c5b"
         },
         {
           "key": "## 2. Attributes of a pending task",
           "elementId": "cl-MhgXChX7Rr",
-          "hash": "c644ce4f7988"
+          "hash": "5548b118d79b"
         },
         {
           "key": "## 3. Status lifecycle",
           "elementId": "cl-nVfinVpH7K",
-          "hash": "216108652893"
+          "hash": "e22b8900f36c"
         },
         {
-          "key": "## 4. Open questions",
+          "key": "## 4. The pending tasks page",
+          "elementId": "cl-TAvnpO4R_F",
+          "hash": "db7357c03654"
+        },
+        {
+          "key": "## 5. Linked records",
+          "elementId": "cl-ginmUdA_YV",
+          "hash": "5016ae9da91d"
+        },
+        {
+          "key": "### Pending tasks (Citizen-Side)",
+          "elementId": "cl-umaLfM3BwI",
+          "hash": "20c1668ccaf5"
+        },
+        {
+          "key": "### Notifications",
+          "elementId": "cl-Ctt7qslcAN",
+          "hash": "65ac5c2cf5a5"
+        },
+        {
+          "key": "### Events",
+          "elementId": "cl-kEnvpSaDAP",
+          "hash": "72199396868f"
+        },
+        {
+          "key": "9",
+          "elementId": "edl-V4e0tc4PlC",
+          "hash": "cb3f91d54eee"
+        },
+        {
+          "key": "## 6. Open questions",
           "elementId": "cl-lPkmCH4eqy",
-          "hash": "082fc039d852"
+          "hash": "eeb196191751"
+        },
+        {
+          "key": "## Change log",
+          "elementId": "cl-ScU3Wj4lvP",
+          "hash": "ab1434a95a7e"
         }
       ],
-      "note": "2026-11-08: '-handover' file names replaced in place on the page (text and table cells), no rebuild. Links on pages with comments (account-creation, efiling, join-a-case, cognizance-cheat-sheet, scrutiny-registration, some status lines) show the new name but still point at the old -handover.md target. sections hashes not recomputed. 2026-12-12: patched in place (no rebuild, no comments touched): Status line shortened, version history/decisions log moved to a Change log appended at the end, callout updated. Some Status blocks were deleted and re-inserted because replace_element_text misplaces edits in long formatted blocks. `sections` not recomputed; element IDs there may be stale."
+      "note": "2026-11-08: '-handover' file names replaced in place on the page (text and table cells), no rebuild. Links on pages with comments (account-creation, efiling, join-a-case, cognizance-cheat-sheet, scrutiny-registration, some status lines) show the new name but still point at the old -handover.md target. sections hashes not recomputed. 2026-12-12: patched in place (no rebuild, no comments touched): Status line shortened, version history/decisions log moved to a Change log appended at the end, callout updated. Some Status blocks were deleted and re-inserted because replace_element_text misplaces edits in long formatted blocks. `sections` not recomputed; element IDs there may be stale. 2026-12-24: v2 patched in place (no clear; page had no comments); sections recomputed. §5 has four live views (Court Side, Citizen-Side, Notifications, Events); they show no rows until master-table rows are tagged `pending-tasks`."
     },
     "view-case.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-yjafl-Ocso",
@@ -1263,9 +1298,9 @@
     "dropped-ideas.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-_zbeNwNLPs",
       "title": "Dropped Ideas",
-      "contentHash": "e4221a7a63a7",
-      "pageUpdatedAt": 1798095542.945,
-      "note": "2026-12-23 patch sync; section hashes not recomputed; appended grid rows sit at the end of their tables 2026-12-24: patched in place (text replaced, table cells and rows edited, new blocks inserted); `sections` not recomputed.",
+      "contentHash": "19523dfc4192",
+      "pageUpdatedAt": 1798120312.087,
+      "note": "2026-12-23 patch sync; section hashes not recomputed; appended grid rows sit at the end of their tables 2026-12-24: patched in place (text replaced, table cells and rows edited, new blocks inserted); `sections` not recomputed. 2026-12-24 (later): PTK-22 entry appended at the end; `sections` still not recorded.",
       "calloutElementId": "cl-e-XQNr8pNU"
     },
     "office-management.md": {
@@ -2344,7 +2379,7 @@
       "contentHash": "fab27b9e0a19",
       "pageUpdatedAt": 1798021664.338,
       "calloutElementId": "cl-z0A8iQeItK",
-      "note": "2026-12-22: created under Tickets and Other Documentation from Zara's draft (Slack DM, 22 Dec). The H1 is the page title and is not repeated in the body; the file has no Status line, so the callout says \"Draft from Zara\". 2026-12-23: Zara reworked the ticket; the page body was replaced with her go-ahead (Anshumanth's page edit of 22 Dec 13:01 UTC, after the last sync, looked like the title rename only). The file's new H1, \"Open case documents quickly, even on a slow network\", is NOT yet the page title: renaming needs Doc Maker access, which Zara lacks. Rename the page to match, then update title here.",
+      "note": "2026-12-22: created under Tickets and Other Documentation from Zara's draft (Slack DM, 22 Dec). The H1 is the page title and is not repeated in the body; the file has no Status line, so the callout says \"Draft from Zara\". 2026-12-23: Zara reworked the ticket; the page body was replaced with her go-ahead (Anshumanth's page edit of 22 Dec 13:01 UTC, after the last sync, looked like the title rename only). The file's new H1, \"Open case documents quickly, even on a slow network\", is NOT yet the page title: renaming needs Doc Maker access, which Zara lacks. Rename the page to match, then update title here. 2026-12-24: page updatedAt 1798022167.762 (Anshumanth Rao) is later than the recorded 1798021664.338; local file unchanged. Not synced; check the page-side edit.",
       "sections": [
         {
           "key": "## Ticket Contents",
@@ -2361,7 +2396,8 @@
           "elementId": "cl-MzRnJ9Wxef",
           "hash": "ccf664714192"
         }
-      ]
+      ],
+      "pageDirty": true
     },
     "tickets/order-item-suggestions.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-abVa9yLRXE",
