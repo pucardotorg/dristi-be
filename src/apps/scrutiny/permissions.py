@@ -4,10 +4,12 @@ Every access rule of this module lives here (SC-4), so what a screen offers
 comes from the same functions that refuse a step:
 
 * **Reading** a case on the court routes: a court reader of the case
-  (``cases.access.is_court_reader``), and, until spec 0040 Q-5 is answered,
-  anyone allowed a scrutiny or registration action at the latest round's
-  establishment (SC-1). Anyone else is told the case does not exist
-  (``404 E00105``).
+  (``cases.access.is_court_reader``) and nobody else (SC-1). Anyone else is
+  told the case does not exist (``404 E00105``).
+* **Listing**: the lists cover the establishments where the caller holds the
+  list's stage actions. The *Closed* tab keeps the cases registered there as a
+  record, though once registered only the courtroom's staff read them (spec
+  0040 Q-5).
 * **Acting**: each step is a court action held at the round's establishment,
   checked by the service that takes it (``403 E09008``). Start is not an
   action of its own: any action of the stage allows it (spec 0029 #3.3).
@@ -68,12 +70,8 @@ def court_case(case_id, user):
     A case that never reached scrutiny has no round, so it is not found. A
     reader is a court reader of the case (``RLE-06``): before registration
     anyone allowed an establishment action there, after it the staff of the
-    chosen courtroom (SC-1).
-
-    Until spec 0040 Q-5 is answered, anyone allowed a scrutiny or registration
-    action at the latest round's establishment reads too, so officers keep the
-    cases they registered on their *Closed* tab. Before registration that adds
-    nobody. Remove it when Q-5 is answered (spec 0024 "Access", SC-1).
+    chosen courtroom only (SC-1, spec 0040 Q-5). An officer who registered the
+    case keeps its row on the *Closed* tab but no longer opens it.
     """
     latest = (
         ScrutinyRound.objects.select_related("case")
@@ -83,10 +81,7 @@ def court_case(case_id, user):
     )
     if latest is None:
         raise NotFound("Case not found.")
-    reads = ports.court_reader(user, latest.case) or _holds_any(
-        actions_held(user, latest.establishment_id), actions.ALL
-    )
-    if not reads:
+    if not ports.court_reader(user, latest.case):
         raise NotFound("Case not found.")
     return latest.case, latest
 

@@ -4,8 +4,8 @@ A case goes to the establishment the ROUTING business rule names (0024 #2.5,
 ``RLE-00``), whatever court it names. Each step is a court
 action checked at the round's establishment, lists cover every establishment
 where the caller holds the stage's actions, and reading follows
-``is_court_reader`` plus, until spec 0040 Q-5, any scrutiny or registration
-action at the latest round's establishment (0024 "Access", SC-1).
+``is_court_reader``: once registered, the courtroom's staff only (0024
+"Access", SC-1; spec 0040 Q-5).
 """
 
 import pytest

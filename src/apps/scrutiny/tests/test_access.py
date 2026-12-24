@@ -200,25 +200,21 @@ def held(column):
 
 
 def reads_court(column, state):
-    """``R`` on the court routes (SC-1): ``is_court_reader``, plus the five actions until Q-5."""
-    if column in PROFILES:
-        return False
-    if held(column):
-        return True
-    if state == REGISTERED:
-        return column == "courtroom_staff"
-    return column == "establishment_action"
+    """``R`` on the court routes (SC-1): ``is_court_reader``.
 
-
-def reads_filer(column, state):
-    """``R`` on the filer's routes: the filing side, or ``is_court_reader`` alone."""
-    if column in FILING_SIDE:
-        return True
+    Before registration anyone allowed an establishment action there; once
+    registered, the courtroom's staff only (spec 0040 Q-5).
+    """
     if column in PROFILES:
         return False
     if state == REGISTERED:
         return column == "courtroom_staff"
     return bool(held(column)) or column == "establishment_action"
+
+
+def reads_filer(column, state):
+    """``R`` on the filer's routes: the filing side, or ``is_court_reader``."""
+    return column in FILING_SIDE or reads_court(column, state)
 
 
 def needs(*needed):
@@ -581,16 +577,28 @@ def test_a_blank_registration_comment_is_checked_after_the_action(world):
     assert error_codes(response) == {"comment": ["E09010"]}
 
 
-def test_after_registration_the_courtroom_reads_and_the_officer_keeps_the_row(world):
-    """SC-1: the courtroom's staff read; until 0040 Q-5 the officer keeps the case too."""
+def test_after_registration_only_the_courtroom_reads_and_the_officer_keeps_the_row(world):
+    """SC-1, 0040 Q-5: the courtroom's staff read; the officer keeps the row, not the case."""
     staff = COURT["courtroom_staff"](world)
     bring_to(world, REGISTERED)
     assert client_for(staff).get(url(world.case)).status_code == 200
     assert client_for(staff).get(url(world.case, "history")).status_code == 200
     officer = client_for(world.officer)
-    assert officer.get(url(world.case)).status_code == 200
+    assert result(officer.get(url(world.case))) == NOT_FOUND
+    assert result(officer.get(url(world.case, "history"))) == NOT_FOUND
+    assert result(client_for(world.registerer).get(registration_url(world.case))) == NOT_FOUND
     closed = officer.get("/api/v1/scrutiny/cases/", {"tab": "closed"}).json()
     assert [row["case_id"] for row in closed["results"]] == [str(world.case.pk)]
+    assert closed["results"][0]["stage"] == "REGISTERED"
+
+
+def test_a_step_on_a_registered_case_is_404_to_the_establishment_and_409_to_the_courtroom(world):
+    """Reading is checked first: the registerer no longer reads it; the courtroom's staff do."""
+    staff = COURT["courtroom_staff"](world)
+    bring_to(world, REGISTERED)
+    start = registration_url(world.case, "start")
+    assert result(client_for(world.registerer).post(start, {}, format="json")) == NOT_FOUND
+    assert result(client_for(staff).post(start, {}, format="json")) == ROUND_NOT_OPEN
 
 
 def test_a_registered_case_offers_nothing(world):
