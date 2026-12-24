@@ -1,6 +1,6 @@
 # Application Lifecycle
 
-**Status:** v53 — 2026-12-23; gender is mandatory for an individual complainant and is edited for each individual accused, as in e-filing. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v54 — 2026-12-24; a witness added by Addition of Witness takes the side of the litigant it is raised on behalf of. What changed in each version is in the [change log](#change-log) at the end.
 
 The life of an application from submission to disposal. Order drafting and signing are
 owned by [`order-generation.md`](order-generation.md), pending task attributes by
@@ -530,6 +530,8 @@ The witness fields from e-filing
 ([e-filing handover](efiling.md) §13; IDs in brackets), with
 the same field types and validations. One set per witness; add as many.
 
+Every witness added by this application is tagged with the side of the litigant it is raised on behalf of ([`view-case.md`](view-case.md) `PTY-40`).
+
 | Field | Field type | Associated logic |
 |---|---|---|
 | Full name (`WIT-1`) | Text | Optional if Designation is entered. |
@@ -705,6 +707,7 @@ filter: PRDs.Contains("application-lifecycle")
 
 ## Change log
 
+- v54 — 2026-12-24; Addition of Witness: every witness added by the application is tagged with the side of the litigant it is raised on behalf of, linked to view-case `PTY-40`.
 - v53 — 2026-12-23; Edit Litigant Details: an individual complainant's gender (`LIT-5a`) is mandatory, and an individual accused has a gender (`ACC-2a`), prefilled for a person responsible from `ACC-14a`, as in [`efiling.md`](efiling.md) v50.64.
 - v52 — 2026-12-22; Edit Litigant Details: an accused (individual or institution) and a witness can have any number of mobile numbers (`ACC-6`, `WIT-5`) and emails (`ACC-7`, `WIT-6`), as in [`efiling.md`](efiling.md) v50.63.
 - v51 — 2026-12-12; version history moved from the Status line to this change log, word for word. No requirement changed.

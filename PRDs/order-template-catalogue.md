@@ -1,6 +1,6 @@
 # Order item catalogue
 
-**Status:** 2026-12-23 (46) — Judgement and Dispose case gain whether the case was contested. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** 2026-12-24 (47) — Witness batta's paying party defaults to the witness's side. What changed in each version is in the [change log](#change-log) at the end.
 
 Source: `Untitled spreadsheet.xlsx` (Sheet2) · 2026-09-07. Combination restrictions and
 workflow order: `Composite Order.pdf` (old system PRD).
@@ -235,7 +235,7 @@ needed ([`process.md`](process.md) `TPL-01`).
 
 | Variable | Meaning | Input type | Logic |
 |---|---|---|---|
-| `[Party Type]` | Paying party | Dropdown — Complainant, Accused *(proposed)* | Mandatory. |
+| `[Party Type]` | Paying party | Dropdown — Complainant, Accused *(proposed)* | Mandatory. Defaults to the side of the witness chosen, where the witness has one ([`view-case.md`](view-case.md) `PTY-40`); otherwise empty. |
 | `[Amount]` | Amount, in ₹ | Number, ₹ *(proposed)* | Mandatory. |
 | `[Party Type]` | Receiving party — always a witness | None — always Witness | System-filled as Witness; not editable. |
 | `[Party Name]` | The witness receiving it | Dropdown — witnesses in the case | Mandatory. Defaults to the witness, where the case has exactly one. |
@@ -401,6 +401,7 @@ rejected or because they need further evaluation against *Which things are order
 
 ## Change log
 
+- 2026-12-24 (47) — **[OWNER]** **#19 Witness batta**: the paying party defaults to the side of the witness chosen, where the witness has one ([`view-case.md`](view-case.md) `PTY-40`); otherwise it is left empty.
 - 2026-12-23 (46) — **[OWNER]** **#15 Judgement** and **#32 Dispose case** gain **Contested**: whether the case was contested or uncontested, mandatory. CIS requires it when a case is disposed of ([`cis-integration-punjab-haryana.md`](cis-integration-punjab-haryana.md) `CIF-87`).
 - 2026-12-23 (45) — **[OWNER]** **#21 Issue of attachment** gains **Accused's address**: one address from the accused's own record, defaulting to the first, printed on the attachment order.
 - 2026-12-23 (44) — **[OWNER]** **#21 Issue of attachment has its own variables table**, no longer shared with #9 and #20. It is addressed to the accused, keeps Party Type (defaulting to the complainant), and takes RPAD or e-Post. It gains **Property Details**, the land to be attached with where it lies, entered as text and printed on the attachment order, and **Collector's Office**: State and District chosen first, then the office's address in the address composite; an address entered is saved for that district and filled in next time, and the order is posted there. It has no Addresses, Police station or Service Deadline.

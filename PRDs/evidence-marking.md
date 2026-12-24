@@ -1,6 +1,6 @@
 # Evidence Marking
 
-**Status:** v2.21 — 2026-12-12; version history moved from here to the change log; no requirement changed. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v2.22 — 2026-12-24; witness-number sequences have names. What changed in each version is in the [change log](#change-log) at the end.
 **Audience:** developers and agents building evidence marking and witness numbers
 
 Requirement IDs: `DSB-*` (carried over from document submission) and `EVM-*` — use in
@@ -96,11 +96,16 @@ Each exhibit sequence has a name. The case file names the sequence's sub-section
 | Punjab & Haryana | E1, E2 … | Other exhibits |
 | Punjab & Haryana | [witness number]/1, [witness number]/2 …, for example CW1/1, DW1/1 | Exhibits through [witness number], for example *Exhibits through CW1* |
 
-| State | Witness-number sequences |
-| --- | --- |
-| Kerala | PW1, PW2 …; DW1, DW2 …; CW1, CW2 … |
-| Gujarat | W1, W2 … |
-| Punjab & Haryana | CW1, CW2 …; DW1, DW2 … |
+Each witness-number sequence has a name too.
+
+| State | Witness-number sequence | Name |
+| --- | --- | --- |
+| Kerala | PW1, PW2 … | Witness of the complainant |
+| Kerala | DW1, DW2 … | Witness of the accused |
+| Kerala | CW1, CW2 … | Court witness |
+| Gujarat | W1, W2 … | Witness |
+| Punjab & Haryana | CW1, CW2 … | Witness of the complainant |
+| Punjab & Haryana | DW1, DW2 … | Witness of the accused |
 
 # 7. Enhancements
 
@@ -152,6 +157,7 @@ None.
 
 ## Change log
 
+- v2.22 — 2026-12-24; §6: each witness-number sequence has a name, one row per sequence: in Kerala, Witness of the complainant (PW), Witness of the accused (DW) and Court witness (CW); in Gujarat, Witness (W); in Punjab & Haryana, Witness of the complainant (CW) and Witness of the accused (DW).
 - v2.21 — 2026-12-12; version history moved from the Status line to this change log, word for word. No requirement changed.
 - v2.20 — 2026-12-04; new `EVM-11a`: exhibit and witness numbers on a migrated case are kept as they are, and the system skips any number already on the case when allotting.
 - v2.19 — 2026-11-30; §6: each exhibit sequence has a name, which the case file uses for its sub-section under Exhibits (case-file `CFL-07`): in Kerala, Exhibits of the complainant (Ext.P), Exhibits of the accused (Ext.D), Court exhibits (Ext.C) and Material objects (M.O.); in Gujarat, Exhibits (E); in Punjab & Haryana, Other exhibits (E) and Exhibits through [witness number]. Exhibit sequences and witness-number sequences are now two tables.

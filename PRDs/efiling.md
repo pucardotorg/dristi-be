@@ -1,6 +1,6 @@
 # E-Filing
 
-**Status:** v50.65 — 2026-12-24; a cheque returned as "Exceeds arrangement" no longer raises a warning. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v50.66 — 2026-12-24; every witness added during e-filing is on the complainant's side. What changed in each version is in the [change log](#change-log) at the end.
 
 **Date:** 2026-10-19
 **Audience:** developers and agents building the e-filing module (front end and backend)
@@ -410,6 +410,8 @@ Application.*
 
 Repeats per witness. Witnesses are optional; for an added witness, name-or-designation
 and address are required.
+
+Every witness added during e-filing is tagged with the complainant's side ([`view-case.md`](view-case.md) `PTY-40`).
 
 | ID | Field | Type | Validation |
 | --- | --- | --- | --- |
@@ -1283,6 +1285,7 @@ on 2026-09-03 and now matches it.
 
 ## Change log
 
+- v50.66 — 2026-12-24; §13: every witness added during e-filing is tagged with the complainant's side, linked to view-case `PTY-40`.
 - v50.65 — 2026-12-24; **a cheque returned as "Exceeds arrangement" raises no warning** (`CHQ-10`, §9): the warning shows only when the return reason is neither "Funds insufficient" nor "Exceeds arrangement", since Section 138 covers both. Owner decision, 2026-12-24.
 - v50.64 — 2026-12-23; **gender is mandatory for an individual complainant** (`LIT-5a`, no longer optional) **and asked for each individual accused and each person responsible for an institution accused** (`ACC-2a`, `ACC-14a`, new, §8). Owner decision: CIS requires gender for each individual party ([`cis-integration-punjab-haryana.md`](cis-integration-punjab-haryana.md) `CIF-17`, `CIF-21`). The list of personal fields that print (§16.1) includes the new fields.
 - v50.63 — 2026-12-22; **an accused, an accused institution's person responsible or a witness can have any number of mobile numbers and emails** (`ACC-6`, `ACC-7`, `ACC-16`, `ACC-17`, §8; `WIT-5`, `WIT-6`, §13). Owner decision, given in reply to [dristi-be issue 524](https://github.com/pucardotorg/dristi-be/issues/524) item 14.

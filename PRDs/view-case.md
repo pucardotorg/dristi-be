@@ -1,6 +1,6 @@
 # View Case
 
-**Status:** v1.90 — 2026-12-23; an individual accused and a person in charge of an institution accused show their gender. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v1.91 — 2026-12-24; a witness's side is set when the witness is added. What changed in each version is in the [change log](#change-log) at the end.
 **Date:** 2026-09-11
 **Audience:** developers and agents building the View Case module (front end and backend)
 
@@ -414,7 +414,7 @@ which fields each person has.
 | `PTY-37` | Accused — institution | Institution type, name, phone, email, and addresses each with its police station ([`efiling.md`](efiling.md) §8); its advocates on record |
 | `PTY-38` | Person in charge of an institution accused | Name, designation, gender, phone, email, and addresses each with its police station ([`efiling.md`](efiling.md) `ACC-14`–`ACC-23`); the institution, and whether they are its representative. Each is an accused in their own right (§141). |
 | `PTY-39` | Power of attorney holder | Name, age, phone, email and addresses ([`efiling.md`](efiling.md) `LIT-11`–`LIT-16`); the litigant they act for. A litigant has at most one. They are not a party. |
-| `PTY-40` | Witness | Side (complainant, accused, or neither for a court witness); witness number, once given (`PTY-53`); what the witness will prove, where given; name and designation, whichever are held, age, phone, email and addresses ([`efiling.md`](efiling.md) §13, or an Addition of Witness application) |
+| `PTY-40` | Witness | Side (complainant or accused), where the witness has one: set when the witness is added ([`efiling.md`](efiling.md) §13, the Addition of Witness application in [`application-lifecycle.md`](application-lifecycle.md), or `PTY-45`); witness number, once given (`PTY-53`); what the witness will prove, where given; name and designation, whichever are held, age, phone, email and addresses ([`efiling.md`](efiling.md) §13, or an Addition of Witness application) |
 | `PTY-41` | Advocate on record | Name, bar registration ID ([`account-creation.md`](account-creation.md) `REG-13`), side, and the parties they appear for. Not their address. |
 | `PTY-42` | Member of an advocate's office with access to the case | Junior or clerk; a junior's bar registration ID or a clerk's registration number ([`account-creation.md`](account-creation.md) `REG-13`, `REG-13a`); the advocates whose office they are in ([`office-management.md`](office-management.md)) |
 
@@ -436,7 +436,7 @@ this section only says that the entry point exists, on whom, and for whom.
 | --- | --- | --- | --- | --- | --- |
 | `PTY-43` | Edit details | Any litigant | Anyone with advocate-level access. This should be flexible: a court may ask to restrict it to the complainant side. | The Edit Litigant Details application ([`application-lifecycle.md`](application-lifecycle.md)), possibly with a screen for the editing first | No |
 | `PTY-44` | Add an address | An accused, until they join the case; or a witness | The complainant side, with advocate-level access, and court staff | No application: the address is added directly | No |
-| `PTY-45` | Add a witness | — | Anyone with advocate-level access, and the court side | From advocate-level access, the Addition of Witness application ([`application-lifecycle.md`](application-lifecycle.md)). From the court side, the witness is added directly. | No |
+| `PTY-45` | Add a witness | — | Anyone with advocate-level access, and the court side | From advocate-level access, the Addition of Witness application ([`application-lifecycle.md`](application-lifecycle.md)). From the court side, the witness is added directly, with no side (`PTY-40`). | No |
 | `PTY-46` | Add an advocate | — | Any litigant, or any advocate on record | The vakalatnama generation flow (not yet defined) | No |
 | `PTY-47` | Add a power of attorney holder | A litigant | Not yet decided ([`application-lifecycle.md`](application-lifecycle.md) `Q-16`) | The PoA Change application, whose details are not yet decided | No |
 | `PTY-48` | Edit details | A witness | Anyone with advocate-level access | An Edit Witness Details application, not yet defined; it will be added when built | No |
@@ -479,6 +479,7 @@ None.
 
 ## Change log
 
+- v1.91 — 2026-12-24; `PTY-40`: a witness's side is complainant or accused, where the witness has one, set when the witness is added (e-filing §13, the Addition of Witness application, or `PTY-45`); the court-witness value is removed. `PTY-45`: a witness the court side adds directly has no side.
 - v1.90 — 2026-12-23; `PTY-36` and `PTY-38`: an individual accused and a person in charge of an institution accused show their gender, now collected in e-filing ([`efiling.md`](efiling.md) `ACC-2a`, `ACC-14a`). `PTY-36` no longer shows the accused's age, which e-filing does not ask (`ACC-3` dropped).
 - v1.89 — 2026-12-11; **[OWNER]** new §10.4 **Hiding a document**, not needed at launch: a holder of the new Document hider role ([`court-roles.md`](court-roles.md)) can hide any document not marked as evidence (`DOC-20`), entering a reason (`DOC-21`), with no order (`DOC-22`). A hidden document stays listed everywhere, but its file is withheld from everyone except holders of the role; opening it shows that it is hidden, the reason, and to contact the court (`DOC-23`). A holder of the role can unhide the document (`DOC-24`).
 - v1.88 — 2026-12-09; `DET-04`: Stage always shows the case's primary stage, linked to case-lifecycle.md §3, with the case outcome (§5) alongside once there is one; it no longer shows the outcome in place of the stage. Version history moved from the Status line to this change log.

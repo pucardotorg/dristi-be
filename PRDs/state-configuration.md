@@ -1,6 +1,6 @@
 # State configuration
 
-**Status:** v1.6 — 2026-12-23; CIS integration has its own §1.9, since its two state documents now set what differs. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v1.7 — 2026-12-24; witness number sequences are listed with their names. What changed in each version is in the [change log](#change-log) at the end.
 
 DRISTI is one national core, configured for each state. This document lists every way the
 product differs between states. Where another PRD owns a difference, this document names
@@ -88,7 +88,7 @@ values are in the linked section.
 | What differs | Set in |
 |---|---|
 | Exhibit sequences and their names | [`evidence-marking.md`](evidence-marking.md) §6 |
-| Witness number sequences | [`evidence-marking.md`](evidence-marking.md) §6 |
+| Witness number sequences and their names | [`evidence-marking.md`](evidence-marking.md) §6 |
 | Unmarking and renumbering offered or not | [`evidence-marking.md`](evidence-marking.md) `EVM-27` |
 | Case file format: Roznama as a separate document, section numbering, custom sections | [`case-file.md`](case-file.md) §6 |
 
@@ -208,6 +208,7 @@ filter: PRDs.Contains("state-configuration")
 
 ## Change log
 
+- v1.7 — 2026-12-24; §1.8: the witness number sequences row now covers their names too, set in evidence-marking §6.
 - v1.6 — 2026-12-23; new §1.9 CIS integration: what goes to and from CIS, and how the CIS scripts fill it in, is set in the two state CIS documents, for example whether names and addresses are sent in the local language; it is no longer listed under differences no PRD sets, which becomes §1.10. §1.10: the court establishments line adds each establishment's CIS codes for its state, district and taluka.
 - v1.5 — 2026-12-23; §1.9: the CIS integration line links its two state documents, one for Punjab & Haryana and one for Gujarat.
 - v1.4 — 2026-12-22; new §2.1 **SMS sign-off**: each state's sign-off, which ends every SMS (`{#courtsignature}` in the master Notifications table). Punjab & Haryana: ON Courts, District and Subordinate Courts PHC. Gujarat open (new `Q-4`).
