@@ -1,6 +1,6 @@
 # E-Filing
 
-**Status:** v50.64 — 2026-12-23; an individual complainant's gender is mandatory, and gender is asked for each individual accused and each person responsible for an institution accused. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v50.65 — 2026-12-24; a cheque returned as "Exceeds arrangement" no longer raises a warning. What changed in each version is in the [change log](#change-log) at the end.
 
 **Date:** 2026-10-19
 **Audience:** developers and agents building the e-filing module (front end and backend)
@@ -322,7 +322,7 @@ Repeats per cheque.
 | CHQ-7a | Bank Account Number | Text | — | As on the cheque; feeds SYN-9 and complaint PDF §2.1 |
 | CHQ-8 | Date of presentation/deposit | Date picker | **≥ CHQ-1**; **[OWNER]** not in the future; **warning** if after the cheque's validity (`CHQ-11`) | — |
 | CHQ-9 | Date of return | Date picker | **≥ CHQ-8**; **[OWNER]** not in the future | Tooltip: As on the return memo |
-| CHQ-10 | Return reason | Dropdown, MDMS: Funds insufficient · Exceeds arrangement · Refer to drawer · Drawer's signature differs · Payment stopped by drawer · Account closed · No such account · Other reasons | **Warning if not "Funds insufficient"** | — |
+| CHQ-10 | Return reason | Dropdown, MDMS: Funds insufficient · Exceeds arrangement · Refer to drawer · Drawer's signature differs · Payment stopped by drawer · Account closed · No such account · Other reasons | **Warning if neither "Funds insufficient" nor "Exceeds arrangement"** | — |
 
 `CHQ-11` **[OWNER]** **Presentation within the cheque's validity — a warning.** A cheque is valid for presentation for **3 months from its date** (`CHQ-1`); the
 last valid day is the day before the same date three months on. When the date of
@@ -1283,6 +1283,7 @@ on 2026-09-03 and now matches it.
 
 ## Change log
 
+- v50.65 — 2026-12-24; **a cheque returned as "Exceeds arrangement" raises no warning** (`CHQ-10`, §9): the warning shows only when the return reason is neither "Funds insufficient" nor "Exceeds arrangement", since Section 138 covers both. Owner decision, 2026-12-24.
 - v50.64 — 2026-12-23; **gender is mandatory for an individual complainant** (`LIT-5a`, no longer optional) **and asked for each individual accused and each person responsible for an institution accused** (`ACC-2a`, `ACC-14a`, new, §8). Owner decision: CIS requires gender for each individual party ([`cis-integration-punjab-haryana.md`](cis-integration-punjab-haryana.md) `CIF-17`, `CIF-21`). The list of personal fields that print (§16.1) includes the new fields.
 - v50.63 — 2026-12-22; **an accused, an accused institution's person responsible or a witness can have any number of mobile numbers and emails** (`ACC-6`, `ACC-7`, `ACC-16`, `ACC-17`, §8; `WIT-5`, `WIT-6`, §13). Owner decision, given in reply to [dristi-be issue 524](https://github.com/pucardotorg/dristi-be/issues/524) item 14.
 - v50.62 — 2026-12-17; **the prefilled fields come from templates** ([`templates.md`](templates.md) §5.1): `LIT-27`, `PRY-2`, `PRY-3` and `PRY-4` are pre-populated from their template and can be reset; §17's texts 1, 2, 4 and 5 are the starting text of each template.

@@ -1564,3 +1564,35 @@ Dropped: only process sent through NSTEP goes to CIS; the status of process sent
 > | `Q-3` | Are there touchpoints beyond those in §3? The Punjab & Haryana report counts 19 points where DRISTI sends data to CIS without listing them. | Yes |
 
 Dropped: the owner does not recognise the 19 points; the touchpoints are those in §3.
+
+## cis-integration-gujarat.md — CIS-06, CIF-99, CIF-100, Q-12 (2026-12-23)
+
+> | `CIS-06` | When the case's primary stage changes ([`case-lifecycle.md`](case-lifecycle.md) §3), DRISTI sends the new stage to CIS. `[GAP]` The fields are still open (`CIF-99`, `CIF-100`). |
+> | `CIF-99` | Case stage | CIS check | DRISTI has the primary stage ([`case-lifecycle.md`](case-lifecycle.md) §3). Get CIS's list of case stages and match each primary stage to one of them (`Q-12`); the report names cognizance, bail, evidence, arguments and disposal |
+> | `CIF-100` | Other fields CIS takes when the case's stage changes | CIS check | The CIS scripts do not cover a change of stage, so it is not known which other fields CIS takes. Find out from CIS's form |
+> | `Q-12` | CIS's list of case stages, and which CIS stage each of DRISTI's primary stages ([`case-lifecycle.md`](case-lifecycle.md) §3) maps to | Stage changes (`CIS-06`) | Yes |
+
+Dropped: Gujarat's CIS has no separate list of case stages; the next hearing's purpose shows the stage, as in Punjab & Haryana (carried over, to confirm).
+
+## cis-integration-gujarat.md — CIS-09, CIF-97, CIF-98 (2026-12-23)
+
+> | `CIS-09` | If Gujarat records an outcome for CIS, when an application is decided, DRISTI sends that outcome to CIS. The outcome, and its list of values, are in [`application-lifecycle.md`](application-lifecycle.md) `ALC-36`; an application dismissed at review is recorded as Disposed (`ALC-19`). `[GAP]` The fields are still open (`CIF-97`, `CIF-98`). |
+> | `CIF-97` | Outcome of the application | CIS check | DRISTI records it as order data in states that record one (application-lifecycle `ALC-36`). Whether Gujarat records one is not known (application-lifecycle `Q-15`). If it does, get CIS's list of values and match DRISTI's values to it |
+> | `CIF-98` | Other fields CIS takes when an application is decided | CIS check | The CIS scripts do not cover deciding an application, so it is not known which other fields CIS takes. Find out from CIS's form |
+
+Dropped: applications are not sent to CIS, as decided for Punjab & Haryana (carried over, to confirm).
+
+## cis-integration-gujarat.md — CIS-10, Q-17, Q-13, Q-10 (2026-12-23)
+
+> | `CIS-10` | DRISTI sends CIS each process's dispatch status — issued, served or returned. `[GAP]` CIS's list of dispatch statuses (`Q-17`), for which channels (`Q-10`), and which fields go with each status (`Q-13`). |
+> | `Q-17` | CIS's list of process dispatch statuses (issued, served, returned are the ones the report names), and which CIS status each process status in [`process.md`](process.md) maps to | Process dispatch status (`CIS-10`) | Yes |
+> | `Q-13` | Process sent (§3.7) | Which fields are sent with each dispatch status (`CIS-10`)? | Yes |
+> | `Q-10` | Process dispatch status (`CIS-10`): is it sent to CIS for process on every channel, or only some? | No |
+
+Dropped: only process sent through NSTEP goes to CIS; the status of process sent any other way is not sent, as decided for Punjab & Haryana (carried over, to confirm).
+
+## cis-integration-gujarat.md — Q-3 (2026-12-23)
+
+> | `Q-3` | Are there touchpoints beyond those in §3? | Yes |
+
+Dropped: as for Punjab & Haryana; the touchpoints are those in §3.

@@ -1,6 +1,6 @@
 # Cognizance Cheat Sheet
 
-**Status:** v10 — 2026-12-12; version history moved from here to the change log; no requirement changed. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v11 — 2026-12-24; fields and files for a Payment and Settlement Systems Act case added. What changed in each version is in the [change log](#change-log) at the end.
 
 **Product Owner:** Anshumanth Rao · Ayushi Singhal
 **Contributors:** Ayushi Singhal · Anshumanth Rao
@@ -74,11 +74,13 @@ month** from the date of cause of action.
 
 ## 4. Fields
 
-The fields visible on a case in the Cognizance tab. Every field is read from the filing;
-the `Source` column gives the filing field ID from
-`efiling.md`.
+The fields visible on a case in the Cognizance tab. They depend on the case type
+([`payment-settlement-systems-act.md`](payment-settlement-systems-act.md) `PSS-01`). Every
+field is read from the filing; the `Source` column gives the filing field ID, from
+[`efiling.md`](efiling.md) for a Section 138 case and from
+[`payment-settlement-systems-act.md`](payment-settlement-systems-act.md) for a PSS Act case.
 
-### Every tab
+### Every tab: Section 138 case
 
 | # | Field | Tooltip | Logic | Source |
 |---|---|---|---|---|
@@ -86,17 +88,34 @@ the `Source` column gives the filing field ID from
 | 2 | Date on Cheque | | Repeats per cheque | `CHQ-1` |
 | 3 | Date of Presentation/Deposit of cheque | | Repeats per cheque | `CHQ-8` |
 | 4 | Date on Return Memo | | Repeats per cheque | `CHQ-9` |
-| 5 | Reason for Return of Cheque | | Repeats per cheque | `CHQ-10` |
-| 6 | Date of Dispatch of Demand Notice | | If the demand notice was not dispatched within 30 days of the date on the return memo, show the message: *Demand notice not issued within 30 days of the return of the cheque as unpaid.* | `LDN-2`, checked against `CHQ-9` |
+| 5 | Reason for Return of Cheque | | Repeats per cheque. If the reason is neither "Funds insufficient" nor "Exceeds arrangement", show the message: *The cheque was returned for a reason other than insufficient funds or exceeding the arrangement.* | `CHQ-10` |
+| 6 | Date of Dispatch of Demand Notice | | If the demand notice was dispatched more than 30 days after the date on the return memo of every cheque returned on or before the dispatch date, show the message: *Demand notice not issued within 30 days of the return of the cheque as unpaid.* | `LDN-2`, checked against `CHQ-9` |
 | 7 | Date of Delivery of Demand Notice | | Show when the demand notice was delivered | `LDN-6`, shown on `LDN-5` = Yes |
 | 8 | Date of Return of Demand Notice | Date on which the demand notice was returned to the post office as undelivered. | Show when the demand notice was not delivered | `LDN-7`, shown on `LDN-5` = No |
 | 9 | Reason for Non-Delivery of Demand Notice | | Show when the demand notice was not delivered | `LDN-8`, shown on `LDN-5` = No |
 | 10 | Bank Branch | | Show the complainant's bank branch if the complainant deposited the cheque in their own account; otherwise show the accused's bank branch | `JUR-4` or `CHQ-7`, switched on `JUR-1` |
 
+### Every tab: PSS Act case
+
+| # | Field | Tooltip | Logic | Source |
+|---|---|---|---|---|
+| P1 | Date of Complaint Filing | | If the complaint was filed more than one calendar month after the date of accrual of cause of action, show the text: *The complaint is outside the limitation period* | `JUR-10` |
+| P2 | Date of Mandate | | Shown once | `MND-3` |
+| P3 | Date the Debit was Presented | Date on which the complainant sent the debit request to the accused's bank under the mandate. | Repeats per failed debit | `DBT-2` |
+| P4 | Date of Dishonour | | Repeats per failed debit | `DBT-3` |
+| P5 | Date the Bank Informed the Complainant | | Repeats per failed debit | `DBT-4` |
+| P6 | Reason for Return | | Repeats per failed debit. If the reason is neither "Balance insufficient" nor "Exceeds arrangement", show the message: *The debit was returned for a reason other than insufficient balance or exceeding the arrangement.* | `DBT-5` |
+| P7 | Date of Dispatch of Demand Notice | | If the demand notice was dispatched more than 30 days after the date the bank informed the complainant of every failed debit dishonoured on or before the dispatch date, show the message: *Demand notice not issued within 30 days of the complainant being informed of the dishonour by the bank.* | `LDN-2`, checked against `DBT-4` |
+| P8 | Date of Delivery of Demand Notice | | Show when the demand notice was delivered | `LDN-6`, shown on `LDN-5` = Yes |
+| P9 | Date of Return of Demand Notice | Date on which the demand notice was returned to the post office as undelivered. | Show when the demand notice was not delivered | `LDN-7`, shown on `LDN-5` = No |
+| P10 | Reason for Non-Delivery of Demand Notice | | Show when the demand notice was not delivered | `LDN-8`, shown on `LDN-5` = No |
+| P11 | Bank Branch | | The complainant's bank branch | `JUR-4` |
+
 ### Cases with a delay only
 
 Shown on the With Delay tab, and on any registration-type tab when the complaint was filed
-more than one calendar month after the date of accrual of cause of action.
+more than one calendar month after the date of accrual of cause of action. The same for
+both case types.
 
 | # | Field | Tooltip | Logic | Source |
 |---|---|---|---|---|
@@ -107,12 +126,24 @@ more than one calendar month after the date of accrual of cause of action.
 
 ## 5. Files
 
-Documents reachable from the Cognizance tab. All three are mandatory at filing.
+Documents reachable from the Cognizance tab.
+
+### Section 138 case
+
+All three are mandatory at filing.
 
 | Document | Instances | Source |
 |---|---|---|
 | Cheque | One per cheque | `DCM-1` |
 | Return memo | One per cheque | `DCM-2` |
+| Demand notice | One per demand notice | `DCM-3` |
+
+### PSS Act case
+
+| Document | Instances | Source |
+|---|---|---|
+| Debit mandate | One, when it was filed with the complaint | `DCM-P1`, shown on `MND-9` = Yes |
+| Return memo | One per failed debit | `DCM-P2` |
 | Demand notice | One per demand notice | `DCM-3` |
 
 ---
@@ -218,6 +249,7 @@ None currently.
 
 ## Change log
 
+- v11 — 2026-12-24; **a Payment and Settlement Systems Act case shows its own fields and files.** §4: the existing table is headed for a Section 138 case, and a new table lists the fields for a PSS Act case (`P1`–`P11`): the date of mandate once; for each failed debit, the date presented (with a tooltip), the date of dishonour, the date the bank informed the complainant and the reason for return; the 30-day demand-notice check counted from the date the bank informed the complainant; always the complainant's bank branch. The delay fields (11, 12) apply to both. §5: a PSS Act case shows the debit mandate when it was filed, a return memo per failed debit and the demand notices. **Two Section 138 rows change:** row 5 shows a warning when the return reason is neither "Funds insufficient" nor "Exceeds arrangement"; row 6's 30-day check is worded as in e-filing `LDN-2` (late for every cheque returned on or before the dispatch date). Owner decisions, 2026-12-24.
 - v10 — 2026-12-12; version history moved from the Status line to this change log, word for word. No requirement changed.
 - v9 — 2026-12-04; §6 Take Cognizance: when the case has a delay condonation application, an Application action (#27, [`order-template-catalogue.md`](order-template-catalogue.md)) on it is added, pre-answered to accept it (`application-lifecycle.md` `ALC-38`); the generic *Accept application* item is no longer named.
 - v8 — 2026-10-24; **tabs follow the registration type** (§2): where the state registers cases as more than one type (`SCR-13`), there is one tab per type, each with its own default positive action, and every type tab offers both positive actions (§6); otherwise the two delay tabs stay. Delay fields show on any case filed late (§4).

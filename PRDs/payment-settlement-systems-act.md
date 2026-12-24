@@ -1,6 +1,6 @@
 # Payment and Settlement Systems Act Cases
 
-**Status:** v1.54 — 2026-12-17; the prefilled texts are the starting texts of this case type's templates. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v1.55 — 2026-12-24; the demand-notice warning links to the cognizance cheat sheet. What changed in each version is in the [change log](#change-log) at the end.
 **Audience:** developers and agents adding the Payment and Settlement Systems Act case type
 
 A complaint under Section 25 of the Payment and Settlement Systems Act, 2007 (PSS Act) is
@@ -138,7 +138,7 @@ Repeats per demand notice.
 | --- | --- | --- | --- | --- |
 | LDN-1 | Nature of debt/liability | Dropdown, MDMS: the same values as [`efiling.md`](efiling.md) `LDN-1` | — | Tooltip: Purpose/underlying transaction for the electronic funds transfer |
 | LDN-1a | Nature of debt/liability — other | Text | — | Visible only when `LDN-1` is Other liability |
-| LDN-2 | Date of dispatch of demand notice | Date picker | Not in the future.<br>At least one failed debit's date of dishonour (`DBT-3`) must be **on or before** the dispatch date.<br>**Warning** if the dispatch date is **more than 30 days after the date the bank informed the complainant** (`DBT-4`) of every failed debit dishonoured on or before it: *"Demand notice not issued within 30 days of the complainant being informed of the dishonour by the bank."* | — |
+| LDN-2 | Date of dispatch of demand notice | Date picker | Not in the future.<br>At least one failed debit's date of dishonour (`DBT-3`) must be **on or before** the dispatch date.<br>**Warning** if the dispatch date is **more than 30 days after the date the bank informed the complainant** (`DBT-4`) of every failed debit dishonoured on or before it: *"Demand notice not issued within 30 days of the complainant being informed of the dishonour by the bank."* The same check is shown to the court at cognizance ([cognizance cheat sheet](cognizance-cheat-sheet.md) §4) | — |
 | LDN-3 | Mode of service | Dropdown, MDMS: the same values as [`efiling.md`](efiling.md) `LDN-3` | — | — |
 | LDN-4 | Tracking number | Text | Optional | Tooltip: Used to track delivery |
 | LDN-5 | Whether delivered? | Radio Yes/No | — | — |
@@ -422,6 +422,7 @@ filter: PRDs.Contains("payment-settlement-systems-act")
 
 ## Change log
 
+- v1.55 — 2026-12-24; `LDN-2` (§5) says the same 30-day check is shown to the court at cognizance, with a link to the cognizance cheat sheet. No rule changed.
 - v1.54 — 2026-12-17; §10: each prefilled text is the starting text of that field's template for this case type ([`templates.md`](templates.md) §5.1).
 - v1.53 — 2026-12-12; version history moved from the Status line to this change log, word for word. No requirement changed.
 - v1.52 — 2026-12-04; `Q-11` closed: the cause of action (`JUR-9`) stays the date of service + 16 days.

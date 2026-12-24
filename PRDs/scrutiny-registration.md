@@ -1,6 +1,6 @@
 # Scrutiny and Registration
 
-**Status:** v3.15 — 2026-12-12; the owner decisions log is merged into the change log. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v3.16 — 2026-12-24; registration types for a Payment and Settlement Systems Act case added. What changed in each version is in the [change log](#change-log) at the end.
 **Date:** 2026-10-19
 **Audience:** developers and agents building scrutiny, registration and the correction
 cycle (front end and backend)
@@ -266,7 +266,9 @@ configured per state; each has its own number series ([`case-numbers.md`](case-n
 | --- | --- |
 | Kerala | One: criminal complaint |
 | Gujarat | Three: **eCC** Criminal Case · **eCR EN** Criminal Inquiry Case · **eCR MA** Criminal Miscellaneous Application |
-| Punjab & Haryana | One: **NACT** |
+| Punjab & Haryana | One for each case type: **NACT** for a Section 138 case, **COMA** for a Payment and Settlement Systems Act case |
+
+In Gujarat, a Payment and Settlement Systems Act case ([`payment-settlement-systems-act.md`](payment-settlement-systems-act.md) `PSS-01`) is registered as one of the same three types as a Section 138 case.
 
 Where the state has **more than one** type:
 
@@ -278,7 +280,7 @@ Where the state has **more than one** type:
 - **Register at Scrutiny** (`SCR-11`) — there is no Forward, so the type is chosen once,
   at Register, and is final there.
 
-Where the state has **one** type, no choice is shown at either step; the case is
+Where the state has **one** type for the case's case type, no choice is shown at either step; the case is
 registered as that type.
 
 **[OWNER]** In Gujarat the scrutiny officer and the registrar are the same person, so in
@@ -384,6 +386,7 @@ A downloaded copy of this document is a snapshot of both.
 
 ## Change log
 
+- v3.16 — 2026-12-24; **registration types for a Payment and Settlement Systems Act case** (`SCR-13`): in Punjab & Haryana a PSS Act case is registered as COMA and a Section 138 case as NACT; in Gujarat a PSS Act case takes the same three types as a Section 138 case; the one-type rule applies per case type. Owner decision, 2026-12-24.
 - v3.15 — 2026-12-12; the owner decisions log (was the end of §9) is merged into this change log: each decision is its own entry, by date, with the batch number it had in the e-filing decisions log; batches 2–4 have no date and sit after batch 1. §9 is now Notifications and events. No decision was reworded.
 - v3.14 — 2026-12-09; §3 and the glossary use the stage names in case-lifecycle.md: Registration is now Pending Registration and Cognisance is now Pending Cognizance, as stages. The act of registering is still called Registration. Version history moved from the Status line to this change log.
 - v3.13 — 2026-12-04; a flagged oath the filer keeps as filed is not recorded again (`SCR-14`); in `SCR-18` the filer's answer for a flagged oath is to have it recorded again at signing.

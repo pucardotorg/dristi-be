@@ -1,6 +1,6 @@
 # Case Numbers
 
-**Status:** v3.15 — 2026-12-23; Punjab & Haryana's CNR and case number arrive once the CIS scripts' run is read in; the CIS filing number's format is confirmed. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v3.16 — 2026-12-24; Punjab & Haryana numbers for a Payment and Settlement Systems Act case added. What changed in each version is in the [change log](#change-log) at the end.
 
 **Date:** 2026-11-20
 
@@ -68,7 +68,7 @@ Case, **eCR EN** Criminal Inquiry Case, **eCR MA** Criminal Miscellaneous Applic
 
 ## 3. Punjab & Haryana
 
-A §138 case is registered as **NACT** (Negotiable Instruments Act).
+A §138 case is registered as **NACT** (Negotiable Instruments Act), and a Payment and Settlement Systems Act case as **COMA** (Complaint Act) ([`scrutiny-registration.md`](scrutiny-registration.md) `SCR-13`).
 
 | ID | Requirement |
 |---|---|
@@ -85,9 +85,11 @@ A §138 case is registered as **NACT** (Negotiable Instruments Act).
 |---|---|---|---|
 | Filing number | Chosen by the developers (`CNO-14`) | — | DRISTI |
 | CNR | Panchkula Special NI Act Court: `HRPK03` + 6-digit sequence + year | `HRPK030096462026` | CIS |
-| Case number | `NACT/[sequence]/[year]` | `NACT/566/2026` | CIS |
+| Case number, Section 138 case | `NACT/[sequence]/[year]` | `NACT/566/2026` | CIS |
+| Case number, PSS Act case | `COMA/[sequence]/[year]` | — | CIS |
 | CRM number | `CRM-[sequence]-[year]` | `CRM-1953-2025` | CIS |
-| CIS filing number | `NACT/[sequence]/[year]`, with its own sequence | `NACT/9642/2026` | CIS |
+| CIS filing number, Section 138 case | `NACT/[sequence]/[year]`, with its own sequence | `NACT/9642/2026` | CIS |
+| CIS filing number, PSS Act case | `COMA/[sequence]/[year]`, with its own sequence | — | CIS |
 
 ---
 
@@ -107,6 +109,7 @@ A §138 case is registered as **NACT** (Negotiable Instruments Act).
 
 ## Change log
 
+- v3.16 — 2026-12-24; **Punjab & Haryana: a Payment and Settlement Systems Act case is registered as COMA** (§3), with a COMA case number and CIS filing number (`COMA/[sequence]/[year]`), from the Case Numbering System sheet; the NACT rows are now for a Section 138 case. A PSS Act case is heard in the same court as a Section 138 case, so its CNR is as above. Owner decision, 2026-12-24.
 - v3.15 — 2026-12-23; `CNO-14a`, `CNO-14b`, `CNO-15`: Punjab & Haryana's CNR, CIS filing number and case number are read in from the CIS scripts' run once the case has been filed or registered in CIS ([`cis-integration-punjab-haryana.md`](cis-integration-punjab-haryana.md) §1.1), not when the case is submitted or registered in DRISTI. `Q-2` answered and removed: the CIS filing number has the case number's format, `NACT/[sequence]/[year]`, with its own sequence; in Panchkula's CIS, 2026 filing numbers reach 9,318 and case numbers 648.
 - v3.14 — 2026-12-23; the CIS integration is now one document per state: the link in the introduction points to both. No requirement changed.
 - v3.13 — 2026-12-12; version history moved from the Status line to this change log, word for word. No requirement changed.
