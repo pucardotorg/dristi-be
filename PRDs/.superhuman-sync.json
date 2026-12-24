@@ -14,8 +14,8 @@
     "efiling.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-O7TYrxMn-4",
       "title": "E-Filing",
-      "contentHash": "9b35611820d8",
-      "pageUpdatedAt": 1798029973.748,
+      "contentHash": "5a5cc5f006e7",
+      "pageUpdatedAt": 1798095271.667,
       "calloutElementId": "cl-ta4Ur_Zfek",
       "sections": [
         {
@@ -219,13 +219,13 @@
           "hash": "8d13a48b0320"
         }
       ],
-      "note": "2026-12-23 patch sync; section hashes not recomputed; appended grid rows sit at the end of their tables"
+      "note": "2026-12-23 patch sync; section hashes not recomputed; appended grid rows sit at the end of their tables 2026-12-24: patched in place (text replaced, table cells and rows edited, new blocks inserted); `sections` not recomputed."
     },
     "case-numbers.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-w5J9rG6X75",
       "title": "Case Numbers",
-      "contentHash": "28d5c8db20a5",
-      "pageUpdatedAt": 1798029832.419,
+      "contentHash": "303a7774cf2b",
+      "pageUpdatedAt": 1798095395.293,
       "calloutElementId": "cl-mjKD0BDdMG",
       "sections": [
         {
@@ -259,7 +259,7 @@
           "hash": "c97919e49535"
         }
       ],
-      "note": "2026-12-23 patch sync; section hashes not recomputed; appended grid rows sit at the end of their tables"
+      "note": "2026-12-23 patch sync; section hashes not recomputed; appended grid rows sit at the end of their tables 2026-12-24: patched in place (text replaced, table cells and rows edited, new blocks inserted); `sections` not recomputed."
     },
     "order-template-catalogue.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-kK7FwGLrKj",
@@ -567,10 +567,10 @@
     "cognizance-cheat-sheet.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-zUmlu_ENev",
       "title": "Cognizance Cheat Sheet",
-      "contentHash": "f4ac28abdcfb",
-      "pageUpdatedAt": 1797044616.193,
+      "contentHash": "50e5b8928c8b",
+      "pageUpdatedAt": 1798095503.182,
       "calloutElementId": "cl-i7saWBgj1-",
-      "note": "2026-11-08: '-handover' file names replaced in place on the page (text and table cells), no rebuild. Links on pages with comments (account-creation, efiling, join-a-case, cognizance-cheat-sheet, scrutiny-registration, some status lines) show the new name but still point at the old -handover.md target. sections hashes not recomputed. 2026-12-04: rebuilt (owner approved clearing the page; comments lost). Callout kept (cl-i7saWBgj1-); four live views re-created. 2026-12-12: patched in place (no rebuild, no comments touched): Status line shortened, version history/decisions log moved to a Change log appended at the end, callout updated. Some Status blocks were deleted and re-inserted because replace_element_text misplaces edits in long formatted blocks. `sections` not recomputed; element IDs there may be stale.",
+      "note": "2026-11-08: '-handover' file names replaced in place on the page (text and table cells), no rebuild. Links on pages with comments (account-creation, efiling, join-a-case, cognizance-cheat-sheet, scrutiny-registration, some status lines) show the new name but still point at the old -handover.md target. sections hashes not recomputed. 2026-12-04: rebuilt (owner approved clearing the page; comments lost). Callout kept (cl-i7saWBgj1-); four live views re-created. 2026-12-12: patched in place (no rebuild, no comments touched): Status line shortened, version history/decisions log moved to a Change log appended at the end, callout updated. Some Status blocks were deleted and re-inserted because replace_element_text misplaces edits in long formatted blocks. `sections` not recomputed; element IDs there may be stale. 2026-12-24: patched in place (text replaced, table cells and rows edited, new blocks inserted); `sections` not recomputed.",
       "sections": [
         {
           "key": "# Cognizance Cheat Sheet",
@@ -1108,8 +1108,8 @@
     "scrutiny-registration.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-h9S6cM70_A",
       "title": "Scrutiny and Registration",
-      "contentHash": "9332682ca6ac",
-      "pageUpdatedAt": 1797044768.376,
+      "contentHash": "6dcd6bae91e3",
+      "pageUpdatedAt": 1798095445.539,
       "calloutElementId": "cl-asXIleh1K1",
       "sections": [
         {
@@ -1208,7 +1208,7 @@
           "hash": "b247ddd13107"
         }
       ],
-      "note": "2026-11-08: '-handover' file names replaced in place on the page (text and table cells), no rebuild. Links on pages with comments (account-creation, efiling, join-a-case, cognizance-cheat-sheet, scrutiny-registration, some status lines) show the new name but still point at the old -handover.md target. sections hashes not recomputed. Patched 2026-11-20 at v3.7: Status and callout, SCR-16 paragraph, allocation paragraph, SCR-08 Register bullet; §4 open-questions table deleted (Q-1, Q-2 answered). sections hashes not recomputed. Patched 2026-11-30 at v3.8: Status and callout, SCR-16 paragraph, allocation paragraph. sections hashes not recomputed. 2026-12-04: patched in place; code block replaced (ecb-g9v-Yx1feC). 2026-12-09: patched in place to v3.14 (Status block replaced, callout recreated; Cognisance/Registration stage renames in text blocks, grid-hmMZMn0eL_ and glossary grid-fWXngZBVMA; Change log block appended after the glossary). sections hashes not recomputed. 2026-12-12: patched in place (no rebuild, no comments touched): Status line shortened, version history/decisions log moved to a Change log appended at the end, callout updated. Some Status blocks were deleted and re-inserted because replace_element_text misplaces edits in long formatted blocks. `sections` not recomputed; element IDs there may be stale."
+      "note": "2026-11-08: '-handover' file names replaced in place on the page (text and table cells), no rebuild. Links on pages with comments (account-creation, efiling, join-a-case, cognizance-cheat-sheet, scrutiny-registration, some status lines) show the new name but still point at the old -handover.md target. sections hashes not recomputed. Patched 2026-11-20 at v3.7: Status and callout, SCR-16 paragraph, allocation paragraph, SCR-08 Register bullet; §4 open-questions table deleted (Q-1, Q-2 answered). sections hashes not recomputed. Patched 2026-11-30 at v3.8: Status and callout, SCR-16 paragraph, allocation paragraph. sections hashes not recomputed. 2026-12-04: patched in place; code block replaced (ecb-g9v-Yx1feC). 2026-12-09: patched in place to v3.14 (Status block replaced, callout recreated; Cognisance/Registration stage renames in text blocks, grid-hmMZMn0eL_ and glossary grid-fWXngZBVMA; Change log block appended after the glossary). sections hashes not recomputed. 2026-12-12: patched in place (no rebuild, no comments touched): Status line shortened, version history/decisions log moved to a Change log appended at the end, callout updated. Some Status blocks were deleted and re-inserted because replace_element_text misplaces edits in long formatted blocks. `sections` not recomputed; element IDs there may be stale. 2026-12-24: patched in place (text replaced, table cells and rows edited, new blocks inserted); `sections` not recomputed."
     },
     "a-diary.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-pKkyj_LFi4",
@@ -1253,9 +1253,9 @@
     "dropped-ideas.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-_zbeNwNLPs",
       "title": "Dropped Ideas",
-      "contentHash": "02484681e6f0",
-      "pageUpdatedAt": 1798037523.286,
-      "note": "2026-12-23 patch sync; section hashes not recomputed; appended grid rows sit at the end of their tables",
+      "contentHash": "e4221a7a63a7",
+      "pageUpdatedAt": 1798095542.945,
+      "note": "2026-12-23 patch sync; section hashes not recomputed; appended grid rows sit at the end of their tables 2026-12-24: patched in place (text replaced, table cells and rows edited, new blocks inserted); `sections` not recomputed.",
       "calloutElementId": "cl-e-XQNr8pNU"
     },
     "office-management.md": {
@@ -1871,8 +1871,8 @@
     "payment-settlement-systems-act.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-hEU_AKNZ_Z",
       "title": "Payment and Settlement Systems Act Cases",
-      "contentHash": "7cd075029235",
-      "pageUpdatedAt": 1797514898.683,
+      "contentHash": "62f7e550982d",
+      "pageUpdatedAt": 1798095317.994,
       "calloutElementId": "cl-8kTOmx76kL",
       "sections": [
         {
@@ -1976,7 +1976,7 @@
           "hash": null
         }
       ],
-      "note": "2026-12-17: patched in place (no rebuild); Status, callout, changed text/cells and a change-log entry."
+      "note": "2026-12-17: patched in place (no rebuild); Status, callout, changed text/cells and a change-log entry. 2026-12-24: patched in place (text replaced, table cells and rows edited, new blocks inserted); `sections` not recomputed."
     },
     "e-post.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-mzCQ8BW4Ux",
