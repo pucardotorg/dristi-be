@@ -530,7 +530,7 @@ def test_a_notice_is_served_when_delivered_or_returned(filer, establishment, del
         for line in case_selectors.get_registration_timeline(case, None, None, today)
     }
     assert lines["NOTICE_SERVED"]["date"].isoformat() == served
-    assert case_selectors.check_facts(case, today)["notice"]["served_on"] == served
+    assert case_selectors.check_facts(case, today)["notices"][0]["served_on"] == served
 
 
 def _evidence_steps(case, today):
@@ -571,12 +571,13 @@ def test_one_notice_for_two_cheques_is_listed_once(case, officer):
     ]
     facts = case_selectors.check_facts(case, today)
     assert [cheque["index"] for cheque in facts["cheques"]] == [0, 1]
+    assert [(notice["index"], notice["late"]) for notice in facts["notices"]] == [(0, False)]
     assert case_selectors.missing_facts_alerts(case) == []
     notice_checks = ("NOTICE_AFTER_30_DAYS", "NO_POSTAL_RECEIPT", "NO_DELIVERY_PROOF")
     assert _alerts(case, officer, "CHECKS_UNAVAILABLE", *notice_checks) == []
 
 
-def test_two_notices_for_one_cheque_are_each_checked(case):
+def test_two_notices_for_one_cheque_are_each_checked(case, officer):
     """A second notice makes up no cheque, and each is measured on its own (efiling LDN-2)."""
     # 36 days after the cheque's return on 5 May; notice 1 went on 10 May.
     add_notice(case, 2, dispatched="2026-06-10")
@@ -601,9 +602,12 @@ def test_two_notices_for_one_cheque_are_each_checked(case):
     assert sent == [("within 30 days of the return", False), ("beyond 30 days of the return", True)]
     # No "Cheque 2 is missing its …" for a number that only has a notice.
     assert case_selectors.missing_facts_alerts(case) == []
+    assert _alerts(case, officer, "NOTICE_AFTER_30_DAYS", "DISHONOUR_DETAILS_MISSING") == [
+        ("NOTICE_AFTER_30_DAYS", ["LDN-2[1]"])
+    ]
 
 
-def test_a_notice_is_measured_from_the_last_cheque_returned_before_it(case):
+def test_a_notice_is_measured_from_the_last_cheque_returned_before_it(case, officer):
     """Late only when more than 30 days after every cheque returned by then (efiling LDN-2)."""
     # Cheque 2 came back on 20 June and the one notice went 5 days later: more
     # than 30 days after cheque 1's return on 5 May, but in time for cheque 2.
@@ -613,12 +617,31 @@ def test_a_notice_is_measured_from_the_last_cheque_returned_before_it(case):
     notice.save()
     today = timezone.localdate()
 
+    assert [n["late"] for n in case_selectors.check_facts(case, today)["notices"]] == [False]
     sent = next(
         line
         for line in case_selectors.get_registration_timeline(case, None, None, today)
         if line["step"] == "NOTICE_SENT"
     )
     assert (sent["qualifier"], sent["warning"]) == ("within 30 days of the return", False)
+    assert _alerts(case, officer, "NOTICE_AFTER_30_DAYS") == []
+
+
+def test_each_notice_is_checked_for_its_own_proofs(case, officer):
+    """A proof counts only for the notice it is linked to, delivered or not."""
+    add_notice(case, 2, delivery_proof=False)
+    add_notice(case, 3, delivered=False, dispatch_proof=False)
+
+    notices = case_selectors.check_facts(case, timezone.localdate())["notices"]
+    assert [
+        (n["index"], n["delivered"], n["postal_receipt_uploaded"], n["delivery_proof_uploaded"])
+        for n in notices
+    ] == [(0, True, True, True), (1, True, True, False), (2, False, False, False)]
+    assert _alerts(case, officer, "NO_POSTAL_RECEIPT", "NO_DELIVERY_PROOF") == [
+        ("NO_POSTAL_RECEIPT", ["LDN-3[2]"]),
+        ("NO_DELIVERY_PROOF", ["LDN-6[1]"]),
+        ("NO_DELIVERY_PROOF", ["LDN-6[2]"]),
+    ]
 
 
 def test_refs_keep_the_number_of_a_removed_cheque(case):
@@ -634,6 +657,7 @@ def test_refs_keep_the_number_of_a_removed_cheque(case):
 
     facts = case_selectors.check_facts(case, timezone.localdate())
     assert [cheque["index"] for cheque in facts["cheques"]] == [1]
+    assert [notice["index"] for notice in facts["notices"]] == [1]
     missing = case_selectors.missing_facts_alerts(case)
     assert [alert["field_refs"] for alert in missing] == [["CHQ-8[2]", "CHQ-9[2]", "CHQ-10[2]"]]
     assert missing[0]["message"].startswith("Cheque 3 is missing")

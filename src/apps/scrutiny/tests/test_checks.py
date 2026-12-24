@@ -43,13 +43,17 @@ CLEAN_FACTS = {
             "return_reason": "FUNDS_INSUFFICIENT",
         }
     ],
-    "notice": {
-        "dispatched_on": "2026-03-20",
-        "served_on": "2026-03-24",
-        "delivered": True,
-        "postal_receipt_uploaded": True,
-        "delivery_proof_uploaded": True,
-    },
+    "notices": [
+        {
+            "index": 0,
+            "dispatched_on": "2026-03-20",
+            "served_on": "2026-03-24",
+            "delivered": True,
+            "late": False,
+            "postal_receipt_uploaded": True,
+            "delivery_proof_uploaded": True,
+        }
+    ],
     "cause_of_action_on": "2026-04-09",
     "filed_on": "2026-04-20",
     "delay_applicable": False,
@@ -59,18 +63,23 @@ CLEAN_FACTS = {
 }
 
 
-def facts(cheques=(), **changes):
-    """CLEAN_FACTS with top-level ``changes``; ``cheques`` updates cheque N from the Nth dict."""
+def facts(cheques=(), notices=(), **changes):
+    """CLEAN_FACTS with top-level ``changes``.
+
+    ``cheques`` and ``notices`` update item N from the Nth dict, adding a clean
+    one for each beyond those there.
+    """
     data = copy.deepcopy(CLEAN_FACTS)
     for key, value in changes.items():
         if isinstance(value, dict):
             data[key].update(value)
         else:
             data[key] = value
-    for index, cheque in enumerate(cheques):
-        if index >= len(data["cheques"]):
-            data["cheques"].append({**CLEAN_FACTS["cheques"][0], "index": index})
-        data["cheques"][index].update(cheque)
+    for key, items in (("cheques", cheques), ("notices", notices)):
+        for index, item in enumerate(items):
+            if index >= len(data[key]):
+                data[key].append({**CLEAN_FACTS[key][0], "index": index})
+            data[key][index].update(item)
     return data
 
 
@@ -194,10 +203,17 @@ class TestSeededRule:
                 ["CHQ-1[0]", "CHQ-8[0]"],
             ),
             (
-                {"notice": {"dispatched_on": "2026-04-05"}},
+                {"notices": [{"dispatched_on": "2026-04-05", "late": True}]},
                 "NOTICE_AFTER_30_DAYS",
                 "WARNING",
-                ["CHQ-9[0]", "LDN-2[0]"],
+                ["LDN-2[0]"],
+            ),
+            (
+                # Each notice on its own, under its own field.
+                {"notices": [{}, {"dispatched_on": "2026-04-20", "late": True}]},
+                "NOTICE_AFTER_30_DAYS",
+                "WARNING",
+                ["LDN-2[1]"],
             ),
             (
                 {"delay_applicable": True},
@@ -212,13 +228,32 @@ class TestSeededRule:
                 ["CHQ-9[0]"],
             ),
             (
-                {"notice": {"postal_receipt_uploaded": False}},
+                {"notices": [{"postal_receipt_uploaded": False}]},
                 "NO_POSTAL_RECEIPT",
                 "INFO",
                 ["LDN-3[0]"],
             ),
             (
-                {"notice": {"delivery_proof_uploaded": False}},
+                {"notices": [{}, {"postal_receipt_uploaded": False}]},
+                "NO_POSTAL_RECEIPT",
+                "INFO",
+                ["LDN-3[1]"],
+            ),
+            (
+                {"notices": [{"delivery_proof_uploaded": False}]},
+                "NO_DELIVERY_PROOF",
+                "INFO",
+                ["LDN-6[0]"],
+            ),
+            (
+                {"notices": [{}, {"delivery_proof_uploaded": False}]},
+                "NO_DELIVERY_PROOF",
+                "INFO",
+                ["LDN-6[1]"],
+            ),
+            (
+                # The proof is optional whether or not the notice was delivered.
+                {"notices": [{"delivered": False, "delivery_proof_uploaded": False}]},
                 "NO_DELIVERY_PROOF",
                 "INFO",
                 ["LDN-6[0]"],
@@ -248,6 +283,23 @@ class TestSeededRule:
     def test_delay_with_a_condonation_prayer_is_not_flagged(self, hierarchy):
         changes = {"delay_applicable": True, "delay_prayer_present": True}
         assert service.evaluate_checks(hierarchy[2], facts(**changes)) == []
+
+    @pytest.mark.parametrize(
+        "notices",
+        [
+            # No cheque was returned by the dispatch, so lateness cannot be told.
+            [{"late": None}],
+            # None filed: the filing's completeness check asks for one.
+            [],
+        ],
+    )
+    def test_notice_checks_that_do_not_apply(self, hierarchy, notices):
+        data = facts()
+        data["notices"] = [
+            {**CLEAN_FACTS["notices"][0], "index": index, **notice}
+            for index, notice in enumerate(notices)
+        ]
+        assert service.evaluate_checks(hierarchy[2], data) == []
 
 
 class TestDegradation:

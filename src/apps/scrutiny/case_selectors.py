@@ -33,6 +33,8 @@ from . import ports
 PARTY_ROLES = (ParticipantRole.COMPLAINANT, ParticipantRole.ACCUSED)
 # A cheque is valid for three months from its date (RBI; SCR-08a).
 CHEQUE_VALIDITY_MONTHS = 3
+# The proofs filed for a demand notice, each linked to it (efiling DCM-4, DCM-5).
+NOTICE_PROOFS = (DocumentType.PROOF_OF_DISPATCH, DocumentType.PROOF_OF_DELIVERY_OF_DEMAND_NOTICE)
 # The return memo facts the rule needs to check a cheque's dishonour, and what
 # the officer is told is missing when a cheque has none.
 DISHONOUR_FACTS = {
@@ -311,14 +313,13 @@ def check_facts(case, today):
 
     A cheque without its dishonour details cannot be checked, so it is left
     out; ``missing_facts_alerts`` tells the officer instead of the whole check
-    failing on the contract.
+    failing on the contract. Each demand notice is checked on its own, as it is
+    tied to no cheque.
     """
     records, notices = _evidence(case)
     cheques = [cheque for cheque in _cheque_facts(records) if not _missing_dishonour(cheque)]
-    notice = notices[0].evidence_info if notices else {}
-    uploaded = set(
-        CaseDocument.objects.active().filter(case=case).values_list("document_type", flat=True)
-    )
+    returns = _return_dates(records)
+    proofs = _notice_proofs(case)
     complainant = (
         CaseParticipant.objects.active()
         .filter(case=case, role=ParticipantRole.COMPLAINANT)
@@ -328,18 +329,11 @@ def check_facts(case, today):
     )
     institution = complainant.institution if complainant else None
     jurisdiction = getattr(ports.detail(case), "jurisdiction_limitation", {}) or {}
-    served = ports.service_date(notice)
     return {
         "case_type": case.case_type,
         "today": today.isoformat(),
         "cheques": cheques,
-        "notice": {
-            "dispatched_on": notice.get("dispatch_date"),
-            "served_on": served and served.isoformat(),
-            "delivered": bool(notice.get("is_delivered")),
-            "postal_receipt_uploaded": DocumentType.PROOF_OF_DISPATCH in uploaded,
-            "delivery_proof_uploaded": DocumentType.PROOF_OF_DELIVERY_OF_DEMAND_NOTICE in uploaded,
-        },
+        "notices": [_notice_facts(notice, returns, proofs[notice.pk]) for notice in notices],
         "cause_of_action_on": jurisdiction.get("cause_of_action_date"),
         "filed_on": (_local_date(case.filed_at) or today).isoformat(),
         "delay_applicable": ports.delay_applicable(case, today),
@@ -356,6 +350,37 @@ def _return_dates(records):
     return [
         _date(record.get(EvidenceType.RETURN_MEMO, {}).get("return_date")) for _, record in records
     ]
+
+
+def _notice_proofs(case):
+    """Return the types of the proofs linked to each demand notice, by its id."""
+    proofs = defaultdict(set)
+    linked = CaseDocument.objects.active().filter(
+        case=case, document_type__in=NOTICE_PROOFS, case_evidence__isnull=False
+    )
+    for notice_id, document_type in linked.values_list("case_evidence_id", "document_type"):
+        proofs[notice_id].add(document_type)
+    return proofs
+
+
+def _notice_facts(notice, returns, proofs):
+    """Return a demand notice's facts: its dates, whether it was sent late, and its own proofs.
+
+    ``index`` is its number less one, as its field refs count it (``LDN-2[0]``).
+    Late is the case type's rule (efiling ``LDN-2``), measured from the cheques'
+    ``returns``; ``None`` when it cannot be told.
+    """
+    info = notice.evidence_info
+    served = ports.service_date(info)
+    return {
+        "index": notice.ordinal - 1,
+        "dispatched_on": info.get("dispatch_date"),
+        "served_on": served and served.isoformat(),
+        "delivered": bool(info.get("is_delivered")),
+        "late": ports.notice_late(_date(info.get("dispatch_date")), returns),
+        "postal_receipt_uploaded": DocumentType.PROOF_OF_DISPATCH in proofs,
+        "delivery_proof_uploaded": DocumentType.PROOF_OF_DELIVERY_OF_DEMAND_NOTICE in proofs,
+    }
 
 
 def missing_facts_alerts(case):

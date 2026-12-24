@@ -137,7 +137,12 @@ seeded instead of shipped as data migrations:
   and add the `ALC-38` question fields to `APPLICATION_ACTION`'s `field_schema`
   from this file.
 - `core/scrutiny/` — the national `SCRUTINY_CHECKS_DEFAULT` rule and its
-  binding.
+  binding. Its input lists each demand notice on its own (`notices`, spec 0024
+  #2.4). Seeding is insert-only, so on an environment seeded before that, copy
+  this file's `rule_expression` and `rule_input_schema` into the rule in admin.
+  Saving needs a sample input for its dry run: give the input example in spec
+  0024 #2.4. Until then the scrutiny detail shows one `CHECKS_UNAVAILABLE`
+  alert in place of the checks.
 
 This data used to be inserted by data migrations (spec 0036). Add new
 reference data here, not in a migration.
