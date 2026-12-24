@@ -1,6 +1,6 @@
 # CIS Integration — Gujarat
 
-**Status:** v0.2 — 2026-12-23; brought to the shape of the Punjab & Haryana document; the results of the Gujarat staging run (CIS field mapping sheet) are written in, and the owner's Punjab & Haryana decisions that are not specific to that state are carried over, marked `[DERIVED]` until confirmed for Gujarat. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v0.5 — 2026-12-24; the hearing purposes, disposal types, process types and process fee are settled. What changed in each version is in the [change log](#change-log) at the end.
 **Audience:** developers and agents building the integration with CIS
 
 What DRISTI sends to and receives from CIS, the court's case-management software, in
@@ -13,10 +13,10 @@ Where a row says what Gujarat's CIS requires or does, that comes from test cases
 Gujarat's CIS on its staging server, recorded in the
 [CIS field mapping](https://docs.google.com/spreadsheets/d/1515Jpra2ucZpqTJQkV8_Mjx6u8yUsxZAR3_aGjyalko/edit)
 sheet; the sheet's own suggestions have not yet been reviewed by the person who ran the
-tests. Where staging did not show something, the row says so. A row marked `[DERIVED]` and
+tests. Where staging did not show something, the row says so. A row that says
 "as in Punjab & Haryana" carries over the owner's decision for Punjab & Haryana
-([`cis-integration-punjab-haryana.md`](cis-integration-punjab-haryana.md)), to be confirmed
-for Gujarat.
+([`cis-integration-punjab-haryana.md`](cis-integration-punjab-haryana.md)), confirmed for
+Gujarat.
 
 ---
 
@@ -71,8 +71,8 @@ Panchkula and have not been run against Gujarat's CIS.
 
 In Gujarat, a case reaches CIS today through e-Filing 3.0: the filer files it on the
 e-filing portal, and a CIS clerk verifies it, which is when CIS gives it a filing number
-and CNR. Whether the scripts put a case into Gujarat's CIS that way, or straight through
-CIS's own filing screen, is open (`Q-30`).
+and CNR. `[OWNER]` The scripts do not use e-Filing 3.0: they put a case straight into CIS through
+CIS's own filing screen.
 
 ### 1.3 Work left
 
@@ -89,17 +89,25 @@ Once the open questions in §3 and §4 are answered, the work left is:
 ### 1.4 Decisions on how data is sent
 
 Where CIS's fields do not match DRISTI's data one to one, these decide how DRISTI's data is
-sent. Each is written in full in the row named. All are `[DERIVED]`: carried over from the
-owner's decisions for Punjab & Haryana, or read from the staging run, and still to be
-confirmed for Gujarat.
+sent. Each is written in full in the row named. Those carried over from Punjab & Haryana are
+the owner's.
 
+- Amount: the cheque amounts added together, with the Court Fee as the court fee and the fee paid (`CIF-04`, `CIF-104`).
+- Sentence: not sent; a conviction goes to CIS as the disposal type only (`CIF-109`).
+- Hearing purposes, disposal types and process types: each sent as the CIS value matched to it (`CIF-74`, `CIF-86`, `CIF-93`). DRISTI purposes with no close CIS purpose go as 25 Order or 39 Hearing; Transferred and Abated go as 52 Disposed of.
+- Process fee: the process fee DRISTI charged (`CIF-110`).
+- Gender "Other": sent as 4 Transgender, since Gujarat's CIS has no "Other" (`CIF-17`, `CIF-21`).
 - Gender: the gender of each individual party, collected in e-filing (`CIF-17`, `CIF-21`).
 - Institutions: matched by name to the court's CIS list of organisations; where there is no match, the scripts add the organisation, and a near-duplicate entry is accepted (`CIF-18`).
 - Organisation type: each type of institution is matched to the nearest CIS organisation type (`CIF-105`).
 - An accused with several mobile numbers or emails: the first is sent (`CIF-24`).
+- Compliance due date: a dummy date is sent, since scrutiny in DRISTI sets none (`CIF-107`).
 - Scrutiny: every round is sent, and the date resubmitted is sent as the date the documents were received again (`CIF-36`, `CIF-39`).
+- Nothing is sent to CIS when a case is submitted: CIS needs the case type at filing, and it is chosen at scrutiny. So a case gets its CIS filing number and CNR only after scrutiny is completed and the scripts have run (`CIS-13`).
+- The scripts put a case straight into CIS through its own filing screen, not through e-Filing 3.0 (§1.2).
 - The case is filed, scrutinised and registered in CIS in the same run, once scrutiny is completed in DRISTI (`CIS-14`, `CIS-23`).
-- Allocation: the registration date as the allocation date (`CIS-22`).
+- Listing at registration: the registration date, with purpose 26 Summons-Notice (`CIF-54`).
+- Allocation: CIS requires dates and a purpose though DRISTI has no hearing yet; the registration date is sent for both dates, with the purpose sent at registration (`CIS-22`).
 - Contested or uncontested: recorded on the order that disposes of the case (`CIF-87`).
 - Process: only process sent through NSTEP goes to CIS; the status of process sent any other way is not sent (§3.7).
 - Applications: not sent to CIS, neither when filed nor when decided; the order that decides one goes to CIS like any other order (§3.6.3).
@@ -157,7 +165,7 @@ does not send are in §3.8.
 
 | ID | Requirement |
 |---|---|
-| `CIS-13` | `[DERIVED]` Nothing is sent to CIS when a case is submitted. The case is filed in CIS once scrutiny is completed (`CIS-14`), because CIS needs the case's type at filing and the type is chosen at scrutiny ([`scrutiny-registration.md`](scrutiny-registration.md) `SCR-13`). |
+| `CIS-13` | `[OWNER]` Nothing is sent to CIS when a case is submitted. The case is filed in CIS once scrutiny is completed (`CIS-14`), because CIS needs the case's type at filing and the type is chosen at scrutiny ([`scrutiny-registration.md`](scrutiny-registration.md) `SCR-13`). |
 
 The fields below are those DRISTI sends when scrutiny is completed (`CIS-14`).
 
@@ -168,6 +176,7 @@ The fields below are those DRISTI sends when scrutiny is completed (`CIS-14`).
 | `CIF-01` | Case type | The type chosen at scrutiny ([`scrutiny-registration.md`](scrutiny-registration.md) `SCR-13`), as CIS's code: eCC 101, eCR EN 102, eCR MA 103. On staging, CIS names the third type eCRMA J |
 | `CIF-02` | Act and section | For a Section 138 case: Negotiable Instruments Act, section 138 |
 | `CIF-03` | Filing date and time | When the case is submitted |
+| `CIF-04` | Amount and court fee | `[OWNER]` Gujarat's CIS has an amount field and a court fee field of its own. The amount is the amount in dispute: the cheque amounts added together (`CHQ-2`). The court fee is the Court Fee charged on the case ([`payment-logic.md`](payment-logic.md) §3.3) |
 | `CIF-05` | Complainant: name | `LIT-4`; for an institution, `LIT-18` |
 | `CIF-06` | Complainant: age | `LIT-5`, for an individual; an institution has no age |
 | `CIF-07` | Complainant: mobile | `LIT-3`, for an individual |
@@ -181,26 +190,21 @@ The fields below are those DRISTI sends when scrutiny is completed (`CIS-14`).
 | `CIF-15` | Cause of action: date | `JUR-9` |
 | `CIF-16` | Police or private complaint, and police station | A private complaint; the police station is left empty |
 | `CIF-23` | Complainant: email; for an institution, mobile and email | `LIT-6`; for an institution, `LIT-19` and `LIT-20`, when DRISTI has them. CIS does not require them |
-| `CIF-24` | Accused: mobile and email | `ACC-6` and `ACC-7`, when DRISTI has them. `[DERIVED]` Where there are several, the first, as in Punjab & Haryana. CIS does not require them |
+| `CIF-24` | Accused: mobile and email | `ACC-6` and `ACC-7`, when DRISTI has them. `[OWNER]` Where there are several, the first, as in Punjab & Haryana. CIS does not require them |
 | `CIF-25` | Case type, and act and section, for a PSS Act case | Gujarat's CIS has no case type of its own for a PSS Act case: the case type is as for any other case (`CIF-01`). Act: Payment and Settlement Act 2007 (CIS code 364); section 25 |
-| `CIF-17` | Complainant: gender | `LIT-5a`, for an individual. CIS's codes: 1 Male, 2 Female. CIS shows Male when nothing is sent, so the gender is always sent. `[GAP]` DRISTI's Other: CIS's only other code is 4 Transgender |
+| `CIF-17` | Complainant: gender | `LIT-5a`, for an individual. CIS's codes: 1 Male, 2 Female. CIS shows Male when nothing is sent, so the gender is always sent. `[OWNER]` DRISTI's Other is sent as 4 Transgender, CIS's only other code |
 | `CIF-21` | Accused: gender | `ACC-2a`, for an individual; for each person responsible for an institution accused, `ACC-14a`. Codes as for `CIF-17` |
-| `CIF-105` | Organisation type, for an organisation the scripts add to CIS's list (`CIF-18`) | `[DERIVED]` The CIS type matched to the institution's type (`LIT-17`, `ACC-4`) in the table below |
+| `CIF-105` | Organisation type, for an organisation the scripts add to CIS's list (`CIF-18`) | `[OWNER]` The CIS type matched to the institution's type (`LIT-17`, `ACC-4`) in the table below |
+| `CIF-104` | Fee paid | `[OWNER]` The Court Fee charged on the case, as for the court fee (`CIF-04`) |
 
 **Still open** `[GAP]`:
 
 | ID | Field | Kind | What is open, and how to resolve |
 |---|---|---|---|
-| `CIF-04` | Amount and court fee | Owner decision | On staging, the amount field held the cheque amount, and the court fee travelled in a field of its own and was carried to registration. This differs from Punjab & Haryana, where the amount field holds the court fee. The staging sheet suggests sending the amount in dispute (`CHQ-2`, summed) as the amount and the Court Fee charged on the case ([`payment-logic.md`](payment-logic.md) §3.3) as the court fee. Decide. The fee paid (`CIF-104`) follows the same decision |
-| `CIF-104` | Fee paid | Owner decision | The same decision as `CIF-04`. On staging, the court fee showed 0 at scrutiny on one case |
-| `CIF-103` | Jurisdiction value | Owner decision | CIS calls it Valuation. It is not required, but it is printed on the summons, and CIS takes the amount on a process from it (`CIF-92`). In Punjab & Haryana it is not sent. Decide whether to send the amount in dispute, as the staging sheet suggests, or nothing |
-| `CIF-18` | Complainant and accused: institution | CIS check | `[DERIVED]` As in Punjab & Haryana: CIS's ID for the organisation, found by matching the institution's name (`LIT-18`, `ACC-5`) against the court's CIS list of organisations, ignoring case and treating "Limited" and "Ltd" as the same; where there is no match, the scripts add the organisation to the list, as a clerk would, and a near-duplicate entry is accepted. On staging, CIS refuses to save a party whose organisation is not in its list, and the list had only three finance companies. The staging sheet expects NIC or the High Court to add each new company. Check whether the scripts, acting as a clerk, can add an organisation to Gujarat's list |
+| `CIF-18` | Complainant and accused: institution | CIS check | `[OWNER]` As in Punjab & Haryana: CIS's ID for the organisation, found by matching the institution's name (`LIT-18`, `ACC-5`) against the court's CIS list of organisations, ignoring case and treating "Limited" and "Ltd" as the same; where there is no match, the scripts add the organisation to the list, as a clerk would, and a near-duplicate entry is accepted. On staging, CIS refuses to save a party whose organisation is not in its list, and the list had only three finance companies. The staging sheet expects NIC or the High Court to add each new company. Check whether the scripts, acting as a clerk, can add an organisation to Gujarat's list |
 | `CIF-19` | Advocate: CIS advocate code | Possible DRISTI change | CIS has its own code for each advocate, separate from the bar registration number. On staging, CIS matched the advocate on cases arriving from e-filing to its list and filled the bar registration number itself; an advocate missing from the list was not tested. (1) Check what CIS does when the advocate is not in its list. (2) If it can fail, decide what DRISTI does then. (3) If nothing else resolves it and CIS requires the code, one option is to change advocate registration on DRISTI ([`account-creation.md`](account-creation.md) §5.1) so that the code is added there |
-| `CIF-27` | Date of offence | Owner decision | DRISTI has both candidate dates: the date of return (`CHQ-9`) and the date of cause of action (`JUR-9`). CIS does not require it, but CIS prints it on the summons it drafts, and it was blank on every staging case. In Punjab & Haryana it is not sent. Decide whether to send it and, if so, which date |
-| `CIF-28` | Cause of action: text | Owner decision | CIS does not require it. At registration CIS calls the field "Important information / subject / reason"; CIS prints the cause of action on the summons it drafts. In Punjab & Haryana it is not sent. Decide whether to send it and, if so, which text |
-| `CIF-29` | Relief | Owner decision | CIS does not require it. In Punjab & Haryana it is not sent. Decide whether to send it and, if so, which text: (1) the Final Relief (`PRY-3`); (2) where the filer gave an Interim Relief (`PRY-2`), the Interim Relief and the Final Relief together |
 
-**Organisation types** `[DERIVED]` (`CIF-105`). Gujarat's CIS has 29 organisation types: the
+**Organisation types** `[OWNER]` (`CIF-105`). Gujarat's CIS has 29 organisation types: the
 26 of Punjab & Haryana's CIS, and 27 Partnership firm, 28 AOP and 29 Proprietorship. The
 matches below follow the owner's for Punjab & Haryana, with the three further types used
 where they fit.
@@ -226,7 +230,7 @@ where they fit.
 | ID | Requirement |
 |---|---|
 | `CIS-14` | When scrutiny is completed, DRISTI sends CIS the fields in §3.1, so that CIS generates the filing number and CNR. |
-| `CIS-23` | When scrutiny is completed, DRISTI sends CIS the scrutiny result, with the fields below. `[DERIVED]` As in Punjab & Haryana, the scripts file the case and record its scrutiny result in the same run, using the filing number and CNR CIS has just generated, and register it in that run where DRISTI registered it at scrutiny ([`scrutiny-registration.md`](scrutiny-registration.md) `SCR-11`). |
+| `CIS-23` | When scrutiny is completed, DRISTI sends CIS the scrutiny result, with the fields below. `[OWNER]` As in Punjab & Haryana, the scripts file the case and record its scrutiny result in the same run, using the filing number and CNR CIS has just generated, and register it in that run where DRISTI registered it at scrutiny ([`scrutiny-registration.md`](scrutiny-registration.md) `SCR-11`). |
 
 **Settled** — what DRISTI sends, and where each value comes from or how it is worked out:
 
@@ -236,17 +240,14 @@ where they fit.
 | `CIF-31` | Scrutiny date | When the scrutiny officer sent the case back or forwarded it |
 | `CIF-32` | Date returned | When the case was sent back |
 | `CIF-33` | Date resubmitted | When the filer resubmitted the case |
-| `CIF-34` | Objection description | The officer's comments on the fields, sections and documents marked as errors ([`scrutiny-registration.md`](scrutiny-registration.md) §5); where there is more than one, they are joined into one text with a separator. CIS accepts only letters, digits and / @ , - . _ in it; `[DERIVED]` any other character is left out |
+| `CIF-34` | Objection description | The officer's comments on the fields, sections and documents marked as errors ([`scrutiny-registration.md`](scrutiny-registration.md) §5); where there is more than one, they are joined into one text with a separator. CIS accepts only letters, digits and / @ , - . _ in it; `[OWNER]` any other character is left out |
 | `CIF-35` | CNR or filing number | What CIS has just generated in the same run (`CIS-23`) |
 | `CIF-40` | Forward for registration | Yes when the scrutiny officer forwards the case; no when the case is sent back. CIS puts a case in front of registration only when it is yes |
-| `CIF-36` | Each round of scrutiny | `[DERIVED]` Every round, each with its own dates and objection text, as in Punjab & Haryana. Gujarat's CIS keeps each round as a numbered row in its objection history |
-| `CIF-39` | Date received again | `[DERIVED]` The date resubmitted (`CIF-33`), as in Punjab & Haryana. CIS calls it the Doc. Receipt Date |
+| `CIF-36` | Each round of scrutiny | `[OWNER]` Every round, each with its own dates and objection text, as in Punjab & Haryana. Gujarat's CIS keeps each round as a numbered row in its objection history |
+| `CIF-107` | Compliance due date | `[OWNER]` A dummy date. CIS refuses to save a scrutiny objection without the date by which the filer must comply, and scrutiny in DRISTI sets no such date |
+| `CIF-39` | Date received again | `[OWNER]` The date resubmitted (`CIF-33`), as in Punjab & Haryana. CIS calls it the Doc. Receipt Date |
 
-**Still open** `[GAP]`:
-
-| ID | Field | Kind | What is open, and how to resolve |
-|---|---|---|---|
-| `CIF-107` | Compliance due date | Possible DRISTI change | CIS refuses to save a scrutiny objection without the date by which the filer must comply. (1) Check whether scrutiny in DRISTI sets such a date ([`scrutiny-registration.md`](scrutiny-registration.md) §5, §8). (2) If it does, send it. (3) If it does not, decide what to send |
+**Still open:** none.
 
 **Gets from CIS**
 
@@ -261,7 +262,7 @@ where they fit.
 | ID | Requirement |
 |---|---|
 | `CIS-05` | When the case is registered, DRISTI sends CIS the fields below. |
-| `CIS-22` | Once CIS has registered the case, DRISTI allocates it in CIS to the court it was registered in. On staging, allocation is its own step after registration, and the allocation date and the next date are required. `[DERIVED]` The allocation date is the registration date, and the next date and its purpose are those of the listing (`CIF-54`). |
+| `CIS-22` | Once CIS has registered the case, DRISTI allocates it in CIS to the court it was registered in. On staging, allocation is its own step after registration. CIS requires an allocation date, a next date and a purpose for that next date, even though DRISTI has no hearing yet. `[OWNER]` The allocation date and the next date are both the registration date, and the purpose is the one sent at registration (`CIF-54`). For example, if registration sends 26 Summons-Notice, allocation sends 26 Summons-Notice too. |
 
 **Settled** — what DRISTI sends, and where each value comes from or how it is worked out:
 
@@ -278,8 +279,9 @@ where they fit.
 | `CIF-50` | Cause of action: date | `JUR-9` |
 | `CIF-51` | Filing date and time | When the case was submitted |
 | `CIF-52` | Act and section | For a Section 138 case: Negotiable Instruments Act, section 138 |
-| `CIF-53` | Amount and jurisdiction value | As at filing (`CIF-04`, `CIF-103`) |
-| `CIF-56` | Case location: state, district and taluka | `[DERIVED]` As in Punjab & Haryana: the court's CIS codes for its state, district and taluka, stored with each court in DRISTI ([`state-configuration.md`](state-configuration.md) §1.10) and given to the scripts. Gujarat is state 24; CIS's district codes are in the staging sheet (Ahmedabad 12, for example); taluka codes were captured for Ahmedabad only |
+| `CIF-53` | Amount | As at filing (`CIF-04`); the jurisdiction value is not sent (`CIF-103`) |
+| `CIF-54` | Listing date and purpose | CIS refuses to register a case without both. `[OWNER]` The registration date, with purpose 26 Summons-Notice. Gujarat's CIS has no "Summoning of accused", which Punjab & Haryana uses |
+| `CIF-56` | Case location: state, district and taluka | `[OWNER]` As in Punjab & Haryana: the court's CIS codes for its state, district and taluka, stored with each court in DRISTI ([`state-configuration.md`](state-configuration.md) §1.10) and given to the scripts. Gujarat is state 24; CIS's district codes are in the staging sheet (Ahmedabad 12, for example); taluka codes were captured for Ahmedabad only |
 | `CIF-65` | Complainant's email and an institution's mobile and email; accused's mobile and email | As at filing (`CIF-23`, `CIF-24`) |
 | `CIF-67` | Act and section for a PSS Act case | As at filing (`CIF-25`) |
 | `CIF-57` | Complainant: gender | As at filing (`CIF-17`) |
@@ -289,8 +291,6 @@ where they fit.
 
 | ID | Field | Kind | What is open, and how to resolve |
 |---|---|---|---|
-| `CIF-54` | Listing date and purpose | Owner decision | CIS refuses to register a case without both. `[DERIVED]` As in Punjab & Haryana, the registration date, with the purpose for summoning the accused. Gujarat's CIS has no "Summoning of accused"; the nearest of its purposes for eCC are 26 Summons-Notice and 98 Process to accused. Decide which |
-| `CIF-66` | Date of offence, cause of action text and relief | Owner decision | The same data as `CIF-27`, `CIF-28` and `CIF-29`, resolved the same way |
 | `CIF-58` | Each advocate: CIS advocate code | Possible DRISTI change | The same data as `CIF-19`, resolved the same way |
 | `CIF-64` | In the local language: each complainant's and accused's name and address | Possible DRISTI change | CIS refuses to save a further complainant or accused without their name and address in Gujarati, and refuses to save the main complainant or accused without them whenever their party details are saved, for example to correct them. A case with one complainant and one accused can be registered without them. Most Section 138 cases have more than one accused. Try these in order: (1) DRISTI fills them in itself: it converts the English text into Gujarati script letter by letter, using an existing library and no AI, and the person registering the case corrects it at Register ([`court-roles.md`](court-roles.md), Case registerer). The result has mistakes; until it is corrected, CIS holds that text. (2) Only if step 1 is not technically feasible, or its result is not acceptable, collect them in Gujarati in e-filing |
 
@@ -302,7 +302,7 @@ where they fit.
 
 ### 3.4 Case stage changes
 
-`[DERIVED]` Nothing is sent to CIS when the case's stage changes, as in Punjab & Haryana.
+`[OWNER]` Nothing is sent to CIS when the case's stage changes, as in Punjab & Haryana.
 Gujarat's CIS has no separate list of case stages: its stages for a case type are the
 purposes allowed for that type, so the purpose of the next hearing, which DRISTI sends after
 every hearing (`CIF-74`), shows where the case is.
@@ -325,15 +325,12 @@ every hearing (`CIF-74`), shows where the case is.
 | `CIF-71` | Business: what was done at the hearing | The diary entry of the order linked to the hearing ([`order-generation.md`](order-generation.md) `PUB-04`: the Roznama) |
 | `CIF-72` | Each accused: whether they appeared | Attendance ([`order-generation.md`](order-generation.md) §9.1) |
 | `CIF-73` | Whether the case is adjourned sine die | Yes when the order linked to the hearing records that the case is *Not listed again* ([`order-generation.md`](order-generation.md) §9.2) and does not dispose of the case; otherwise no |
+| `CIF-78` | Whether the hearing had business | CIS refuses to save a hearing without it. `[OWNER]` Taken from the hearing's order data, "Was the hearing adjourned without any business being done?" ([`tickets/adjournment-reasons.md`](tickets/adjournment-reasons.md) `ADJ-01`, mandatory): No is sent as business, Yes as no business. A listing that became Abandoned (order-generation `HRG-05`) has no order, and is sent as no business. *The question must be built before CIS goes live in Gujarat.* |
+| `CIF-74` | Next hearing's purpose | `[OWNER]` The CIS purpose matched to the next hearing's purpose ([`order-generation.md`](order-generation.md) §9.2) in the table below. Gujarat's CIS allows 23 purposes for eCC |
 
-**Still open** `[GAP]`:
+**Still open:** none.
 
-| ID | Field | Kind | What is open, and how to resolve |
-|---|---|---|---|
-| `CIF-74` | Next hearing's purpose | CIS check | DRISTI has the next hearing's purpose ([`order-generation.md`](order-generation.md) §9.2). It is sent as the CIS purpose matched to it in the table below. Gujarat's CIS allows 23 purposes for eCC. Still to verify, with the court or by someone who uses CIS: every match in the table, and the purposes not matched yet. Candidate CIS purposes not used in the table: 17 Notice to opponents; 39 Hearing; 43 Documentary evidence; 79 Final hearing/arguments; 94 Defendants evidence; 96 Notice to complainant; 98 Process to accused; 99 Copies to accused; 100 Opening of case by prosecution; 103 Evidence of prosecution; 109 Committal; 110 Framing of charge; 114 Process to witnesses; 192 Lok Adalat |
-| `CIF-78` | Whether the hearing had business | Owner decision | CIS refuses to save a hearing without saying whether there was business or no business. DRISTI does not record it. Decide how DRISTI works it out from the hearing or its order. The adjournment reason is not sent (§3.8) |
-
-**Hearing purposes** `[DERIVED]` (`CIF-74`). A proposed match, to verify. DRISTI's list of
+**Hearing purposes** `[OWNER]` (`CIF-74`). DRISTI's list of
 hearing purposes ([`order-template-catalogue.md`](order-template-catalogue.md), *Master data*)
 does not have to match CIS's, as in Punjab & Haryana; each DRISTI purpose is sent as the CIS
 purpose below.
@@ -348,7 +345,8 @@ purpose below.
 | Judgement | 16 Judgement |
 | Warrant | 55 Warrant of arrest |
 | To issue order | 25 Order |
-| Appearance, Bail, ADR, Mediation, Review application, Condonation of delay, Admission, Delay condonation and admission, Cognizance, For reports, Execution | Not matched yet (`CIF-74`) |
+| Cognizance, Admission, Condonation of delay, Delay condonation and admission | 25 Order |
+| Appearance, Bail, ADR, Mediation, Review application, For reports, Execution | 39 Hearing |
 
 ### 3.6 Order takes effect
 
@@ -373,12 +371,9 @@ order items are listed in [`order-template-catalogue.md`](order-template-catalog
 | `CIF-80` | Order number and date | The order |
 | `CIF-81` | Document type | CIS's order type: 101 Judgement for an order with Judgement in it; 100 Order for any other |
 | `CIF-82` | Signed order | The signed order document |
+| `CIF-108` | Reportable, order in local language, and the declaration that the order is verified and can be published | `[OWNER]` The declaration, which CIS requires, is always ticked: the order uploaded is the one the magistrate signed and DRISTI published. Reportable and order in local language are optional in CIS and left unticked |
 
-**Still open** `[GAP]`:
-
-| ID | Field | Kind | What is open, and how to resolve |
-|---|---|---|---|
-| `CIF-108` | Whether the order is reportable, whether it is in the local language, and the declaration to publish it | Owner decision | CIS refuses to save an order without these three. DRISTI does not record them. Decide what is sent for each |
+**Still open:** none.
 
 #### 3.6.2 Cognizance
 
@@ -398,11 +393,11 @@ registered (`CIS-04a`). An eCR EN or eCR MA case becomes eCC at cognizance (case
 
 | ID | Requirement |
 |---|---|
-| `CIS-04b` | When the scripts have converted the case, DRISTI reads its new eCC case number from the import file and records it against the case (case-numbers `CNO-04`). On staging, a converted case gets the next number in the eCC series, not a number tied to its old one. `[GAP]` Whether its CNR changes (`Q-31`). |
+| `CIS-04b` | When the scripts have converted the case, DRISTI reads its new eCC case number and its CNR from the import file and records them against the case (case-numbers `CNO-04`, `CNO-05`). On staging, a converted case gets the next number in the eCC series, not a number tied to its old one. |
 
 #### 3.6.3 Application action
 
-`[DERIVED]` As in Punjab & Haryana, applications are not sent to CIS: neither the filing of an
+`[OWNER]` As in Punjab & Haryana, applications are not sent to CIS: neither the filing of an
 application nor its decision. The order that decides an application goes to CIS like every
 other order (§3.6.1). On staging, an application could be filed in CIS, but its list of
 prayers has nothing for a Section 138 case, and the screen that decides an application could
@@ -427,15 +422,15 @@ its disposal type — the triggers of the Post-Judgement and Post-Disposal stage
 | `CIF-84` | Who was present | Attendance ([`order-generation.md`](order-generation.md) §9.1) |
 | `CIF-85` | Business | The diary entry of the order that disposes of the case ([`order-generation.md`](order-generation.md) `PUB-04`: the Roznama) |
 | `CIF-87` | Contested or uncontested | `[Contested]` on the Judgement or Dispose case order item ([`order-template-catalogue.md`](order-template-catalogue.md) #15, #32). CIS refuses to dispose of a case without it |
+| `CIF-86` | Disposal type | `[OWNER]` The CIS disposal type matched to the case outcome ([`case-lifecycle.md`](case-lifecycle.md) `LCY-13`) in the table below. Gujarat's CIS has 45 local disposal types, each mapped to an NJDG code |
 
 **Still open** `[GAP]`:
 
 | ID | Field | Kind | What is open, and how to resolve |
 |---|---|---|---|
-| `CIF-86` | Disposal type | CIS check | DRISTI has the case outcome ([`case-lifecycle.md`](case-lifecycle.md) `LCY-13`). It is sent as the CIS disposal type matched to it in the table below. Gujarat's CIS has 45 local disposal types, each mapped to an NJDG code; only part of the list was captured on staging. Verify the matches, and find the types for Transferred and Abated in CIS's full list |
-| `CIF-109` | Sentence of each convicted accused | Possible DRISTI change | CIS refuses to record a conviction without a term of imprisonment and a prison; a fine-only sentence could not be saved on staging, and CIS has no field for compensation to the complainant. DRISTI's Judgement records only whether the accused is convicted or acquitted ([`order-template-catalogue.md`](order-template-catalogue.md) #15). (1) Check with NIC how a fine-only Section 138 sentence is recorded in CIS. (2) Decide whether the Judgement order item records the sentence |
+| `CIF-109` | Sentence of each convicted accused | CIS check | `[OWNER]` The sentence is not sent: only the disposal type, Convicted (`CIF-86`). In Panchkula, 1,006 Section 138 cases are disposed of as Convicted but only 3 have a conviction record, so the sentence is a separate step there that clerks skip. On staging, Gujarat's CIS refused a conviction record without a term of imprisonment and a prison. Check with NIC that a case can be disposed of as Convicted in Gujarat's CIS without one |
 
-**Disposal types** `[DERIVED]` (`CIF-86`). A proposed match, to verify.
+**Disposal types** `[OWNER]` (`CIF-86`).
 
 | Case outcome | CIS disposal type |
 |---|---|
@@ -444,11 +439,11 @@ its disposal type — the triggers of the Post-Judgement and Post-Disposal stage
 | Withdrawn | 33 Disposed of as withdrawn |
 | Settled | 17 Compromised |
 | Dismissed | 11 Dismissed at adm. stage. Dismissed is offered only until cognizance is taken ([`order-template-catalogue.md`](order-template-catalogue.md) #32) |
-| Transferred, Abated | Not matched yet (`CIF-86`) |
+| Transferred, Abated | 52 Disposed of |
 
 ### 3.7 Process sent
 
-`[DERIVED]` As in Punjab & Haryana, only process sent through NSTEP goes to CIS. Process sent
+`[OWNER]` As in Punjab & Haryana, only process sent through NSTEP goes to CIS. Process sent
 any other way (post, SMS, email, by hand) is not sent to CIS, nor is its status. Police
 (NSTEP) is a channel in Gujarat at launch ([`process.md`](process.md) §13.1).
 
@@ -459,7 +454,7 @@ generated the summons draft, so nothing could be published.
 
 | ID | Requirement |
 |---|---|
-| `CIS-03` | Process sent through NSTEP ([`process.md`](process.md) §6.2, Police (NSTEP)) goes to CIS like everything else DRISTI sends (§1.1): the scripts create the process in CIS with the fields below, upload the signed process and publish it, and CIS sends it on to NSTEP. `[DERIVED]` As in Punjab & Haryana, NSTEP delivers it to the police, and a court's own bailiffs serve process through DRISTI itself (By hand, [`process.md`](process.md) §6.2), not through NSTEP. |
+| `CIS-03` | Process sent through NSTEP ([`process.md`](process.md) §6.2, Police (NSTEP)) goes to CIS like everything else DRISTI sends (§1.1): the scripts create the process in CIS with the fields below, upload the signed process and publish it, and CIS sends it on to NSTEP. `[OWNER]` As in Punjab & Haryana, NSTEP delivers it to the police, and a court's own bailiffs serve process through DRISTI itself (By hand, [`process.md`](process.md) §6.2), not through NSTEP. |
 
 Fields sent with process through NSTEP (`CIS-03`).
 
@@ -472,19 +467,14 @@ Fields sent with process through NSTEP (`CIS-03`).
 | `CIF-90` | Next date | The date of the hearing the process is issued for |
 | `CIF-91` | Signed process | The signed process document |
 | `CIF-96` | Act and section for a PSS Act case | As at filing (`CIF-25`) |
-| `CIF-94` | Address | `[DERIVED]` As in Punjab & Haryana: the address chosen for the process, as text, with CIS's codes for its state, district and police station. The police station is the one entered for the process ([`process.md`](process.md) `PRC-03`). The codes are sent in case NSTEP uses them to route the process. On staging, Ahmedabad's police station codes were captured; the rest come from NIC. `[GAP]` The police station list for Gujarat is still open ([`efiling.md`](efiling.md) `Q-8`) |
-| `CIF-106` | Who the process is for | `[DERIVED]` As in Punjab & Haryana: set from the process's delivery channel ([`process.md`](process.md) §6.2); process sent by Police (NSTEP) is marked for the officer in charge of the police station. CIS's code for it in Gujarat is not known |
+| `CIF-94` | Address | `[OWNER]` As in Punjab & Haryana: the address chosen for the process, as text, with CIS's codes for its state, district and police station. The police station is the one entered for the process ([`process.md`](process.md) `PRC-03`). The codes are sent in case NSTEP uses them to route the process. On staging, Ahmedabad's police station codes were captured; the rest come from NIC. `[GAP]` The police station list for Gujarat is still open ([`efiling.md`](efiling.md) `Q-8`) |
+| `CIF-106` | Who the process is for | `[OWNER]` As in Punjab & Haryana: set from the process's delivery channel ([`process.md`](process.md) §6.2); process sent by Police (NSTEP) is marked for the officer in charge of the police station. CIS's code for it in Gujarat is not known |
+| `CIF-93` | Process type | `[OWNER]` The CIS process form matched to the process type in the table below. Gujarat's CIS has 38 criminal process forms, numbered by BNSS section |
+| `CIF-110` | Process fee: whether paid or free, and the amount | `[OWNER]` The process fee DRISTI charged for the process ([`payment-logic.md`](payment-logic.md)); free when none was charged |
 
-**Still open** `[GAP]`:
+**Still open:** none.
 
-| ID | Field | Kind | What is open, and how to resolve |
-|---|---|---|---|
-| `CIF-93` | Process type | CIS check | It is sent as the CIS process form matched to the process type in the table below. Gujarat's CIS has 38 criminal process forms, numbered by BNSS section. Verify the matches |
-| `CIF-110` | Process fee: whether paid or free, and the amount | CIS check | CIS's process screen has both. Check whether CIS requires them. If it does, send the process fee DRISTI charged ([`payment-logic.md`](payment-logic.md)) |
-| `CIF-95` | Date of offence | Owner decision | The same data as `CIF-27`, resolved the same way. CIS prints it on the summons it drafts |
-| `CIF-102` | Cause of action: text | Owner decision | The same data as `CIF-28`, resolved the same way. CIS prints it on the summons it drafts |
-
-**Process types** `[DERIVED]` (`CIF-93`). A proposed match, to verify.
+**Process types** `[OWNER]` (`CIF-93`).
 
 | DRISTI process type | CIS process form |
 |---|---|
@@ -504,9 +494,9 @@ Notice and attachment cannot go by Police (NSTEP) ([`process.md`](process.md) §
 | ID | Requirement |
 |---|---|
 | `CIS-24` | When the scripts have created the process in CIS, DRISTI reads CIS's process number from the import file and records it against the process. |
-| `CIS-03a` | The status of process sent through NSTEP comes back from CIS in the import file each time the scripts run, and DRISTI records it in the case ([`process.md`](process.md) §6.2). `[DERIVED]` As in Punjab & Haryana, everything CIS holds about each report comes back. On staging, CIS's NSTEP screen shows the date of service, the status of service, the reason, the NSTEP status and the details of the email sent. Where each goes in DRISTI is in the table below. `[GAP]` The values each status and reason can take (`Q-5`). |
+| `CIS-03a` | The status of process sent through NSTEP comes back from CIS in the import file each time the scripts run, and DRISTI records it in the case ([`process.md`](process.md) §6.2). `[OWNER]` As in Punjab & Haryana, everything CIS holds about each report comes back. On staging, CIS's NSTEP screen shows the date of service, the status of service, the reason, the NSTEP status and the details of the email sent. Where each goes in DRISTI is in the table below. `[GAP]` The values each status and reason can take (`Q-5`). |
 
-**Where each detail goes** `[DERIVED]` (`CIS-03a`, [`process.md`](process.md) §3.2). As in Punjab & Haryana.
+**Where each detail goes** `[OWNER]` (`CIS-03a`, [`process.md`](process.md) §3.2). As in Punjab & Haryana.
 
 | From CIS | In DRISTI |
 |---|---|
@@ -517,7 +507,7 @@ Notice and attachment cannot go by Police (NSTEP) ([`process.md`](process.md) §
 | Remark, how it was served, who served it, the office, the dates published and allocated, the NSTEP status, and the details of the email sent, where CIS holds them | One comment (`DSP-08`), in this order, leaving out any that are empty |
 | A report the court rejects in CIS, where Gujarat's CIS records one | The process becomes Errored ([`process.md`](process.md) `DSP-11`), with the rejection remark as its comment; the process may then be resent |
 
-**Statuses** `[DERIVED]` (`CIS-03a`). As in Punjab & Haryana. On staging, CIS sorts process as
+**Statuses** `[OWNER]` (`CIS-03a`). As in Punjab & Haryana. On staging, CIS sorts process as
 Pending, Served or Unserved.
 
 | From CIS | In DRISTI ([`process.md`](process.md) §10.1) |
@@ -533,11 +523,18 @@ The CIS fields DRISTI does not fill in, and why. On staging, CIS saved the recor
 | ID | Touchpoint | Field | Why it is not sent |
 |---|---|---|---|
 | `CIF-20` | Case submitted (§3.1) | Accused: age | DRISTI does not collect it, and CIS does not require it |
+| `CIF-103` | Case submitted (§3.1) | Jurisdiction value | `[OWNER]` CIS does not require it, as in Punjab & Haryana. CIS prints it on the summons it drafts, but the process served is DRISTI's signed process (`CIS-03`) |
+| `CIF-27` | Case submitted (§3.1) | Date of offence | `[OWNER]` CIS does not require it, as in Punjab & Haryana. CIS prints it on the summons it drafts, but the process served is DRISTI's signed process (`CIS-03`) |
+| `CIF-28` | Case submitted (§3.1) | Cause of action: text | `[OWNER]` CIS does not require it, as in Punjab & Haryana. CIS prints it on the summons it drafts, but the process served is DRISTI's signed process (`CIS-03`) |
+| `CIF-29` | Case submitted (§3.1) | Relief | `[OWNER]` CIS does not require it, as in Punjab & Haryana |
+| `CIF-66` | Case registered (§3.3) | Date of offence, cause of action text and relief | `[OWNER]` CIS does not require them, as in Punjab & Haryana. CIS prints the date of offence and cause of action on the summons it drafts, but the process served is DRISTI's signed process (`CIS-03`) |
+| `CIF-95` | Process sent (§3.7) | Date of offence | `[OWNER]` CIS does not require it, as in Punjab & Haryana. CIS prints it on the summons it drafts, but the process served is DRISTI's signed process (`CIS-03`) |
+| `CIF-102` | Process sent (§3.7) | Cause of action: text | `[OWNER]` CIS does not require it, as in Punjab & Haryana. CIS prints it on the summons it drafts, but the process served is DRISTI's signed process (`CIS-03`) |
 | `CIF-22` | Case submitted (§3.1) | In the local language: each party's name and address, the cause of action text and the relief | CIS does not require them at filing; they were blank on every staging case. At registration, the names and addresses are `CIF-64` |
 | `CIF-26` | Case submitted (§3.1) | FIR number | The case is a private complaint (`CIF-16`); CIS accepts it blank |
 | `CIF-38` | Scrutiny completed (§3.2) | Objections in the local language | CIS does not require them |
 | `CIF-48` | Case registered (§3.3) | FIR number, year and date | The case is a private complaint |
-| `CIF-55` | Case registered (§3.3) | Each complainant and accused: state and district | `[DERIVED]` CIS does not require them, as in Punjab & Haryana. CIS prints them on the summons it drafts |
+| `CIF-55` | Case registered (§3.3) | Each complainant and accused: state and district | `[OWNER]` CIS does not require them, as in Punjab & Haryana. CIS prints them on the summons it drafts |
 | `CIF-60` | Case registered (§3.3) | Each complainant and accused: taluka | CIS does not require it |
 | `CIF-61` | Case registered (§3.3) | Each complainant and accused: salutation | CIS does not require it, though it marks it with a star |
 | `CIF-62` | Case registered (§3.3) | Each complainant and accused: father's or husband's name, and which of the two | CIS does not require them. CIS prints them on the summons when they are given |
@@ -546,8 +543,8 @@ The CIS fields DRISTI does not fill in, and why. On staging, CIS saved the recor
 | `CIF-75` | Hearing held (§3.5) | Each accused: the process issued to them | Gujarat's hearing screen has no such field |
 | `CIF-76` | Hearing held (§3.5) | Each accused: status of their examination under section 313 CrPC / section 351 BNSS | Gujarat's hearing screen has no such field |
 | `CIF-77` | Hearing held (§3.5) | Whether the hearing was held by video conference | Gujarat's hearing screen has no such field |
-| `CIF-78a` | Hearing held (§3.5) | Where the hearing is adjourned, the reason | `[DERIVED]` CIS does not require it, as in Punjab & Haryana. Gujarat's CIS has only two local reasons |
-| `CIF-92` | Process sent (§3.7) | Amount | CIS takes it from the case's Valuation (`CIF-103`) |
+| `CIF-78a` | Hearing held (§3.5) | Where the hearing is adjourned, the reason | `[OWNER]` CIS does not require it, as in Punjab & Haryana. Gujarat's CIS has only two local reasons |
+| `CIF-92` | Process sent (§3.7) | Amount | CIS takes it from the case's Valuation, which is not sent (`CIF-103`) |
 
 ---
 
@@ -573,8 +570,6 @@ None open beyond the fields in §3.
 
 | ID | Question | Blocking |
 |---|---|---|
-| `Q-30` | Do the scripts put a case into Gujarat's CIS through e-Filing 3.0 and a clerk's verification, or straight through CIS's filing screen (§1.2)? To ask NIC | Yes |
-| `Q-31` | When a case is converted from eCR EN or eCR MA to eCC (`CIS-16`), does its CNR stay the same? To ask NIC | Yes |
 
 ### 4.4 Open fields by kind
 
@@ -582,9 +577,9 @@ The fields in §3 that are still open, by kind (§3). A field that CIS asks for 
 
 | Kind | Fields | Count |
 |---|---|---|
-| CIS check | `CIF-18`, `CIF-74`, `CIF-86`, `CIF-93`, `CIF-110` | 5 |
-| Possible DRISTI change | `CIF-19` (also `CIF-58`), `CIF-64`, `CIF-107`, `CIF-109` | 4 |
-| Owner decision | `CIF-04` (also `CIF-53`, `CIF-104`), `CIF-103` (also `CIF-53`), `CIF-27` (also `CIF-66`, `CIF-95`), `CIF-28` (also `CIF-66`, `CIF-102`), `CIF-29` (also `CIF-66`), `CIF-54`, `CIF-78`, `CIF-108`; `CIF-105` for Unlimited company, Limited liability partnership, HUF and NGO; `CIF-17` for DRISTI's Other | 10 |
+| CIS check | `CIF-18`, `CIF-109` | 2 |
+| Possible DRISTI change | `CIF-19` (also `CIF-58`), `CIF-64` | 2 |
+| Owner decision | `CIF-105` for Unlimited company, Limited liability partnership, HUF and NGO | 1 |
 
 ---
 
@@ -630,5 +625,8 @@ filter: PRDs.Contains("cis-integration-gujarat")
 
 ## Change log
 
+- v0.5 — 2026-12-24; the owner settled the matches to CIS's lists: hearing purposes (`CIF-74`; Cognizance, Admission and the two condonation purposes as 25 Order, the other unmatched purposes as 39 Hearing), disposal types (`CIF-86`; Transferred and Abated as 52 Disposed of) and process types (`CIF-93`); the process fee DRISTI charged is sent (`CIF-110`). All four moved to Settled; §1.4 lists them; §4.4 now counts 2 CIS checks.
+- v0.4 — 2026-12-24; the scripts put a case straight into CIS through its own filing screen, not through e-Filing 3.0 (§1.2; `Q-30` answered and removed); a dummy date is sent as the compliance due date (`CIF-107`, moved to Settled). §1.4 lists both; §4.4 now counts 2 possible DRISTI changes.
+- v0.3 — 2026-12-24; the owner reviewed the Gujarat document. Confirmed `[OWNER]`: every decision carried over from Punjab & Haryana (§3.4, §3.6.3, §3.7, `CIS-03`, `CIS-03a` and its tables, `CIS-23`, `CIF-18`, `CIF-24`, `CIF-36`, `CIF-39`, `CIF-55`, `CIF-56`, `CIF-78a`, `CIF-94`, `CIF-106`); organisation types with Partnership → 27 and Sole Proprietorship → 29 (`CIF-105`); nothing sent at submission (`CIS-13`, added to §1.4); characters CIS rejects left out of objection text (`CIF-34`); allocation uses the registration date and the registration purpose (`CIS-22`, reworded). Settled: amount is the cheque amounts added together, with the Court Fee as court fee and fee paid (`CIF-04`, `CIF-104`); jurisdiction value, date of offence, cause of action and relief not sent (`CIF-103`, `CIF-27`, `CIF-28`, `CIF-29`, `CIF-66`, `CIF-95`, `CIF-102` moved to §3.8); registration purpose 26 Summons-Notice (`CIF-54`); business or no business from the adjournment question (`CIF-78`); the publish declaration always ticked, reportable and local language unticked (`CIF-108`); gender Other sent as 4 Transgender (`CIF-17`); the sentence not sent, with NIC to confirm (`CIF-109`, now a CIS check); after a conversion to eCC the CNR is read back with the new case number (`CIS-04b`), so `Q-31` is removed. §1.4 and §4.4 updated.
 - v0.2 — 2026-12-23; brought to the shape of the Punjab & Haryana document (new §1.4, §1.5, §3.8; Settled tables say what is sent), with the results of the Gujarat staging run from the CIS field mapping sheet, and the owner's Punjab & Haryana decisions that are not specific to that state carried over as `[DERIVED]`. §1.1: every touchpoint goes through the export and import files. §1.2: how a case reaches Gujarat's CIS today, and `Q-30`. Case submitted: nothing is sent (`CIS-13`; `Q-1` answered); the case type is the type chosen at scrutiny (`CIF-01`); PSS Act case as eCC with act code 364 (`CIF-25`); gender codes (`CIF-17`, `CIF-21`); mobile and email when present (`CIF-23`, `CIF-24`); institutions and organisation types (`CIF-18`, `CIF-105`, with Gujarat's 29 types); amount, jurisdiction value, date of offence, cause of action and relief are owner decisions with the staging evidence (`CIF-04`, `CIF-103`, `CIF-27`, `CIF-28`, `CIF-29`). Scrutiny: filed, scrutinised and registered in the same run (`CIS-23`); every round, date received again, forward for registration and the characters CIS accepts (`CIF-36`, `CIF-39`, `CIF-40`, `CIF-34`); new compliance due date (`CIF-107`); filing number and CNR read from the import file (`CIS-04`). Registration: new allocation step (`CIS-22`); court location codes (`CIF-56`); listing purpose candidates (`CIF-54`); Gujarati name and address needed for further parties (`CIF-64`); registration number read from the import file (`CIS-04a`). Stage changes are not sent (§3.4; `CIS-06`, `CIF-99`, `CIF-100`, `Q-12` withdrawn). Hearings: proposed purpose match (`CIF-74`; `Q-14` answered); business or no business (`CIF-78`; `Q-11`, `Q-15` answered); no fields for process per accused, section 313 status or video conference (`CIF-75`, `CIF-76`, `CIF-77`). Orders: CIS order types (`CIF-81`); new reportable, local language and publish declaration (`CIF-108`). Cognizance: eCR EN and eCR MA cases converted to eCC (`CIS-16`, `CIS-04b`; `CIF-101`, `Q-22` answered); new `Q-31` on the CNR at conversion. Applications are not sent (§3.6.3; `CIS-09`, `CIF-97`, `CIF-98` withdrawn). Disposal: proposed disposal-type match (`CIF-86`; `Q-16` answered); contested (`CIF-87`); new sentence of each convicted accused (`CIF-109`). Process: only NSTEP process goes to CIS (`CIS-10`, `Q-10`, `Q-13`, `Q-17` withdrawn); proposed process-form match (`CIF-93`); address, who the process is for, new process fee (`CIF-94`, `CIF-106`, `CIF-110`); read-back and statuses as in Punjab & Haryana (`CIS-03a`). New §3.8 Fields not sent, with `CIF-64a` and `CIF-78a`. `Q-3` dropped.
 - v0.1 — 2026-12-23; split from the CIS Integration document at its v0.20, which now covers Punjab & Haryana only ([`cis-integration-punjab-haryana.md`](cis-integration-punjab-haryana.md)). Its Gujarat requirements and questions move here with their IDs (`CIS-13`, `CIS-14`, `CIS-04`, `CIS-04a`, `CIS-16`, `CIS-04b`, `CIF-101`, `Q-1`, `Q-22`), with the requirements that covered both states. The Punjab & Haryana-only requirements stay there (`CIS-12`, `CIS-22`, `CIS-01`, `CIS-02`, `Q-26`). §1.2 points to the Punjab & Haryana document for PUCAR's CIS scripts. Earlier versions are in that document's change log.
