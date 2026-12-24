@@ -1,6 +1,6 @@
 # CIS Integration — Gujarat
 
-**Status:** v0.5 — 2026-12-24; the hearing purposes, disposal types, process types and process fee are settled. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v0.6 — 2026-12-24; the sentence check is closed, NSTEP's reasons follow Punjab & Haryana's, and the third case type is named eCRMA J. What changed in each version is in the [change log](#change-log) at the end.
 **Audience:** developers and agents building the integration with CIS
 
 What DRISTI sends to and receives from CIS, the court's case-management software, in
@@ -137,7 +137,7 @@ usually meets them.
 | Case stage changes (§3.4) | Nothing is sent: the next hearing's purpose shows the stage |
 | Hearing held (§3.5) | Sends the hearing's date, who was present, whether there was business and the next hearing (`CIS-07`) |
 | Order takes effect: every order (§3.6.1) | Sends the order (`CIS-08`) |
-| Order takes effect: Cognizance (§3.6.2) | Converts an eCR EN or eCR MA case to eCC (`CIS-16`); gets its eCC case number (`CIS-04b`) |
+| Order takes effect: Cognizance (§3.6.2) | Converts an eCR EN or eCRMA J case to eCC (`CIS-16`); gets its eCC case number (`CIS-04b`) |
 | Order takes effect: Application action (§3.6.3) | Nothing is sent: applications are not sent to CIS |
 | Order takes effect: Disposal (§3.6.4) | Sends the disposal details and how the case ended (`CIS-11`) |
 | Process sent (§3.7) | Process sent through NSTEP goes to CIS (`CIS-03`); its process number (`CIS-24`) and status (`CIS-03a`) come back. Process sent any other way is not sent to CIS |
@@ -173,7 +173,7 @@ The fields below are those DRISTI sends when scrutiny is completed (`CIS-14`).
 
 | ID | Field | What is sent |
 |---|---|---|
-| `CIF-01` | Case type | The type chosen at scrutiny ([`scrutiny-registration.md`](scrutiny-registration.md) `SCR-13`), as CIS's code: eCC 101, eCR EN 102, eCR MA 103. On staging, CIS names the third type eCRMA J |
+| `CIF-01` | Case type | The type chosen at scrutiny ([`scrutiny-registration.md`](scrutiny-registration.md) `SCR-13`), as CIS's code: eCC 101, eCR EN 102, eCRMA J 103 |
 | `CIF-02` | Act and section | For a Section 138 case: Negotiable Instruments Act, section 138 |
 | `CIF-03` | Filing date and time | When the case is submitted |
 | `CIF-04` | Amount and court fee | `[OWNER]` Gujarat's CIS has an amount field and a court fee field of its own. The amount is the amount in dispute: the cheque amounts added together (`CHQ-2`). The court fee is the Court Fee charged on the case ([`payment-logic.md`](payment-logic.md) §3.3) |
@@ -253,7 +253,7 @@ where they fit.
 
 | ID | Requirement |
 |---|---|
-| `CIS-04` | When the scripts have filed the case in CIS, DRISTI reads the filing number and CNR from the import file and records them against the case (case-numbers `CNO-02`, `CNO-05`). On staging, CIS gave them when the clerk verified the e-filing; each of eCC, eCR EN and eCR MA has its own series. |
+| `CIS-04` | When the scripts have filed the case in CIS, DRISTI reads the filing number and CNR from the import file and records them against the case (case-numbers `CNO-02`, `CNO-05`). On staging, CIS gave them when the clerk verified the e-filing; each of eCC, eCR EN and eCRMA J has its own series. |
 
 ### 3.3 Case registered
 
@@ -380,14 +380,14 @@ order items are listed in [`order-template-catalogue.md`](order-template-catalog
 The order item Cognizance (#14).
 
 Gujarat's CIS has no step for cognizance: an eCC case gets its case number when it is
-registered (`CIS-04a`). An eCR EN or eCR MA case becomes eCC at cognizance (case-numbers
+registered (`CIS-04a`). An eCR EN or eCRMA J case becomes eCC at cognizance (case-numbers
 `CNO-04`).
 
 **Sends to CIS**
 
 | ID | Requirement |
 |---|---|
-| `CIS-16` | When cognizance is taken in a case registered as eCR EN or eCR MA, DRISTI has the scripts convert it to eCC in CIS. CIS asks only for the case and the type to convert it to. Nothing is sent for an eCC case. |
+| `CIS-16` | When cognizance is taken in a case registered as eCR EN or eCRMA J, DRISTI has the scripts convert it to eCC in CIS. CIS asks only for the case and the type to convert it to. Nothing is sent for an eCC case. |
 
 **Gets from CIS**
 
@@ -422,13 +422,10 @@ its disposal type — the triggers of the Post-Judgement and Post-Disposal stage
 | `CIF-84` | Who was present | Attendance ([`order-generation.md`](order-generation.md) §9.1) |
 | `CIF-85` | Business | The diary entry of the order that disposes of the case ([`order-generation.md`](order-generation.md) `PUB-04`: the Roznama) |
 | `CIF-87` | Contested or uncontested | `[Contested]` on the Judgement or Dispose case order item ([`order-template-catalogue.md`](order-template-catalogue.md) #15, #32). CIS refuses to dispose of a case without it |
+| `CIF-109` | Sentence of each convicted accused | `[OWNER]` Not sent: only the disposal type, Convicted (`CIF-86`). On staging, a case was disposed of as a conviction without a sentence; the sentence is a separate step after the disposal, and CIS will not save it without a term of imprisonment and a prison. In Panchkula, 1,006 Section 138 cases are disposed of as Convicted but only 3 have a sentence recorded |
 | `CIF-86` | Disposal type | `[OWNER]` The CIS disposal type matched to the case outcome ([`case-lifecycle.md`](case-lifecycle.md) `LCY-13`) in the table below. Gujarat's CIS has 45 local disposal types, each mapped to an NJDG code |
 
-**Still open** `[GAP]`:
-
-| ID | Field | Kind | What is open, and how to resolve |
-|---|---|---|---|
-| `CIF-109` | Sentence of each convicted accused | CIS check | `[OWNER]` The sentence is not sent: only the disposal type, Convicted (`CIF-86`). In Panchkula, 1,006 Section 138 cases are disposed of as Convicted but only 3 have a conviction record, so the sentence is a separate step there that clerks skip. On staging, Gujarat's CIS refused a conviction record without a term of imprisonment and a prison. Check with NIC that a case can be disposed of as Convicted in Gujarat's CIS without one |
+**Still open:** none.
 
 **Disposal types** `[OWNER]` (`CIF-86`).
 
@@ -502,7 +499,7 @@ Notice and attachment cannot go by Police (NSTEP) ([`process.md`](process.md) §
 |---|---|
 | Served or not served | The process's status, from the statuses table below |
 | Date of service | The status date of the outcome |
-| Reason | The reason (`DSP-09`). `[GAP]` NSTEP's reasons in Gujarat, and their match to DRISTI's (`Q-5`) |
+| Reason | The reason (`DSP-09`), from the reasons table below |
 | Photo or signature file, where CIS holds one | The supporting file (`DSP-08`) |
 | Remark, how it was served, who served it, the office, the dates published and allocated, the NSTEP status, and the details of the email sent, where CIS holds them | One comment (`DSP-08`), in this order, leaving out any that are empty |
 | A report the court rejects in CIS, where Gujarat's CIS records one | The process becomes Errored ([`process.md`](process.md) `DSP-11`), with the rejection remark as its comment; the process may then be resent |
@@ -514,7 +511,19 @@ Pending, Served or Unserved.
 |---|---|
 | Pending, published or allocated | No change: the process stays Sent. If the scripts cannot create or publish the process in CIS, it becomes Errored (process `DSP-11`) |
 | Served | Delivered; for a warrant or proclamation, Executed. How it was served goes in the comment |
-| Unserved | Not delivered; for a warrant or proclamation, Not executed, with the reason |
+| Unserved | Not delivered; for a warrant or proclamation, Not executed, with the reason below |
+
+**Reasons** `[OWNER]` (`CIS-03a`). As in Punjab & Haryana: NSTEP is one national system, and CIS shows the reasons NSTEP reports, so Gujarat gets the same reasons as Panchkula. None came back on staging (`Q-5`).
+
+| Reason from NSTEP | Reason in DRISTI ([`process.md`](process.md) §13.2) |
+|---|---|
+| Not found at the given address, wrong address, address incorrect, address changed, not residing, incomplete particulars | Address not found, for a warrant too |
+| Door locked, nobody at the address | Door locked, for a warrant too |
+| Person not available, gone abroad, no responsible person | Person not present, for a warrant too |
+| Refused | Delivery refused, for a warrant too |
+| Absconding, avoiding service | Absconding |
+| `[OWNER]` No attempt was made: short date, not allocated in time, insufficient time, received after the returnable date, law and order duty | Other |
+| Anything else, including dead, transferred or retired, does not pertain | Other |
 
 ### 3.8 Fields not sent
 
@@ -558,7 +567,7 @@ the rows that use them (`CIF-74`, `CIF-86`, `CIF-93`, `CIF-105`).
 
 | ID | Master data | Used for | Blocking |
 |---|---|---|---|
-| `Q-5` | The statuses and reasons that come back from NSTEP through Gujarat's CIS, and which process status and reason in [`process.md`](process.md) each maps to. None came back on staging, because no process could be published | Process through NSTEP (`CIS-03a`) | Yes |
+| `Q-5` | Confirm, once a process has gone through NSTEP from Gujarat's CIS, that its statuses and reasons are those in §3.7. None came back on staging, because no process could be published | Process through NSTEP (`CIS-03a`) | No |
 
 ### 4.2 Fields to send
 
@@ -568,8 +577,7 @@ None open beyond the fields in §3.
 
 ### 4.3 Other open questions
 
-| ID | Question | Blocking |
-|---|---|---|
+None open.
 
 ### 4.4 Open fields by kind
 
@@ -577,7 +585,7 @@ The fields in §3 that are still open, by kind (§3). A field that CIS asks for 
 
 | Kind | Fields | Count |
 |---|---|---|
-| CIS check | `CIF-18`, `CIF-109` | 2 |
+| CIS check | `CIF-18` | 1 |
 | Possible DRISTI change | `CIF-19` (also `CIF-58`), `CIF-64` | 2 |
 | Owner decision | `CIF-105` for Unlimited company, Limited liability partnership, HUF and NGO | 1 |
 
@@ -625,6 +633,7 @@ filter: PRDs.Contains("cis-integration-gujarat")
 
 ## Change log
 
+- v0.6 — 2026-12-24; from the staging sheet: a conviction saves without a sentence, so `CIF-109` moves to Settled; the third case type is eCRMA J, not eCR MA (§2, `CIF-01`, §3.6.2, `CIS-16`). `[OWNER]` NSTEP's reasons are matched as in Punjab & Haryana, since NSTEP is national (new Reasons table in §3.7); `Q-5` is now a confirmation, not blocking. §4.3 says none open; §4.4 now counts 1 CIS check.
 - v0.5 — 2026-12-24; the owner settled the matches to CIS's lists: hearing purposes (`CIF-74`; Cognizance, Admission and the two condonation purposes as 25 Order, the other unmatched purposes as 39 Hearing), disposal types (`CIF-86`; Transferred and Abated as 52 Disposed of) and process types (`CIF-93`); the process fee DRISTI charged is sent (`CIF-110`). All four moved to Settled; §1.4 lists them; §4.4 now counts 2 CIS checks.
 - v0.4 — 2026-12-24; the scripts put a case straight into CIS through its own filing screen, not through e-Filing 3.0 (§1.2; `Q-30` answered and removed); a dummy date is sent as the compliance due date (`CIF-107`, moved to Settled). §1.4 lists both; §4.4 now counts 2 possible DRISTI changes.
 - v0.3 — 2026-12-24; the owner reviewed the Gujarat document. Confirmed `[OWNER]`: every decision carried over from Punjab & Haryana (§3.4, §3.6.3, §3.7, `CIS-03`, `CIS-03a` and its tables, `CIS-23`, `CIF-18`, `CIF-24`, `CIF-36`, `CIF-39`, `CIF-55`, `CIF-56`, `CIF-78a`, `CIF-94`, `CIF-106`); organisation types with Partnership → 27 and Sole Proprietorship → 29 (`CIF-105`); nothing sent at submission (`CIS-13`, added to §1.4); characters CIS rejects left out of objection text (`CIF-34`); allocation uses the registration date and the registration purpose (`CIS-22`, reworded). Settled: amount is the cheque amounts added together, with the Court Fee as court fee and fee paid (`CIF-04`, `CIF-104`); jurisdiction value, date of offence, cause of action and relief not sent (`CIF-103`, `CIF-27`, `CIF-28`, `CIF-29`, `CIF-66`, `CIF-95`, `CIF-102` moved to §3.8); registration purpose 26 Summons-Notice (`CIF-54`); business or no business from the adjournment question (`CIF-78`); the publish declaration always ticked, reportable and local language unticked (`CIF-108`); gender Other sent as 4 Transgender (`CIF-17`); the sentence not sent, with NIC to confirm (`CIF-109`, now a CIS check); after a conversion to eCC the CNR is read back with the new case number (`CIS-04b`), so `Q-31` is removed. §1.4 and §4.4 updated.

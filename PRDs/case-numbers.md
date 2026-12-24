@@ -1,6 +1,6 @@
 # Case Numbers
 
-**Status:** v3.17 — 2026-12-24; Gujarat: an eCC case keeps its registration number as its case number, and the CNR is taken from CIS after a conversion. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v3.18 — 2026-12-24; Gujarat's third registration type is named eCRMA J. What changed in each version is in the [change log](#change-log) at the end.
 
 **Date:** 2026-11-20
 
@@ -38,16 +38,16 @@ number once CIS has generated it. How DRISTI receives it is covered by the CIS i
 ## 2. Gujarat
 
 Gujarat registers a case as one of three types, each with its own series: **eCC** Criminal
-Case, **eCR EN** Criminal Inquiry Case, **eCR MA** Criminal Miscellaneous Application
+Case, **eCR EN** Criminal Inquiry Case, **eCRMA J** Criminal Miscellaneous Application
 ([`scrutiny-registration.md`](scrutiny-registration.md) `SCR-13`).
 
 | ID | Requirement |
 |---|---|
 | `CNO-01` | When a draft case is created, DRISTI generates a number for it. This number identifies the case from then on. The developers choose its format; it should be simple, and easy for people to read and understand. |
-| `CNO-02` | When scrutiny is completed, the case gets a filing number. Scrutiny is completed at Forward for registration or, where the same person scrutinises and registers the case, at Register ([`scrutiny-registration.md`](scrutiny-registration.md) `SCR-11`). The court staff member chooses the type — eCC, eCR EN or eCR MA — and CIS generates the filing number, which DRISTI reads in from the CIS scripts' run ([`cis-integration-gujarat.md`](cis-integration-gujarat.md) `CIS-01`). The expected format is in the table below. |
+| `CNO-02` | When scrutiny is completed, the case gets a filing number. Scrutiny is completed at Forward for registration or, where the same person scrutinises and registers the case, at Register ([`scrutiny-registration.md`](scrutiny-registration.md) `SCR-11`). The court staff member chooses the type — eCC, eCR EN or eCRMA J — and CIS generates the filing number, which DRISTI reads in from the CIS scripts' run ([`cis-integration-gujarat.md`](cis-integration-gujarat.md) `CIS-01`). The expected format is in the table below. |
 | `CNO-03` | When the case is registered, it gets a registration number. The court staff member chooses the type again. Usually the type chosen for the filing number (`CNO-02`) is not changed, but it may be changed to either of the other two. CIS generates the registration number. The expected format is in the table below. |
 | `CNO-03a` | Where a case is registered at Scrutiny ([`scrutiny-registration.md`](scrutiny-registration.md) `SCR-11`), as is usual in Gujarat, it gets its filing number and registration number together, at Register. The registration number becomes the case's active number (`CNO-07`). |
-| `CNO-04` | When cognizance is taken in a case registered as eCR EN or eCR MA, it becomes eCC and gets a case number, which CIS generates ([`cis-integration-gujarat.md`](cis-integration-gujarat.md) `CIS-16`, `CIS-04b`). A case registered as eCC keeps its registration number as its case number. The expected format is in the table below. A case that is dismissed without cognizance being taken gets no case number. |
+| `CNO-04` | When cognizance is taken in a case registered as eCR EN or eCRMA J, it becomes eCC and gets a case number, which CIS generates ([`cis-integration-gujarat.md`](cis-integration-gujarat.md) `CIS-16`, `CIS-04b`). A case registered as eCC keeps its registration number as its case number. The expected format is in the table below. A case that is dismissed without cognizance being taken gets no case number. |
 | `CNO-05` | With the filing number, the case gets a CNR (Case Number Record). If CIS gives it a different CNR when it is converted to eCC, DRISTI records the new one ([`cis-integration-gujarat.md`](cis-integration-gujarat.md) `CIS-04b`). |
 | `CNO-06` | The filing number, registration number, case number and CNR all come from CIS. |
 | `CNO-07` | The case's active number is always the latest number it has been given: the draft number, then the filing number, then the registration number, then the case number. |
@@ -57,10 +57,10 @@ Case, **eCR EN** Criminal Inquiry Case, **eCR MA** Criminal Miscellaneous Applic
 | Draft number | — | Chosen by the developers (`CNO-01`) | — | DRISTI |
 | Filing number | eCC | `eCC/[sequence]/[year]` | `eCC/7/2026` | CIS |
 | Filing number | eCR EN | `eCR EN/[sequence]/[year]` | `eCR EN/7/2026` | CIS |
-| Filing number | eCR MA | `eCR MA/[sequence]/[year]` | `eCR MA/7/2026` | CIS |
+| Filing number | eCRMA J | `eCRMA J/[sequence]/[year]` | `eCRMA J/7/2026` | CIS |
 | Registration number | eCC | `eCC/[sequence]/[year]` | `eCC/11/2026` | CIS |
 | Registration number | eCR EN | `eCR EN/[sequence]/[year]` | `eCR EN/11/2026` | CIS |
-| Registration number | eCR MA | `eCR MA/[sequence]/[year]` | `eCR MA/11/2026` | CIS |
+| Registration number | eCRMA J | `eCRMA J/[sequence]/[year]` | `eCRMA J/11/2026` | CIS |
 | Case number | eCC | `eCC/[sequence]/[year]` | `eCC/3/2026` | CIS |
 | CNR | — | `GJAH` + 2-digit court ID + 6-digit sequence + 4-digit year | `GJAH010001252026` | CIS |
 
@@ -109,6 +109,7 @@ A §138 case is registered as **NACT** (Negotiable Instruments Act), and a Payme
 
 ## Change log
 
+- v3.18 — 2026-12-24; Gujarat's third registration type is eCRMA J, as CIS names it, not eCR MA (§2, `CNO-04`, format table).
 - v3.17 — 2026-12-24; Gujarat, from the CIS staging run: `CNO-04` — only a case registered as eCR EN or eCR MA gets a new eCC case number at cognizance, when it is converted; a case registered as eCC keeps its registration number. `CNO-05` — the CNR is no longer said never to change; if CIS gives a different one on conversion, DRISTI records it. `CNO-02` — the filing number is read in from the CIS scripts' run.
 - v3.16 — 2026-12-24; **Punjab & Haryana: a Payment and Settlement Systems Act case is registered as COMA** (§3), with a COMA case number and CIS filing number (`COMA/[sequence]/[year]`), from the Case Numbering System sheet; the NACT rows are now for a Section 138 case. A PSS Act case is heard in the same court as a Section 138 case, so its CNR is as above. Owner decision, 2026-12-24.
 - v3.15 — 2026-12-23; `CNO-14a`, `CNO-14b`, `CNO-15`: Punjab & Haryana's CNR, CIS filing number and case number are read in from the CIS scripts' run once the case has been filed or registered in CIS ([`cis-integration-punjab-haryana.md`](cis-integration-punjab-haryana.md) §1.1), not when the case is submitted or registered in DRISTI. `Q-2` answered and removed: the CIS filing number has the case number's format, `NACT/[sequence]/[year]`, with its own sequence; in Panchkula's CIS, 2026 filing numbers reach 9,318 and case numbers 648.

@@ -1,6 +1,6 @@
 # Cognizance Cheat Sheet
 
-**Status:** v11 — 2026-12-24; fields and files for a Payment and Settlement Systems Act case added. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v12 — 2026-12-24; Gujarat's criminal miscellaneous application type is named eCRMA J. What changed in each version is in the [change log](#change-log) at the end.
 
 **Product Owner:** Anshumanth Rao · Ayushi Singhal
 **Contributors:** Ayushi Singhal · Anshumanth Rao
@@ -36,7 +36,7 @@ of the type it was registered as; the type is final at Register (`SCR-13`).
 |---|---|---|
 | **Criminal case** | eCC | Case name · Case number · Advocates |
 | **Criminal inquiry** | eCR EN | Case name · Case number · Advocates |
-| **Criminal miscellaneous applications** | eCR MA | Case name · Case number · Advocates |
+| **Criminal miscellaneous applications** | eCRMA J | Case name · Case number · Advocates |
 
 The tabs are the state's configured registration types, so a state that adds a type gets
 a tab for it.
@@ -170,7 +170,7 @@ cognizance on an eCC.
 |---|---|---|---|
 | Criminal case (eCC) | Take Cognizance | Issue Notice | Dismiss Case |
 | Criminal inquiry (eCR EN) | Issue Notice | Take Cognizance | Dismiss Case |
-| Criminal miscellaneous applications (eCR MA) | Issue Notice | Take Cognizance | Dismiss Case |
+| Criminal miscellaneous applications (eCRMA J) | Issue Notice | Take Cognizance | Dismiss Case |
 
 **The positive action is configurable per state, on each tab independently.** A state can
 replace Take Cognizance with Issue Notice, or Issue Notice with Take Cognizance, on any
@@ -249,6 +249,7 @@ None currently.
 
 ## Change log
 
+- v12 — 2026-12-24; Gujarat's criminal miscellaneous application type is eCRMA J, as CIS names it, not eCR MA.
 - v11 — 2026-12-24; **a Payment and Settlement Systems Act case shows its own fields and files.** §4: the existing table is headed for a Section 138 case, and a new table lists the fields for a PSS Act case (`P1`–`P11`): the date of mandate once; for each failed debit, the date presented (with a tooltip), the date of dishonour, the date the bank informed the complainant and the reason for return; the 30-day demand-notice check counted from the date the bank informed the complainant; always the complainant's bank branch. The delay fields (11, 12) apply to both. §5: a PSS Act case shows the debit mandate when it was filed, a return memo per failed debit and the demand notices. **Two Section 138 rows change:** row 5 shows a warning when the return reason is neither "Funds insufficient" nor "Exceeds arrangement"; row 6's 30-day check is worded as in e-filing `LDN-2` (late for every cheque returned on or before the dispatch date). Owner decisions, 2026-12-24.
 - v10 — 2026-12-12; version history moved from the Status line to this change log, word for word. No requirement changed.
 - v9 — 2026-12-04; §6 Take Cognizance: when the case has a delay condonation application, an Application action (#27, [`order-template-catalogue.md`](order-template-catalogue.md)) on it is added, pre-answered to accept it (`application-lifecycle.md` `ALC-38`); the generic *Accept application* item is no longer named.
