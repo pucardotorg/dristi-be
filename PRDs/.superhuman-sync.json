@@ -14,8 +14,8 @@
     "efiling.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-O7TYrxMn-4",
       "title": "E-Filing",
-      "contentHash": "5a5cc5f006e7",
-      "pageUpdatedAt": 1798095271.667,
+      "contentHash": "0eb02f076e38",
+      "pageUpdatedAt": 1798099336.046,
       "calloutElementId": "cl-ta4Ur_Zfek",
       "sections": [
         {
@@ -219,7 +219,7 @@
           "hash": "8d13a48b0320"
         }
       ],
-      "note": "2026-12-23 patch sync; section hashes not recomputed; appended grid rows sit at the end of their tables 2026-12-24: patched in place (text replaced, table cells and rows edited, new blocks inserted); `sections` not recomputed."
+      "note": "2026-12-24 patch sync (witness-sequence names; witness side); section hashes not recomputed. 2026-12-23 patch sync; section hashes not recomputed; appended grid rows sit at the end of their tables 2026-12-24: patched in place (text replaced, table cells and rows edited, new blocks inserted); `sections` not recomputed."
     },
     "case-numbers.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-w5J9rG6X75",
@@ -264,8 +264,8 @@
     "order-template-catalogue.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-kK7FwGLrKj",
       "title": "Order Item Catalogue",
-      "contentHash": "0712ca15eeca",
-      "pageUpdatedAt": 1798037246.67,
+      "contentHash": "9a078e45e1ab",
+      "pageUpdatedAt": 1798099561.858,
       "sections": [
         {
           "key": "# Order item catalogue",
@@ -319,7 +319,7 @@
         }
       ],
       "calloutElementId": "cl--FeemPAxJA",
-      "note": "2026-12-23 patch sync; section hashes not recomputed; appended grid rows sit at the end of their tables"
+      "note": "2026-12-24 patch sync (witness-sequence names; witness side); section hashes not recomputed. 2026-12-23 patch sync; section hashes not recomputed; appended grid rows sit at the end of their tables"
     },
     "join-a-case.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-WxtSmHU5wu",
@@ -472,8 +472,8 @@
     "view-case.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-yjafl-Ocso",
       "title": "View Case",
-      "contentHash": "71d3346acfc1",
-      "pageUpdatedAt": 1798037168.867,
+      "contentHash": "af0733616f80",
+      "pageUpdatedAt": 1798099463.39,
       "calloutElementId": "cl-tBGJM6y7Ab",
       "sections": [
         {
@@ -562,7 +562,7 @@
           "hash": "d6c79bfaee81"
         }
       ],
-      "note": "2026-12-23 patch sync; section hashes not recomputed; appended grid rows sit at the end of their tables"
+      "note": "2026-12-24 patch sync (witness-sequence names; witness side); section hashes not recomputed. 2026-12-23 patch sync; section hashes not recomputed; appended grid rows sit at the end of their tables"
     },
     "cognizance-cheat-sheet.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-zUmlu_ENev",
@@ -898,8 +898,8 @@
     "application-lifecycle.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-yA8zFlV5mk",
       "title": "Application Lifecycle",
-      "contentHash": "6e81351dff90",
-      "pageUpdatedAt": 1798029788.616,
+      "contentHash": "6ddd9cd7c861",
+      "pageUpdatedAt": 1798099344.465,
       "calloutElementId": "cl-iJh3FH3Nwg",
       "sections": [
         {
@@ -1063,7 +1063,7 @@
           "hash": "d4f50a470c78"
         }
       ],
-      "note": "2026-12-23 patch sync; section hashes not recomputed; appended grid rows sit at the end of their tables"
+      "note": "2026-12-24 patch sync (witness-sequence names; witness side); section hashes not recomputed. 2026-12-23 patch sync; section hashes not recomputed; appended grid rows sit at the end of their tables"
     },
     "court-roles.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-QZMTyidPZD",
@@ -1511,8 +1511,8 @@
     "evidence-marking.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-uJ7EU__l31",
       "title": "Evidence Marking",
-      "contentHash": "d6797832cae9",
-      "pageUpdatedAt": 1797044954.801,
+      "contentHash": "1fa98b317677",
+      "pageUpdatedAt": 1798099284.143,
       "calloutElementId": "cl-7uRzGyNRi6",
       "sections": [
         {
@@ -1601,7 +1601,7 @@
           "hash": "1dc029c5d0cf"
         }
       ],
-      "note": "Rebuilt 2026-11-27 at v2.18 (no comments on the page): body replaced, callout kept (cl-7uRzGyNRi6); four live views added in §8. Section elementIds are each chunk's first block. 2026-12-04: patched in place. 2026-12-12: patched in place (no rebuild, no comments touched): Status line shortened, version history/decisions log moved to a Change log appended at the end, callout updated. Some Status blocks were deleted and re-inserted because replace_element_text misplaces edits in long formatted blocks. `sections` not recomputed; element IDs there may be stale."
+      "note": "2026-12-24 patch sync (witness-sequence names; witness side); section hashes not recomputed. Rebuilt 2026-11-27 at v2.18 (no comments on the page): body replaced, callout kept (cl-7uRzGyNRi6); four live views added in §8. Section elementIds are each chunk's first block. 2026-12-04: patched in place. 2026-12-12: patched in place (no rebuild, no comments touched): Status line shortened, version history/decisions log moved to a Change log appended at the end, callout updated. Some Status blocks were deleted and re-inserted because replace_element_text misplaces edits in long formatted blocks. `sections` not recomputed; element IDs there may be stale."
     },
     "cause-list-generation.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-1hS7eP_meC",
@@ -2091,8 +2091,8 @@
     "state-configuration.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-UzQW1tmB2Z",
       "title": "State Configuration",
-      "contentHash": "afcb59d1fb9d",
-      "pageUpdatedAt": 1798037274.139,
+      "contentHash": "ec37d822842c",
+      "pageUpdatedAt": 1798099409.143,
       "calloutElementId": "cl-p--ohQQpWL",
       "sections": [
         {
@@ -2171,7 +2171,7 @@
           "hash": "8fd345da76d9"
         }
       ],
-      "note": "2026-12-23 patch sync; section hashes not recomputed; appended grid rows sit at the end of their tables"
+      "note": "2026-12-24 patch sync (witness-sequence names; witness side); section hashes not recomputed. 2026-12-23 patch sync; section hashes not recomputed; appended grid rows sit at the end of their tables"
     },
     "navigation.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-Rae28-31eb",
