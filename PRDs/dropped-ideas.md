@@ -1596,3 +1596,9 @@ Dropped: only process sent through NSTEP goes to CIS; the status of process sent
 > | `Q-3` | Are there touchpoints beyond those in §3? | Yes |
 
 Dropped: as for Punjab & Haryana; the touchpoints are those in §3.
+
+## pending-tasks.md — `PTK-22` (2026-12-24)
+
+`PTK-22` **[OWNER]** A person cannot mark a task Completed themselves.
+
+Dropped: folded into `PTK-21`, which says a task is completed only when its closure trigger is met.
