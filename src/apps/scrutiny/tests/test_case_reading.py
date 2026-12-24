@@ -117,8 +117,8 @@ def test_once_registered_the_courtrooms_staff_read_it(case, officer, registerer,
 def test_once_registered_establishment_staff_off_the_courtrooms_list_do_not(
     case, officer, registerer
 ):
-    # The courtroom takes over from Cognisance (scrutiny PRD §4); whether the
-    # establishment's staff keep reading after that is open (spec 0029 P-5).
+    # The courtroom takes over from Cognisance (scrutiny PRD §4); the
+    # establishment's staff do not keep reading after that (spec 0029 P-5).
     rounds.forward(case.pk, officer)
     rounds.register(case.pk, registerer)
 

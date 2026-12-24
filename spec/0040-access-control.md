@@ -50,7 +50,7 @@ takes them as the starting point and extends the same rules to every module.
 | **Action** | A fine-grained court act declared in code by its owning module (`scrutiny.forward`, `orders.sign`). Spec 0029 #3. |
 | **PRD role** | A named bundle of actions in `court-roles.md` §2 (Order drafter, Process signer…). In code, a display group on actions. |
 | **Staff title / `CourtRole`** | Magistrate, Bench clerk, Typist…: a data row bundling actions, seeded per state (`court-roles.md` §3, spec 0029 #4). |
-| **Court reader** | Court staff who may read a case (`RLE-06`): before a courtroom applies, anyone holding an establishment action there. After, the courtroom's staff list. |
+| **Court reader** | Court staff who may read a case (`RLE-06`): before a courtroom applies, anyone holding an establishment action there. After, the courtroom's staff list only (Q-5). |
 | **Part (of a module)** | A group of a module's endpoints that share one access rule: reading a case's orders, drafting an order, signing it. The unit of the access table (#5.2). |
 | **System admin** | A person who operates the deployment (accounts, roles, master data) through Django admin and management commands. Not a court role. |
 
@@ -313,7 +313,7 @@ It is what `R` means in every access table.
 
 - **R-1:** no module keeps its own court read rule; it calls `is_court_reader`.
 - **R-2:** court lists filtered to "my courtrooms" use `courtrooms_of(user)` (spec 0029 #6), never `SCRUTINY_ESTABLISHMENT_ID`.
-- **R-3:** P-5 (do establishment holders keep reading after registration) stays open (Q-5). Modules follow the selector literally.
+- **R-3:** establishment holders do not keep reading a case once it is registered: only the courtroom's staff do (Q-5, 0029 P-5). Modules follow the selector literally. A module may still list its own records of registered cases by its own rule, without opening them (scrutiny's Closed tab, 0024 "Access").
 
 #### 6.4 Signing as a court act
 
@@ -428,7 +428,7 @@ defines the scope:
 | **Q-2** | Kerala names no Account approver holder. Who approves advocates in Kerala? Also: Scrutiny officer or Account approver for Bar-ID checks (account-creation decisions log vs `REG-13`, `REG-22`)? | Kerala seed |
 | **Q-3** | Does `court-roles.md` §3 list Account approver at establishment level (`RLE-02c`, `REG-23b` say yes; §3's preamble omits it)? | #6.2 level |
 | **Q-4** | Application onboarder: onboarding is an order act, but the PRD (`ALC-04`, `ALC-09`, `ALC-15`) names a role. Is a separate action needed? | #6.2 |
-| **Q-5** | 0029 P-5: after registration, do establishment action holders keep reading the case? | #6.3 |
+| ~~**Q-5**~~ | ~~0029 P-5: after registration, do establishment action holders keep reading the case?~~ **Answered** (product, 2026-12): no, only the courtroom's staff read it. Officers may keep a list of the cases they registered for their records: scrutiny's Closed tab keeps them (0024 SC-1). | #6.3 |
 | **Q-6** | Witness access (none in any PRD). Confirm witnesses never get a view. | #3, #5.2 |
 | **Q-7** | The audit level for admin reads (structured event only, or a stored access log)? | #9 |
 

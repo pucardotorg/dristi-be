@@ -13,10 +13,10 @@ from rest_framework.exceptions import NotFound
 from apps.api.errors import BusinessError
 
 from .. import court_actions as actions
-from .. import errors, ports
+from .. import errors, permissions, ports
 from ..enums import FlagStatus, FlagTarget, ResponseKind, RoundDecision, RoundStage
 from ..models import ScrutinyFlag
-from .rounds import UNRESOLVED, lock_open_round, previous_round, require
+from .rounds import UNRESOLVED, lock_open_round, previous_round
 
 
 def auto_note(source):
@@ -33,7 +33,7 @@ def draft(case_id, actor, *, target_type, target_ref, note="", reason_code="", d
     """
     with transaction.atomic():
         round_ = lock_open_round(case_id, RoundStage.SCRUTINY)
-        require(actor, round_, actions.FLAG)
+        permissions.require_action(actor, round_, actions.FLAG)
         case = round_.case
         catalogue = ports.fields(case) if target_type == FlagTarget.FIELD else {}
         if document_issue and target_type != FlagTarget.FIELD:
@@ -194,7 +194,7 @@ def withdraw(case_id, flag_id, actor):
 
 def _draft_for_update(case_id, flag_id, actor):
     round_ = lock_open_round(case_id, RoundStage.SCRUTINY)
-    require(actor, round_, actions.FLAG)
+    permissions.require_action(actor, round_, actions.FLAG)
     flag = _flag_of_case(case_id, flag_id)
     if flag.round_id != round_.pk or flag.status != FlagStatus.DRAFT:
         raise BusinessError(errors.FLAG_NOT_DRAFT)
@@ -221,7 +221,7 @@ def raise_again(case_id, flag_id, actor, *, note=None, reason_code=None):
     """
     with transaction.atomic():
         round_ = lock_open_round(case_id, RoundStage.SCRUTINY)
-        require(actor, round_, actions.FLAG)
+        permissions.require_action(actor, round_, actions.FLAG)
         flag = _flag_of_case(case_id, flag_id)
         previous = previous_round(round_)
         raisable = (
