@@ -1,6 +1,6 @@
 # Order generation
 
-**Status:** v8.21 — 2026-12-22; Linked records shows the order issued notifications. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v8.22 — 2026-12-25; `NXT-04` links to the court's working days. What changed in each version is in the [change log](#change-log) at the end.
 
 Scope is the generation of a single order — typing it, filling its order data, signing
 it, and triggering its workflows. A judgement is drafted on this same screen, like
@@ -103,7 +103,7 @@ What is out of scope, and where it belongs:
 | What each order's workflow does once triggered | A document per workflow; process orders are in [`process.md`](process.md) |
 | Which roles exist and what each allows | [`court-roles.md`](court-roles.md) |
 | Taking an application on file, and the application's own lifecycle | [`application-lifecycle.md`](application-lifecycle.md) |
-| Generating the cause list — which matters are listed on a day, and in what sequence. The cause list screen and its hearing controls are in §10. | Not yet written; listing dates are in [`scheduling-product.md`](../scheduling/scheduling-product.md) |
+| Generating the cause list — which matters are listed on a day, and in what sequence. The cause list screen and its hearing controls are in §10. | Ordering: [`cause-list-generation.md`](cause-list-generation.md). Which matters are listed on a day: not written yet. |
 | Case stages the order moves | [`case-lifecycle.md`](case-lifecycle.md) |
 | Order and application number formats | [`case-numbers.md`](case-numbers.md) |
 | Pending task attributes and visibility | [`pending-tasks.md`](pending-tasks.md) |
@@ -347,7 +347,7 @@ entered on the cause list.
 | `NXT-01` | The order carries where the matter is posted to: a date and a purpose, or an explicit decision not to list it again. |
 | `NXT-02` | Both facts are needed. A date without a purpose, or a purpose without a date, is half an answer and is not printed or recorded as settled. |
 | `NXT-03` | In a hearing this is the only place the next date is set; the *Scheduling of hearing date* order item is not offered (`ORD-09`). Outside a hearing the next hearing starts at the hearing the case is already listed for, and changing it is a rescheduling (`ORD-08`). |
-| `NXT-04` | Whether the date offered is constrained — court calendar, holidays, the judge's availability, slot purpose — is owned by [`scheduling-product.md`](../scheduling/scheduling-product.md). |
+| `NXT-04` | Which days are the court's working days is set in [`state-configuration.md`](state-configuration.md) §4. Whether the date offered is constrained by the judge's availability or the slot's purpose is not set yet. |
 
 ### 9.3 Dates held before the order is triggered
 
@@ -595,6 +595,7 @@ outside the core team.
 
 ## Change log
 
+- v8.22 — 2026-12-25; `NXT-04`: the court's working days are set in [`state-configuration.md`](state-configuration.md) §4; whether the judge's availability or the slot's purpose constrains the date offered is not set yet. §1: generating the cause list points to cause-list-generation.md for ordering; which matters are listed on a day is not written yet.
 - v8.21 — 2026-12-22; §15 *Pending tasks* is replaced by the standard **Linked records** section: live views of the four master tables (court-side and citizen-side pending tasks, notifications, events), filtered to this document. The notifications view shows the order issued notifications, with and without the next hearing date. Enhancements is now §15 and Open questions §16.
 - v8.20 — 2026-12-17; `SHC-01`: the link to template variables points to [`templates.md`](templates.md) §3, after a restructure there. No requirement changed.
 - v8.19 — 2026-12-10; `SGN-05`: orders can also be signed by uploading a signed copy, and DSC setup and linking link to signing-methods.md §8; `SGN-07` (new): a signed copy is uploaded for one order at a time; `SGN-03`: signing several orders with a DSC is up to the maximum in signing-methods.md `SGM-21`.

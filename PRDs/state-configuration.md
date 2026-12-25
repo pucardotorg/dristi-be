@@ -1,6 +1,6 @@
 # State configuration
 
-**Status:** v1.7 — 2026-12-24; witness number sequences are listed with their names. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v1.9 — 2026-12-25; new §2.2 Court address. What changed in each version is in the [change log](#change-log) at the end.
 
 DRISTI is one national core, configured for each state. This document lists every way the
 product differs between states. Where another PRD owns a difference, this document names
@@ -22,7 +22,6 @@ values are in the linked section.
 | Registration types | [`scrutiny-registration.md`](scrutiny-registration.md) `SCR-13` |
 | Case number formats, when they are given and where they come from | [`case-numbers.md`](case-numbers.md) §1–§3 |
 | Clerk registration with or without approval (`clerkApproval`) | [`account-creation.md`](account-creation.md) §5.4 `REG-25`–`REG-28` |
-| Courtroom shown in a citizen's lists of cases and filings, only where the state has more than one courtroom | [`navigation.md`](navigation.md) `CSL-22`, `FLS-13` |
 
 ### 1.2 Filing
 
@@ -142,6 +141,16 @@ Every SMS ends with the state's sign-off, `{#courtsignature}` in the master Noti
 
 ---
 
+### 2.2 Court address
+
+**[OWNER]** Each courtroom has an address, printed as `{court_address}` on the process templates and on the cause list download. It is kept as data for each courtroom and can be changed without a change to the system.
+
+| State | Address |
+|---|---|
+| Kerala | *(open)* (`Q-5`) |
+| Gujarat | *(open)* (`Q-5`) |
+| Punjab & Haryana | *(open)* (`Q-5`) |
+
 ## 3. Languages
 
 Each state offers a primary language, a secondary language and any other languages, from
@@ -152,6 +161,21 @@ English, Hindi, Malayalam and Gujarati.
 | Kerala | English | Malayalam | None |
 | Gujarat | English | Gujarati | Hindi |
 | Punjab & Haryana | English | Hindi | None |
+
+---
+
+## 4. Courtroom working days
+
+**[OWNER]** Every courtroom has a list of its non-working days: the days of the week it does
+not sit, and its holidays. Every other day is a working day for that courtroom. Wherever a
+PRD counts working days, for example the next working day, it uses this list.
+
+**[OWNER]** The list does not stop a hearing being listed on a non-working day, and that
+day stays a non-working day. Anything that uses the list must allow for a hearing on a
+non-working day.
+
+The list is kept as data for each courtroom, not in the system's code. Someone fills it in by
+hand and changes it whenever needed, without a change to the system or a new deployment.
 
 ---
 
@@ -196,18 +220,21 @@ filter: PRDs.Contains("state-configuration")
 
 ---
 
-## 4. Open questions
+## 5. Open questions
 
 | ID | Question | Blocking |
 |---|---|---|
 | `Q-2` | Gujarat: how many SARAS N. I. Courts are there, and what are they called? High Court notification A.0751/2008 of 5 December 2024 sets up five; this document lists four. | No |
 | `Q-3` | Punjab & Haryana: are Panchkula, Mohali and Chandigarh separate court establishments, each with its own [place]? [`court-roles.md`](court-roles.md) `RLE-00` allows one establishment per state. | No |
 | `Q-4` | Gujarat: what is the SMS sign-off (§2.1)? It must match the wording in Gujarat's DLT-registered SMS templates. | No |
+| `Q-5` | What is the address of each courtroom (§2.2)? | No |
 
 ---
 
 ## Change log
 
+- v1.9 — 2026-12-25; new §2.2 Court address: each courtroom's address, printed as `{court_address}` on the process templates and the cause list download, kept as data and changed without a change to the system; new `Q-5` asks for each courtroom's address.
+- v1.8 — 2026-12-25; new §4 Courtroom working days: each courtroom's non-working days are kept as data and changed by hand whenever needed. A hearing can still be listed on a non-working day; anything that uses the list must allow for it. Open questions renumbered §5. §1 no longer lists the courtroom in a citizen's lists of cases and filings: it is shown wherever an establishment has more than one courtroom (navigation `CSL-22`, `FLS-13`).
 - v1.7 — 2026-12-24; §1.8: the witness number sequences row now covers their names too, set in evidence-marking §6.
 - v1.6 — 2026-12-23; new §1.9 CIS integration: what goes to and from CIS, and how the CIS scripts fill it in, is set in the two state CIS documents, for example whether names and addresses are sent in the local language; it is no longer listed under differences no PRD sets, which becomes §1.10. §1.10: the court establishments line adds each establishment's CIS codes for its state, district and taluka.
 - v1.5 — 2026-12-23; §1.9: the CIS integration line links its two state documents, one for Punjab & Haryana and one for Gujarat.

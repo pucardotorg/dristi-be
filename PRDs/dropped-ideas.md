@@ -1602,3 +1602,73 @@ Dropped: as for Punjab & Haryana; the touchpoints are those in §3.
 `PTK-22` **[OWNER]** A person cannot mark a task Completed themselves.
 
 Dropped: folded into `PTK-21`, which says a task is completed only when its closure trigger is met.
+
+## navigation.md — `Q-27` (2026-12-24)
+
+`Q-27` Your hearings shows which item each court has reached (`HOM-20`). Which system sends that number, and how often?
+
+Dropped: answered; the cause list holds each listing's status (order-generation `HRG-01`, `HRG-02`).
+
+## navigation.md — `Q-28` and the waiting-on group in `HOM-31` (2026-12-25)
+
+| `Q-28` | Should Home's pending tasks hold a second group of tasks someone is waiting on (`HOM-31`)? If so, a task due after the next working day that nobody is waiting on is not on Home at all. | Yes |
+
+`HOM-31` (earlier wording) `[DERIVED]` The second group holds open tasks that someone is waiting on, because they prepared the task for the person or asked them to do it, and that are not in the first group. They are listed by how long they have waited, longest first.
+
+Dropped: the second group is the tasks on the person's cases that they can see but not act on.
+
+## navigation.md — `HOM-32`, `HOM-33` (2026-12-25)
+
+| `HOM-32` | Expired tasks are not shown. |
+| `HOM-33` | When a group has no tasks, it says so. |
+
+Dropped: `HOM-30` and `HOM-31` hold open tasks only, so `HOM-32` added nothing; what an empty group shows is left to the UI.
+
+## navigation.md — `HOM-24` (2026-12-25)
+
+| `HOM-24` | When the person has no hearings today, Your hearings says so. |
+
+Dropped: what Your hearings shows with no hearings is left to the UI.
+
+## navigation.md — `HOM-23` (2026-12-25)
+
+| `HOM-23` | `[DERIVED]` Each of the person's hearings shows how many of their tasks on that case are still open and due on or before the hearing day. |
+
+Dropped by the owner.
+
+## navigation.md — §2.5 Calendar and `Q-6` (2026-12-25)
+
+### 2.5 Calendar
+
+`[GAP]` Not designed. The prototype offers Calendar in the navigation panel but it is not
+available yet. The Feature List on the PUCAR Dashboard has *Hearing Calendar for
+Advocates* ("View all hearings") for launch. What it shows is open (`Q-6`).
+
+| `Q-6` | What the calendar shows (§2.5). | Yes |
+
+Dropped: §2.5 is now Hearings, which stands in for a calendar.
+
+## navigation.md — `HRS-03` (2026-12-25)
+
+| `HRS-03` | Each hearing's status is its status on the court's cause list for the day ([`order-generation.md`](order-generation.md) `HRG-01`), and changes when the hearing controller starts, passes over or ends it (order-generation `HRG-02`). |
+
+Dropped: `HRS-24` links the status to order-generation `HRG-01`, which owns how it changes.
+
+## navigation.md — `HRS-28` (2026-12-25)
+
+| `HRS-28` | Place on the cause list | Opens the court's cause list at this hearing. |
+
+Dropped: folded into `HRS-10`.
+
+## navigation.md — `Q-1`, `Q-30` (2026-12-25)
+
+| `Q-1` | The home page on the court side: is there one, and what does it show? | Yes |
+| `Q-30` | How many hearings come before the person's (`HRS-27`), when the court passes over listings or takes them out of order? And what does a passed-over hearing of the person's own show? | No |
+
+Dropped: the court side has no home page; its items are the ones in §3.1. Hearings before the person's are counted by the published cause list's order (`HRS-27`).
+
+## navigation.md — `Q-29` (2026-12-25)
+
+| `Q-29` | Which days are working days, for the next working day in `HOM-22` and `HOM-30`? No PRD sets them; [`application-lifecycle.md`](application-lifecycle.md) `ALC-03` uses the next working day too. | Yes |
+
+Dropped: answered; working days are set in state-configuration §4.

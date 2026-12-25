@@ -1,6 +1,6 @@
 # Navigation
 
-**Status:** v0.88 — 2026-12-17; draft for the owner's review; the home page is still to be written. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v0.92 — 2026-12-25; draft for the owner's review. What changed in each version is in the [change log](#change-log) at the end.
 **Audience:** developers and agents building the navigation panel and the screens it leads to
 
 Marks: unmarked = requirement · `[OWNER]` owner decided · `[DERIVED]` inferred, confirm
@@ -20,17 +20,16 @@ applications, process or order generation. For those, this document only links t
 owning PRD. A few screens have no PRD of their own, so this document describes them in
 full instead of a separate PRD:
 
-- Citizen side: the list of cases (§2.4), filings (§2.6), settings (§2.7) and switching
-  profile (§2.8).
+- Citizen side: home (§2.3), the list of cases (§2.4), hearings (§2.5), filings (§2.6),
+  settings (§2.7) and switching profile (§2.8).
 - Court side: all cases (§3.3).
 
 Some items are not there at launch. Each side lists them in a second table, after the
-items that are (§2.2, §3.1). The home page (§2.3) and the calendar (§2.5) are not
-described yet.
+items that are (§2.2, §3.1).
 
 | ID | Requirement |
 |---|---|
-| `NAV-02` | The navigation panel lists only the items the person may use. On the citizen side this depends on the profile they are using (§2.1); on the court side, on the roles they hold in the courtroom they signed in to ([`court-roles.md`](court-roles.md)). |
+| `NAV-02` | The navigation panel lists only the items the person may use. On the citizen side this depends on the profile they are using (§2.1); on the court side, on the roles they hold in the courtroom they are working in ([`court-roles.md`](court-roles.md)). |
 | `NAV-04` | An item that leads to a queue of work shows how many items in it are waiting for the person. No number is shown when nothing is waiting. What each item counts is in the Count column of §2.2 and §3.1. |
 
 ---
@@ -55,8 +54,8 @@ party-in-person and a PoA holder use the Litigant profile.
 | ID | Item | Who sees it | Leads to | Count |
 |---|---|---|---|---|
 | `NAV-21` | **Home** | Every profile | The home page for the profile (§2.3). | None |
-| `NAV-22` | **Take action** | Every profile | The person's pending tasks ([`pending-tasks.md`](pending-tasks.md)). | `[OWNER]` Pending tasks that need this person's action and are overdue, due today, or due in the next 2 days. The number of days is a setting, which starts at 2. |
-| `NAV-23` | **Calendar** | Every profile | The calendar (§2.5). | None |
+| `NAV-22` | **Take action** | Every profile | The person's pending tasks ([`pending-tasks.md`](pending-tasks.md) §4). | **[OWNER]** Pending tasks that need this person's action and are overdue, due today, or due on the next working day, as on Home (`HOM-30`). |
+| `NAV-23` | **Hearings** | Every profile | The person's hearings, day by day (§2.5). | None |
 | `NAV-24` | **File a case** | Every profile | The person's filings (§2.6), from which a new filing ([`efiling.md`](efiling.md)) or a bulk filing ([`bulk-filing.md`](bulk-filing.md)) is started. | None |
 | `NAV-25` | **Raise application** | Every profile | Choosing a case, then raising an application on it ([`application-lifecycle.md`](application-lifecycle.md) Step 1). | None |
 | `NAV-27` | **Join a case** | Every profile | Joining a case from within the app ([`join-a-case.md`](join-a-case.md) §2b). | None |
@@ -76,7 +75,32 @@ These items are not in the navigation panel at launch. They are added once the w
 
 ### 2.3 Home
 
-Not written yet. The owner will describe the home page for each profile.
+**[OWNER]** Home is the same for every profile: litigant, advocate and clerk.
+
+| ID | Requirement |
+|---|---|
+| `HOM-01` | **[OWNER]** Home greets the person by their full name and shows today's date. |
+| `HOM-02` | Home offers three ways to start something: file a case, which opens a new filing ([`efiling.md`](efiling.md)); raise an application ([`application-lifecycle.md`](application-lifecycle.md)); and join a case ([`join-a-case.md`](join-a-case.md)). |
+| `HOM-03` | Home shows the person's hearings today (`HOM-10`) and their pending tasks (`HOM-11`). |
+| `HOM-04` | A person with no cases sees a welcome and the two ways to get a case: file a case or join one. They do not see `HOM-03` until they have a case. |
+
+**Your hearings**
+
+| ID | Requirement |
+|---|---|
+| `HOM-10` | Your hearings shows the hearings on the person's cases today, by courtroom. A clerk sees the hearings of all their advocates' offices (`NAV-14`). |
+| `HOM-20` | For each courtroom, Your hearings shows the person's hearings with their item numbers on the courtroom's cause list for the day, and which listings are Ongoing ([`order-generation.md`](order-generation.md) `HRG-01`). When the hearing controller starts, passes over or ends a hearing (order-generation `HRG-02`), Your hearings shows the change without the person reloading the page. |
+| `HOM-21` | **[OWNER]** If Your hearings shows that a courtroom has not started for the day, it does so only while every listing in that courtroom's cause list for the day is still Scheduled ([`order-generation.md`](order-generation.md) `HRG-01`). |
+| `HOM-22` | **[OWNER]** If Your hearings moves on by itself to the next day on which the person has a hearing, whether or not it is a working day ([`state-configuration.md`](state-configuration.md) §4), it does so only once none of the person's hearings today is still Scheduled, Ongoing or Passed over ([`order-generation.md`](order-generation.md) `HRG-01`). |
+| `HOM-25` | **[OWNER]** Each of the person's hearings shows how many open pending tasks on its case the person can see, as on Hearings (`HRS-25`). |
+
+**Pending tasks**
+
+| ID | Requirement |
+|---|---|
+| `HOM-11` | Home shows the pending tasks on the person's cases ([`pending-tasks.md`](pending-tasks.md) §4), in the groups in `HOM-30` and `HOM-31`. Each task shows what it shows on the pending tasks page ([`pending-tasks.md`](pending-tasks.md) `PTK-40` to `PTK-44`), and the person can act on it from Home where they are one of its users (`PTK-50`). |
+| `HOM-30` | **[OWNER]** The first group holds the open tasks the person can act on that are overdue, due today, or due on the next working day. The group is split into those three parts, and each part shows how many tasks it has. Overdue tasks are listed oldest first. The next working day is the earliest day after today that is a working day in any courtroom of the court establishment ([`state-configuration.md`](state-configuration.md) §4). |
+| `HOM-31` | **[OWNER]** The second group holds open tasks on the person's cases that the person can see but not act on, under the task's visibility ([`pending-tasks.md`](pending-tasks.md) `PTK-10`). |
 
 ### 2.4 Cases
 
@@ -110,7 +134,7 @@ What each case shows:
 | `CSL-10` | Case number | The case's active number ([`case-numbers.md`](case-numbers.md)). |
 | `CSL-11` | Case name | The case title ([`efiling.md`](efiling.md) §16.5). |
 | `CSL-20` | Case type | The case's type, such as Section 138 or Section 25 of the Payment and Settlement Systems Act ([`payment-settlement-systems-act.md`](payment-settlement-systems-act.md)). |
-| `CSL-22` | Courtroom | `[OWNER]` Only in a state with more than one courtroom; today, Gujarat. The courtroom the case is in, once it has one. |
+| `CSL-22` | Courtroom | `[OWNER]` Only where the court establishment has more than one courtroom. The courtroom the case is in, once it has one. |
 | `CSL-12` | Status | **Pre-registration**, **Ongoing**, **Long pending register** (Kerala), **Consigned to record room** (Punjab & Haryana) or **Disposed**. Each status covers one or more case stages (below). |
 | `CSL-13` | Stage | The case's stage; for a disposed case, its outcome ([`case-lifecycle.md`](case-lifecycle.md) §3.2, §5). |
 | `CSL-14` | Advocates | The advocates on record. |
@@ -146,11 +170,66 @@ What the overview of a case shows (`CSL-05`):
 | Consigned to record room | Consigned to Record Room (Punjab & Haryana only) |
 | Disposed | Post-Judgement, Post-Disposal |
 
-### 2.5 Calendar
+### 2.5 Hearings
 
-`[GAP]` Not designed. The prototype offers Calendar in the navigation panel but it is not
-available yet. The Feature List on the PUCAR Dashboard has *Hearing Calendar for
-Advocates* ("View all hearings") for launch. What it shows is open (`Q-6`).
+**[OWNER]** Hearings is where the person sees their hearings day by day. It stands in for a
+calendar. Your hearings on Home (`HOM-10`) is the same data for today.
+
+| ID | Requirement |
+|---|---|
+| `HRS-01` | Hearings shows the person's hearings on one day, today when it opens. The person can move a day back or forward, or pick any date. |
+| `HRS-02` | The hearings are those on the person's cases. A clerk sees the hearings of all their advocates' offices (`NAV-14`). |
+| `HRS-04` | **[OWNER]** At launch a courtroom's day is not divided into hearing slots: each courtroom's hearings for the day are one list, by item number, with no time. A later version may divide the day into slots, so the way hearings are stored and returned allows for it. |
+| `HRS-05` | The list can be filtered by courtroom (only where the person has hearings in more than one), status, hearing purpose and case stage; by whether the person is on the case's vakalatnama or reaches it through an advocate's office; and by the advocates on the case's vakalatnama. |
+
+**What the person can do for the day**
+
+| ID | Action | Detail |
+|---|---|---|
+| `HRS-10` | View the cause list | Opens the courtroom's full cause list for the day. Opened from one of the person's hearings, it shows that hearing's row among the rest. |
+| `HRS-11` | Join the courtroom | **[OWNER]** Opens the courtroom's video link. Each courtroom has one link. It rarely changes; when it does, it can be changed without a code change or a new deployment. |
+
+**What each hearing shows**
+
+| ID | Field | Detail |
+|---|---|---|
+| `HRS-20` | Item number | The hearing's item number on the cause list. |
+| `HRS-21` | Case name | Opens the case's overview (`CSL-05`). |
+| `HRS-22` | Case type and case number | As in `CSL-20` and `CSL-10`. The case number can be copied. |
+| `HRS-23` | Purpose | What the hearing is for. |
+| `HRS-24` | Status | Its status on the courtroom's cause list for the day ([`order-generation.md`](order-generation.md) `HRG-01`). |
+| `HRS-25` | Pending tasks | **[OWNER]** How many open pending tasks on the case the person can see, under each task's visibility ([`pending-tasks.md`](pending-tasks.md) `PTK-10`). Opening it shows them ([`pending-tasks.md`](pending-tasks.md) §4). |
+| `HRS-26` | Vakalatnama | Whether the person is on the case's vakalatnama, and who else is. |
+| `HRS-27` | Hearings before it | **[OWNER]** For a hearing still Scheduled, how many listings in that courtroom are still Scheduled and come before it in the cause list's order ([`cause-list-generation.md`](cause-list-generation.md) `CLG-04`). |
+
+**The full cause list**
+
+What View the cause list (`HRS-10`) opens.
+
+| ID | Requirement |
+|---|---|
+| `HRS-40` | The full cause list shows, for one day, the cause list of every courtroom that has listings that day, with every listing on it, not only the person's ([`cause-list-generation.md`](cause-list-generation.md)). It opens on the day Hearings is showing, and the person can pick another date. |
+| `HRS-41` | **[OWNER]** Where more than one courtroom has listings that day, the full cause list shows each courtroom's cause list separately, in the order set in `HRS-44`. |
+| `HRS-42` | The person's own listings are marked, and the list says how many of them are the person's. |
+| `HRS-43` | The list can be narrowed to the person's own listings, and filtered by case type (where the courtroom hears more than one) and by courtroom (where there is more than one). It can be searched by case name, case number or advocate. |
+| `HRS-44` | **[OWNER]** Each courtroom's cause list is in a fixed order. Its listings are grouped by status ([`order-generation.md`](order-generation.md) `HRG-01`) in this order: Ongoing, Scheduled, Passed over, Heard, Abandoned. Within each group, listings are in item order. |
+| `HRS-45` | The list shows when it was last updated, and the person can refresh it. |
+| `HRS-46` | **[OWNER]** The person can download the day's cause list. Each courtroom's cause list is downloaded as a separate file. What each file holds, and in what format, is open (`Q-31`). |
+
+| ID | Field | Detail |
+|---|---|---|
+| `HRS-50` | Item number | The listing's item number on the cause list. |
+| `HRS-51` | Case name | The case title, marked where the person appears in it. |
+| `HRS-52` | Advocates | The advocates on the case. |
+| `HRS-53` | Case number and case type | As in `CSL-10` and `CSL-20`. |
+| `HRS-54` | Purpose | What the hearing is for. |
+| `HRS-55` | Status | Its status on the cause list ([`order-generation.md`](order-generation.md) `HRG-01`). |
+
+**Beside the list**
+
+| ID | Requirement |
+|---|---|
+| `HRS-30` | `[DERIVED]` Hearings also shows the person's pending tasks that are overdue, due today or due on the next working day, as Take action counts them (`NAV-22`). The person can act on them from here (pending-tasks `PTK-50`). |
 
 ### 2.6 Filings
 
@@ -173,7 +252,7 @@ What each filing shows:
 | `FLS-10` | Case name | The case title ([`efiling.md`](efiling.md) §16.5). |
 | `FLS-11` | Case type | The case's type, as in `CSL-20`. |
 | `FLS-12` | Number | The case's active number, which changes as the case moves on ([`case-numbers.md`](case-numbers.md)). |
-| `FLS-13` | Courtroom | `[OWNER]` Only in a state with more than one courtroom; today, Gujarat. The courtroom the case is in, once it has one. |
+| `FLS-13` | Courtroom | `[OWNER]` Only where the court establishment has more than one courtroom. The courtroom the case is in, once it has one. |
 | `FLS-14` | Last saved | The date the filing was last saved. |
 | `FLS-15` | Signatures | For a filing waiting for signatures, who has signed and who has not signed yet. |
 | `FLS-16` | Court fee | For a filing waiting for payment, the court fee to be paid. |
@@ -249,8 +328,11 @@ Help:
 
 ### 3.1 Items
 
-Court staff sign in to one courtroom ([`account-creation.md`](account-creation.md) §6.1).
+Court staff work in one courtroom at a time, and can switch between their courtrooms ([`account-creation.md`](account-creation.md) §6.1).
 The items a person sees depend on the roles they hold there ([`court-roles.md`](court-roles.md) §2).
+Each item covers the courtroom the person is working in, except Scrutinise submitted cases
+(`NAV-56`), Register cases (`NAV-57`) and Approve registrations (`NAV-60`). Those cover the
+whole court establishment, because their roles are held there ([`court-roles.md`](court-roles.md) `RLE-02c`).
 
 | ID | Item | Who sees it | Leads to | Count |
 |---|---|---|---|---|
@@ -262,10 +344,10 @@ The items a person sees depend on the roles they hold there ([`court-roles.md`](
 | `NAV-58` | **Take cognizance** | **[OWNER]** Holders of Order drafter or Order signer | Cases waiting for cognizance ([`cognizance-cheat-sheet.md`](cognizance-cheat-sheet.md)). | **[OWNER]** Cases whose Take Cognizance task is due that day or overdue. |
 | `NAV-59` | **Review applications** | **[OWNER]** Holders of Order drafter, Order data filler or Order signer | Applications waiting for the court ([`application-lifecycle.md`](application-lifecycle.md) Step 2). | **[OWNER]** Applications waiting for the court whose review is due that day or overdue. |
 | `NAV-60` | **Approve registrations** | Account approver | Advocate and clerk registrations waiting for approval ([`account-creation.md`](account-creation.md) §5.3). | Registrations waiting for approval. |
-| `NAV-61` | **Process management** | Holders of Process signer, Envelope receiver, Process dispatcher or Process reporter `[DERIVED]` | Process waiting for the person's step, within the process types and channels they hold ([`court-roles.md`](court-roles.md) `RLE-09`; [`process.md`](process.md) §8–§10). | **[OWNER]** For a Process signer, processes waiting for their signature (Pending signature). For a Process dispatcher, processes ready to send (Signed). Each counts only the process types and channels the person holds the role for. Envelope receivers and Process reporters are not counted. Someone who holds more than one of these roles sees the sum. |
+| `NAV-61` | **Process management** | Holders of Process signer, Envelope receiver, Process dispatcher or Process reporter `[DERIVED]` | Process waiting for the person's step, within the process types and channels they hold ([`court-roles.md`](court-roles.md) `RLE-09`; [`process.md`](process.md) §8–§10). | **[OWNER]** For a Process signer, processes waiting for their signature (Pending signature). For a Process dispatcher, processes ready to send (Signed) and processes whose send failed (Errored, [`process.md`](process.md) `DSP-11`). Each counts only the process types and channels the person holds the role for. Envelope receivers and Process reporters are not counted. Someone who holds more than one of these roles sees the sum. |
 | `NAV-62` | **Sign A-Diary** | Holders of A-Diary signer (Kerala only) | The A-Diary ([`a-diary.md`](a-diary.md) §5). | Past days whose A-Diary is not signed. |
 | `NAV-69` | **Schedule hearing** | **[OWNER]** Holders of Order drafter or Order signer | Cases in the courtroom with no next hearing date, where the next hearing is set ([`order-generation.md`](order-generation.md) §9.2). | `[DERIVED]` Cases with no next hearing date. |
-| `NAV-65` | **Account** | Everyone | Shows the person's name and the courtroom they signed in to. From it they can sign out. | None |
+| `NAV-65` | **Account** | Everyone | Shows the person's name and the courtroom they are working in. **[OWNER]** From it they can switch to another of their courtrooms ([`account-creation.md`](account-creation.md) `REG-37`) and sign out. | None |
 
 These items are not in the navigation panel at launch. They are added once the work they lead to is built.
 
@@ -294,7 +376,7 @@ proposes handing dashboards to another team, and is not for development.
 
 ### 3.3 All cases
 
-Every registered case in the courtroom the person signed in to. The list works like the
+Every registered case in the courtroom the person is working in. The list works like the
 citizen list of cases (§2.4), with the differences below.
 
 | ID | Requirement |
@@ -336,6 +418,9 @@ What each case shows:
 
 ## 5. Enhancements
 
+- In a later version, Home also offers starting a vakalatnama (`HOM-02`), once Vakalatnama is in the navigation panel (`NAV-26`).
+- In a later version, Home also shows the person's week ahead: for each day of the coming week, how many hearings and how many tasks they have.
+- In a later version, Home also shows the person's recent cases: the cases they most recently filed or joined, newest first, with what last happened in each.
 - In a later version, a person with the Litigant profile alone can ask for an advocate profile from Settings. They give their Bar registration number and a photo of their Bar Council ID card, and an account approver approves it as for a new advocate ([`account-creation.md`](account-creation.md) §5). Once approved, the person has both profiles (`NAV-10`).
 
   *Not in this version because what the person sees while the request is pending, or
@@ -347,8 +432,7 @@ What each case shows:
 
 | ID | Question | Blocking |
 |---|---|---|
-| `Q-1` | The home page for each profile, citizen side and court side: what it shows. Owner to describe. | Yes |
-| `Q-6` | What the calendar shows (§2.5). | Yes |
+| `Q-31` | The full cause list can be downloaded (`HRS-46`). Is the download the courtroom's published cause list, or the list as the person has filtered it, and in what format? | No |
 
 ---
 
@@ -394,6 +478,10 @@ filter: PRDs.Contains("navigation")
 
 ## Change log
 
+- v0.92 — 2026-12-25; the courtroom, not the court, is the unit for hearings and cause lists: `HOM-10`, `HOM-20`, `HOM-21`, `HRS-04`, `HRS-05`, `HRS-10`, `HRS-24`, `HRS-27`, `HRS-40`, `HRS-41`, `HRS-43`, `HRS-44` and `Q-31` say courtroom; `CSL-22` and `FLS-13`: the courtroom is shown where the court establishment has more than one courtroom, not by state; `NAV-61`: a Process dispatcher's count includes Errored processes; `NAV-22`: the count uses the next working day, as `HOM-30` does; `HRS-44`: a fixed order, grouped by status, item order within each group; `HRS-45`: last updated and refresh; `HRS-46`: one file per courtroom; `NAV-65`: staff can switch courtroom from Account; `HOM-30`: the next working day is the earliest working day in any courtroom of the establishment; §3.1 says which items cover the courtroom and which the court establishment (court-roles `RLE-02c`); `HRS-41` reworded: each courtroom's cause list is shown separately, in the order set in `HRS-44`.
+- v0.91 — 2026-12-25; §2.5 is now Hearings, in place of a calendar: `HRS-01`, `HRS-02`, `HRS-04`, `HRS-05`, `HRS-10`, `HRS-11`, `HRS-20` to `HRS-27` and `HRS-30`; `HRS-40` to `HRS-46` and `HRS-50` to `HRS-55`: the full cause list; new `Q-31` (what the download is); `Q-29` closed: working days are set in [`state-configuration.md`](state-configuration.md) §4; `HRS-27` counts by the cause list's order (cause-list-generation `CLG-04`); `Q-1` closed: the court side has no home page; `HOM-25`: each hearing on Home shows the open pending tasks on its case the person can see. `NAV-23` renamed Hearings. `Q-6` closed; new `Q-30` (hearings before the person's when listings are passed over). §1 lists home and hearings among the screens this document describes.
+- v0.90 — 2026-12-24; §2.3 Home written: `HOM-01` to `HOM-04`, `HOM-10` and `HOM-11`, the same for every profile. Starting a vakalatnama, the week ahead and recent cases added to §5 Enhancements. `Q-1` now asks only about the court side. `HOM-10` and `HOM-11` filled out with `HOM-20` to `HOM-22` (Your hearings) and `HOM-30` and `HOM-31` (pending tasks); Your hearings follows the cause list's hearing statuses (order-generation `HRG-01`, `HRG-02`); new `Q-29` (which days are working days). `HOM-01`: full name.
+- v0.89 — 2026-12-24; `NAV-22` Take action links to the pending tasks page, [`pending-tasks.md`](pending-tasks.md) §4.
 - v0.88 — 2026-12-17; `CSL-04`: bookmarks are for advocates only, and are not a must-have for launch.
 - v0.87 — 2026-12-10; §1 Context says what the navigation panel is, that most items link to the PRD that owns their screen, which screens this document describes itself (§2.4, §2.6, §2.7, §2.8, §3.3), and that items not there at launch are in a second table on each side. The opening paragraph above §1 is folded into it.
 - v0.86 — 2026-12-10; `STG-14`: the link to office management is in an advocate's Settings only.

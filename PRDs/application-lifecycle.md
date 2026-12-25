@@ -1,11 +1,11 @@
 # Application Lifecycle
 
-**Status:** v54 — 2026-12-24; a witness added by Addition of Witness takes the side of the litigant it is raised on behalf of. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v55 — 2026-12-25; the next working day in `ALC-03` links to the court's working days. What changed in each version is in the [change log](#change-log) at the end.
 
 The life of an application from submission to disposal. Order drafting and signing are
 owned by [`order-generation.md`](order-generation.md), pending task attributes by
-[`pending-tasks.md`](pending-tasks.md), dates by
-[`scheduling-product.md`](../scheduling/scheduling-product.md), and number formats by
+[`pending-tasks.md`](pending-tasks.md), working days by
+[`state-configuration.md`](state-configuration.md) §4, and number formats by
 [`case-numbers.md`](case-numbers.md).
 
 ---
@@ -124,7 +124,7 @@ and each status change in "Every status change".
 | `ALC-39` | An application can be **deleted** before it is submitted — in Draft, Pending Signature or Pending Payment — by anyone who could have created and edited the draft (`ALC-31`). It is then gone, and any task raised for it (Sign application, Complete payment) closes with it. Once submitted, it cannot be deleted. |
 | `ALC-02` | Every application has an **application number**, unique, from submission. In some states a new number replaces it once the application is onboarded: from then on the new number is the one shown, but the earlier one is never discarded, and the application can still be found by it. Per state ("Number formats by state"): whether the number is replaced after onboarding, the format of each, and whether it comes from CIS. These are not yet known (`Q-5`). |
 | `ALC-17` | A submitted application is **visible to everyone on the case**, on both sides, and to court staff, from submission (`ALC-01`). It is part of the case history from then on. The other party is **not notified** of it before it is asked to respond (`ALC-12`). *Why: hiding an application from some parties but not others adds a stage where only some users can see it, and makes its filing hard to show in the case history, which should be the same for everyone. The other party is still not notified at filing, because the court has not yet looked at the application or found it worth considering; they are notified only when an order asks them to respond. So the application is hidden from no one, but the other party is not told about it until the court acts on it.* |
-| `ALC-03` | On submission the system raises a **Review application** task for the courtroom's **Order drafter** and **Order signer** roles (`ALC-22`), due the next working day. Filing time is not a factor in this version; a later version may bring the due date forward to the same day when the application is filed during working hours on a working day. |
+| `ALC-03` | On submission the system raises a **Review application** task for the courtroom's **Order drafter** and **Order signer** roles (`ALC-22`), due the next working day of the case's courtroom ([`state-configuration.md`](state-configuration.md) §4). Filing time is not a factor in this version; a later version may bring the due date forward to the same day when the application is filed during working hours on a working day. |
 
 ---
 
@@ -707,6 +707,7 @@ filter: PRDs.Contains("application-lifecycle")
 
 ## Change log
 
+- v55 — 2026-12-25; `ALC-03`: the next working day links to [`state-configuration.md`](state-configuration.md) §4, which sets each courtroom's working days; the due date uses the case's courtroom. The opening paragraph points to it for working days, in place of a scheduling note outside the PRDs.
 - v54 — 2026-12-24; Addition of Witness: every witness added by the application is tagged with the side of the litigant it is raised on behalf of, linked to view-case `PTY-40`.
 - v53 — 2026-12-23; Edit Litigant Details: an individual complainant's gender (`LIT-5a`) is mandatory, and an individual accused has a gender (`ACC-2a`), prefilled for a person responsible from `ACC-14a`, as in [`efiling.md`](efiling.md) v50.64.
 - v52 — 2026-12-22; Edit Litigant Details: an accused (individual or institution) and a witness can have any number of mobile numbers (`ACC-6`, `WIT-5`) and emails (`ACC-7`, `WIT-6`), as in [`efiling.md`](efiling.md) v50.63.
