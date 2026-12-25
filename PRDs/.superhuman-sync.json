@@ -798,8 +798,8 @@
     "order-generation.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-TBFFzPbig0",
       "title": "Order Generation",
-      "contentHash": "191c3e12ff72",
-      "pageUpdatedAt": 1797953485.622,
+      "contentHash": "7bdac44cc027",
+      "pageUpdatedAt": 1798186909.18,
       "calloutElementId": "cl-QZ1zi-xF5i",
       "sections": [
         {
@@ -938,13 +938,13 @@
           "hash": "0315c27ddc15"
         }
       ],
-      "note": "2026-12-17: patched in place (no rebuild); Status, callout, changed text/cells and a change-log entry."
+      "note": "2026-12-17: patched in place (no rebuild); Status, callout, changed text/cells and a change-log entry. 2026-12-25: patched in place (text replaced, blocks inserted/deleted, table cells and rows edited); `sections` not recomputed."
     },
     "application-lifecycle.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-yA8zFlV5mk",
       "title": "Application Lifecycle",
-      "contentHash": "6ddd9cd7c861",
-      "pageUpdatedAt": 1798099344.465,
+      "contentHash": "38126007936c",
+      "pageUpdatedAt": 1798186817.698,
       "calloutElementId": "cl-iJh3FH3Nwg",
       "sections": [
         {
@@ -1108,7 +1108,7 @@
           "hash": "d4f50a470c78"
         }
       ],
-      "note": "2026-12-24 patch sync (witness-sequence names; witness side); section hashes not recomputed. 2026-12-23 patch sync; section hashes not recomputed; appended grid rows sit at the end of their tables"
+      "note": "2026-12-24 patch sync (witness-sequence names; witness side); section hashes not recomputed. 2026-12-23 patch sync; section hashes not recomputed; appended grid rows sit at the end of their tables 2026-12-25: patched in place (text replaced, blocks inserted/deleted, table cells and rows edited); `sections` not recomputed."
     },
     "court-roles.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-QZMTyidPZD",
@@ -1298,9 +1298,9 @@
     "dropped-ideas.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-_zbeNwNLPs",
       "title": "Dropped Ideas",
-      "contentHash": "19523dfc4192",
-      "pageUpdatedAt": 1798120312.087,
-      "note": "2026-12-23 patch sync; section hashes not recomputed; appended grid rows sit at the end of their tables 2026-12-24: patched in place (text replaced, table cells and rows edited, new blocks inserted); `sections` not recomputed. 2026-12-24 (later): PTK-22 entry appended at the end; `sections` still not recorded.",
+      "contentHash": "d614cf43b588",
+      "pageUpdatedAt": 1798187520.692,
+      "note": "2026-12-23 patch sync; section hashes not recomputed; appended grid rows sit at the end of their tables 2026-12-24: patched in place (text replaced, table cells and rows edited, new blocks inserted); `sections` not recomputed. 2026-12-24 (later): PTK-22 entry appended at the end; `sections` still not recorded. 2026-12-25: patched in place (text replaced, blocks inserted/deleted, table cells and rows edited); `sections` not recomputed.",
       "calloutElementId": "cl-e-XQNr8pNU"
     },
     "office-management.md": {
@@ -2136,8 +2136,8 @@
     "state-configuration.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-UzQW1tmB2Z",
       "title": "State Configuration",
-      "contentHash": "ec37d822842c",
-      "pageUpdatedAt": 1798099409.143,
+      "contentHash": "99fcdefbccf9",
+      "pageUpdatedAt": 1798187467.248,
       "calloutElementId": "cl-p--ohQQpWL",
       "sections": [
         {
@@ -2216,13 +2216,13 @@
           "hash": "8fd345da76d9"
         }
       ],
-      "note": "2026-12-24 patch sync (witness-sequence names; witness side); section hashes not recomputed. 2026-12-23 patch sync; section hashes not recomputed; appended grid rows sit at the end of their tables"
+      "note": "2026-12-24 patch sync (witness-sequence names; witness side); section hashes not recomputed. 2026-12-23 patch sync; section hashes not recomputed; appended grid rows sit at the end of their tables 2026-12-25: patched in place (text replaced, blocks inserted/deleted, table cells and rows edited); `sections` not recomputed."
     },
     "navigation.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-Rae28-31eb",
       "title": "Navigation",
-      "contentHash": "1a76365c3dd7",
-      "pageUpdatedAt": 1797840195.63,
+      "contentHash": "8a0b8b49c9bb",
+      "pageUpdatedAt": 1798187459.345,
       "calloutElementId": "cl-x2LSTjEIqq",
       "sections": [
         {
@@ -2321,7 +2321,7 @@
           "hash": "84d6a4ada9f4"
         }
       ],
-      "note": "Created 2026-12-10 at v0.87. Four live views created; the empty '### ' lines the views left were deleted. The views are empty: 'navigation' is not an option in the PRDs column of the master tables. PRDs table row added (Status blank); page moved to position 19. 2026-12-21: patched in place to v0.88 (callout and Status text; CSL-04 cell in grid-dBzXJa8CXe, ending in a zero-width italic character so the bold [OWNER] renders; v0.88 change-log bullet). sections hashes not recomputed."
+      "note": "Created 2026-12-10 at v0.87. Four live views created; the empty '### ' lines the views left were deleted. The views are empty: 'navigation' is not an option in the PRDs column of the master tables. PRDs table row added (Status blank); page moved to position 19. 2026-12-21: patched in place to v0.88 (callout and Status text; CSL-04 cell in grid-dBzXJa8CXe, ending in a zero-width italic character so the bold [OWNER] renders; v0.88 change-log bullet). sections hashes not recomputed. 2026-12-25: patched in place (text replaced, blocks inserted/deleted, table cells and rows edited); `sections` not recomputed."
     },
     "tickets/adjournment-reasons.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-Olu1vqzVJh",
