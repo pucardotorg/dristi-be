@@ -64,6 +64,7 @@ def test_routes():
     assert reverse("hearing-list") == "/api/v1/hearings/"
     assert reverse("hearing-detail", args=[hid]) == f"/api/v1/hearings/{hid}/"
     assert reverse("hearing-pass-over", args=[hid]) == f"/api/v1/hearings/{hid}/pass-over/"
+    assert reverse("hearing-join-link", args=[hid]) == f"/api/v1/hearings/{hid}/join-link/"
     assert reverse("hearing-reorder") == "/api/v1/hearings/board/reorder/"
     assert reverse("hearing-scheduling-queue") == "/api/v1/hearings/scheduling-queue/"
     assert reverse("hearing-bulk-reschedule-preview") == "/api/v1/hearings/bulk-reschedule/preview/"
@@ -709,7 +710,7 @@ def test_schema_documents_the_hearings_errors(stranger):
     schema = response.json()
     # The error code catalogue lives in the ErrorCodeCatalogue component schema (issue #420).
     catalogue = schema["components"]["schemas"]["ErrorCodeCatalogue"]["description"]
-    assert all(f"E100{n:02d}" in catalogue for n in range(1, 26))
+    assert all(f"E100{n:02d}" in catalogue for n in range(1, 27))
     hearings_ops = [
         op
         for path, item in schema["paths"].items()
@@ -719,5 +720,56 @@ def test_schema_documents_the_hearings_errors(stranger):
         for method, op in item.items()
         if method in ("get", "post", "put", "delete")
     ]
-    assert len(hearings_ops) == 23
+    assert len(hearings_ops) == 24
     assert all(op["tags"] == ["hearings"] for op in hearings_ops)
+
+
+class TestJoinLink:
+    """GET /hearings/{id}/join-link/ — the video-hearing link for a party (issue #438)."""
+
+    def _get(self, user, hearing):
+        return client_for(user).get(reverse("hearing-join-link", args=[hearing.pk]))
+
+    def test_party_gets_todays_link(self, case, complainant_user, advocate_user):
+        hearing = schedule(case, TODAY)
+        hearing.video_link = "https://vc.example/abc"
+        hearing.save()
+        for user in (complainant_user, advocate_user):
+            body = self._get(user, hearing).json()
+            assert body["video_link"] == "https://vc.example/abc"
+            assert body["status"] == "SCHEDULED"
+            assert body["live"] is False
+
+    def test_live_when_in_progress(self, case, complainant_user):
+        hearing = schedule(case, TODAY)
+        hearing.video_link = "https://vc.example/abc"
+        hearing.save()
+        court_service.start(hearing_id=hearing.pk)
+        body = self._get(complainant_user, hearing).json()
+        assert (body["status"], body["live"]) == ("IN_PROGRESS", True)
+
+    def test_no_link_stored(self, case, complainant_user):
+        hearing = schedule(case, TODAY)
+        response = self._get(complainant_user, hearing)
+        assert (response.status_code, errors_of(response)) == (409, [("E10026", None)])
+
+    def test_off_date_not_available(self, case, complainant_user):
+        hearing = schedule(case, MON)
+        hearing.video_link = "https://vc.example/abc"
+        hearing.save()
+        response = self._get(complainant_user, hearing)
+        assert (response.status_code, errors_of(response)) == (404, [("E00105", None)])
+
+    def test_non_party_not_found(self, case, stranger):
+        hearing = schedule(case, TODAY)
+        hearing.video_link = "https://vc.example/abc"
+        hearing.save()
+        response = self._get(stranger, hearing)
+        assert (response.status_code, errors_of(response)) == (404, [("E00105", None)])
+
+    def test_requires_authentication(self, case):
+        hearing = schedule(case, TODAY)
+        assert client_for().get(reverse("hearing-join-link", args=[hearing.pk])).status_code in (
+            401,
+            403,
+        )
