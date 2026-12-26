@@ -304,7 +304,7 @@ def test_field_catalogue_matches_the_case_type():
     for field_id, (_label, evidence_type, key) in ports._EVIDENCE_FIELDS.items():
         if key is not None:
             assert config.correction_fields[(evidence_type, key)] == field_id
-    for field_id, (_label, key, _shown_when) in ports._JURISDICTION_FIELDS.items():
+    for field_id, (_label, key) in ports._JURISDICTION_FIELDS.items():
         assert config.correction_fields[("jurisdiction_limitation", key)] == field_id
     jurisdiction = "jurisdiction_limitation"
     assert config.correction_fields[(jurisdiction, "other_complaints.court")] == "JUR-7"
