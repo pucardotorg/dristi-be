@@ -516,6 +516,17 @@ class CalendarDaySerializer(serializers.Serializer):
     entry = CalendarEntryRefSerializer(read_only=True, allow_null=True)
 
 
+class PublicCalendarDaySerializer(serializers.Serializer):
+    """One day of the advocate-facing date picker (issue #438): whether the court sits (#9.1).
+
+    The staff capacity, load and calendar entry are not shown. The court's
+    sitting time is on ``GET /courts/{id}/business-date/``.
+    """
+
+    date = serializers.DateField(read_only=True)
+    sitting = serializers.BooleanField(read_only=True)
+
+
 class CalendarEntryCreateSerializer(serializers.Serializer):
     date = serializers.DateField()
     entry_type = serializers.ChoiceField(choices=CalendarEntryType.choices)

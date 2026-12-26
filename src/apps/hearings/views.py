@@ -54,6 +54,7 @@ from .serializers import (
     HearingMovedSerializer,
     HearingSerializer,
     NextHearingSerializer,
+    PublicCalendarDaySerializer,
     PurposeSerializer,
     QueueItemSerializer,
     ReorderSerializer,
@@ -497,9 +498,13 @@ class CourtHearingsViewSet(EmployeeOnlyMixin, HearingsViewMixin, viewsets.Generi
     lookup_value_regex = UUID_PATTERN
     serializer_class = CalendarDaySerializer
     pagination_class = None
-    unpaginated_actions = {"calendar"}
+    unpaginated_actions = {"calendar", "calendar_public"}
 
-    SERIALIZERS = {"business_date": BusinessDateSerializer, "entries": CalendarEntrySerializer}
+    SERIALIZERS = {
+        "business_date": BusinessDateSerializer,
+        "entries": CalendarEntrySerializer,
+        "calendar_public": PublicCalendarDaySerializer,
+    }
 
     def get_serializer_class(self):
         return self.SERIALIZERS.get(self.action, CalendarDaySerializer)
@@ -521,6 +526,25 @@ class CourtHearingsViewSet(EmployeeOnlyMixin, HearingsViewMixin, viewsets.Generi
         date_to = query.get("to") or date_from + datetime.timedelta(days=CALENDAR_DEFAULT_DAYS - 1)
         days = calendar.calendar(court_id, date_from, date_to)
         return Response(CalendarDaySerializer(days, many=True).data)
+
+    @extend_schema(
+        parameters=[CalendarQuerySerializer],
+        responses={200: PublicCalendarDaySerializer(many=True)},
+    )
+    @action(detail=True, methods=["get"], url_path="calendar/public")
+    def calendar_public(self, request, court_id=None):
+        """The advocate date picker: which days the court sits (#9.1, issue #438).
+
+        Open to any registered user — the sitting-day calendar without the staff
+        capacity and load. The court's sitting time is on ``business-date``.
+        ``from`` defaults to today and ``to`` to 30 days on; at most 92 days.
+        """
+        _court(court_id)
+        query = _valid(CalendarQuerySerializer, request.query_params)
+        date_from = query.get("from") or calendar.business_date()
+        date_to = query.get("to") or date_from + datetime.timedelta(days=CALENDAR_DEFAULT_DAYS - 1)
+        days = calendar.calendar(court_id, date_from, date_to)
+        return Response(PublicCalendarDaySerializer(days, many=True).data)
 
     @extend_schema(
         request=CalendarEntryCreateSerializer,
