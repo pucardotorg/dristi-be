@@ -341,6 +341,32 @@ def hearing_detail(hearing, access):
     return view
 
 
+# My hearings: the advocate/party day board and week strip (issue #438)
+
+
+def mine(user, filters):
+    """The caller's hearings across every case they can see, ordered for the board.
+
+    Scoped by ``cases.case_ids_visible_to`` — vakalatnama and party links today,
+    office cases once office access lands. A party never sees an unannounced
+    (provisional or released) hearing. ``date_from`` and ``date_to`` both default
+    to the business date, so the day board is one request and the week strip
+    passes a range.
+    """
+    queryset = (
+        Hearing.objects.select_related("purpose")
+        .filter(case_id__in=cases.case_ids_visible_to(user))
+        .exclude(status__in=UNANNOUNCED)
+    )
+    if filters.get("status"):
+        queryset = queryset.filter(status__in=filters["status"])
+    date_from = filters.get("date_from") or calendar.business_date()
+    date_to = filters.get("date_to") or date_from
+    return queryset.filter(hearing_date__gte=date_from, hearing_date__lte=date_to).order_by(
+        "hearing_date", "status_order", "sequence", "pk"
+    )
+
+
 def case_hearings(case_id, access):
     """The case's hearings, newest first; a party never sees provisional or released ones."""
     queryset = Hearing.objects.select_related("purpose").filter(case_id=case_id)

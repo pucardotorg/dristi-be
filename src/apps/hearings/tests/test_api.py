@@ -62,6 +62,7 @@ def hearing(case):
 def test_routes():
     hid, cid = uuid.uuid4(), uuid.uuid4()
     assert reverse("hearing-list") == "/api/v1/hearings/"
+    assert reverse("my-hearings-list") == "/api/v1/hearings/mine/"
     assert reverse("hearing-detail", args=[hid]) == f"/api/v1/hearings/{hid}/"
     assert reverse("hearing-pass-over", args=[hid]) == f"/api/v1/hearings/{hid}/pass-over/"
     assert reverse("hearing-reorder") == "/api/v1/hearings/board/reorder/"
@@ -719,5 +720,75 @@ def test_schema_documents_the_hearings_errors(stranger):
         for method, op in item.items()
         if method in ("get", "post", "put", "delete")
     ]
-    assert len(hearings_ops) == 23
+    assert len(hearings_ops) == 24
     assert all(op["tags"] == ["hearings"] for op in hearings_ops)
+
+
+class TestMyHearings:
+    """GET /hearings/mine/ — the advocate/party day board and week strip (issue #438)."""
+
+    def _ids(self, response):
+        return {row["id"] for row in response.json()["results"]}
+
+    def test_party_and_advocate_see_their_case(self, case, complainant_user, advocate_user):
+        hearing = schedule(case, TODAY)
+        for user in (complainant_user, advocate_user):
+            response = client_for(user).get(reverse("my-hearings-list"))
+            assert response.status_code == 200
+            assert self._ids(response) == {str(hearing.pk)}
+
+    def test_only_the_callers_cases(self, case, other_case, complainant_user):
+        mine = schedule(case, TODAY)
+        schedule(other_case, TODAY)
+        response = client_for(complainant_user).get(reverse("my-hearings-list"))
+        assert self._ids(response) == {str(mine.pk)}
+
+    def test_stranger_sees_none(self, case, stranger):
+        schedule(case, TODAY)
+        response = client_for(stranger).get(reverse("my-hearings-list"))
+        assert response.status_code == 200
+        assert response.json()["results"] == []
+
+    def test_never_an_unannounced_hearing(self, case, complainant_user):
+        hold(case, TODAY)
+        response = client_for(complainant_user).get(reverse("my-hearings-list"))
+        assert response.json()["results"] == []
+
+    def test_no_allowed_actions(self, case, complainant_user):
+        schedule(case, TODAY)
+        row = client_for(complainant_user).get(reverse("my-hearings-list")).json()["results"][0]
+        assert "allowed_actions" not in row
+
+    def test_defaults_to_today(self, case, complainant_user):
+        schedule(case, MON)
+        response = client_for(complainant_user).get(reverse("my-hearings-list"))
+        assert response.json()["results"] == []
+
+    def test_date_range_spans_future_days(self, case, complainant_user):
+        later = schedule(case, MON)
+        response = client_for(complainant_user).get(
+            reverse("my-hearings-list"),
+            {"date_from": TODAY.isoformat(), "date_to": MON.isoformat()},
+        )
+        assert str(later.pk) in self._ids(response)
+
+    def test_status_filter(self, case, complainant_user):
+        scheduled = schedule(case, TODAY)
+        response = client_for(complainant_user).get(
+            reverse("my-hearings-list"), {"status": "SCHEDULED"}
+        )
+        assert self._ids(response) == {str(scheduled.pk)}
+        empty = client_for(complainant_user).get(
+            reverse("my-hearings-list"), {"status": "COMPLETED"}
+        )
+        assert empty.json()["results"] == []
+
+    def test_bad_date_range(self, complainant_user):
+        response = client_for(complainant_user).get(
+            reverse("my-hearings-list"),
+            {"date_from": MON.isoformat(), "date_to": TODAY.isoformat()},
+        )
+        assert (response.status_code, errors_of(response)) == (400, [("E00001", "date_to")])
+
+    def test_requires_authentication(self):
+        assert client_for().get(reverse("my-hearings-list")).status_code in (401, 403)
