@@ -69,6 +69,7 @@ def test_routes():
     assert reverse("hearing-bulk-reschedule-preview") == "/api/v1/hearings/bulk-reschedule/preview/"
     assert reverse("hearing-purpose-list") == "/api/v1/hearing-purposes/"
     assert reverse("court-hearings-calendar", args=[cid]) == f"/api/v1/courts/{cid}/calendar/"
+    assert reverse("court-hearings-cause-list", args=[cid]) == f"/api/v1/courts/{cid}/cause-list/"
     assert (
         reverse("court-hearings-business-date", args=[cid])
         == f"/api/v1/courts/{cid}/business-date/"
@@ -719,5 +720,58 @@ def test_schema_documents_the_hearings_errors(stranger):
         for method, op in item.items()
         if method in ("get", "post", "put", "delete")
     ]
-    assert len(hearings_ops) == 23
+    assert len(hearings_ops) == 24
     assert all(op["tags"] == ["hearings"] for op in hearings_ops)
+
+
+class TestCauseList:
+    """GET /courts/{id}/cause-list/ — the public, advocate-facing cause list (issue #438)."""
+
+    def test_any_registered_user_reads_todays_board(self, case, other_case, stranger, courtroom):
+        today = schedule(case, TODAY)
+        schedule(other_case, MON)  # a later day is not on today's cause list
+        response = client_for(stranger).get(
+            reverse("court-hearings-cause-list", args=[courtroom.pk])
+        )
+        assert response.status_code == 200
+        rows = response.json()["data"]
+        assert [row["item_no"] for row in rows] == [today.sequence]
+        assert rows[0]["case_number"] == today.case.case_number
+
+    def test_no_staff_only_fields(self, case, stranger, courtroom):
+        schedule(case, TODAY)
+        row = (
+            client_for(stranger)
+            .get(reverse("court-hearings-cause-list", args=[courtroom.pk]))
+            .json()["data"][0]
+        )
+        assert set(row) == {
+            "item_no",
+            "court",
+            "status",
+            "hearing_type",
+            "advocates",
+            "case_number",
+            "parties",
+        }
+        for staff_only in ("allowed_actions", "attendance", "adjournments", "beyond_trial_target"):
+            assert staff_only not in row
+
+    def test_date_filter(self, case, stranger, courtroom):
+        schedule(case, MON)
+        today = client_for(stranger).get(reverse("court-hearings-cause-list", args=[courtroom.pk]))
+        assert today.json()["data"] == []
+        later = client_for(stranger).get(
+            reverse("court-hearings-cause-list", args=[courtroom.pk]), {"date": MON.isoformat()}
+        )
+        assert len(later.json()["data"]) == 1
+
+    def test_unknown_court(self, stranger):
+        response = client_for(stranger).get(
+            reverse("court-hearings-cause-list", args=[uuid.uuid4()])
+        )
+        assert (response.status_code, errors_of(response)) == (404, [("E00105", None)])
+
+    def test_requires_authentication(self, courtroom):
+        response = client_for().get(reverse("court-hearings-cause-list", args=[courtroom.pk]))
+        assert response.status_code in (401, 403)
