@@ -36,6 +36,7 @@ from .factories import (
     SCRUTINY_OFFICER,
     add_cheque,
     add_courtroom,
+    add_notice,
     code,
     correct_amount,
     draft_field,
@@ -83,15 +84,53 @@ def test_actions_need_the_stage_role(case, registerer):
 # Flags (#3.2, #3.3)
 
 
-def test_field_flag_marks_its_own_cheques_dates(case, officer):
-    add_cheque(case, 2)
+def test_field_flag_marks_its_own_cheques_dates_and_every_notice(case, officer):
+    """A notice is tied to no cheque, so a cheque's return leads to them all (efiling LDN-2)."""
+    add_cheque(case, 2, delivered=False)
     created = draft_field(case, officer, "CHQ-8[1]")
     refs = [flag.target_ref for flag in created]
-    assert refs == ["CHQ-8[1]", "CHQ-9[1]", "LDN-2[1]", "LDN-6[1]", "JUR-9", "JUR-10"]
+    assert refs == [
+        "CHQ-8[1]",
+        "CHQ-9[1]",
+        "LDN-2[0]",
+        "LDN-2[1]",
+        "LDN-6[0]",
+        "LDN-7[1]",
+        "JUR-9",
+        "JUR-10",
+    ]
     source = created[0]
     assert source.value_at_flag == "2026-05-02"
     assert all(flag.auto_marked_by == source for flag in created[1:])
     assert created[1].note == "Marked because Date of presentation was flagged"
+
+
+@pytest.mark.parametrize("ref", ["CHQ-9[0]", "CHQ-9[1]"])
+def test_either_cheques_return_marks_the_one_notice(case, officer, ref):
+    add_cheque(case, 2, notice=False)
+    refs = [flag.target_ref for flag in draft_field(case, officer, ref)]
+    assert refs == [ref, "LDN-2[0]", "LDN-6[0]", "JUR-9", "JUR-10"]
+
+
+def test_cheque_return_marks_notices_beyond_the_cheques(case, officer):
+    """Notice 3 is marked though there is one cheque and no notice 2 (removed)."""
+    add_notice(case, 3)
+    refs = [flag.target_ref for flag in draft_field(case, officer, "CHQ-9[0]")]
+    assert refs == [
+        "CHQ-9[0]",
+        "LDN-2[0]",
+        "LDN-2[2]",
+        "LDN-6[0]",
+        "LDN-6[2]",
+        "JUR-9",
+        "JUR-10",
+    ]
+
+
+def test_cheque_return_marks_the_case_dates_without_a_notice(case, officer):
+    CaseEvidence.objects.filter(case=case, evidence_type=EvidenceType.LEGAL_DEMAND_NOTICE).delete()
+    refs = [flag.target_ref for flag in draft_field(case, officer, "CHQ-9[0]")]
+    assert refs == ["CHQ-9[0]", "JUR-9", "JUR-10"]
 
 
 def test_undelivered_notice_marks_its_return_date(case, officer):
@@ -844,9 +883,8 @@ def test_a_condonation_reason_answers_the_delay(case, officer, reason):
 
 
 def test_date_chain_passes_through_missing_dates(case, officer):
-    # No return memo or notice for cheque 2: its memo dates are there, empty, to be
-    # flagged as missing; its notice dates do not exist, but the jurisdiction dates
-    # after them are still marked.
+    # No return memo for cheque 2: its memo dates are there, empty, to be flagged as
+    # missing, and the notice and jurisdiction dates after them are still marked.
     CaseEvidence.objects.create(
         case=case,
         evidence_type=EvidenceType.CHEQUE,
@@ -856,7 +894,15 @@ def test_date_chain_passes_through_missing_dates(case, officer):
         ).evidence_info,
     )
     refs = [flag.target_ref for flag in draft_field(case, officer, "CHQ-1[1]")]
-    assert refs == ["CHQ-1[1]", "CHQ-8[1]", "CHQ-9[1]", "JUR-9", "JUR-10"]
+    assert refs == [
+        "CHQ-1[1]",
+        "CHQ-8[1]",
+        "CHQ-9[1]",
+        "LDN-2[0]",
+        "LDN-6[0]",
+        "JUR-9",
+        "JUR-10",
+    ]
 
 
 # Refusals and quiet paths

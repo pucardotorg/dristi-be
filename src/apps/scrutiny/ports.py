@@ -736,26 +736,38 @@ def _advocate_fields(case, participants, proofs):
 def downstream(case, ref, catalogue):
     """Return the refs that follow ``ref`` in the date chain and apply to the case.
 
-    A cheque's dates follow their own cheque: ``CHQ-8[1]`` leads to
-    ``CHQ-9[1]`` and that cheque's notice; the jurisdiction dates are the case's.
+    A cheque's dates follow their own cheque, and a notice's their own notice:
+    ``CHQ-8[1]`` leads to ``CHQ-9[1]``. A cheque's return leads to every demand
+    notice, as a notice is tied to no cheque and is measured from all their
+    returns (efiling ``LDN-2``). The jurisdiction dates are the case's.
     A date the case does not have is passed through, not a dead end, so the
     dates after it are still marked.
     """
     parts = split_ref(ref)
     if parts is None:
         return []
+    # Without a notice the chain still passes through to the case's own dates.
+    notices = [
+        split_ref(field.ref)[1] for field in catalogue.values() if field.ref.startswith("LDN-2[")
+    ] or [None]
     found, seen, queue = [], {parts}, [parts]
     while queue:
         field_id, index = queue.pop(0)
         for child in DATE_CHAIN.get(field_id, ()):
-            child_index = None if child.startswith("JUR") else index
-            if (child, child_index) in seen:
-                continue
-            seen.add((child, child_index))
-            queue.append((child, child_index))
-            child_ref = child if child_index is None else f"{child}[{child_index}]"
-            if child_ref in catalogue:
-                found.append(child_ref)
+            if child.startswith("JUR"):
+                indexes = [None]
+            elif child == "LDN-2":
+                indexes = notices
+            else:
+                indexes = [index]
+            for child_index in indexes:
+                if (child, child_index) in seen:
+                    continue
+                seen.add((child, child_index))
+                queue.append((child, child_index))
+                child_ref = child if child_index is None else f"{child}[{child_index}]"
+                if child_ref in catalogue:
+                    found.append(child_ref)
     return found
 
 
