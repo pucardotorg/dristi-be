@@ -574,18 +574,24 @@ CHQ-1 date on cheque
 Drafting a `FIELD` flag on a node drafts flags on every transitive downstream
 node that applies to the case (`LDN-6` or `LDN-7`, not both), with
 `auto_marked_by` set and the note "Marked because {source label} was flagged".
-Cheque dates follow their own cheque: flagging `CHQ-8[1]` marks `CHQ-9[1]`, then
-the notice dates that cheque's notice covers.
+Cheque dates follow their own cheque and notice dates their own notice: flagging
+`CHQ-8[1]` marks `CHQ-9[1]`, and flagging `LDN-2[1]` marks only that notice's
+dates. From a cheque's return the chain goes to **every** demand notice: a
+notice is tied to no cheque, and its 30 days are measured from all the cheques'
+returns (`LDN-2`), so any of them may move it. The notices are not narrowed by
+comparing dates, since the flagged date is the one in doubt.
 
 `JUR-9`, `JUR-10` and `JUR-11` are worked out from other dates and the filer
 cannot edit them (PRD: auto, uneditable). They are marked only through the
 chain: flagging one directly is refused (`400 E09024`), and so is raising one
-again. The officer flags the date it comes from instead. Withdrawing the source
-withdraws them even when the officer edited their note. The detail sends
+again. The officer flags the date it comes from instead. Withdrawing the last
+source that leads to them withdraws them even when the officer edited their note. The detail sends
 `flaggable: false` on them so the workbench offers no flag action.
 
 Withdrawing the source withdraws its auto-marked children, except any the
-officer edited (gave its own note). Auto-marked flags exist so that the filer
+officer edited (gave its own note) and any that another drafted flag also leads
+to: those stay, now marked by that flag (two cheques' returns lead to the same
+notice). A mark the officer removed is not brought back. Auto-marked flags exist so that the filer
 can edit the dependent dates without failing the ordering validations
 (`REF-03`); they count as one item in the send-back message. The filer need
 not answer them one by one: answering the source answers its children, and the
@@ -1217,7 +1223,7 @@ change.
 * **Routing:** a paid case goes to the establishment with no courtroom; *Scrutinise case* opens for every `SCRUTINY_OFFICER` holder there; Forward and Register require a courtroom of the establishment with none pre-filled at a first scrutiny, and need none when it has one courtroom; Send back sets no courtroom and clears none.
 * **Courtroom (`SCR-16`):** Register at Registration with no `courtroom_id` keeps Forward's courtroom, and with another active one moves the case there, needing only `registration.register`; an inactive courtroom or one of another establishment is `E09017`, and so is Forward's choice deactivated since Forward when no other is sent. After a send back at Registration and resubmission, the scrutiny detail pre-fills Forward's choice, Forward or Register without `courtroom_id` uses it, and with another changes it; a further scrutiny send back keeps it pre-filled; a scrutiny send back before any Forward pre-fills nothing.
 * **Rounds:** opened on entry to scrutiny and registration, numbered by visit, idempotent on `visit_id`; one open round per case; no flag copied into a new round.
-* **Flags:** validation per target type, record index range, generated documents and computed dates refused; note rules; date-chain auto-marking per cheque and per delivered/undelivered branch; withdrawal of the source removes unedited children; linked field and document flags saved together and removed independently.
+* **Flags:** validation per target type, record index range, generated documents and computed dates refused; note rules; date-chain auto-marking per cheque, to every notice from a cheque's return, and per delivered/undelivered branch; withdrawal of the source removes unedited children no other flag leads to; linked field and document flags saved together and removed independently.
 * **Delay alert:** evaluated against today; absent when a condonation prayer exists; adds the delay fields to the scope on send back.
 * **Roles:** Scrutiny officer only → Forward and Send back, no Register; Scrutiny officer and Case registerer → Register and Send back, no Forward; Case registerer only → Registration actions only; no role → `403 E09008`; the wrong one of Forward / Register → `409 E09007`; a role change applies at once.
 * **Registration type:** one type → no choice, that type used; several → required at Forward with none pre-selected, shown pre-selected and changeable at Register, final there; Register at Scrutiny chooses it once; the case number comes from the chosen type's series.
