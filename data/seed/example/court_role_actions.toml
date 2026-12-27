@@ -1,0 +1,22 @@
+# The actions of the example court roles (court_roles.toml), declared in
+# apps/payments/court_actions.py (spec 0017 Access, PY-1).
+
+[seed]
+model = "organizations.CourtRoleAction"
+
+# FEE_COLLECTOR: Fee collector (proposed, spec 0032 Q-2)
+[[rows]]
+role = "FEE_COLLECTOR"
+action = "payments.view_collections"
+
+[[rows]]
+role = "FEE_COLLECTOR"
+action = "payments.record_collection"
+
+[[rows]]
+role = "FEE_COLLECTOR"
+action = "payments.record_late_collection"
+
+[[rows]]
+role = "FEE_COLLECTOR"
+action = "payments.cancel_collection"

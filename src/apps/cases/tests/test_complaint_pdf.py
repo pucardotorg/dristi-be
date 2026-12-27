@@ -6,6 +6,7 @@ documents DOC-07) and §18 (signing; any edit invalidates every signature).
 
 import base64
 import io
+import uuid
 from io import StringIO
 
 import pytest
@@ -18,6 +19,7 @@ from pyhanko.pdf_utils.reader import PdfFileReader
 from pyhanko.sign.validation import validate_pdf_signature
 from pyhanko_certvalidator import ValidationContext
 from pypdf import PdfReader
+from rest_framework.exceptions import NotFound
 
 from apps.cases.models import (
     Case,
@@ -585,15 +587,17 @@ class TestCaseFilingAuthorizer:
         )
 
     def test_an_account_without_a_mobile_number_matches_no_party(self, make_user, draft, awaiting):
+        """Matching no party and not on the case: it does not exist for them (0040 A-1)."""
         account = make_user()
         account.mobile_number = ""
 
-        assert not can_sign_case_filing(
-            user=account,
-            entity_type="CASE_FILING",
-            entity_id=draft,
-            file_id=awaiting["current_file_id"],
-        )
+        with pytest.raises(NotFound):
+            can_sign_case_filing(
+                user=account,
+                entity_type="CASE_FILING",
+                entity_id=draft,
+                file_id=awaiting["current_file_id"],
+            )
 
     def test_the_filer_cannot_sign_for_a_party_without_an_account(self, user, draft, awaiting):
         assert not can_sign_case_filing(
@@ -620,15 +624,17 @@ class TestCaseFilingAuthorizer:
                 user=user, entity_type="CASE_FILING", entity_id=draft, file_id=current
             )
 
-        assert (allowed(owner), allowed(same_number)) == (True, False)
+        assert allowed(owner) is True
+        # Not the party, and not on the case: it does not exist for them.
+        with pytest.raises(NotFound):
+            allowed(same_number)
 
-    def test_an_entity_id_that_is_no_case_is_refused(self, user):
-        assert (
-            can_sign_case_filing(
-                user=user, entity_type="CASE_FILING", entity_id="not-a-uuid", file_id="x"
-            )
-            is False
-        )
+    def test_an_entity_id_that_is_no_case_is_not_found(self, user):
+        for entity_id in ("not-a-uuid", str(uuid.uuid4())):
+            with pytest.raises(NotFound):
+                can_sign_case_filing(
+                    user=user, entity_type="CASE_FILING", entity_id=entity_id, file_id="x"
+                )
 
     def test_no_file_is_refused(self, client, user, draft, pdf):
         make_complete_case(client, draft, pdf)
@@ -763,7 +769,9 @@ class TestSigning:
         stranger = self.initiate(client_for(make_user()), draft, current.current_file_id, box)
         wrong_file = self.initiate(client_for(signer_user), draft, current.complaint_file_id, box)
 
-        assert (stranger.status_code, wrong_file.status_code) == (403, 403)
+        # A stranger is told the case does not exist (0040 A-1); a signer may
+        # sign only the awaited file.
+        assert (stranger.status_code, wrong_file.status_code) == (404, 403)
         assert not ESignTransaction.objects.exists()
 
     def test_one_signer_at_a_time(self, client_for, draft, signers):
@@ -1008,7 +1016,7 @@ class TestIsMe:
             {**box, "signer_name": "x", "reason": "y"},
         )
 
-        assert (read.status_code, started.status_code) == (404, 403)
+        assert (read.status_code, started.status_code) == (404, 404)
 
     def test_a_party_without_an_account_can_read_it_from_their_own_device(
         self, client_for, draft, case
@@ -1038,11 +1046,13 @@ class TestIsMe:
 
         assert (row["has_signed"], row["is_me"]) == (True, True)
 
-    def test_one_person_in_two_roles_is_marked_twice(self, client, user, draft, pdf):
+    def test_the_filer_is_not_matched_by_number_for_another_party(self, client, user, draft, pdf):
+        """Spec 0015 ES-12: the filer signs only as a participant linked to them."""
         complainant = make_complete_case(client, draft, pdf)
         Person.objects.filter(pk=complainant["person_id"]).update(user=user)
-        # The holder has no account and their number on the case is the
-        # filer's login, so the filer signs as both rows.
+        # The holder has no account; once the case is out for signing their
+        # number on it becomes the filer's login. The filer still signs only
+        # as the complainant whose person is theirs, not as the holder.
         holder = add_poa_holder(
             client, draft, [complainant["case_participant_id"]], mobile_numbers=[POA_MOBILE]
         ).json()
@@ -1055,10 +1065,11 @@ class TestIsMe:
             case_participant_id=complainant["case_participant_id"],
         )
         Person.objects.filter(pk=holder["person_id"]).update(user=None)
+        assert submit(client, draft, "signing").status_code == 200
+        assert prepare(client, draft).status_code == 201
         user.mobile_number = POA_MOBILE
         user.save(update_fields=["mobile_number"])
-        submit(client, draft, "signing")
 
-        body = prepare(client, draft).json()
+        body = client.get(reverse("case-complaint-signing", args=[draft])).json()
 
-        assert [row["is_me"] for row in body["signatories"]] == [True, True]
+        assert [row["is_me"] for row in body["signatories"]] == [True, False]

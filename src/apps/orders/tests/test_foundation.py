@@ -176,9 +176,11 @@ def test_staff_of_one_courtroom_neither_see_nor_act_on_another_courtrooms_orders
     with pytest.raises(BusinessError) as refused:
         permissions.require_role(other_room, courtroom.pk, "create")
     assert code(refused) == "E14019"
-    assert not permissions.can_sign_via_esign(
-        user=other_room, entity_type="ORDER", entity_id=order.pk
-    )
+    # Signing goes no further than reading (spec 0015 Access, RLE-02b).
+    with pytest.raises(NotFound):
+        permissions.can_sign_via_esign(
+            user=other_room, entity_type="ORDER", entity_id=order.pk, file_id=None
+        )
 
 
 def test_staff_on_the_list_without_an_action_read_but_cannot_act(case, courtroom):

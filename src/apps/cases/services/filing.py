@@ -14,6 +14,7 @@ and ``submit-for-scrutiny`` remain for a client to ask again, and refuse a
 case whose signatures or payment are not complete. Nothing due skips payment.
 
     PENDING_CORRECTION --return-to-signing--> PENDING_SIGN      (complete; signatures cleared)
+    PENDING_SIGN       --return-to-draft----> PENDING_CORRECTION (filed before; scope kept)
 
 Scrutiny calls ``return_to_signing`` when the filer submits a correction, so
 the corrected case is signed again from scratch.
@@ -28,6 +29,7 @@ refused, except a correction in scope while the case is ``PENDING_CORRECTION``.
 import logging
 import re
 
+from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
@@ -41,6 +43,7 @@ from apps.esign.models import ESignTransaction
 from apps.files import services as files
 from apps.parties.models import PAN_CIN_REQUIRED_MESSAGE
 from apps.pdf.services.documents import delete_documents
+from apps.users.models import Role
 
 from .. import errors
 from ..access import require_case_editor, require_case_viewer
@@ -215,6 +218,11 @@ DISTINCT_NUMBER_ROLES = (
 )
 # The PRD's wording (LIT-3).
 ADVOCATE_NUMBER_MESSAGE = "Please do not enter the advocate's number here."
+# How a signatory is named mid-sentence (``_signer_number_errors``).
+SIGNER_NOUNS = {
+    ParticipantRole.COMPLAINANT: "complainant",
+    ParticipantRole.POA_HOLDER: "POA holder",
+}
 
 
 def validate_case(case_id, user):
@@ -369,6 +377,61 @@ def _shared_number_errors(case, participants):
     return problems
 
 
+def _signer_number_errors(case, participants):
+    """Return ``(field, message)`` for each signatory whose number cannot sign for them.
+
+    Spec 0015 ES-12 (``ROLE-08``, efiling §18): a party with no account signs
+    from the account of the number entered for them, so no own mobile number of
+    an active complainant (an institution's authorised representative
+    included) or POA holder may be the filer's account number, unless the
+    participant's person is the filer's (added with ``"self": true``), nor the
+    number of an active clerk's account. The e-sign authorizer and
+    ``record_signature`` refuse both again at signing (``signing.signer_q``),
+    because a number or a role can change after this check.
+    """
+    filer = case.created_by
+    filer_id = filer.pk if filer else None
+    filer_number = _number_key(filer.mobile_number) if filer and filer.mobile_number else None
+    signatories = []
+    for participant in participants:
+        if participant.role not in SIGNING_ROLES:
+            continue
+        own, _ = contacts_of(participant)
+        if numbers := _mobile_keys(own):
+            signatories.append((participant, numbers))
+    candidates = {
+        form
+        for _, numbers in signatories
+        for number in numbers
+        for form in (number, f"+91{number}", f"91{number}", f"0{number}")
+    }
+    clerk_numbers = {
+        _number_key(number)
+        for number in get_user_model()
+        .objects.filter(role=Role.CLERK, is_active=True, mobile_number__in=candidates)
+        .values_list("mobile_number", flat=True)
+    }
+    problems = []
+    for participant, numbers in signatories:
+        field = f"participants.{participant.id}"
+        label = f"{participant.get_role_display()} #{participant.ordinal}"
+        role = SIGNER_NOUNS[participant.role]
+        is_filer = participant.person_id is not None and participant.person.user_id == filer_id
+        if filer_number is not None and filer_number in numbers and not is_filer:
+            problems.append(
+                (
+                    field,
+                    f"{label}'s mobile number is the filer's. Enter the {role}'s own "
+                    f"number, or add the filer as this {role}.",
+                )
+            )
+        if numbers & clerk_numbers:
+            problems.append(
+                (field, f"{label}'s mobile number cannot be used to sign for this party.")
+            )
+    return problems
+
+
 def validation_errors(case):
     """Return every reason ``case`` is not yet complete, as ``{field, message}`` items."""
     problems = []
@@ -497,6 +560,8 @@ def validation_errors(case):
             error(field, f"{label} {_unreachable_message('their')}")
 
     for field, message in _shared_number_errors(case, ordered):
+        error(field, message)
+    for field, message in _signer_number_errors(case, ordered):
         error(field, message)
 
     represented = set(
@@ -915,6 +980,10 @@ def record_signature(case_id, case_participant_id, user, signature_document_id):
 def return_to_draft(case_id, user, reason):
     """Send a case pending signature back to draft, so the filer can edit it.
 
+    A case already filed is re-signing after a correction: it goes back to
+    ``PENDING_CORRECTION`` instead, keeping its correction scope, so only what
+    the court opened can change (spec 0011 §10.2, ``edit_during_resigning``).
+
     Any edit invalidates every signature (efiling ``LIFE-13``, §18), so every
     signature is cleared and the open signing package is superseded; the next
     ``submit-for-signing`` starts a new round with a newly rendered complaint.
@@ -940,7 +1009,10 @@ def return_to_draft(case_id, user, reason):
         ).exists():
             raise BusinessError(errors.SIGNING_IN_PROGRESS)
         _clear_signatures(case, user)
-        case.status = CaseStatus.DRAFT_IN_PROGRESS
+        if case.filed_at is None:
+            case.status = CaseStatus.DRAFT_IN_PROGRESS
+        else:
+            case.status = CaseStatus.PENDING_CORRECTION
         case.signing_option = None
         case.updated_by = user
         case._change_reason = reason[:100]

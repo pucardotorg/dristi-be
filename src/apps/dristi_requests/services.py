@@ -2,27 +2,27 @@
 
 Views stay thin: all lifecycle transitions (submit, decide, resubmit,
 cancel) and approval routing live here and run inside transactions so a
-request is never left half-transitioned.
+request is never left half-transitioned. Who may act is decided by
+``apps.dristi_requests.access``; of the transitions only ``decide`` checks it,
+since ``apps.users`` creates and resubmits registrations in-process.
 """
 
 import logging
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Exists, OuterRef
 from django.utils import timezone
 
 from apps.organizations import selectors as court
 
-from . import court_actions
+from . import access, court_actions
 from . import documents as request_documents
 from .conditions import build_context, evaluate_condition
 from .exceptions import (
     ApprovalRoutingError,
-    CourtActionRequiredError,
     InvalidApprovalStateError,
     InvalidRequestStateError,
-    NotTheAssignedApproverError,
 )
 from .hooks import run_post_approval_hooks, run_rejection_hooks
 from .models import Request, RequestApproval, RequestDocument
@@ -36,21 +36,29 @@ User = get_user_model()
 # ---------------------------------------------------------------------------
 # Routing (lazy, per step)
 # ---------------------------------------------------------------------------
-def establishment_for(request):
-    """Return the id of the court establishment that decides ``request``.
+def routing_establishment():
+    """Return the court establishment that decides court-action steps, or None.
 
     The court where cases go: the establishment the bound scrutiny ROUTING
     rule names (spec 0024 #2.5; account creation PRD ``REG-23b``, spec 0029
     #10.2), so one rule names the deployment's court for cases and
-    registrations alike. Routing fails when the rule names no active
-    establishment; placing a request by the requester's own details is not
-    part of this version (spec 0029 P-3).
+    registrations alike. Each deployment has one establishment (``RLE-00``);
+    placing a request by the requester's own details is not part of this
+    version (spec 0029 P-3, spec 0010 Q-9).
     """
     # Imported here: scrutiny reaches into cases, which this generic app must
     # not load at import time.
     from apps.scrutiny.checks.routing import registration_establishment
 
-    establishment = registration_establishment()
+    return registration_establishment()
+
+
+def establishment_for(request):
+    """Return the id of the court establishment that decides ``request``.
+
+    Routing fails when the ROUTING rule names no active establishment.
+    """
+    establishment = routing_establishment()
     if establishment is None:
         raise ApprovalRoutingError(
             f"Request {request.request_number} cannot be placed at a court establishment: "
@@ -59,25 +67,19 @@ def establishment_for(request):
     return establishment.pk
 
 
-def candidate_approvers(step, request, establishment_id=None):
-    """Return the queryset of users eligible to approve ``step``.
+def candidate_approvers(step, request):
+    """Return the queryset of users eligible to approve a group ``step``.
 
-    A step routed by a court action goes to everyone allowed either of its
-    decisions at ``establishment_id`` (spec 0029 #10.2). Otherwise roles are
-    represented by auth groups: ``approver_group`` points at the group
-    directly, ``approver_role`` names it. The requester is never eligible to
-    approve their own request.
+    Only for steps routed by a group (spec 0010 Access, Group steps): a step
+    routed by a court action assigns nobody (``_open_court_approval``).
+    ``approver_group`` points at the group directly, ``approver_role`` names
+    it. This is the one place the module still reads a group, until spec 0010
+    Q-8 and Q-10 are answered. The requester is never eligible to approve
+    their own request.
     """
     queryset = User.objects.filter(is_active=True)
 
-    if step.court_action:
-        holders = set()
-        for action in court_actions.decision_actions(step.court_action):
-            holders.update(
-                court.action_holders(establishment_id, action).values_list("pk", flat=True)
-            )
-        queryset = queryset.filter(pk__in=holders)
-    elif step.approver_group_id:
+    if step.approver_group_id:
         queryset = queryset.filter(groups=step.approver_group_id)
     elif step.approver_role:
         queryset = queryset.filter(groups__name=step.approver_role)
@@ -156,8 +158,9 @@ def _open_court_approval(step, request):
     """Open a step routed by a court action at the request's establishment.
 
     The approval names no approver: everyone allowed the step's decisions
-    there sees it, and any of them may decide (``REG-23a``). Routing still
-    fails when nobody is allowed them, so a request never waits on no one.
+    there sees it, and any of them may decide (``REG-23a``, ``RLE-05``).
+    Routing fails when no one but the requester holds the step's action
+    there, so a request never waits on no one.
     """
     if not court_actions.decision_actions(step.court_action):
         raise ApprovalRoutingError(
@@ -165,7 +168,8 @@ def _open_court_approval(step, request):
             "which is not an action that decides requests."
         )
     establishment_id = establishment_for(request)
-    if not candidate_approvers(step, request, establishment_id).exists():
+    holders = court.action_holders(establishment_id, step.court_action)
+    if not holders.exclude(pk=request.requester_id).exists():
         raise ApprovalRoutingError(
             f"No one is allowed {step.court_action} at the court establishment for step "
             f"{step.order} of {step.request_type.code}."
@@ -257,13 +261,38 @@ def submit_request(request):
     request.current_step = 0
     request.save(update_fields=["status", "current_step", "updated_at"])
 
-    approval = create_first_approval_step(request)
+    _advance(request)
+    return request
+
+
+def _advance(request):
+    """Open the request's next step, or approve it when no step remains.
+
+    A routing failure is not "no steps left" (spec 0010 RQ-7), so it is
+    caught here rather than returned as ``None``: approving would accept the
+    request with nobody having decided it. For an open type it is raised
+    (``409 E02003``) and the caller may retry. For a closed type, such as a
+    registration raised by ``apps.users``, the request stays ``pending`` with
+    no pending approval (**unrouted**) until ``route_unrouted_requests``
+    opens the step, so it is never refused and never lost.
+    """
+    try:
+        approval = get_or_create_next_step(request)
+    except ApprovalRoutingError as exc:
+        if request.request_type.api_submittable:
+            raise
+        logger.warning(
+            "event=REQUEST_UNROUTED request=%s type=%s reason=%s",
+            request.request_number,
+            request.request_type.code,
+            exc.detail,
+        )
+        return
     if approval is None:
         _finalize_approved(request)
     else:
         request.current_step = approval.step_order
         request.save(update_fields=["current_step", "updated_at"])
-    return request
 
 
 def _finalize_approved(request):
@@ -297,10 +326,7 @@ def decide(approval, decision, actor, comments=""):
         raise InvalidApprovalStateError(
             f"Approval has already been {approval.status} and cannot be decided again."
         )
-    if approval.court_action:
-        _require_decision(approval, decision, actor)
-    elif approval.approver_id != getattr(actor, "pk", None):
-        raise NotTheAssignedApproverError()
+    access.require_decision(actor, approval, decision)
     if request.status != Request.Status.PENDING:
         raise InvalidRequestStateError(
             f"The request is {request.status} and is no longer awaiting approval."
@@ -322,47 +348,8 @@ def decide(approval, decision, actor, comments=""):
         run_rejection_hooks(request, approval)
         return approval
 
-    next_approval = get_or_create_next_step(request)
-    if next_approval is None:
-        _finalize_approved(request)
-    else:
-        request.current_step = next_approval.step_order
-        request.save(update_fields=["current_step", "updated_at"])
+    _advance(request)
     return approval
-
-
-def _require_decision(approval, decision, actor):
-    """Refuse ``E02009`` unless ``actor`` is allowed ``decision`` at the approval's establishment.
-
-    Approving and rejecting are separate actions, so a court may give one
-    without the other. The requester never decides their own request.
-    """
-    action = court_actions.action_for(approval.court_action, decision)
-    if (
-        action is None
-        or getattr(actor, "pk", None) == approval.request.requester_id
-        or not court.can(actor, action, approval.establishment_id)
-    ):
-        raise CourtActionRequiredError()
-
-
-def court_approvals_for(user):
-    """Return a filter for the approvals waiting at establishments where ``user`` may decide them.
-
-    Everyone allowed either decision of a step's court action at the
-    approval's establishment sees it, whoever then decides (``REG-23a``),
-    except the requester, who never decides their own request.
-    """
-    where = Q(pk__in=[])
-    for code in court_actions.DECISION_ACTIONS:
-        ids = list(
-            court.establishments_of(user, court_actions.decision_actions(code)).values_list(
-                "pk", flat=True
-            )
-        )
-        if ids:
-            where |= Q(court_action=code, establishment_id__in=ids)
-    return where & Q(status=RequestApproval.Status.PENDING) & ~Q(request__requester=user)
 
 
 @transaction.atomic
@@ -407,12 +394,7 @@ def resubmit(request, actor=None, data=None, file_ids=None):
     request.current_step = 0
     request.save(update_fields=["version", "status", "current_step", "data", "updated_at"])
 
-    approval = create_first_approval_step(request)
-    if approval is None:
-        _finalize_approved(request)
-    else:
-        request.current_step = approval.step_order
-        request.save(update_fields=["current_step", "updated_at"])
+    _advance(request)
     return request
 
 
@@ -438,22 +420,63 @@ def cancel(request, actor=None):
 
 
 # ---------------------------------------------------------------------------
-# Authorization helpers
+# Unrouted requests (spec 0010 RQ-7)
 # ---------------------------------------------------------------------------
-def can_access_request(user, request):
-    """Return ``True`` when ``user`` may view the request and its documents.
+def unrouted_requests():
+    """Return the pending requests with no pending approval in their current round."""
+    waiting = RequestApproval.objects.filter(
+        request=OuterRef("pk"),
+        version=OuterRef("version"),
+        status=RequestApproval.Status.PENDING,
+    )
+    return Request.objects.filter(status=Request.Status.PENDING).exclude(Exists(waiting))
 
-    The requester, an approver on its trail, and those who may decide it at
-    its court establishment (spec 0029 #10.2). Admin flags grant nothing here
-    (issue #346): a request and its documents are read in the Django admin.
+
+def route_unrouted_requests():
+    """Open the next step of every unrouted request; return how many were routed.
+
+    Each request is locked and checked again, so a run never races a
+    decision, a cancellation or another run. It never approves a request: one
+    with no step left is logged for an administrator and left as it is.
+    While any request is still unrouted, the count is logged at ``ERROR`` on
+    every run, so the alert repeats until an approver exists.
     """
-    if not user or not user.is_authenticated:
-        return False
-    if request.requester_id == user.pk:
-        return True
-    return request.approvals.filter(Q(approver_id=user.pk) | court_approvals_for(user)).exists()
+    routed = 0
+    for pk in list(unrouted_requests().values_list("pk", flat=True)):
+        with transaction.atomic():
+            request = (
+                unrouted_requests()
+                .select_for_update(of=("self",))
+                .select_related("request_type", "requester")
+                .filter(pk=pk)
+                .first()
+            )
+            if request is None:
+                continue
+            try:
+                approval = get_or_create_next_step(request)
+            except ApprovalRoutingError as exc:
+                logger.warning(
+                    "event=REQUEST_STILL_UNROUTED request=%s reason=%s",
+                    request.request_number,
+                    exc.detail,
+                )
+                continue
+            if approval is None:
+                logger.error(
+                    "event=REQUEST_UNROUTED_NO_STEP request=%s: no approval step remains; "
+                    "an administrator must close it.",
+                    request.request_number,
+                )
+                continue
+            request.current_step = approval.step_order
+            request.save(update_fields=["current_step", "updated_at"])
+            routed += 1
 
-
-def can_access_document(user, document):
-    """Return ``True`` when ``user`` may download the document."""
-    return can_access_request(user, document.request)
+    remaining = unrouted_requests().count()
+    if remaining:
+        logger.error(
+            "event=REQUESTS_UNROUTED count=%s: no approver can be resolved for them yet.",
+            remaining,
+        )
+    return routed

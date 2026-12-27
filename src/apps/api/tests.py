@@ -1,5 +1,6 @@
 """API app tests."""
 
+import importlib
 import io
 import json
 import socket
@@ -12,13 +13,15 @@ from django.core.cache.backends.redis import RedisCacheClient
 from django.core.management import call_command
 from django.db import OperationalError, connections
 from django.test import override_settings
-from django.urls import reverse
+from django.urls import clear_url_caches, reverse
 from redis import ConnectionPool, Redis
 from redis.exceptions import ConnectionError as RedisConnectionError
 from redis.exceptions import TimeoutError as RedisTimeoutError
 from rest_framework import status
 from rest_framework.test import APITestCase
 
+import apps.api.urls
+import config.urls
 from apps.api.health import PROBE_TIMEOUT, Cache, Database
 from apps.core.models import ApiVersionChangeLog
 from apps.users.models import User
@@ -252,6 +255,20 @@ class APIDocumentationTests(APITestCase):
         """The Swagger docs endpoint returns 200."""
         response = self.client.get(reverse("api-docs"))
         self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    def test_schema_and_docs_return_404_when_disabled(self):
+        """With API_DOCS_ENABLED off, the schema and docs routes are not registered."""
+
+        def reload_urls():
+            importlib.reload(apps.api.urls)
+            importlib.reload(config.urls)
+            clear_url_caches()
+
+        self.addCleanup(reload_urls)
+        with override_settings(API_DOCS_ENABLED=False):
+            reload_urls()
+            for path in ("/api/schema/", "/api/docs/"):
+                self.assertEqual(self.client.get(path).status_code, status.HTTP_404_NOT_FOUND)
 
 
 class ApiVersionChangeLogAPITests(APITestCase):

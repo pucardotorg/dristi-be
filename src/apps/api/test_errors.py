@@ -535,7 +535,7 @@ class ErrorSchemaTests(APITestCase):
             if route.endswith("/decide/")
         )["responses"]
         self.assertIn("E02002", decide["400"]["description"])
-        self.assertIn("E02004", decide["403"]["description"])
+        self.assertIn("E02009", decide["403"]["description"])
         self.assertIn("E02003", decide["409"]["description"])
 
 

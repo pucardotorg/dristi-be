@@ -3,7 +3,8 @@
 Every payer-facing REST queryset starts here, already narrowed to what the
 caller may see (``access.py``), so a record on someone else's case is a plain
 404. The collection desk queries are not case-scoped — court staff are not case
-participants — but are restricted to providers completed by attestation.
+participants — but are restricted to providers completed by attestation and to
+requests whose every payment is at the caller's courts (spec 0017 Access PY-2).
 """
 
 from collections import defaultdict
@@ -30,14 +31,14 @@ IST = ZoneInfo("Asia/Kolkata")
 
 
 def demands_for(user):
-    """Demands ``user`` may see, with items and payments prefetched."""
+    """Demands ``user`` may see, with items and payments (and their items) prefetched."""
 
     return (
         access.visible_demands(user)
-        .select_related("created_by", "updated_by")
+        .select_related("created_by")
         .prefetch_related(
             Prefetch("items", queryset=DemandItem.objects.order_by("position", "created_at")),
-            "payments",
+            Prefetch("payments", queryset=Payment.objects.prefetch_related("items")),
         )
         .order_by("-created_at")
     )
@@ -48,7 +49,7 @@ def payments_for(user):
 
     return (
         access.visible_payments(user)
-        .select_related("demand", "created_by", "updated_by")
+        .select_related("demand", "created_by")
         .prefetch_related(
             Prefetch(
                 "items",
@@ -127,11 +128,15 @@ class CollectionRequest:
 
     @property
     def valid_until(self) -> datetime | None:
-        """``metadata["provider"]["valid_until"]``, which ATTESTED providers write."""
+        return valid_until_of(self.first)
 
-        raw = (self.first.metadata.get("provider") or {}).get("valid_until")
-        parsed = parse_datetime(raw) if isinstance(raw, str) else None
-        return parsed if parsed is not None and timezone.is_aware(parsed) else None
+
+def valid_until_of(payment: Payment) -> datetime | None:
+    """``metadata["provider"]["valid_until"]``, which ATTESTED providers write."""
+
+    raw = (payment.metadata.get("provider") or {}).get("valid_until")
+    parsed = parse_datetime(raw) if isinstance(raw, str) else None
+    return parsed if parsed is not None and timezone.is_aware(parsed) else None
 
 
 def _collection_payments():
@@ -152,6 +157,12 @@ def attested_payments(provider: str | None = None):
     if provider:
         names = [name for name in names if name == provider]
     return Payment.objects.filter(provider__in=names).exclude(provider_payment_id="")
+
+
+def visible_collection_payments(user, provider: str | None = None):
+    """Attested payments of the requests ``user`` may see (the REST list and the admin)."""
+
+    return access.visible_collection_groups(user, attested_payments(provider))
 
 
 def collection_request(provider: str, reference: str) -> CollectionRequest | None:
@@ -187,6 +198,7 @@ def _build_requests(keys, payments) -> list[CollectionRequest]:
 
 
 def collection_requests(
+    user,
     *,
     provider: str | None = None,
     status: str | None = None,
@@ -194,12 +206,14 @@ def collection_requests(
     initiated_from: date | None = None,
     initiated_to: date | None = None,
 ):
-    """One row per request, newest first, as ``(provider, provider_payment_id)`` values.
+    """One row per request ``user`` may see, newest first, as ``(provider, provider_payment_id)``.
 
-    Paginate the result, then pass the page to ``collection_requests_page``.
+    Only requests whose every payment passes ``payments.view_collections`` for
+    ``user``; no filter widens that. Paginate the result, then pass the page to
+    ``collection_requests_page``.
     """
 
-    payments = attested_payments(provider)
+    payments = visible_collection_payments(user, provider)
     if status:
         payments = payments.filter(status=status)
     if initiated_from:
@@ -252,6 +266,7 @@ def _ist_start(day: date) -> datetime:
 
 
 def collection_register(
+    user,
     *,
     provider: str | None = None,
     collected_on: date | None = None,
@@ -259,12 +274,17 @@ def collection_register(
     method: str = "",
     outcome: str = "",
 ):
-    """Recorded collections of attested providers, newest collection first (spec 0032 #9.3)."""
+    """Recorded collections of attested providers, newest collection first (spec 0032 #9.3).
+
+    Only those of requests ``user`` may see (``collection_requests``).
+    """
 
     names = registry.attested_names()
     if provider:
         names = [name for name in names if name == provider]
-    rows = PaymentAttestation.objects.filter(provider__in=names).select_related("created_by")
+    rows = access.visible_collection_groups(
+        user, PaymentAttestation.objects.filter(provider__in=names)
+    ).select_related("created_by")
     if collected_on:
         rows = rows.filter(
             collected_at__gte=_ist_start(collected_on),

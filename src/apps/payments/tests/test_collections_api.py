@@ -16,6 +16,13 @@ from rest_framework.test import APIClient
 
 from apps.api import errors as api_errors
 from apps.payments import errors
+from apps.payments.court_actions import (
+    ALL,
+    CANCEL_COLLECTION,
+    RECORD_COLLECTION,
+    RECORD_LATE_COLLECTION,
+    VIEW_COLLECTIONS,
+)
 from apps.payments.enums import AttestationOutcome, PaymentStatus
 from apps.payments.models import Payment, PaymentAttestation
 from apps.payments.services import PaymentService
@@ -54,7 +61,7 @@ def make_request(raise_demand, user, attested_provider):
 
     counter = iter(range(1000))
 
-    def factory(provider="counter", payer=None, **kwargs):
+    def factory(provider="counter", payer=None, actor=None, **kwargs):
         n = next(counter)
         demand = raise_demand(reference_id=f"order-{n}", **kwargs)
         return PaymentService.create_payment(
@@ -63,7 +70,7 @@ def make_request(raise_demand, user, attested_provider):
             client_request_id=f"k-{n}",
             provider=provider,
             payer=payer,
-            actor=user,
+            actor=actor or user,
         ).payment
 
     return factory
@@ -101,14 +108,13 @@ class TestAccess:
             response = getattr(APIClient(), method)(path, body, format="json")
             assert response.json()["errors"][0]["code"] == api_errors.NOT_AUTHENTICATED.code, path
 
-    def test_api_01_registration_incomplete(self, pending, make_user, grant):
+    def test_api_01_registration_incomplete(self, pending, make_user):
         from apps.users import errors as user_errors
         from apps.users.models import RegistrationStatus
 
         staff = make_user("New clerk")
         staff.registration_status = RegistrationStatus.PENDING_PROFILE.value
         staff.save()
-        staff = grant(staff, "view_payment_collection", "record_payment_collection")
         client = client_for(staff)
         for method, path, body in self.endpoints(pending):
             response = getattr(client, method)(path, body, format="json")
@@ -117,32 +123,228 @@ class TestAccess:
                 user_errors.REGISTRATION_INCOMPLETE.code
             ), path
 
-    def test_api_02_without_the_permission(self, pending, other_user):
-        client = client_for(other_user)
-        for method, path, body in self.endpoints(pending):
-            assert_error(
-                getattr(client, method)(path, body, format="json"), api_errors.PERMISSION_DENIED
-            )
+    def test_api_02_no_collection_action_is_refused_everywhere(
+        self, pending, other_user, make_staff
+    ):
+        """403 E06029 on all six endpoints, before any lookup (spec 0017 Access PY-2)."""
+        superuser = make_staff("Root", is_superuser=True)
+        staff = make_staff("Staff", is_staff=True)
+        for who in (other_user, superuser, staff):
+            client = client_for(who)
+            for method, path, body in self.endpoints(pending):
+                assert_error(
+                    getattr(client, method)(path, body, format="json"),
+                    errors.COLLECTION_ACTION_REQUIRED,
+                )
+        pending.refresh_from_db()
+        assert pending.status == PaymentStatus.PENDING
 
-    def test_api_02_each_endpoint_needs_its_own_permission(self, pending, make_user, grant):
-        viewer = client_for(grant(make_user("Viewer"), "view_payment_collection"))
+    def test_django_permissions_grant_nothing(self, pending, make_staff):
+        """The old codenames are gone; no Django permission opens the desk (A-10)."""
+        from django.contrib.auth.models import Permission
+
+        staff = make_staff("Staff", is_staff=True)
+        staff.user_permissions.add(*Permission.objects.filter(content_type__app_label="payments"))
+        assert not Permission.objects.filter(codename__endswith="_payment_collection").exists()
+        assert_error(
+            client_for(staff).get(url("detail", pending)), errors.COLLECTION_ACTION_REQUIRED
+        )
+
+    def test_api_02_each_endpoint_needs_its_own_action(self, pending, make_staff, grant):
+        viewer = client_for(grant(make_staff("Viewer"), VIEW_COLLECTIONS))
         assert viewer.get(url("detail", pending)).status_code == 200
+        assert viewer.get(LIST).json()["count"] == 1
+        for path, body in (
+            (url("confirm", pending), confirm_body()),
+            (url("cancel", pending), {"reason": "x"}),
+        ):
+            assert_error(viewer.post(path, body, format="json"), errors.COLLECTION_ACTION_REQUIRED)
+
+        # Recording or cancelling without view is refused too: the desk needs view.
+        recorder = client_for(grant(make_staff("Recorder"), RECORD_COLLECTION))
+        assert_error(recorder.get(url("detail", pending)), errors.COLLECTION_ACTION_REQUIRED)
         assert_error(
-            viewer.post(url("confirm", pending), confirm_body(), format="json"),
-            api_errors.PERMISSION_DENIED,
+            recorder.post(url("confirm", pending), confirm_body(), format="json"),
+            errors.COLLECTION_ACTION_REQUIRED,
         )
-        assert_error(
-            viewer.post(url("cancel", pending), {"reason": "x"}, format="json"),
-            api_errors.PERMISSION_DENIED,
-        )
-        recorder = client_for(grant(make_user("Recorder"), "record_payment_collection"))
-        assert_error(recorder.get(url("detail", pending)), api_errors.PERMISSION_DENIED)
-        assert (
-            recorder.post(url("confirm", pending), confirm_body(), format="json").status_code == 200
-        )
+        full = client_for(grant(make_staff("Full"), VIEW_COLLECTIONS, RECORD_COLLECTION))
+        assert full.post(url("confirm", pending), confirm_body(), format="json").status_code == 200
 
     def test_the_payer_cannot_see_the_desk(self, api, pending):
-        assert_error(api.get(url("detail", pending)), api_errors.PERMISSION_DENIED)
+        assert_error(api.get(url("detail", pending)), errors.COLLECTION_ACTION_REQUIRED)
+
+    def test_the_desk_is_not_a_failed_lookup(self, pending, other_user, settings):
+        """A refusal for want of the action takes no lock and counts no failed lookup."""
+        from django.core.cache import cache
+
+        settings.PAYMENT_COLLECTION_LOOKUP_THROTTLE_RATE = "1/min"
+        cache.clear()
+        client = client_for(other_user)
+        for _ in range(3):
+            assert_error(client.get(url("detail", pending)), errors.COLLECTION_ACTION_REQUIRED)
+        cache.clear()
+
+
+class TestCourts:
+    """The request's court decides (spec 0017 Access, "The request's court", A-1, A-5)."""
+
+    @pytest.fixture
+    def other_court(self):
+        from apps.organizations.tests.court_factories import make_establishment
+
+        return make_establishment("OTHER_EST", name="Other establishment")
+
+    def place(self, payment, establishment):
+        from apps.cases.models import Case
+
+        Case.objects.filter(pk=payment.demand.case_id).update(establishment_id=establishment.pk)
+
+    def test_a_holder_records_the_filing_fee_of_a_case_not_yet_placed(self, desk, pending):
+        assert pending.demand.case.establishment_id is None
+        assert desk.post(url("confirm", pending), confirm_body(), format="json").status_code == 200
+
+    def test_a_holder_at_the_cases_court(self, desk, pending, establishment):
+        self.place(pending, establishment)
+        assert desk.get(url("detail", pending)).status_code == 200
+        assert desk.get(LIST).json()["count"] == 1
+
+    def test_a_holder_elsewhere_gets_404_and_does_not_see_it_listed(
+        self, desk, pending, other_court, clerk
+    ):
+        self.place(pending, other_court)
+        assert_error(desk.get(url("detail", pending)), api_errors.NOT_FOUND)
+        assert_error(
+            desk.post(url("confirm", pending), confirm_body(), format="json"),
+            api_errors.NOT_FOUND,
+        )
+        assert_error(
+            desk.post(url("cancel", pending), {"reason": "x"}, format="json"),
+            api_errors.NOT_FOUND,
+        )
+        assert desk.get(LIST).json()["count"] == 0
+        pending.refresh_from_db()
+        assert pending.status == PaymentStatus.PENDING
+
+    def test_a_404_elsewhere_counts_as_a_failed_lookup(self, desk, pending, other_court, settings):
+        from django.core.cache import cache
+
+        settings.PAYMENT_COLLECTION_LOOKUP_THROTTLE_RATE = "1/min"
+        cache.clear()
+        self.place(pending, other_court)
+        assert_error(desk.get(url("detail", pending)), api_errors.NOT_FOUND)
+        assert desk.get(url("detail", pending)).status_code == 429
+        cache.clear()
+
+    def test_the_register_lists_only_the_callers_courts(
+        self, desk, make_request, make_case, clerk, other_court, make_staff, grant
+    ):
+        here, there = make_request(case=make_case()), make_request(case=make_case())
+        self.place(there, other_court)
+        elsewhere = grant(make_staff("Elsewhere"), *ALL, at=other_court)
+        for payment, actor, receipt in ((here, clerk, "R-HERE"), (there, elsewhere, "R-THERE")):
+            PaymentService.record_collection(
+                provider="counter",
+                provider_payment_id=payment.provider_payment_id,
+                amount=payment.amount,
+                method="CASH",
+                receipt_number=receipt,
+                collected_at=timezone.now(),
+                actor=actor,
+            )
+        body = desk.get(REGISTER).json()
+        assert [row["receipt_number"] for row in body["results"]] == ["R-HERE"]
+        assert [total["count"] for total in body["totals"]] == [1]
+        # Filters never widen it.
+        assert desk.get(REGISTER, {"recorded_by": str(elsewhere.pk)}).json()["count"] == 0
+
+    def test_a_batch_across_two_courts_needs_the_action_at_both(
+        self,
+        raise_demand,
+        make_case,
+        user,
+        desk,
+        other_court,
+        establishment,
+        make_staff,
+        grant,
+        attested_provider,
+    ):
+        demands = [raise_demand(reference_id=f"b{n}", case=make_case()) for n in range(2)]
+        collection = PaymentService.create_batch(
+            selections=[{"demand": d, "demand_item_ids": item_ids(d)} for d in demands],
+            client_request_id="batch",
+            provider="counter",
+            actor=user,
+        )
+        first, second = Payment.objects.filter(batch_id=collection.batch_id).order_by(
+            "payment_number"
+        )
+        self.place(first, establishment)
+        self.place(second, other_court)
+
+        assert_error(desk.get(url("detail", first)), api_errors.NOT_FOUND)
+        assert desk.get(LIST).json()["count"] == 0
+
+        both = grant(make_staff("Both"), *ALL)
+        both = grant(both, *ALL, at=other_court)
+        assert client_for(both).get(url("detail", first)).status_code == 200
+        assert client_for(both).get(LIST).json()["count"] == 1
+
+    def test_a_viewer_who_may_not_record_there(
+        self, pending, establishment, other_court, make_staff, grant
+    ):
+        """View at the request's court but record only elsewhere: 403 E06029 (A-2)."""
+        self.place(pending, establishment)
+        staff = grant(make_staff("Split"), VIEW_COLLECTIONS)
+        staff = grant(staff, RECORD_COLLECTION, CANCEL_COLLECTION, at=other_court)
+        client = client_for(staff)
+        assert client.get(url("detail", pending)).json()["allowed_actions"] == []
+        assert_error(
+            client.post(url("confirm", pending), confirm_body(), format="json"),
+            errors.COLLECTION_ACTION_REQUIRED,
+        )
+        assert_error(
+            client.post(url("cancel", pending), {"reason": "x"}, format="json"),
+            errors.COLLECTION_ACTION_REQUIRED,
+        )
+
+    def test_a_hidden_request_is_404_even_when_its_reference_collides(
+        self, desk, pending, other_court, raise_demand, make_case
+    ):
+        """Never 409 E00108: a caller who cannot see a request learns nothing of it."""
+        self.place(pending, other_court)
+        other = raise_demand(reference_id="collide", case=make_case())
+        twin = PaymentService.create_payment(
+            demand=other,
+            demand_item_ids=item_ids(other),
+            client_request_id="twin",
+            actor=pending.created_by,
+        ).payment
+        Payment.objects.filter(pk=twin.pk).update(
+            provider="counter", provider_payment_id=pending.provider_payment_id
+        )
+        assert_error(
+            desk.post(url("confirm", pending), confirm_body(), format="json"),
+            api_errors.NOT_FOUND,
+        )
+
+
+class TestAllowedActions:
+    """``allowed_actions`` on a collection request (spec 0017 Access PY-7)."""
+
+    def test_a_full_holder_on_an_open_request(self, desk, pending):
+        assert desk.get(url("detail", pending)).json()["allowed_actions"] == ["record", "cancel"]
+        assert desk.get(LIST).json()["results"][0]["allowed_actions"] == ["record", "cancel"]
+
+    def test_a_closed_request(self, desk, pending, make_staff, grant):
+        PaymentService.fail_payment(pending, failure_code="EXPIRED")
+        assert desk.get(url("detail", pending)).json()["allowed_actions"] == ["record_late"]
+        plain = client_for(grant(make_staff("Plain"), VIEW_COLLECTIONS, RECORD_COLLECTION))
+        assert plain.get(url("detail", pending)).json()["allowed_actions"] == []
+
+    def test_a_recorded_request(self, desk, pending):
+        desk.post(url("confirm", pending), confirm_body(), format="json")
+        assert desk.get(url("detail", pending)).json()["allowed_actions"] == []
 
 
 class TestLookup:
@@ -278,10 +480,11 @@ class TestConfirm:
             "amount",
         )
 
-    def test_api_09_collector_is_payer(self, pending, user, grant):
-        payer = client_for(grant(user, "record_payment_collection"))
+    def test_api_09_collector_is_payer(self, make_request, clerk, desk):
+        """Separation of duties stays a second guard, whatever court actions are held."""
+        own = make_request(actor=clerk)
         assert_error(
-            payer.post(url("confirm", pending), confirm_body(), format="json"),
+            desk.post(url("confirm", own), confirm_body(), format="json"),
             errors.COLLECTOR_IS_PAYER,
         )
 
@@ -310,14 +513,24 @@ class TestConfirm:
             errors.COLLECTION_REJECTED,
         )
 
-    def test_late_needs_the_late_permission(self, pending, make_user, grant):
+    def test_late_needs_the_late_action(self, pending, make_staff, grant):
         PaymentService.fail_payment(pending, failure_code="EXPIRED")
-        recorder = client_for(grant(make_user("Recorder"), "record_payment_collection"))
+        recorder = client_for(grant(make_staff("Recorder"), VIEW_COLLECTIONS, RECORD_COLLECTION))
         assert_error(
             recorder.post(url("confirm", pending), confirm_body(late=True), format="json"),
-            api_errors.PERMISSION_DENIED,
+            errors.COLLECTION_ACTION_REQUIRED,
         )
         assert not PaymentAttestation.objects.exists()
+
+    def test_the_late_action_alone_never_records(self, pending, make_staff, grant):
+        """A late record of an open request is credited, so it needs record too."""
+        late_only = client_for(grant(make_staff("Late"), VIEW_COLLECTIONS, RECORD_LATE_COLLECTION))
+        assert_error(
+            late_only.post(url("confirm", pending), confirm_body(late=True), format="json"),
+            errors.COLLECTION_ACTION_REQUIRED,
+        )
+        pending.refresh_from_db()
+        assert pending.status == PaymentStatus.PENDING
 
     def test_late_with_the_permission(self, desk, pending):
         PaymentService.fail_payment(pending, failure_code="EXPIRED")
@@ -451,8 +664,8 @@ class TestRegister:
             actor=actor,
         )
 
-    def test_api_12_rows_totals_and_filters(self, desk, make_request, clerk, make_user, grant):
-        other = grant(make_user("Other"), "record_payment_collection")
+    def test_api_12_rows_totals_and_filters(self, desk, make_request, clerk, make_staff, grant):
+        other = grant(make_staff("Other"), VIEW_COLLECTIONS, RECORD_COLLECTION)
         a, b, c = make_request(), make_request(), make_request()
         # IST day boundary: 12 Nov 2026 runs 11 Nov 18:30 UTC – 12 Nov 18:30 UTC.
         for payment in (a, b, c):

@@ -155,7 +155,7 @@ def test_an_approved_request_cannot_be_cancelled(auth_client, requester, approve
 def test_a_cancelled_requests_approval_cannot_be_decided(
     auth_client, requester, approver_one, simple_type
 ):
-    """The skipped approval of a cancelled request is not pending (E02002)."""
+    """The skipped approval of a cancelled request leaves the approver's queue (404, A-1)."""
     requester_client = auth_client(requester)
     created = submit(requester_client, simple_type, {"reason": "x"}).json()
     requester_client.post(reverse("request-cancel", args=[created["id"]]))
@@ -166,8 +166,8 @@ def test_a_cancelled_requests_approval_cannot_be_decided(
         format="json",
     )
 
-    assert response.status_code == 400
-    assert error_codes(response) == {None: ["E02002"]}
+    assert response.status_code == 404
+    assert error_codes(response) == {None: ["E00105"]}
 
 
 @pytest.mark.scenario("REQ-LIFECYCLE-7")

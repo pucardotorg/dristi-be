@@ -2,7 +2,7 @@
 
 from .callback import CallbackOutcome, process_callback
 from .client_signature import CompletionOutcome, complete_with_client_signature
-from .initiation import InitiationResult, initiate_esign
+from .initiation import InitiationResult, initiate_esign, own_signer_name
 from .recovery import (
     cleanup_placeholders,
     expire_stale_transactions,
@@ -18,6 +18,7 @@ __all__ = [
     "complete_with_client_signature",
     "expire_stale_transactions",
     "initiate_esign",
+    "own_signer_name",
     "process_callback",
     "reconcile_signing_transactions",
     "retry_transaction",

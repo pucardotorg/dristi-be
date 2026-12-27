@@ -31,7 +31,24 @@ def check_dsc_esign_configuration(app_configs, **kwargs):
     elif not config.agent_url.startswith(("http://", "https://")):
         messages.append(Error("DSC_ESIGN_AGENT_URL must be an absolute URL.", id="dsc_esign.E002"))
 
-    if config.require_registered_cert and not config.identity_resolver:
+    if not config.require_registered_cert:
+        # Without the registered-DSC binding, _complete accepts any CCA-trusted
+        # certificate on the caller's own transaction, whoever it belongs to,
+        # which SGM-16 forbids (spec 0015 Access ES-13, spec 0038 #8.1.4, #11.1).
+        message = (
+            "The DSC provider is registered but DSC_ESIGN_REQUIRE_REGISTERED_CERT is off; "
+            "any CCA-trusted certificate could complete a signer's transaction."
+        )
+        hint = (
+            "Do not register dsc until the registered-DSC binding is on "
+            "(DSC_ESIGN_REQUIRE_REGISTERED_CERT with DSC_ESIGN_IDENTITY_RESOLVER, spec 0038 #18.1)."
+        )
+        messages.append(
+            Error(message, hint=hint, id="dsc_esign.E006")
+            if is_production_settings()
+            else Warning(message, hint=hint, id="dsc_esign.W003")
+        )
+    elif not config.identity_resolver:
         message = (
             "DSC_ESIGN_REQUIRE_REGISTERED_CERT is enabled but DSC_ESIGN_IDENTITY_RESOLVER "
             "is not set; signatures cannot be bound to a registered DSC."

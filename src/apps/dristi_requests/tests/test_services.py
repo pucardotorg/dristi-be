@@ -3,8 +3,8 @@
 import pytest
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
+from apps.dristi_requests import access, services
 from apps.dristi_requests import documents as request_documents
-from apps.dristi_requests import services
 from apps.dristi_requests.conditions import evaluate_condition
 from apps.dristi_requests.exceptions import ApprovalRoutingError
 from apps.dristi_requests.models import ApprovalStep, Request, RequestApproval
@@ -462,7 +462,7 @@ class TestGetOrCreateNextStep:
 
 @pytest.mark.django_db
 class TestDocumentAuthorizationHelpers:
-    """can_access_request / can_access_document rules."""
+    """``access.can_download`` rules."""
 
     def test_access_matrix(
         self, simple_type, requester, approver_one, approver_two, staff_user, outsider, pdf_file
@@ -475,11 +475,11 @@ class TestDocumentAuthorizationHelpers:
         )
         document = request.documents.first()
 
-        assert services.can_access_document(requester, document) is True
-        assert services.can_access_document(approver_one, document) is True
-        assert services.can_access_document(staff_user, document) is False
-        assert services.can_access_document(approver_two, document) is False
-        assert services.can_access_document(outsider, document) is False
+        assert access.can_download(requester, document) is True
+        assert access.can_download(approver_one, document) is True
+        assert access.can_download(staff_user, document) is False
+        assert access.can_download(approver_two, document) is False
+        assert access.can_download(outsider, document) is False
 
     def test_approver_keeps_access_after_deciding(
         self, simple_type, requester, approver_one, pdf_file
@@ -492,7 +492,7 @@ class TestDocumentAuthorizationHelpers:
         )
         services.decide(request.current_approval, "approved", actor=approver_one)
 
-        assert services.can_access_document(approver_one, request.documents.first()) is True
+        assert access.can_download(approver_one, request.documents.first()) is True
 
 
 class TestSchemaValidation:

@@ -89,6 +89,7 @@ def unroutable_type(db):
         name="Unroutable request",
         schema={"type": "object", "properties": {"reason": {"type": "string"}}},
         min_documents=0,
+        api_submittable=True,
     )
     ApprovalStep.objects.create(request_type=request_type, order=0, approver_role="NO_SUCH_GROUP")
     return request_type
@@ -102,6 +103,7 @@ def conditional_type(db):
         name="Conditional request",
         schema={"type": "object", "properties": {"amount": {"type": "number"}}},
         min_documents=0,
+        api_submittable=True,
     )
     ApprovalStep.objects.create(request_type=request_type, order=0, approver_role="LEVEL_ONE")
     ApprovalStep.objects.create(
@@ -121,6 +123,7 @@ def hook_type(db):
         name="Hooked request",
         schema={"type": "object", "properties": {"reason": {"type": "string"}}},
         min_documents=0,
+        api_submittable=True,
     )
     ApprovalStep.objects.create(request_type=request_type, order=0, approver_role="LEVEL_ONE")
     yield request_type

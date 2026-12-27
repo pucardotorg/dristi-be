@@ -1,6 +1,8 @@
 # Request types: the advocate and clerk registration checks. Each has one
 # approval step (approval_steps.toml).
 # CLERK_REGISTRATION needs no document: only some clerks are asked for a bar ID.
+# api_submittable: whether users raise the type through POST /dristi-requests/
+# (spec 0010 Access, RQ-4). The registrations are raised by apps.users only.
 
 [seed]
 model = "dristi_requests.RequestType"

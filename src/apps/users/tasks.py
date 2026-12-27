@@ -49,8 +49,10 @@ def request_registration_verification(user_id: str, file_id: str | None) -> None
     same message cannot both pass that check.
 
     Conditions a retry cannot change (the user or profile is gone) are logged
-    and dropped. A missing request type or approver is left to raise, so
-    Dramatiq retries it.
+    and dropped. A missing request type is left to raise, so Dramatiq retries
+    it. A missing approver does not raise: the request is created unrouted and
+    ``dristi_requests.tasks.route_unrouted_requests`` routes it once an
+    approver exists (spec 0010 RQ-7), so a registration is never dropped.
     """
     with transaction.atomic():
         user = get_user_model().objects.select_for_update().filter(pk=user_id).first()

@@ -8,6 +8,19 @@ from apps.core import services as config
 
 EFILING_UI_CONFIG_SET = "ui_efiling"
 NATIVELY_DIGITAL_KEY = "natively_digital_document_submission_on"
+PAPER_SIGNING_CONFIRMATION_KEY = "paper_signing_confirmation_on"
+
+
+def paper_signing_confirmation_on() -> bool:
+    """Whether each signer of a paper-signed complaint confirms it by OTP (SIG-05).
+
+    When off, uploading the signed copy signs the complaint: no codes are
+    sent and the case moves straight to payment. A missing or inactive row
+    counts as off, the default until confirmation is turned on.
+    """
+    return config.get_public_bool(
+        EFILING_UI_CONFIG_SET, PAPER_SIGNING_CONFIRMATION_KEY, default=False
+    )
 
 
 def natively_digital_on() -> bool:

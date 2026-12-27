@@ -13,7 +13,7 @@ from rest_framework import serializers
 
 from apps.api.serializers import AuditedModelSerializer
 
-from . import conf, errors
+from . import access, conf, errors
 from .enums import AttestationOutcome, PaymentStatus
 from .models import Demand, DemandItem, Payment, PaymentAttestation, PaymentDemandItem
 
@@ -27,6 +27,13 @@ def duplicate_free(values, error):
             raise error.validation_error({index: [error.message]})
         seen.add(value)
     return values
+
+
+def caller(serializer):
+    """The user the response is for, from the serializer context; ``None`` without one."""
+
+    request = serializer.context.get("request")
+    return getattr(request, "user", None)
 
 
 # ---------------------------------------------------------------------------
@@ -71,11 +78,17 @@ class PaymentSummarySerializer(serializers.Serializer):
 
 
 class DemandSerializer(AuditedModelSerializer):
-    """A demand with its items and a payment summary."""
+    """A demand with its items, a payment summary and what the caller may do with it.
+
+    ``updated_by`` is left out: a recorded collection sets it to the staff
+    member who recorded it, whom the party side never sees (spec 0032 #4.8,
+    0017 Access PY-6).
+    """
 
     case_id = serializers.UUIDField(read_only=True)
     items = DemandItemSerializer(many=True, read_only=True)
     payment_summary = serializers.SerializerMethodField()
+    allowed_actions = serializers.SerializerMethodField()
 
     class Meta:
         """Meta options."""
@@ -100,10 +113,10 @@ class DemandSerializer(AuditedModelSerializer):
             "cancellation_reason",
             "items",
             "payment_summary",
+            "allowed_actions",
             "created_at",
             "updated_at",
             "created_by",
-            "updated_by",
         )
         read_only_fields = fields
 
@@ -123,6 +136,14 @@ class DemandSerializer(AuditedModelSerializer):
             "failed": statuses.count(PaymentStatus.FAILED),
             "cancelled": statuses.count(PaymentStatus.CANCELLED),
         }
+
+    @extend_schema_field(
+        serializers.ListField(child=serializers.ChoiceField(choices=access.DEMAND_ACTIONS))
+    )
+    def get_allowed_actions(self, demand) -> list[str]:
+        """``pay`` and ``cancel``, when the caller may take them now (spec 0017 Access PY-7)."""
+
+        return access.demand_actions(caller(self), demand)
 
 
 class CancelSerializer(serializers.Serializer):
@@ -265,12 +286,17 @@ class PayerAttestationSerializer(serializers.Serializer):
 
 
 class PaymentSerializer(AuditedModelSerializer):
-    """A payment with the demand items it pays. ``created_by`` is the payer."""
+    """A payment with the demand items it pays. ``created_by`` is the payer.
+
+    ``updated_by`` is left out: it names the staff member who recorded or
+    cancelled a collection (spec 0032 #4.8, 0017 Access PY-6).
+    """
 
     demand_id = serializers.UUIDField(read_only=True)
     demand_number = serializers.CharField(source="demand.demand_number", read_only=True)
     items = PaymentItemSerializer(many=True, read_only=True)
     attestation = serializers.SerializerMethodField()
+    allowed_actions = serializers.SerializerMethodField()
 
     class Meta:
         """Meta options."""
@@ -298,10 +324,10 @@ class PaymentSerializer(AuditedModelSerializer):
             "failure_message",
             "items",
             "attestation",
+            "allowed_actions",
             "created_at",
             "updated_at",
             "created_by",
-            "updated_by",
         )
         read_only_fields = fields
 
@@ -326,6 +352,14 @@ class PaymentSerializer(AuditedModelSerializer):
         if attestation is None:
             return None
         return PayerAttestationSerializer(attestation).data
+
+    @extend_schema_field(
+        serializers.ListField(child=serializers.ChoiceField(choices=access.PAYMENT_ACTIONS))
+    )
+    def get_allowed_actions(self, payment) -> list[str]:
+        """``confirm``, ``cancel`` and ``show_action`` for the payer (spec 0017 Access PY-7)."""
+
+        return access.payment_actions(caller(self), payment)
 
 
 class ActionDetailSerializer(serializers.Serializer):
@@ -616,6 +650,11 @@ class CollectionSerializer(serializers.Serializer):
     payer = CollectionPayerSerializer()
     payments = CollectionPaymentSerializer(many=True)
     attestation = AttestationSerializer(allow_null=True)
+    allowed_actions = serializers.ListField(
+        child=serializers.ChoiceField(choices=access.COLLECTION_ACTIONS),
+        help_text="What the caller's court actions allow on this request now "
+        "(spec 0017 Access PY-7): record, record_late, cancel.",
+    )
 
 
 class MethodFieldSerializer(serializers.Serializer):

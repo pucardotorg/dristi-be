@@ -31,6 +31,13 @@ class RequestType(BaseModel, BaseActivatableModel):
     description = models.TextField(blank=True)
     schema = models.JSONField(default=dict, blank=True)
     min_documents = models.PositiveIntegerField(default=0)
+    # Open types only (spec 0010 Access, RQ-4): a type another module raises
+    # in-process, such as a registration, leaves it off.
+    api_submittable = models.BooleanField(
+        default=False,
+        help_text="Whether users may raise, cancel and resubmit this type through the "
+        "dristi-requests API. Leave off for types another module raises, such as registrations.",
+    )
 
     class Meta:
         """Meta options."""
@@ -91,7 +98,13 @@ class ApprovalStep(BaseModel):
         return f"{self.request_type.code} step {self.order}"
 
     def clean(self):
-        """Route the step one way: by a court action, or by a group (spec 0029 #10.2)."""
+        """Route the step one way: by a court action, or by a group (spec 0010 Access, RQ-3).
+
+        A court action replaces the group, which is cleared. The admin also
+        refuses to switch a step to an action no employee holds yet
+        (``admin.ApprovalStepForm``); seeding does not, so a deployment's seed
+        loads before its court roles are assigned.
+        """
         from django.core.exceptions import ValidationError
 
         from .court_actions import DECISION_ACTIONS
@@ -106,10 +119,8 @@ class ApprovalStep(BaseModel):
                     f"requests. Use one of: {', '.join(sorted(DECISION_ACTIONS))}."
                 }
             )
-        if self.approver_role or self.approver_group_id:
-            raise ValidationError(
-                "A step routed by a court action has no approver role or group: clear them."
-            )
+        self.approver_role = ""
+        self.approver_group = None
 
 
 class Request(BaseModel):
@@ -261,11 +272,13 @@ class RequestApproval(BaseModel):
         blank=True,
         related_name="request_approvals",
     )
-    # Set on a step routed by a court action (spec 0029 #10.2): the approval
+    # Set on a step routed by a court action (spec 0010 Access): the approval
     # waits, with no approver, for anyone allowed the action at this
     # establishment, and ``approver`` records who decided. Both are copied
     # from the step and the request when the approval opens, so editing the
     # step later does not change who may decide an approval already waiting.
+    # With ``establishment_id`` set it is a court-action approval; without, a
+    # group approval, decided by its assigned ``approver`` only.
     court_action = models.CharField(
         max_length=100,
         blank=True,

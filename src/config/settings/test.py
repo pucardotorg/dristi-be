@@ -98,3 +98,6 @@ MIDDLEWARE = [m for m in MIDDLEWARE if m != "whitenoise.middleware.WhiteNoiseMid
 
 # Enable everything in alpha release so they get tested.
 FF_ALPHA_RELEASE = True
+
+# Schema tests fetch /api/schema/.
+API_DOCS_ENABLED = True

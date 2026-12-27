@@ -102,8 +102,10 @@ PAYMENT_PROVIDERS = {
 # eSign providers (spec 0038 #4, #11) — configured from the environment, like
 # payments. ESIGN_DEFAULT_PROVIDER=cdac keeps Aadhaar e-sign; add "dsc" to
 # ESIGN_REGISTERED_PROVIDERS (and ESIGN_ENABLED_METHODS) to offer DSC token
-# signing alongside it, with no code change. Leave all empty to fall back to the
-# deprecated single ESIGN_PROVIDER. The mock provider is never available here.
+# signing alongside it, with no code change, once the registered-DSC binding is
+# on (spec 0038 #18.1; dsc_esign.E006 refuses it before). Leave all empty to
+# fall back to the deprecated single ESIGN_PROVIDER. The mock provider is never
+# available here.
 # ---------------------------------------------------------------------------
 _AVAILABLE_ESIGN_PROVIDERS = {
     "cdac": "addon.cdac_esign.provider.CDACESignProvider",

@@ -6,9 +6,8 @@ from django.urls import reverse
 from rest_framework import status
 
 from apps.core.models import Configuration
-from apps.dristi_requests.exceptions import ApprovalRoutingError
 from apps.dristi_requests.models import Request, RequestApproval
-from apps.dristi_requests.services import decide
+from apps.dristi_requests.services import decide, route_unrouted_requests
 from apps.dristi_requests.tests.court import (
     make_registration_approver,
     registration_establishment,
@@ -21,7 +20,11 @@ from apps.users.models import (
     User,
 )
 from apps.users.tasks import request_registration_verification
-from apps.users.verification import ADVOCATE_REGISTRATION, CLERK_REGISTRATION
+from apps.users.verification import (
+    ADVOCATE_REGISTRATION,
+    CLERK_REGISTRATION,
+    verification_request_of,
+)
 
 from .base import MOBILE, OTPTestCase
 from .test_api import IN_MEMORY_FILES, PASSWORD, pdf_upload
@@ -138,20 +141,32 @@ class RegistrationVerificationTests(OTPTestCase):
             [File.objects.get().pk],
         )
 
-    def test_actor_failure_leaves_nothing_half_raised(self):
-        """With no approver to route to, the attempt rolls back for a retry.
+    def test_no_approver_leaves_the_request_unrouted_not_dropped(self):
+        """With no approver to route to, the request is still raised (spec 0010 RQ-7).
 
-        The registration's file is kept: it belongs to the registration, and
-        the retry links it again.
+        It waits pending with no approval, so the registration is never lost
+        to retries running out; ``route_unrouted_requests`` opens the step
+        once an approver exists, and never approves it on its own.
         """
         self.register_advocate()
         RoleAssignment.objects.filter(user=self.approver).update(is_active=False)
 
-        with self.assertRaises(ApprovalRoutingError):
-            self.run_queued_verification()
+        self.run_queued_verification()
 
-        self.assertFalse(Request.objects.exists())
+        request = Request.objects.get()
+        self.assertEqual(request.status, Request.Status.PENDING)
+        self.assertIsNone(request.current_approval)
+        self.assertEqual(verification_request_of(User.objects.get(pk=self.user.pk)), request)
         self.assertEqual(File.objects.count(), 1)
+        self.assertEqual(
+            AdvocateProfile.objects.get(user=self.user).approval_status, ApprovalStatus.PENDING
+        )
+
+        RoleAssignment.objects.filter(user=self.approver).update(is_active=True)
+        self.assertEqual(route_unrouted_requests(), 1)
+        approval = Request.objects.get().current_approval
+        self.assertIsNone(approval.approver)
+        self.assertEqual(approval.establishment_id, registration_establishment().pk)
 
     def test_approval_accepts_the_advocate(self):
         """Approving the request is what moves the profile to ACCEPTED."""

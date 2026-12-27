@@ -14,8 +14,11 @@ from apps.payments.providers import registry
 # Re-exported so pytest registers them for this package too.
 from apps.payments.tests.conftest import (  # noqa: F401
     case_id,
+    establishment,
+    grant,
     involve,
     make_case,
+    make_staff,
     make_user,
     raise_demand,
     user,

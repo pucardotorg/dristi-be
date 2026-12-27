@@ -15,6 +15,11 @@ from django.utils import timezone
 from apps.api import errors as api_errors
 from apps.api.errors import BusinessError
 from apps.payments import errors
+from apps.payments.court_actions import (
+    RECORD_COLLECTION,
+    RECORD_LATE_COLLECTION,
+    VIEW_COLLECTIONS,
+)
 from apps.payments.enums import (
     AttestationOutcome,
     DemandItemStatus,
@@ -204,9 +209,9 @@ class TestReplayAndUniqueness:
         assert "event=PAYMENT_COLLECTION_REPLAYED" in caplog.text
         assert len(FakeAttestedProvider.attest_calls) == 1
 
-    def test_col_05_replay_by_another_clerk(self, request_, clerk, make_user, grant):
+    def test_col_05_replay_by_another_clerk(self, request_, clerk, make_staff, grant):
         record(request_, clerk)
-        other = grant(make_user("Other clerk"), "record_payment_collection")
+        other = grant(make_staff("Other clerk"), VIEW_COLLECTIONS, RECORD_COLLECTION)
         assert not record(request_, other).created
 
     @pytest.mark.parametrize(
@@ -301,10 +306,40 @@ class TestReplayAndUniqueness:
 
 
 class TestWhoMayRecord:
-    def test_col_09_creator_cannot_record(self, request_, user, grant):
-        payer = grant(user, "record_payment_collection", "record_late_payment_collection")
-        payer.is_superuser = True
-        assert error_of(record, request_, payer).error is errors.COLLECTOR_IS_PAYER
+    def test_col_09_creator_cannot_record(self, request_, clerk):
+        """Even with every court action (spec 0032 #4.7, 0017 Access)."""
+        Payment.objects.filter(pk=request_.pk).update(created_by=clerk)
+        assert error_of(record, request_, clerk).error is errors.COLLECTOR_IS_PAYER
+        assert not PaymentAttestation.objects.exists()
+
+    def test_a_superuser_without_the_action_cannot_see_it(self, request_, make_staff):
+        """The service makes the same check as the API and the admin (A-10)."""
+        root = make_staff("Root", is_superuser=True)
+        assert error_of(record, request_, root).error is api_errors.NOT_FOUND
+        assert not PaymentAttestation.objects.exists()
+
+    def test_a_viewer_cannot_record_or_cancel(self, request_, make_staff, grant):
+        viewer = grant(make_staff("Viewer"), VIEW_COLLECTIONS)
+        assert error_of(record, request_, viewer).error is errors.COLLECTION_ACTION_REQUIRED
+        refused = error_of(
+            PaymentService.cancel_collection,
+            provider="counter",
+            provider_payment_id=request_.provider_payment_id,
+            reason="x",
+            actor=viewer,
+        )
+        assert refused.error is errors.COLLECTION_ACTION_REQUIRED
+        request_.refresh_from_db()
+        assert request_.status == PaymentStatus.PENDING
+
+    def test_late_needs_record_and_late(self, request_, make_staff, grant):
+        PaymentService.fail_payment(request_, failure_code="EXPIRED")
+        recorder = grant(make_staff("Recorder"), VIEW_COLLECTIONS, RECORD_COLLECTION)
+        late_only = grant(make_staff("Late"), VIEW_COLLECTIONS, RECORD_LATE_COLLECTION)
+        for actor in (recorder, late_only):
+            assert error_of(record, request_, actor, late=True).error is (
+                errors.COLLECTION_ACTION_REQUIRED
+            )
         assert not PaymentAttestation.objects.exists()
 
     def test_col_10_creator_of_another_payment_in_the_batch(

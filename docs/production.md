@@ -64,6 +64,13 @@ See `.env.prod.example` for the full list of supported variables.
    docker compose -f docker/docker-compose.prod.yml exec web python manage.py migrate
    ```
 
+   The migration that adds `RequestType.api_submittable` (`dristi_requests`
+   `0004`) leaves every type unticked, which is correct for the registration
+   types: `apps.users` raises them, and raising, cancelling or resubmitting one
+   through the API is refused with `E02010` (spec 0010 Access, RQ-4). On a
+   deployment seeded before `LAWYER_BAR_UPDATE` was removed, untick its
+   **is active** in admin (Request types) instead (`data/seed/README.md`).
+
 4. Create the first superuser:
 
    ```bash
@@ -75,7 +82,67 @@ See `.env.prod.example` for the full list of supported variables.
    - API health: `https://api.example.com/api/v1/health/`
    - System health: `https://api.example.com/health/`
 
+## The collection desk on court roles
+
+Applies to every deployment that offers offline payment (`offline` is the
+default, selectable, or still in `PAYMENT_REGISTERED_PROVIDERS` while being
+wound down) or still has offline requests `PENDING`.
+
+The collection desk (recording and cancelling money taken at a court counter)
+is checked with court actions held at the establishment of the request's case
+(spec 0017 Access): `payments.view_collections`, `payments.record_collection`,
+`payments.record_late_collection` and `payments.cancel_collection`. Django
+permissions, groups and superuser status grant none of them. A deployment that
+used the earlier Django permissions (`view_payment_collection`,
+`record_payment_collection`, `record_late_payment_collection`,
+`cancel_payment_collection`) loses them on upgrade: without a court role,
+nobody can record money taken at the counter, its requests expire, and a late
+record is flagged and never credited.
+
+This release declares the court actions and switches the desk to them at
+once; spec 0017 Access PY-8's two-release split was skipped because no
+deployment offered offline payment at the time. From the deploy until the
+steps below are done, the desk refuses everyone, so run them immediately after
+deploying:
+
+1. Users admin: select each counter account and run "Convert to employee
+   account". A court role is held only by an employee account. A citizen
+   account cannot be converted; replace it with a new employee account.
+2. Users admin: tick `is_staff` on each counter account. A converted account
+   keeps the one it had, but a new employee account has none, and the
+   "Collection requests" admin page needs it. This departs from spec 0042's
+   default that employees do not use the admin, for counter staff only, until
+   a counter screen uses the collection APIs. `is_staff` also lets the account
+   see every request in `dristi_requests` (spec 0042).
+3. Court roles: add the four actions to a court role, either an existing title
+   or a new Fee collector role.
+4. Assign that role to each counter account at the establishment.
+5. Run the database checks and confirm that `payments.W001` is no longer
+   reported:
+
+   ```bash
+   docker compose -f docker/docker-compose.prod.yml exec web python manage.py check --database default
+   ```
+
+Then remove the old permissions and the `payments` model permissions from the
+group that held them (`FEE_COLLECTOR`). Counter staff work in the "Collection
+requests" admin page; the `Payment`, `Demand` and `PaymentAttestation` admins
+show full payer data and stay with system admins.
+
 ## Notes
+
+- Request approvers pass the same API gates as everyone else (spec 0010
+  Access, RQ-1): an approver who has not accepted the current terms (a
+  group approver who is not an employee, for example) is refused (`E01007`), approval queue
+  included, until they accept them through the client's terms screen or
+  `POST /api/v1/users/me/terms/` with `{"terms_accepted": true}`. Court
+  employees are never asked for the terms.
+- A registration that no one can approve yet (nobody holds
+  `requests.approve_registration` at the court establishment)
+  is not refused: it waits unrouted, and the `route_unrouted_requests`
+  schedule routes it once an approver exists, logging at `ERROR` while any
+  request waits. `manage.py check --database default` reports a routed action
+  no one holds (`dristi_requests.W001`).
 
 - The production image runs as a non-root user (`appuser`).
 - Static files are collected into the `staticfiles` shared volume on container startup.

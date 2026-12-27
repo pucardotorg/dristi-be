@@ -1,7 +1,10 @@
-"""API views for the generic request and approval workflow."""
+"""API views for the generic request and approval workflow.
+
+Every endpoint runs the default gates (spec 0040 #2): none opts out (spec
+0010 Access). Who may see and do what is decided in ``access``.
+"""
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db.models import Q
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
@@ -9,7 +12,6 @@ from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import APIException
-from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -17,7 +19,7 @@ from apps.api import errors as api_errors
 from apps.api.schema import error_responses
 from apps.files.services import FileNotFound
 
-from . import errors, services
+from . import access, errors, services
 from .documents import open_document
 from .models import Request, RequestApproval, RequestDocument, RequestType
 from .serializers import (
@@ -53,7 +55,6 @@ class DocumentTooLargeToServe(APIException):  # noqa: N818
 class RequestTypeViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
     """List available request types and their schemas."""
 
-    permission_classes = [IsAuthenticated]
     serializer_class = RequestTypeSerializer
     queryset = RequestType.objects.active().prefetch_related("approval_steps")
     lookup_url_kwarg = "request_type_id"
@@ -73,6 +74,7 @@ class RequestTypeViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, views
                 errors.INVALID_DOCUMENTS.example(
                     "At most 10 documents can be attached, got 11.", field="documents"
                 ),
+                errors.REQUEST_TYPE_CLOSED,
                 errors.APPROVAL_ROUTING.example(
                     "No eligible approver found for step 1 of LEAVE_REQUEST."
                 ),
@@ -93,6 +95,7 @@ class RequestTypeViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, views
                 errors.INVALID_REQUEST_STATE.example(
                     "Only rejected requests can be resubmitted (current status: pending)."
                 ),
+                errors.REQUEST_TYPE_CLOSED,
                 errors.APPROVAL_ROUTING.example(
                     "No eligible approver found for step 1 of LEAVE_REQUEST."
                 ),
@@ -104,7 +107,8 @@ class RequestTypeViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, views
         responses={
             200: RequestDetailSerializer,
             **error_responses(
-                errors.INVALID_REQUEST_STATE.example("A approved request cannot be cancelled.")
+                errors.INVALID_REQUEST_STATE.example("A approved request cannot be cancelled."),
+                errors.REQUEST_TYPE_CLOSED,
             ),
         },
     ),
@@ -115,9 +119,8 @@ class RequestViewSet(
     mixins.RetrieveModelMixin,
     viewsets.GenericViewSet,
 ):
-    """Submitter-side request API."""
+    """Submitter-side request API: a request is read and acted on by its requester only."""
 
-    permission_classes = [IsAuthenticated]
     lookup_url_kwarg = "request_id"
     lookup_value_regex = UUID_REGEX
     # The approval trail is short and returned whole.
@@ -126,21 +129,19 @@ class RequestViewSet(
     def get_queryset(self):
         """Return the caller's own requests.
 
-        Admin flags grant nothing here (issue #346): staff read requests in the
-        Django admin, and approvers through ``approvals/``.
+        Admin flags grant nothing here (spec 0040 A-10): staff read requests in
+        the Django admin, and approvers through ``approvals/``.
         """
-        queryset = (
-            Request.objects.select_related("request_type", "requester")
-            .prefetch_related("documents__file__user", "approvals__approver")
-            .all()
+        queryset = access.visible_requests(
+            getattr(self.request, "user", None),
+            Request.objects.select_related("request_type", "requester").prefetch_related(
+                "documents__file__user", "approvals__approver"
+            ),
         )
-        user = getattr(self.request, "user", None)
-        if user is None or not user.is_authenticated:
-            return queryset.none()
         request_number = self.request.query_params.get("request_number")
         if self.action == "list" and request_number:
             queryset = queryset.filter(request_number__iexact=request_number.strip())
-        return queryset.filter(requester=user)
+        return queryset
 
     def get_serializer_class(self):
         """Return the serializer matching the current action."""
@@ -153,7 +154,18 @@ class RequestViewSet(
         return RequestSerializer
 
     def create(self, request, *args, **kwargs):
-        """Create and submit a request of any type (multipart)."""
+        """Create and submit a request of an open type (multipart)."""
+        # A closed type is refused before its data is validated, so the
+        # answer does not depend on what was sent with it. An unknown or
+        # inactive type is left to the serializer (400 on ``request_type``).
+        code = request.data.get("request_type")
+        request_type = (
+            RequestType.objects.active().filter(code=code).first()
+            if isinstance(code, str)
+            else None
+        )
+        if request_type is not None:
+            access.require_open_type(request.user, request_type)
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         instance = serializer.save()
@@ -189,10 +201,10 @@ class RequestViewSet(
         return Response(serializer.data)
 
     def _get_own_request(self):
-        """Return the request being acted on, restricted to its requester."""
+        """Return the request being acted on: the caller's own, of an open type."""
         instance = self.get_object()
-        if instance.requester_id != self.request.user.pk:
-            raise Http404
+        access.require_requester(self.request.user, instance)
+        access.require_open_type(self.request.user, instance.request_type)
         return instance
 
 
@@ -223,7 +235,6 @@ class RequestViewSet(
                 errors.INVALID_REQUEST_STATE.example(
                     "The request is cancelled and is no longer awaiting approval."
                 ),
-                errors.NOT_THE_ASSIGNED_APPROVER,
                 errors.COURT_ACTION_REQUIRED,
                 errors.APPROVAL_ROUTING.example(
                     "No eligible approver found for step 2 of LEAVE_REQUEST."
@@ -235,27 +246,28 @@ class RequestViewSet(
 class RequestApprovalViewSet(
     mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet
 ):
-    """Approver-side API: pending queue, decision history, and decide()."""
+    """Approver-side API: pending queue, decision history, and decide().
 
-    permission_classes = [IsAuthenticated]
+    No ``IsCourtEmployee`` gate (spec 0010 Access): a group approval's assigned
+    approver need not be an employee. Anyone with nothing to decide gets an
+    empty list.
+    """
+
     lookup_url_kwarg = "approval_id"
     lookup_value_regex = UUID_REGEX
 
     def get_queryset(self):
-        """Return the caller's approvals, filtered by status.
+        """Return the approvals visible to the caller, filtered by status (pending by default).
 
-        Those assigned to the caller or decided by them, and those waiting at
-        a court establishment where the caller may decide them (spec 0029
-        #10.2).
+        Their queue (pending approvals they may decide) and their history
+        (approvals they decided): ``access.visible_approvals``.
         """
-        user = getattr(self.request, "user", None)
-        base = RequestApproval.objects.select_related(
-            "request", "request__request_type", "request__requester", "approver"
-        ).prefetch_related("request__documents__file__user")
-        if user is None or not user.is_authenticated:
-            return base.none()
-
-        queryset = base.filter(Q(approver=user) | services.court_approvals_for(user))
+        queryset = access.visible_approvals(
+            getattr(self.request, "user", None),
+            RequestApproval.objects.select_related(
+                "request", "request__request_type", "request__requester", "approver"
+            ).prefetch_related("request__documents__file__user"),
+        )
         statuses = self.request.query_params.getlist("status")
         if statuses:
             queryset = queryset.filter(status__in=statuses)
@@ -274,7 +286,7 @@ class RequestApprovalViewSet(
 
     @action(detail=True, methods=["post"])
     def decide(self, request, approval_id=None):
-        """Approve or reject the approval assigned to the caller."""
+        """Approve or reject an approval in the caller's queue (checked by ``services.decide``)."""
         approval = self.get_object()
         serializer = DecisionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -292,8 +304,6 @@ class RequestApprovalViewSet(
 
 class RequestDocumentDownloadView(APIView):
     """Download a document attached to a request, with authorization checks."""
-
-    permission_classes = [IsAuthenticated]
 
     @extend_schema(
         operation_id="requests_documents_download",
@@ -314,7 +324,7 @@ class RequestDocumentDownloadView(APIView):
             pk=document_id,
             request_id=request_id,
         )
-        if not services.can_access_document(request.user, document):
+        if not access.can_download(request.user, document):
             raise Http404
 
         try:

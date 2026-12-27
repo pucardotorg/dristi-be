@@ -28,9 +28,8 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound, ParseError
 from rest_framework.generics import GenericAPIView
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
-from rest_framework.permissions import AllowAny, BasePermission
+from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
-from rest_framework.settings import api_settings
 from rest_framework.throttling import AnonRateThrottle, SimpleRateThrottle, UserRateThrottle
 from rest_framework.views import APIView
 
@@ -39,6 +38,12 @@ from apps.api.errors import BusinessError
 from apps.api.schema import error_responses
 
 from . import access, conf, errors, selectors
+from .court_actions import (
+    CANCEL_COLLECTION,
+    RECORD_COLLECTION,
+    RECORD_LATE_COLLECTION,
+    VIEW_COLLECTIONS,
+)
 from .enums import DemandStatus, ReferenceType
 from .models import DemandItem, Payment
 from .providers import registry
@@ -197,25 +202,28 @@ class DemandViewSet(
         return DemandSerializer
 
     @staticmethod
-    def _require_creator(request, demand):
+    def _require_raiser(request, demand):
         """Only the user who raised a demand may cancel it over REST (spec 0017 #13).
 
         Demands raised in-process are cancelled by their raising module in code.
         """
 
-        if demand.created_by_id is None or demand.created_by_id != request.user.pk:
+        if not demand.is_raised_by(request.user):
             raise BusinessError(errors.NOT_DEMAND_CREATOR)
 
     def _demand_response(self, demand, status_code=status.HTTP_200_OK):
         demand = selectors.demands_for(self.request.user).get(pk=demand.pk)
-        return Response(DemandSerializer(demand).data, status=status_code)
+        return Response(
+            DemandSerializer(demand, context=self.get_serializer_context()).data,
+            status=status_code,
+        )
 
     @action(detail=True, methods=["post"])
     def cancel(self, request, *args, **kwargs):
         """Cancel a demand nothing has been paid against."""
 
         demand = self.get_object()
-        self._require_creator(request, demand)
+        self._require_raiser(request, demand)
         serializer = CancelSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         DemandService.cancel_demand(
@@ -234,7 +242,7 @@ class DemandViewSet(
 
         demand = self.get_object()
         item = get_object_or_404(DemandItem.objects.filter(demand=demand), pk=item_id)
-        self._require_creator(request, demand)
+        self._require_raiser(request, demand)
         serializer = CancelSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         DemandService.cancel_item(
@@ -249,7 +257,10 @@ class DemandViewSet(
         demand = self.get_object()
         queryset = selectors.payments_for(request.user).filter(demand=demand)
         page = self.paginate_queryset(queryset)
-        context = {"attestations": selectors.attestations_for(page)}
+        context = {
+            **self.get_serializer_context(),
+            "attestations": selectors.attestations_for(page),
+        }
         return self.get_paginated_response(PaymentSerializer(page, many=True, context=context).data)
 
     @payments.mapping.post
@@ -285,7 +296,8 @@ class DemandViewSet(
         )
         payment = selectors.payments_for(request.user).get(pk=collection.payment.pk)
         body = PaymentCreatedSerializer(
-            payment, context={"provider_action": collection.action}
+            payment,
+            context={**self.get_serializer_context(), "provider_action": collection.action},
         ).data
         return Response(
             body, status=status.HTTP_201_CREATED if collection.created else status.HTTP_200_OK
@@ -366,7 +378,7 @@ class PaymentViewSet(mixins.RetrieveModelMixin, viewsets.GenericViewSet):
             payment, actor=request.user, reason=serializer.validated_data["reason"]
         )
         payment = self.get_queryset().get(pk=payment.pk)
-        return Response(PaymentSerializer(payment).data)
+        return Response(PaymentSerializer(payment, context=self.get_serializer_context()).data)
 
     @action(detail=True, methods=["post"], throttle_classes=[PaymentConfirmThrottle])
     def confirm(self, request, *args, **kwargs):
@@ -454,7 +466,10 @@ class BatchViewSet(viewsets.GenericViewSet):
             actor=request.user,
         )
         payments = selectors.batch_payments(request.user, collection.batch_id)
-        context = {"attestations": selectors.attestations_for(payments)}
+        context = {
+            **self.get_serializer_context(),
+            "attestations": selectors.attestations_for(payments),
+        }
         return Response(
             BatchSerializer(batch_payload(payments, collection.action), context=context).data,
             status=status.HTTP_201_CREATED if collection.created else status.HTTP_200_OK,
@@ -463,7 +478,7 @@ class BatchViewSet(viewsets.GenericViewSet):
     def retrieve(self, request, *args, batch_id=None, **kwargs):
         """The payments of one batch."""
 
-        return self._batch_response(request.user, batch_id)
+        return self._batch_response(batch_id)
 
     @action(detail=True, methods=["post"], throttle_classes=[PaymentConfirmThrottle])
     def confirm(self, request, *args, batch_id=None, **kwargs):
@@ -474,14 +489,16 @@ class BatchViewSet(viewsets.GenericViewSet):
             raise NotFound()
         # The payments of a batch share one creator and one provider transaction.
         PaymentService.request_status_check(payments[0], actor=request.user)
-        return self._batch_response(request.user, batch_id)
+        return self._batch_response(batch_id)
 
-    @staticmethod
-    def _batch_response(user, batch_id) -> Response:
-        payments = selectors.batch_payments(user, batch_id)
+    def _batch_response(self, batch_id) -> Response:
+        payments = selectors.batch_payments(self.request.user, batch_id)
         if not payments:
             raise NotFound()
-        context = {"attestations": selectors.attestations_for(payments)}
+        context = {
+            **self.get_serializer_context(),
+            "attestations": selectors.attestations_for(payments),
+        }
         return Response(BatchSerializer(batch_payload(payments), context=context).data)
 
 
@@ -699,41 +716,13 @@ class ProviderCallbackView(APIView):
 # ---------------------------------------------------------------------------
 # Collection desk (spec 0032 #9.2, #9.3)
 # ---------------------------------------------------------------------------
-class HasPaymentPermission(BasePermission):
-    """The caller holds ``payments.<codename>`` (spec 0032 #4.7).
-
-    Used as an instance in ``permission_classes``: DRF calls each entry, and an
-    instance returns itself.
-    """
-
-    message = api_errors.PERMISSION_DENIED.message
-    code = api_errors.PERMISSION_DENIED.code
-
-    def __init__(self, codename: str):
-        self.codename = codename
-
-    def __call__(self):
-        return self
-
-    def has_permission(self, request, view):
-        """Whether the signed-in caller holds the permission."""
-
-        user = request.user
-        return bool(user and user.is_authenticated and user.has_perm(f"payments.{self.codename}"))
-
-
-def staff_permissions(codename: str) -> list:
-    """The default gates plus one payments permission; never case-scoped."""
-
-    return [*api_settings.DEFAULT_PERMISSION_CLASSES, HasPaymentPermission(codename)]
-
-
 class FailedLookupThrottle(SimpleRateThrottle):
     """Per-user limit on failed collection lookups (spec 0032 #15).
 
-    Only a lookup that finds nothing, or names a malformed reference, counts,
-    so a busy counter is never slowed down while the reference space cannot be
-    enumerated even by an authorised account.
+    Only a lookup that finds nothing (a request outside the caller's courts
+    included), or names a malformed reference, counts, so a busy counter is
+    never slowed down while the reference space cannot be enumerated even by
+    an authorised account. A missing court action (``403 E06029``) does not.
     """
 
     scope = "payments_collection_lookup"
@@ -787,8 +776,10 @@ def resolve_reference(provider_name: str, reference: str) -> str:
         ) from None
 
 
-def collection_payload(request_obj: selectors.CollectionRequest, *, items: bool = True) -> dict:
-    """Shape a collection request for ``CollectionSerializer``."""
+def collection_payload(
+    request_obj: selectors.CollectionRequest, user, *, items: bool = True
+) -> dict:
+    """Shape a collection request for ``CollectionSerializer``, with ``user``'s allowed actions."""
 
     first = request_obj.first
     valid_until = request_obj.valid_until
@@ -833,14 +824,20 @@ def collection_payload(request_obj: selectors.CollectionRequest, *, items: bool 
         },
         "payments": payments,
         "attestation": request_obj.attestation,
+        "allowed_actions": access.collection_actions(
+            user, request_obj.payments, recorded=request_obj.attestation is not None
+        ),
     }
 
 
-def collection_response(provider: str, reference: str) -> Response:
+def collection_response(user, provider: str, reference: str) -> Response:
+    """One request, if ``user`` may see it: ``404`` when there is none or it is elsewhere."""
+
     request_obj = selectors.collection_request(provider, reference)
     if request_obj is None:
         raise BusinessError(api_errors.NOT_FOUND)
-    return Response(CollectionSerializer(collection_payload(request_obj)).data)
+    access.require_collection(user, VIEW_COLLECTIONS, request_obj.payments)
+    return Response(CollectionSerializer(collection_payload(request_obj, user)).data)
 
 
 COLLECTION_PATH_PARAMETERS = [
@@ -857,22 +854,26 @@ COLLECTION_PATH_PARAMETERS = [
 REFERENCE_INVALID = api_errors.INVALID.example(
     "This is not a valid payment reference.", field="reference"
 )
+# Every collection endpoint is refused first to a caller without the court
+# action at any establishment (spec 0017 Access PY-2, PY-3).
+ACTION_REQUIRED = errors.COLLECTION_ACTION_REQUIRED
 
 
 class CollectionMethodsView(APIView):
     """``GET /payments/collections/methods/?provider=`` — what a staff form renders."""
 
-    def get_permissions(self):
-        return [permission() for permission in staff_permissions("view_payment_collection")]
-
     @extend_schema(
         operation_id="payments_collection_methods",
         parameters=[MethodsFilterSerializer],
-        responses={200: CollectionMethodsSerializer, **error_responses(api_errors.NOT_FOUND)},
+        responses={
+            200: CollectionMethodsSerializer,
+            **error_responses(ACTION_REQUIRED, api_errors.NOT_FOUND),
+        },
     )
     def get(self, request):
         """The collection methods of an attested provider, with their fields."""
 
+        access.require_collection_desk(request.user)
         filters = MethodsFilterSerializer(data=request.query_params)
         filters.is_valid(raise_exception=True)
         provider = PaymentService.attested_provider(filters.validated_data["provider"])
@@ -903,23 +904,24 @@ class CollectionListView(GenericAPIView):
 
     serializer_class = CollectionSerializer
 
-    def get_permissions(self):
-        return [permission() for permission in staff_permissions("view_payment_collection")]
-
     @extend_schema(
         operation_id="payments_collections_list",
         parameters=[CollectionListFilterSerializer],
-        responses=CollectionSerializer(many=True),
+        responses={
+            200: CollectionSerializer(many=True),
+            **error_responses(ACTION_REQUIRED),
+        },
     )
     def get(self, request):
-        """Newest first; ``search`` matches reference, payment, demand or case number, payer."""
+        """Newest first, at the caller's courts; ``search`` matches reference, numbers, payer."""
 
+        access.require_collection_desk(request.user)
         filters = CollectionListFilterSerializer(data=request.query_params)
         filters.is_valid(raise_exception=True)
-        rows = selectors.collection_requests(**filters.validated_data)
+        rows = selectors.collection_requests(request.user, **filters.validated_data)
         page = self.paginate_queryset(rows)
         payloads = [
-            collection_payload(request_obj, items=False)
+            collection_payload(request_obj, request.user, items=False)
             for request_obj in selectors.collection_requests_page(page)
         ]
         return self.get_paginated_response(CollectionSerializer(payloads, many=True).data)
@@ -930,20 +932,18 @@ class CollectionRegisterView(GenericAPIView):
 
     serializer_class = RegisterEntrySerializer
 
-    def get_permissions(self):
-        return [permission() for permission in staff_permissions("view_payment_collection")]
-
     @extend_schema(
         operation_id="payments_collection_register",
         parameters=[RegisterFilterSerializer],
-        responses={200: RegisterPageSerializer},
+        responses={200: RegisterPageSerializer, **error_responses(ACTION_REQUIRED)},
     )
     def get(self, request):
-        """Read-only; ``collected_on`` is an IST date. Not a cash book."""
+        """Read-only, at the caller's courts; ``collected_on`` is an IST date. Not a cash book."""
 
+        access.require_collection_desk(request.user)
         filters = RegisterFilterSerializer(data=request.query_params)
         filters.is_valid(raise_exception=True)
-        rows = selectors.collection_register(**filters.validated_data)
+        rows = selectors.collection_register(request.user, **filters.validated_data)
         page = self.paginate_queryset(rows)
         data = RegisterEntrySerializer(
             page,
@@ -960,23 +960,25 @@ class CollectionRegisterView(GenericAPIView):
 class CollectionDetailView(APIView):
     """``GET /payments/collections/{provider}/{reference}/`` — one request, for the clerk."""
 
-    def get_permissions(self):
-        return [permission() for permission in staff_permissions("view_payment_collection")]
-
     def get_throttles(self):
         return [*super().get_throttles(), FailedLookupThrottle()]
 
     @extend_schema(
         operation_id="payments_collection_retrieve",
         parameters=COLLECTION_PATH_PARAMETERS,
-        responses={200: CollectionSerializer, **error_responses(REFERENCE_INVALID)},
+        responses={
+            200: CollectionSerializer,
+            **error_responses(ACTION_REQUIRED, REFERENCE_INVALID, api_errors.NOT_FOUND),
+        },
     )
     def get(self, request, provider, reference):
         """Amount due, items, case, masked payer, validity and any recorded collection."""
 
+        # Outside the try: a missing court action is not a failed lookup.
+        access.require_collection_desk(request.user)
         try:
             canonical = resolve_reference(provider, reference)
-            return collection_response(provider, canonical)
+            return collection_response(request.user, provider, canonical)
         except BusinessError as exc:
             if exc.status_code in (status.HTTP_400_BAD_REQUEST, status.HTTP_404_NOT_FOUND):
                 FailedLookupThrottle().record_failure(request, self)
@@ -986,9 +988,6 @@ class CollectionDetailView(APIView):
 class CollectionConfirmView(APIView):
     """``POST /payments/collections/{provider}/{reference}/confirm/`` — record the money."""
 
-    def get_permissions(self):
-        return [permission() for permission in staff_permissions("record_payment_collection")]
-
     @extend_schema(
         operation_id="payments_collection_confirm",
         parameters=COLLECTION_PATH_PARAMETERS,
@@ -996,6 +995,7 @@ class CollectionConfirmView(APIView):
         responses={
             200: CollectionSerializer,
             **error_responses(
+                ACTION_REQUIRED,
                 REFERENCE_INVALID,
                 errors.COLLECTION_DETAILS_INVALID.example(field="amount"),
                 errors.COLLECTION_DETAILS_INVALID.example(field="details.instrument_number"),
@@ -1010,14 +1010,20 @@ class CollectionConfirmView(APIView):
         },
     )
     def post(self, request, provider, reference):
-        """Record that the exact amount due was received; ``200`` on an identical replay."""
+        """Record that the exact amount due was received; ``200`` on an identical replay.
 
+        Needs ``payments.view_collections`` and ``payments.record_collection``
+        at the request's court, and ``payments.record_late_collection`` as well
+        with ``late`` (checked again by the service, under the lock).
+        """
+
+        access.require_collection_desk(request.user, VIEW_COLLECTIONS, RECORD_COLLECTION)
         canonical = resolve_reference(provider, reference)
         serializer = CollectionConfirmSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        if data["late"] and not request.user.has_perm("payments.record_late_payment_collection"):
-            raise BusinessError(api_errors.PERMISSION_DENIED)
+        if data["late"]:
+            access.require_collection_desk(request.user, RECORD_LATE_COLLECTION)
         PaymentService.record_collection(
             provider=provider,
             provider_payment_id=canonical,
@@ -1030,14 +1036,11 @@ class CollectionConfirmView(APIView):
             late=data["late"],
             actor=request.user,
         )
-        return collection_response(provider, canonical)
+        return collection_response(request.user, provider, canonical)
 
 
 class CollectionCancelView(APIView):
     """``POST /payments/collections/{provider}/{reference}/cancel/`` — on the payer's behalf."""
-
-    def get_permissions(self):
-        return [permission() for permission in staff_permissions("cancel_payment_collection")]
 
     @extend_schema(
         operation_id="payments_collection_cancel",
@@ -1046,13 +1049,18 @@ class CollectionCancelView(APIView):
         responses={
             200: CollectionSerializer,
             **error_responses(
-                REFERENCE_INVALID, errors.PAYMENT_NOT_CANCELLABLE, api_errors.NOT_FOUND
+                ACTION_REQUIRED,
+                REFERENCE_INVALID,
+                errors.PAYMENT_NOT_CANCELLABLE,
+                api_errors.NOT_FOUND,
+                api_errors.CONFLICT,
             ),
         },
     )
     def post(self, request, provider, reference):
         """Cancel an open request with a reason; its items become payable again."""
 
+        access.require_collection_desk(request.user, VIEW_COLLECTIONS, CANCEL_COLLECTION)
         canonical = resolve_reference(provider, reference)
         serializer = CollectionCancelSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -1062,4 +1070,4 @@ class CollectionCancelView(APIView):
             reason=serializer.validated_data["reason"],
             actor=request.user,
         )
-        return collection_response(provider, canonical)
+        return collection_response(request.user, provider, canonical)
