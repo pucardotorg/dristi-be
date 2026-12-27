@@ -272,6 +272,47 @@ def test_withdraw_takes_edited_computed_dates_with_it(case, officer):
     assert (cause.target_ref, cause.status) == ("JUR-9", FlagStatus.WITHDRAWN)
 
 
+def _live_marks(case):
+    """Return the source of each live flag's mark by ref, None for one the officer drafted."""
+    live = open_round(case).flags.exclude(status=FlagStatus.WITHDRAWN)
+    return {flag.target_ref: flag.auto_marked_by for flag in live}
+
+
+def test_withdraw_leaves_the_dates_another_flag_leads_to(case, officer):
+    """Both cheques' returns lead to the one notice, so it is marked until neither is flagged."""
+    add_cheque(case, 2, notice=False)
+    first, *marked = draft_field(case, officer, "CHQ-8[0]")
+    (second,) = draft_field(case, officer, "CHQ-9[1]")
+    cause = next(flag for flag in marked if flag.target_ref == "JUR-9")
+    flags.edit(case.pk, cause.pk, officer, note="Cause of action looks off.")
+
+    flags.withdraw(case.pk, first.pk, officer)
+
+    # Cheque 1's own return date goes; the shared dates move to cheque 2's flag.
+    assert _live_marks(case) == {
+        "CHQ-9[1]": None,
+        "LDN-2[0]": second,
+        "LDN-6[0]": second,
+        "JUR-9": second,
+        "JUR-10": second,
+    }
+    notes = dict(second.auto_marked_flags.values_list("target_ref", "note"))
+    assert notes["LDN-2[0]"] == flags.auto_note(second) != flags.auto_note(first)
+    assert notes["JUR-9"] == "Cause of action looks off."
+
+    flags.withdraw(case.pk, second.pk, officer)
+    assert _live_marks(case) == {}
+
+
+def test_withdraw_does_not_bring_back_a_mark_the_officer_removed(case, officer):
+    add_cheque(case, 2, notice=False)
+    first, dispatch, *_ = draft_field(case, officer, "CHQ-9[0]")
+    draft_field(case, officer, "CHQ-9[1]")
+    flags.withdraw(case.pk, dispatch.pk, officer)
+    flags.withdraw(case.pk, first.pk, officer)
+    assert set(_live_marks(case)) == {"CHQ-9[1]", "LDN-6[0]", "JUR-9", "JUR-10"}
+
+
 # Send back, correction and re-scrutiny (#4.3, #5, #4.5)
 
 
