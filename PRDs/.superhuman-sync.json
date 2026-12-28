@@ -1741,17 +1741,17 @@
     "landing-page.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-t8yAVm_QV-",
       "title": "Website and Landing Page",
-      "contentHash": "b96757622c58",
-      "pageUpdatedAt": 1798006794.365,
+      "contentHash": "32bfd6838932",
+      "pageUpdatedAt": 1798449667.223,
       "calloutElementId": "cl-xEcl5IA6un",
       "sections": [
         {
           "key": "# Website and Landing Page",
           "elementId": "cl-U-yOsCvmIE",
-          "hash": "patched-2026-12-22"
+          "hash": "patched-2026-12-28"
         }
       ],
-      "note": "2026-12-23: patched in place"
+      "note": "2026-12-28: patched in place (v1.2): WEB-06 and Q-3 rows added to the existing grids (ID cells plain text, not monospace); new §3-§5 inserted after the Help page grid; Open questions heading renamed §6; v1.2 change-log bullet inserted."
     },
     "bail-bond.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-N4gJvdJ1QK",
