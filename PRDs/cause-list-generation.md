@@ -1,11 +1,11 @@
 # Cause List Generation
 
-**Status:** v1.12 — 2026-12-12; version history moved from here to the change log; no requirement changed. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v1.13 — 2026-12-28; new §6, the cause list download. What changed in each version is in the [change log](#change-log) at the end.
 **Audience:** developers and agents building the cause list
 
 How a courtroom's cause list for a day is generated, ordered, published and revised. This
-version covers **ordering** only. Which matters are listed on a day, and publishing and
-revising the list, are not written yet.
+version covers **ordering** (§1 to §5) and the **cause list download** (§6). Which matters are
+listed on a day, and publishing and revising the list, are not written yet.
 
 The cause list screen, including how it groups hearings by status, is in
 [`order-generation.md`](order-generation.md) §10.1.
@@ -76,14 +76,172 @@ accept that order within the tie.*
 | `CLG-15` | **Every time a hearing is added**, the cause list generator runs again on all of the day's hearings, and the day gets fresh item numbers. |
 | | *Running the whole sort again on every addition is acceptable because today's sort is cheap.* |
 
-## 6. Enhancements
+## 6. The cause list download
+
+A person can download a courtroom's cause list for a day from the full cause list on Hearings ([`navigation.md`](navigation.md) `HRS-46`). The file's layout is set by a template. This section lists every data point a template can work with, the rules the file follows, and the templates.
+
+### 6.1 The file
+
+| ID | Requirement |
+|---|---|
+| `CLD-01` | Each courtroom's cause list for a day is downloaded as a separate file ([`navigation.md`](navigation.md) `HRS-46`). |
+| `CLD-03` | Every data point in §6.2 is available to the template. How much of each the file shows, how the listings are ordered or grouped, and how each is shown, is set by the template; for example, it may show the first accused followed by "and 1 Other". |
+| `CLD-06` | **[OWNER]** The file is generated afresh on every download. It holds every hearing listed in that courtroom for that day at the moment of download. The system has no cut-off after which the list is fixed, and a file can be downloaded for any date. |
+
+*In practice a day's cause list may become final around 5 pm, once no more hearings are added, but the system does not rely on that.*
+
+The UI may choose not to offer a download for a date far ahead, where the hearings are likely to change.
+
+### 6.2 Data points
+
+#### 6.2.1 The courtroom and the day
+
+| ID | Data point | Detail |
+|---|---|---|
+| `CLD-10` | Court heading | `{court_heading}`, as set per state ([`state-configuration.md`](state-configuration.md) §2). The same value the process templates print. |
+| `CLD-11` | Court address | `{court_address}` ([`state-configuration.md`](state-configuration.md) §2.2). The same value the process templates print. |
+| `CLD-12` | Magistrate name | The name of the courtroom's magistrate ([`state-configuration.md`](state-configuration.md) §2.2). |
+| `CLD-13` | Magistrate designation | The designation of the courtroom's magistrate ([`state-configuration.md`](state-configuration.md) §2.2). |
+| `CLD-14` | Date | The day the cause list is for. |
+| `CLD-15` | Generated at | The date and time the file was generated (`CLD-06`). |
+| `CLD-16` | Slot | The slot's name and its hours, for example Morning Slot, 11:00 – 17:00. At launch a courtroom's day is one slot ([`navigation.md`](navigation.md) `HRS-04`; [`state-configuration.md`](state-configuration.md) §2.2). |
+
+#### 6.2.2 Each listing
+
+| ID | Data point | Detail |
+|---|---|---|
+| `CLD-20` | Item number | The listing's item number for the day (`CLG-04`). |
+| `CLD-21` | Hearing purpose | Why the case is listed that day ([`order-generation.md`](order-generation.md) §9.2). |
+| `CLD-22` | Previous hearing date | The date of the case's last hearing ([`navigation.md`](navigation.md) `CSL-18`). |
+| `CLD-23` | Previous hearing purpose | The purpose of the case's last hearing ([`navigation.md`](navigation.md) `CSL-38`). |
+
+#### 6.2.3 The case
+
+| ID | Data point | Detail |
+|---|---|---|
+| `CLD-30` | Case number | The case's active number ([`navigation.md`](navigation.md) `CSL-10`). |
+| `CLD-31` | Case name | The case title ([`navigation.md`](navigation.md) `CSL-11`). |
+| `CLD-32` | Case type | The case type's short title, for example S-138, NI Act or S-25, PSS Act ([`payment-settlement-systems-act.md`](payment-settlement-systems-act.md) `PSS-02`; [`navigation.md`](navigation.md) `CSL-20`). |
+| `CLD-33` | Case stage | The case's stage ([`navigation.md`](navigation.md) `CSL-13`). |
+| `CLD-34` | Date filed | The date the case was filed ([`navigation.md`](navigation.md) `CSL-36`). |
+| `CLD-35` | Date of registration | The date the case was registered. |
+| `CLD-36` | Pending applications | The number of each application pending on the case ([`order-generation.md`](order-generation.md) §6.3). |
+| `CLD-37` | Case number type | The type of the case's active case number, for example CMP, ST or LP in Kerala (`CLG-09`). |
+
+#### 6.2.4 The people
+
+| ID | Data point | Detail |
+|---|---|---|
+| `CLD-40` | Complainants | Every complainant on the case. |
+| `CLD-41` | Accused | Every accused on the case. |
+| `CLD-42` | Advocates | Every advocate on the case, each with their side: complainant or accused. |
+
+#### 6.2.5 Orders
+
+**[OWNER]** Both the order from the previous hearing and the case's latest order are given, even when they are the same order
+([`order-generation.md`](order-generation.md) §1.1). The template uses one of them. For each:
+
+| ID | Data point | Detail |
+|---|---|---|
+| `CLD-50` | Order ID | The order's identifier, so that the same order given twice can be recognised. |
+| `CLD-51` | Order date | The order's date ([`order-generation.md`](order-generation.md) `PUB-01`). |
+| `CLD-52` | Diary entry | The order's summary: A-Diary text (Kerala), Roznama (Gujarat), Summary (P&H) ([`order-generation.md`](order-generation.md) `PUB-04`, §14.1). |
+| `CLD-53` | Order PDF | **[OWNER]** The signed order itself ([`order-generation.md`](order-generation.md) `PUB-01`). |
+
+### 6.3 Templates
+
+One default template, and a template for each state built from it. Values in [square brackets] are placeholders, not real cases.
+
+**[OWNER]** In every template, the Advocates column shows the first advocate on each side, each marked (C) for the complainant's side or (A) for the accused's side.
+
+#### 6.3.1 Default template
+
+---
+
+[High Court emblem] &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; [Deployment logo]
+
+**`{court_heading}`**
+
+`{court_address}`
+
+**Cases listed on [D Month YYYY]**
+
+| No. | Case number | Case type | Case name | Advocates | Hearing purpose |
+|---|---|---|---|---|---|
+| **[Slot name]** | | | | | **[start time] – [end time]** |
+| 1 | [Case number] | [Case type] | [Case name] | [Advocate] (C)<br>[Advocate] (A) | [Hearing purpose] |
+| 2 | [Case number] | [Case type] | [Case name] | [Advocate] (C) | [Hearing purpose] |
+| 3 | [Case number] | [Case type] | [Case name] | [Advocate] (C)<br>[Advocate] (A) | [Hearing purpose] |
+
+*Disclaimer: This is a system-generated cause list, generated on [D Month YYYY] at [hh:mm], and is subject to change.*
+
+---
+
+#### 6.3.2 Kerala
+
+Kerala's cause list is sorted by case number first, not by hearing purpose (§4). So when this template groups the listings by hearing purpose, the item numbers within a group are not in order, as in the example below. This is not ideal, and should be fixed before go-live; it is left as it is for now.
+
+---
+
+[High Court emblem] &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; [Deployment logo]
+
+**`{court_heading}`**
+
+`{court_address}`
+
+**Cases listed on [D Month YYYY]**
+
+| No. | Case number | Case name | Advocates | Pending applications |
+|---|---|---|---|---|
+| **[Slot name]** | | | | **[start time] – [end time]** |
+| | | **[Hearing purpose 1]** | | |
+| 1 | [Case number] | [Case name] | [Advocate] (C)<br>[Advocate] (A) | [Application number]<br>[Application number] |
+| 4 | [Case number] | [Case name] | [Advocate] (C) | |
+| | | **[Hearing purpose 2]** | | |
+| 2 | [Case number] | [Case name] | [Advocate] (C)<br>[Advocate] (A) | [Application number] |
+| 3 | [Case number] | [Case name] | [Advocate] (A) | |
+
+*Disclaimer: This is a system-generated cause list, generated on [D Month YYYY] at [hh:mm], and is subject to change.*
+
+---
+
+#### 6.3.3 Punjab & Haryana
+
+Punjab & Haryana's cause list is sorted by hearing purpose first (§4). So all the hearings for one purpose already sit next to each other in the cause list, and when this template groups the listings by hearing purpose, each group's item numbers run on without gaps: for example 1, 2 under the first purpose and 3 under the next.
+
+---
+
+**`{court_heading}`**
+
+`{court_address}`
+
+**Cases listed on [D Month YYYY]**
+
+| No. | Case number | Case name | Date of registration | Advocates |
+|---|---|---|---|---|
+| **[Slot name]** | | | | **[start time] – [end time]** |
+| | | **[Hearing purpose 1]** | | |
+| 1 | [Case number] | [Case name] | [D Month YYYY] | [Advocate] (C)<br>[Advocate] (A) |
+| 2 | [Case number] | [Case name] | [D Month YYYY] | [Advocate] (C) |
+| | | **[Hearing purpose 2]** | | |
+| 3 | [Case number] | [Case name] | [D Month YYYY] | [Advocate] (C)<br>[Advocate] (A) |
+
+*Disclaimer: This is a system-generated cause list, generated on [D Month YYYY] at [hh:mm], and is subject to change.*
+
+---
+
+### 6.4 Left out
+
+Left out on purpose: hearing status, other case numbers, case status, dishonoured amount, and of an order its number, title, type, order items, order text, attendance, the next hearing it set and the documents linked to it. CNR, Police Station and FIR number are also left out, as on the process templates: DRISTI does not hold them.
+
+## 7. Enhancements
 
 | ID | Enhancement |
 |---|---|
 | `ENH-01` | In a later version, each courtroom can configure its own sort, and a courtroom can use a different sort on different days. |
 | `ENH-03` | In a later version, with a more expensive sort, the cause list generator may run less often — for example, once at the end of the day, or after a number of hearings have been added — instead of on every addition. |
 
-## 7. Open questions
+## 8. Open questions
 
 | ID | Question | Blocking |
 |---|---|---|
@@ -131,6 +289,7 @@ filter: PRDs.Contains("cause-list-generation")
 
 ## Change log
 
+- v1.13 — 2026-12-28; new §6 **The cause list download** (`CLD-01` to `CLD-53`): one file per courtroom per day, generated afresh on every download; every data point a template can use; a default template and templates for Kerala and Punjab & Haryana; what is left out on purpose. Enhancements is now §7 and Open questions §8.
 - v1.12 — 2026-12-12; version history moved from the Status line to this change log, word for word. No requirement changed.
 - v1.11 — 2026-12-01; note under `CLG-17`: no rule sets the order in which a case's advocates are listed, so where the complainant side has more than one advocate, which one is used may vary.
 - v1.10 — 2026-12-01; new criterion `CLG-17`, **advocate**: hearings are ordered alphabetically by the name of the first advocate listed for the complainant side, with the reason. `CLG-02` adds that name to the generator's inputs; the note under `CLG-03` and `ENH-02` no longer give placing one advocate's cases together as later work (`ENH-02` moved to [`dropped-ideas.md`](dropped-ideas.md)). No state's sort uses it yet.

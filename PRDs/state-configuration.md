@@ -1,6 +1,6 @@
 # State configuration
 
-**Status:** v1.9 — 2026-12-25; new §2.2 Court address. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v1.10 — 2026-12-28; §2.2 is now Courtroom details: address, magistrate, slots. What changed in each version is in the [change log](#change-log) at the end.
 
 DRISTI is one national core, configured for each state. This document lists every way the
 product differs between states. Where another PRD owns a difference, this document names
@@ -141,15 +141,15 @@ Every SMS ends with the state's sign-off, `{#courtsignature}` in the master Noti
 
 ---
 
-### 2.2 Court address
+### 2.2 Courtroom details
 
-**[OWNER]** Each courtroom has an address, printed as `{court_address}` on the process templates and on the cause list download. It is kept as data for each courtroom and can be changed without a change to the system.
+**[OWNER]** Each courtroom has:
 
-| State | Address |
-|---|---|
-| Kerala | *(open)* (`Q-5`) |
-| Gujarat | *(open)* (`Q-5`) |
-| Punjab & Haryana | *(open)* (`Q-5`) |
+- an **address**, printed as `{court_address}` on the process templates and on the cause list download;
+- a **magistrate**, with a name and a designation;
+- **slots**: the parts its day is divided into, each with a name and hours. At launch every courtroom has one slot, and its hours can differ from one courtroom to another.
+
+How and where these are kept is for the developers to decide.
 
 ## 3. Languages
 
@@ -227,12 +227,12 @@ filter: PRDs.Contains("state-configuration")
 | `Q-2` | Gujarat: how many SARAS N. I. Courts are there, and what are they called? High Court notification A.0751/2008 of 5 December 2024 sets up five; this document lists four. | No |
 | `Q-3` | Punjab & Haryana: are Panchkula, Mohali and Chandigarh separate court establishments, each with its own [place]? [`court-roles.md`](court-roles.md) `RLE-00` allows one establishment per state. | No |
 | `Q-4` | Gujarat: what is the SMS sign-off (§2.1)? It must match the wording in Gujarat's DLT-registered SMS templates. | No |
-| `Q-5` | What is the address of each courtroom (§2.2)? | No |
 
 ---
 
 ## Change log
 
+- v1.10 — 2026-12-28; §2.2 Court address becomes Courtroom details: each courtroom has an address, a magistrate with a name and a designation, and slots (one at launch, hours per courtroom); how they are kept is for the developers. The per-state address table and `Q-5` are removed.
 - v1.9 — 2026-12-25; new §2.2 Court address: each courtroom's address, printed as `{court_address}` on the process templates and the cause list download, kept as data and changed without a change to the system; new `Q-5` asks for each courtroom's address.
 - v1.8 — 2026-12-25; new §4 Courtroom working days: each courtroom's non-working days are kept as data and changed by hand whenever needed. A hearing can still be listed on a non-working day; anything that uses the list must allow for it. Open questions renumbered §5. §1 no longer lists the courtroom in a citizen's lists of cases and filings: it is shown wherever an establishment has more than one courtroom (navigation `CSL-22`, `FLS-13`).
 - v1.7 — 2026-12-24; §1.8: the witness number sequences row now covers their names too, set in evidence-marking §6.

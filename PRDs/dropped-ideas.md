@@ -1672,3 +1672,25 @@ Dropped: the court side has no home page; its items are the ones in §3.1. Heari
 | `Q-29` | Which days are working days, for the next working day in `HOM-22` and `HOM-30`? No PRD sets them; [`application-lifecycle.md`](application-lifecycle.md) `ALC-03` uses the next working day too. | Yes |
 
 Dropped: answered; working days are set in state-configuration §4.
+
+## state-configuration.md — §2.2 address table and `Q-5` (2026-12-28)
+
+### 2.2 Court address
+
+**[OWNER]** Each courtroom has an address, printed as `{court_address}` on the process templates and on the cause list download. It is kept as data for each courtroom and can be changed without a change to the system.
+
+| State | Address |
+|---|---|
+| Kerala | *(open)* (`Q-5`) |
+| Gujarat | *(open)* (`Q-5`) |
+| Punjab & Haryana | *(open)* (`Q-5`) |
+
+| `Q-5` | What is the address of each courtroom (§2.2)? | No |
+
+Dropped: the addresses will be gathered when needed.
+
+## navigation.md — `Q-31` (2026-12-28)
+
+| `Q-31` | The full cause list can be downloaded (`HRS-46`). Is the download the courtroom's published cause list, or the list as the person has filtered it, and in what format? | No |
+
+Answered: cause-list-generation §6 sets the download.

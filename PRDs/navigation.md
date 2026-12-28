@@ -1,6 +1,6 @@
 # Navigation
 
-**Status:** v0.92 — 2026-12-25; draft for the owner's review. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v0.95 — 2026-12-28; the cause list download is now set in cause-list-generation §6. What changed in each version is in the [change log](#change-log) at the end.
 **Audience:** developers and agents building the navigation panel and the screens it leads to
 
 Marks: unmarked = requirement · `[OWNER]` owner decided · `[DERIVED]` inferred, confirm
@@ -62,9 +62,6 @@ party-in-person and a PoA holder use the Litigant profile.
 | `NAV-28` | **Advocate's office** | **[OWNER]** Advocate | The advocate's office ([`office-management.md`](office-management.md) §2). | None |
 | `NAV-29` | **Cases** | Every profile | The person's cases (§2.4). | None |
 | `NAV-31` | **Account and settings** | Every profile | Shows the person's name and the profile they are using. From it they can open their settings (§2.7), switch profile (§2.8) and sign out. | None |
-
-*Counting tasks due in the next two days means a person who does not sign in for a day
-still sees a task before it becomes overdue.*
 
 These items are not in the navigation panel at launch. They are added once the work they lead to is built.
 
@@ -179,7 +176,7 @@ calendar. Your hearings on Home (`HOM-10`) is the same data for today.
 |---|---|
 | `HRS-01` | Hearings shows the person's hearings on one day, today when it opens. The person can move a day back or forward, or pick any date. |
 | `HRS-02` | The hearings are those on the person's cases. A clerk sees the hearings of all their advocates' offices (`NAV-14`). |
-| `HRS-04` | **[OWNER]** At launch a courtroom's day is not divided into hearing slots: each courtroom's hearings for the day are one list, by item number, with no time. A later version may divide the day into slots, so the way hearings are stored and returned allows for it. |
+| `HRS-04` | **[OWNER]** At launch a courtroom's day is one slot: each courtroom's hearings for the day are one list, by item number. A later version may divide the day into more slots, so the way hearings are stored and returned allows for it. |
 | `HRS-05` | The list can be filtered by courtroom (only where the person has hearings in more than one), status, hearing purpose and case stage; by whether the person is on the case's vakalatnama or reaches it through an advocate's office; and by the advocates on the case's vakalatnama. |
 
 **What the person can do for the day**
@@ -214,7 +211,7 @@ What View the cause list (`HRS-10`) opens.
 | `HRS-43` | The list can be narrowed to the person's own listings, and filtered by case type (where the courtroom hears more than one) and by courtroom (where there is more than one). It can be searched by case name, case number or advocate. |
 | `HRS-44` | **[OWNER]** Each courtroom's cause list is in a fixed order. Its listings are grouped by status ([`order-generation.md`](order-generation.md) `HRG-01`) in this order: Ongoing, Scheduled, Passed over, Heard, Abandoned. Within each group, listings are in item order. |
 | `HRS-45` | The list shows when it was last updated, and the person can refresh it. |
-| `HRS-46` | **[OWNER]** The person can download the day's cause list. Each courtroom's cause list is downloaded as a separate file. What each file holds, and in what format, is open (`Q-31`). |
+| `HRS-46` | **[OWNER]** The person can download the day's cause list. Each courtroom's cause list is downloaded as a separate file; what it holds and how it is laid out is in [`cause-list-generation.md`](cause-list-generation.md) §6. |
 
 | ID | Field | Detail |
 |---|---|---|
@@ -432,7 +429,6 @@ What each case shows:
 
 | ID | Question | Blocking |
 |---|---|---|
-| `Q-31` | The full cause list can be downloaded (`HRS-46`). Is the download the courtroom's published cause list, or the list as the person has filtered it, and in what format? | No |
 
 ---
 
@@ -478,6 +474,9 @@ filter: PRDs.Contains("navigation")
 
 ## Change log
 
+- v0.95 — 2026-12-28; `HRS-46` points to [`cause-list-generation.md`](cause-list-generation.md) §6 for what the download holds and how it is laid out; `Q-31` answered and removed.
+- v0.94 — 2026-12-28; `HRS-04`: at launch a courtroom's day is one slot, rather than no slots.
+- v0.93 — 2026-12-25; the note giving the reason for a two-day window under the citizen items table is removed: `NAV-22` counts to the next working day.
 - v0.92 — 2026-12-25; the courtroom, not the court, is the unit for hearings and cause lists: `HOM-10`, `HOM-20`, `HOM-21`, `HRS-04`, `HRS-05`, `HRS-10`, `HRS-24`, `HRS-27`, `HRS-40`, `HRS-41`, `HRS-43`, `HRS-44` and `Q-31` say courtroom; `CSL-22` and `FLS-13`: the courtroom is shown where the court establishment has more than one courtroom, not by state; `NAV-61`: a Process dispatcher's count includes Errored processes; `NAV-22`: the count uses the next working day, as `HOM-30` does; `HRS-44`: a fixed order, grouped by status, item order within each group; `HRS-45`: last updated and refresh; `HRS-46`: one file per courtroom; `NAV-65`: staff can switch courtroom from Account; `HOM-30`: the next working day is the earliest working day in any courtroom of the establishment; §3.1 says which items cover the courtroom and which the court establishment (court-roles `RLE-02c`); `HRS-41` reworded: each courtroom's cause list is shown separately, in the order set in `HRS-44`.
 - v0.91 — 2026-12-25; §2.5 is now Hearings, in place of a calendar: `HRS-01`, `HRS-02`, `HRS-04`, `HRS-05`, `HRS-10`, `HRS-11`, `HRS-20` to `HRS-27` and `HRS-30`; `HRS-40` to `HRS-46` and `HRS-50` to `HRS-55`: the full cause list; new `Q-31` (what the download is); `Q-29` closed: working days are set in [`state-configuration.md`](state-configuration.md) §4; `HRS-27` counts by the cause list's order (cause-list-generation `CLG-04`); `Q-1` closed: the court side has no home page; `HOM-25`: each hearing on Home shows the open pending tasks on its case the person can see. `NAV-23` renamed Hearings. `Q-6` closed; new `Q-30` (hearings before the person's when listings are passed over). §1 lists home and hearings among the screens this document describes.
 - v0.90 — 2026-12-24; §2.3 Home written: `HOM-01` to `HOM-04`, `HOM-10` and `HOM-11`, the same for every profile. Starting a vakalatnama, the week ahead and recent cases added to §5 Enhancements. `Q-1` now asks only about the court side. `HOM-10` and `HOM-11` filled out with `HOM-20` to `HOM-22` (Your hearings) and `HOM-30` and `HOM-31` (pending tasks); Your hearings follows the cause list's hearing statuses (order-generation `HRG-01`, `HRG-02`); new `Q-29` (which days are working days). `HOM-01`: full name.
