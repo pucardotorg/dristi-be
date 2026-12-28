@@ -48,6 +48,7 @@ from .factories import (
     make_user,
     open_round,
     place_at,
+    set_cause_of_action,
 )
 
 pytestmark = pytest.mark.django_db
@@ -456,12 +457,66 @@ def test_corrections_group_items_and_say_what_is_open(case, officer, filer, docu
     assert view["document_issues"][0]["target_ref"] == str(document.pk)
 
 
+@pytest.mark.parametrize(
+    ("ref", "opened"),
+    [
+        ("CHQ-2[0]", {"CHQ-2[0]"}),
+        ("CHQ-5[0]", {"CHQ-5[0]", "CHQ-6[0]", "CHQ-7[0]"}),
+        ("LDN-1[0]", {"LDN-1[0]", "LDN-1a[0]"}),
+        ("LDN-5[0]", {"LDN-5[0]", "LDN-6[0]", "LDN-7[0]", "LDN-8[0]"}),
+        ("LDN-10[0]", {"LDN-10[0]", "LDN-11[0]"}),
+        ("JUR-1", {"JUR-1", "JUR-2", "JUR-3", "JUR-4", "JUR-5", "JUR-6a"}),
+        ("JUR-6b", {"JUR-6b", "JUR-7", "JUR-8"}),
+    ],
+)
+def test_corrections_open_the_fields_a_flagged_answer_controls(case, officer, ref, opened):
+    draft_field(case, officer, ref)
+    rounds.send_back(case.pk, officer)
+    case.refresh_from_db()
+    view = selectors.corrections(case)
+    assert set(view["open_refs"]) - set(ports.correction_scope(case)["required"]) == opened
+    assert (view["open_sections"], view["open_records"]) == ([], [])
+
+
+def test_corrections_leave_out_what_the_filer_cannot_edit(case, officer):
+    # Filed late, so the delay is marked too and its reason is needed.
+    set_cause_of_action(case, "2026-01-01")
+    draft_field(case, officer, "LDN-6[0]")
+    rounds.send_back(case.pk, officer)
+    case.refresh_from_db()
+    view = selectors.corrections(case)
+    assert {"JUR-9", "JUR-10", "JUR-11"} <= {item["target_ref"] for item in view["flags"]}
+    assert set(view["open_refs"]) == {"LDN-5[0]", "LDN-6[0]", "LDN-7[0]", "LDN-8[0]", "JUR-12"}
+
+
+def test_corrections_open_whole_sections_and_parties(case, officer):
+    flags.draft(
+        case.pk, officer, target_type=FlagTarget.SECTION, target_ref="LDN", note="Check these."
+    )
+    draft_field(case, officer, "LIT-4[0]")
+    rounds.send_back(case.pk, officer)
+    case.refresh_from_db()
+    view = selectors.corrections(case)
+    assert (view["open_sections"], view["open_records"]) == (["LDN"], ["LIT[0]"])
+
+
+def test_corrections_open_nothing_once_resubmitted(case, officer, filer):
+    flag = draft_field(case, officer, "JUR-1")[0]
+    rounds.send_back(case.pk, officer)
+    responses.explain(case.pk, flag.pk, filer, "Correct as filed.")
+    responses.submit_correction(case.pk, filer)
+    case.refresh_from_db()
+    view = selectors.corrections(case)
+    assert (view["open"], view["open_refs"]) == (False, [])
+
+
 def test_corrections_after_registration_send_back(case, officer, registerer):
     rounds.forward(case.pk, officer)
     rounds.registration_send_back(case.pk, registerer, "Re-check the affidavit.")
     case.refresh_from_db()
     view = selectors.corrections(case)
     assert (view["mode"], view["comment"]) == ("ALL", "Re-check the affidavit.")
+    assert (view["open_refs"], view["open_sections"], view["open_records"]) == ([], [], [])
 
 
 def test_cheque_without_its_return_memo_is_flaggable_not_a_broken_check(case, officer):
