@@ -281,10 +281,10 @@ catalogue a module spec's #5.1 table draws its PRD role column from.
 | Scrutiny officer | E | `scrutiny.flag`, `scrutiny.send_back`, `scrutiny.forward` | `scrutiny` |
 | Case registerer | E | `registration.register`, `registration.send_back` | `scrutiny` |
 | Order drafter | C | `orders.edit_text`, `orders.send_for_signing`, `orders.move_to_draft`, `orders.discard_draft` | `orders` |
-| Order data filler | C | `orders.fill_data`, `orders.mark_data_complete`, `orders.reopen_data` | `orders` |
+| Order data filler | C | `orders.fill_data`, `orders.mark_data_complete`, `orders.reopen_data`; `hearings.mark_attendance` | `orders`; `hearings` (0023 Access) |
 | Next hearing setter | C | `hearings.set_next` | `hearings` |
 | Order signer | C | `orders.sign` | `orders` |
-| Hearing controller | C | `hearings.start`, `hearings.end`, `hearings.pass_over` | `hearings` |
+| Hearing controller | C | `hearings.start`, `hearings.end`, `hearings.pass_over`, `hearings.reorder` *(reorder proposed, not in `court-roles.md`; 0023 question 11)* | `hearings` |
 | Application onboarder | C | none of its own: onboarding and decision dates are order acts | `applications` (Q-4) |
 | Envelope receiver | C, scoped | `process.receive_envelope` | `processes` |
 | Process signer | C, scoped | `process.sign` | `processes` |
@@ -362,7 +362,7 @@ check in #7 reports it.
 | `organizations.W005` | A declared action is held by **no assignment** in the deployment. Each module's actions are listed, for example "nobody can `orders.sign`". |
 | `organizations.W006` | A courtroom has staff but nobody holding the courtroom-level actions that its open work needs |
 | `esign.E002` | An esign entity type in use has no registered authorizer (A-9) |
-| existing | `hearings.W001`, `scrutiny.W001`/`E002`, `organizations.W001`–`W004`, `E001`, `E003` |
+| existing | `hearings.E001`, `scrutiny.W001`/`E002`, `organizations.W001`–`W004`, `E001`, `E003` |
 
 ### 8. Adopting the format
 
