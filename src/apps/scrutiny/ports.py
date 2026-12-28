@@ -30,7 +30,7 @@ from django.utils import timezone
 
 from apps.api.errors import BusinessError, define
 from apps.cases import errors as case_errors
-from apps.cases.access import require_case_editor, require_filing_reader
+from apps.cases.access import is_court_reader, require_case_editor, require_filing_reader
 from apps.cases.models import (
     PARTICIPANT_ORDERING,
     POA_MANDATE_ORDERING,
@@ -96,6 +96,11 @@ def filing_side_case(case_id, user):
     the accused side never does (#8.4).
     """
     return require_filing_reader(case_id, user)
+
+
+def court_reader(user, case):
+    """Whether ``user`` reads ``case`` as its court staff (``RLE-06``, ``apps.cases.access``)."""
+    return is_court_reader(user, case)
 
 
 def filing_side_case_for_action(case_id, user):

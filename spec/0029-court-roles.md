@@ -507,12 +507,14 @@ A **grant** is the internal unit the selectors compute: `(action, organization_i
 * with no courtroom yet: true if the user is allowed **any** establishment action at `establishment_id` (the level rule included);
 * with a courtroom: true if the user is on that courtroom's list (`staff_of_courtroom`).
 
-Whether those allowed establishment actions keep reading a case after it gets a
-courtroom is open question P-5; the selector takes no position.
+Those allowed establishment actions do not keep reading a case once it is
+registered to a courtroom: only the courtroom's staff do (P-5, answered).
 
 `is_court_reader` is the general rule for reading a case. A module may keep a
-read of its own records that follows its own rule. Scrutiny does (#10.1): its
-officers keep seeing the cases they forwarded (0024 §8.4, the *Closed* tab).
+list of its own records that follows its own rule. Scrutiny does (#10.1): its
+officers keep seeing the cases they forwarded and registered on the *Closed*
+tab, though a registered one opens for the courtroom's staff only (0024
+"Access", SC-1).
 
 A caller that is not a reader is told the case does not exist (404), as 0021
 §9.6 and 0024 §8.4 already do.
@@ -751,7 +753,7 @@ Separate work (court-scoped access) uses this module to:
 * validate a filed case's establishment with `court_level = ESTABLISHMENT`, and its courtroom with `courtrooms(establishment_id)`;
 * replace the global `cases.view_case` read in `get_viewable_case` (now `require_case_viewer`) with `is_court_reader`.
 
-**Reads: done.** `Case.establishment_id` (a UUID, like `ScrutinyRound.establishment_id`) is set by scrutiny when the case's first round opens (`ports.place_case`). `apps.cases.access.require_case_viewer` lets in the filing side, then every party once registered, then `is_court_reader(user, case.establishment_id, courtroom)`, the courtroom being `case.court_id` once the case is `REGISTERED`. Scrutiny chooses the courtroom at Forward (`SCR-16`), but registration happens at the establishment (scrutiny PRD `SCR-07`; §4: courtroom staff take over from Cognisance onward), so establishment readers keep reading in `PENDING_REGISTRATION`. `cases.view_case` no longer grants reading; court staff get no write. Once the case is registered, establishment staff off the chosen courtroom's list stop reading through the cases API, read literally from `RLE-06` until P-5 is answered. Validating the establishment and courtroom on the case is still open.
+**Reads: done.** `Case.establishment_id` (a UUID, like `ScrutinyRound.establishment_id`) is set by scrutiny when the case's first round opens (`ports.place_case`). `apps.cases.access.require_case_viewer` lets in the filing side, then every party once registered, then `is_court_reader(user, case.establishment_id, courtroom)`, the courtroom being `case.court_id` once the case is `REGISTERED`. Scrutiny chooses the courtroom at Forward (`SCR-16`), but registration happens at the establishment (scrutiny PRD `SCR-07`; §4: courtroom staff take over from Cognisance onward), so establishment readers keep reading in `PENDING_REGISTRATION`. `cases.view_case` no longer grants reading; court staff get no write. Once the case is registered, establishment staff off the chosen courtroom's list stop reading it, as `RLE-06` reads (P-5, answered). Validating the establishment and courtroom on the case is still open.
 
 #### 10.4 0011 workflows
 
@@ -835,7 +837,7 @@ Product (from the court-roles issue):
 | P-2 | When a deployment has several establishments, how is a filed case placed at one: chosen by the filer, derived from jurisdiction, or routed by the court? In this version every case goes to the one establishment (`RLE-00`, scrutiny §4).                                                                                                              | `SCR-16`, `JUR-*`    |
 | P-3 | Which establishment approves an advocate's or clerk's registration, when the advocate practises at several?                                                                                                                          | `REG-23a`, `REG-23b` |
 | P-4 | Someone allowed actions at several establishments: do lists show all of them together, or one chosen establishment at a time?                                                                                                        | `RLE-02c`, `REG-36`  |
-| P-5 | After a case gets a courtroom, do those allowed the establishment's actions keep reading it, or only the courtroom's staff?                                                                                                          | `RLE-06`               |
+| ~~P-5~~ | ~~After a case gets a courtroom, do those allowed the establishment's actions keep reading it, or only the courtroom's staff?~~ **Answered** (product, 2026-12): only the courtroom's staff; officers keep a list of the cases they registered (0040 Q-5, 0024 SC-1). | `RLE-06`               |
 | P-6 | Fine-grained actions let a court give part of a PRD role (send back without forward). Is that allowed, or should a role always hold whole PRD roles? The model allows both; this decides whether the admin warns on a partial group. | `RLE-01`, `RLE-02`   |
 This spec:
 

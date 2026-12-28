@@ -16,11 +16,9 @@ from rest_framework.exceptions import NotFound
 
 from apps.cases.models import CaseParticipant, CaseStatus
 from apps.core import services as configuration
-from apps.organizations import selectors as court
 from apps.organizations.models import Organization
 
-from . import case_selectors, ports
-from . import court_actions as actions
+from . import case_selectors, permissions, ports
 from .checks.service import evaluate_checks
 from .enums import ANSWERS, FlagStatus, FlagTarget, ResponseKind, RoundDecision, RoundStage
 from .models import ScrutinyFlag, ScrutinyRound
@@ -208,42 +206,6 @@ def _choices(round_):
             for kind in ports.registration_types(round_.establishment_id)
         ],
     }
-
-
-def allowed_actions(round_, held):
-    """Return what the caller may do: the round's stage combined with their actions there (#7.2).
-
-    ``held`` is the action codes the caller is allowed at the round's
-    establishment (``organizations.selectors.actions_of``). Each step is
-    offered when its service would allow it.
-    """
-    if not round_.is_open:
-        return []
-
-    def allowed(*needed):
-        return all(action.code in held for action in needed)
-
-    if round_.stage == RoundStage.SCRUTINY:
-        offered = []
-        if allowed(actions.FLAG):
-            offered.append("flag")
-        if allowed(actions.SEND_BACK):
-            offered.append("send_back")
-        # Forward is never offered to someone who would forward to themselves (SCR-11).
-        if allowed(actions.FORWARD):
-            offered.append("register" if allowed(actions.REGISTER) else "forward")
-        stage = actions.SCRUTINY_STAGE
-    else:
-        offered = []
-        if allowed(actions.REGISTER):
-            offered.append("register")
-        if allowed(actions.REGISTRATION_SEND_BACK):
-            offered.append("send_back")
-        stage = actions.REGISTRATION_STAGE
-    # Start is the duty's first step: any action of the stage allows it (spec 0029 #3.3).
-    if not round_.started_by_id and any(action.code in held for action in stage):
-        offered.insert(0, "start")
-    return offered
 
 
 # Lists (#7.1, #7.3)
@@ -519,7 +481,7 @@ def scrutiny_detail(case, round_, user, today=None):
                 if flag.status in SENT
             ],
         },
-        "allowed_actions": allowed_actions(round_, court.actions_of(user, round_.establishment_id)),
+        "allowed_actions": permissions.allowed_actions(user, round_),
         "workflow_version": ports.workflow_version(case),
     }
     if ports.oath_required(case):
@@ -561,7 +523,7 @@ def registration_detail(case, round_, user, today=None):
         "timeline": case_selectors.get_registration_timeline(case, entered, cleared, today),
         **_choices(round_),
         "registration_type": round_.registration_type,
-        "allowed_actions": allowed_actions(round_, court.actions_of(user, round_.establishment_id)),
+        "allowed_actions": permissions.allowed_actions(user, round_),
         "workflow_version": ports.workflow_version(case),
     }
 

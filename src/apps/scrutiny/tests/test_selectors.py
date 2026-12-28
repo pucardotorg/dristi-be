@@ -449,26 +449,26 @@ def test_actions_need_an_open_round_and_the_stage_actions(case, officer, registe
     scrutiny = {action.code for action in actions.SCRUTINY_STAGE}
     registration_codes = {action.code for action in actions.REGISTRATION_STAGE}
     round_ = open_round(case)
-    assert selectors.allowed_actions(round_, registration_codes) == []
+    assert permissions.offered(round_, registration_codes) == []
     rounds.forward(case.pk, officer)
     round_.refresh_from_db()
-    assert selectors.allowed_actions(round_, scrutiny) == []
+    assert permissions.offered(round_, scrutiny) == []
     registration = open_round(case)
-    assert selectors.allowed_actions(registration, scrutiny) == []
+    assert permissions.offered(registration, scrutiny) == []
 
 
 def test_each_action_is_offered_on_its_own(case):
     round_ = open_round(case)
-    assert selectors.allowed_actions(round_, {actions.SEND_BACK.code}) == ["start", "send_back"]
+    assert permissions.offered(round_, {actions.SEND_BACK.code}) == ["start", "send_back"]
     # Choosing the courtroom is part of Forward, not an action of its own (SCR-16).
-    assert selectors.allowed_actions(round_, {actions.FORWARD.code}) == ["start", "forward"]
-    assert selectors.allowed_actions(round_, {actions.FLAG.code, actions.FORWARD.code}) == [
+    assert permissions.offered(round_, {actions.FORWARD.code}) == ["start", "forward"]
+    assert permissions.offered(round_, {actions.FLAG.code, actions.FORWARD.code}) == [
         "start",
         "flag",
         "forward",
     ]
     # Registering alone is not a scrutiny duty.
-    assert selectors.allowed_actions(round_, {actions.REGISTER.code}) == []
+    assert permissions.offered(round_, {actions.REGISTER.code}) == []
 
 
 def test_lists_filter_by_establishment(case, officer, registerer, filer, establishment):

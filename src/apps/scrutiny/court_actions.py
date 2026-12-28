@@ -31,6 +31,6 @@ REGISTRATION_SEND_BACK = define(
 # needs any one of them (spec 0029 #3.3), and so does seeing the stage's list.
 SCRUTINY_STAGE = (FLAG, SEND_BACK, FORWARD)
 REGISTRATION_STAGE = (REGISTER, REGISTRATION_SEND_BACK)
-# Any of these at the latest round's establishment lets a person read the case
-# in scrutiny (spec 0029 #10.1).
+# Every action this module declares. Reading a case is not one of them: it
+# follows ``is_court_reader`` (spec 0024 "Access", SC-1).
 ALL = SCRUTINY_STAGE + REGISTRATION_STAGE
