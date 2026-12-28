@@ -811,3 +811,8 @@ def add_months(day, months):
 open_for_correction = correction.open_for_correction
 close_correction = correction.close_correction
 correction_scope = correction.get_scope
+
+
+def open_refs(case, scope):
+    """Return the field refs ``scope`` lets the filer edit (#7.6): none of ``COMPUTED_FIELDS``."""
+    return correction.open_refs(case, scope).difference(COMPUTED_FIELDS)

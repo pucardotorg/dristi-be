@@ -763,7 +763,9 @@ def corrections(case):
     Grouped as the screen groups them: *Flags — advocate fixes* and *Document
     issues — advocate re-uploads*; for a registration send back, the Case
     registerer's comment instead. ``open`` says whether the case is still in
-    correction, and per item whether its target may be changed.
+    correction, and per item whether its target may be changed. ``open_refs``,
+    ``open_sections`` and ``open_records`` are everything a ``MARKED``
+    correction opens, flagged or not; all empty when ``mode`` is ``ALL``.
     """
     round_ = ScrutinyRound.objects.filter(case=case).order_by("-created_at").first()
     empty = {
@@ -771,6 +773,9 @@ def corrections(case):
         "mode": None,
         "round": None,
         "comment": "",
+        "open_refs": [],
+        "open_sections": [],
+        "open_records": [],
         "flags": [],
         "document_issues": [],
     }
@@ -788,6 +793,9 @@ def corrections(case):
         FlagTarget.OATH: set(scope.get("oaths", [])),
     }
     view["mode"] = "MARKED"
+    view["open_refs"] = sorted(ports.open_refs(case, scope))
+    view["open_sections"] = sorted(scope.get("sections", []))
+    view["open_records"] = sorted(scope.get("records", []))
     for flag in _round_flags(round_):
         if flag.status not in SENT:
             continue

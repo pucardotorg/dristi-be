@@ -653,6 +653,23 @@ class CorrectionsSerializer(serializers.Serializer):
     mode = serializers.ChoiceField(choices=("MARKED", "ALL"), allow_null=True)
     round = serializers.IntegerField(allow_null=True)
     comment = serializers.CharField(allow_blank=True)
+    open_refs = serializers.ListField(
+        child=serializers.CharField(),
+        help_text=(
+            "Field refs the filer may change now: the flagged ones, the fields their answers "
+            "control and the condonation reason a late filing needs. Never a computed date or "
+            "delay (JUR-9, JUR-10, JUR-11), which the filer cannot edit. Empty when mode is ALL, "
+            "which opens everything except the oath."
+        ),
+    )
+    open_sections = serializers.ListField(
+        child=serializers.CharField(),
+        help_text="Section codes open as a whole (LDN): any value, and adding or removing an item.",
+    )
+    open_records = serializers.ListField(
+        child=serializers.CharField(),
+        help_text="Parties open as a whole (ACC[1]): any of that party's values.",
+    )
     flags = CorrectionItemSerializer(many=True)
     document_issues = CorrectionItemSerializer(many=True)
 
