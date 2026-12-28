@@ -736,12 +736,6 @@ def test_summary_lists_each_party_and_the_persons_responsible(case):
     }
 
 
-def test_summary_gives_the_account_a_cheque_is_drawn_on(case):
-    """CHQ-7a, with the bank and branch."""
-    cheque = case_selectors.get_registration_summary(case)["cheques"][0]
-    assert cheque["drawn_on"] == {"bank": "SBI", "branch": "Kochi", "account_number": "30012345678"}
-
-
 @pytest.mark.parametrize("delivered", [True, False])
 def test_summary_says_how_the_notice_came_back(filer, establishment, delivered):
     """Its return date and reason only when it was not delivered (LDN-5, LDN-7, LDN-8)."""
@@ -799,7 +793,9 @@ def test_summary_serializer_renders_the_summary_unchanged(case):
     summary = case_selectors.get_registration_summary(case)
     rendered = RegistrationSummarySerializer(summary).data
     assert rendered == summary
-    assert isinstance(rendered["cheques"][0]["amount"], int)
+    cheque = rendered["cheques"][0]
+    assert isinstance(cheque["amount"], int)
+    assert cheque["drawn_on"] == {"bank": "SBI", "branch": "Kochi", "account_number": "30012345678"}
 
 
 def test_rows_for_a_registration_send_back_and_a_registration(

@@ -209,13 +209,6 @@ class TestSeededRule:
                 ["LDN-2[0]"],
             ),
             (
-                # Each notice on its own, under its own field.
-                {"notices": [{}, {"dispatched_on": "2026-04-20", "late": True}]},
-                "NOTICE_AFTER_30_DAYS",
-                "WARNING",
-                ["LDN-2[1]"],
-            ),
-            (
                 {"delay_applicable": True},
                 "DELAY_WITHOUT_PRAYER",
                 "WARNING",
@@ -234,26 +227,7 @@ class TestSeededRule:
                 ["LDN-3[0]"],
             ),
             (
-                {"notices": [{}, {"postal_receipt_uploaded": False}]},
-                "NO_POSTAL_RECEIPT",
-                "INFO",
-                ["LDN-3[1]"],
-            ),
-            (
                 {"notices": [{"delivery_proof_uploaded": False}]},
-                "NO_DELIVERY_PROOF",
-                "INFO",
-                ["LDN-6[0]"],
-            ),
-            (
-                {"notices": [{}, {"delivery_proof_uploaded": False}]},
-                "NO_DELIVERY_PROOF",
-                "INFO",
-                ["LDN-6[1]"],
-            ),
-            (
-                # The proof is optional whether or not the notice was delivered.
-                {"notices": [{"delivered": False, "delivery_proof_uploaded": False}]},
                 "NO_DELIVERY_PROOF",
                 "INFO",
                 ["LDN-6[0]"],

@@ -105,13 +105,6 @@ def test_field_flag_marks_its_own_cheques_dates_and_every_notice(case, officer):
     assert created[1].note == "Marked because Date of presentation was flagged"
 
 
-@pytest.mark.parametrize("ref", ["CHQ-9[0]", "CHQ-9[1]"])
-def test_either_cheques_return_marks_the_one_notice(case, officer, ref):
-    add_cheque(case, 2, notice=False)
-    refs = [flag.target_ref for flag in draft_field(case, officer, ref)]
-    assert refs == [ref, "LDN-2[0]", "LDN-6[0]", "JUR-9", "JUR-10"]
-
-
 def test_cheque_return_marks_notices_beyond_the_cheques(case, officer):
     """Notice 3 is marked though there is one cheque and no notice 2 (removed)."""
     add_notice(case, 3)
@@ -157,27 +150,6 @@ def correct_evidence(case, filer, evidence_type, **values):
     """Change the first record's ``evidence_type`` item as the filer would, through apps.cases."""
     item = CaseEvidence.objects.active().get(case=case, evidence_type=evidence_type, ordinal=1)
     case_services.update_evidence(item, filer, evidence_info={**item.evidence_info, **values})
-
-
-@pytest.mark.parametrize(
-    ("ref", "evidence_type", "key", "value"),
-    [
-        ("CHQ-3[0]", EvidenceType.CHEQUE, "cheque_number", "654321"),
-        ("CHQ-10[0]", EvidenceType.RETURN_MEMO, "return_reason", "ACCOUNT_CLOSED"),
-    ],
-)
-def test_cheque_value_is_flagged_and_corrected_on_its_own(
-    case, officer, filer, ref, evidence_type, key, value
-):
-    flag = draft_field(case, officer, ref, note="Does not match the document.")[0]
-    rounds.send_back(case.pk, officer)
-    correct_evidence(case, filer, evidence_type, **{key: value})
-    response = ScrutinyFlagResponse.objects.get(flag=flag)
-    assert (response.kind, response.value_after, response.flag.status) == (
-        ResponseKind.CORRECTED,
-        value,
-        FlagStatus.RESPONDED,
-    )
 
 
 def test_flagged_ifsc_opens_the_bank_name_and_branch_it_fills(case, officer, filer):

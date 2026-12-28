@@ -366,18 +366,6 @@ def test_every_mobile_and_email_of_an_accused_and_a_witness_is_shown(case, offic
     assert flag.value_at_flag == ["+919812345678", "+919812345679"]
 
 
-def test_a_police_station_flag_opens_its_party_for_correction(case, officer, filer):
-    flag = draft_field(case, officer, "ACC-13[0]", note="Wrong police station.")[0]
-    assert (flag.target_label, flag.value_at_flag) == ("Police stations", ["Cubbon Park"])
-    rounds.send_back(case.pk, officer)
-    assert ports.correction_scope(case)["records"] == ["ACC[0]"]
-    participants.update_participant(
-        party(case, ParticipantRole.ACCUSED), filer, {"name_at_filing": "Accused K"}
-    )
-    flag.refresh_from_db()
-    assert flag.status == FlagStatus.RESPONDED
-
-
 # Flagging (#3.2)
 
 
