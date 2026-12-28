@@ -2495,8 +2495,8 @@
     "dashboards-direction.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-Gpulsr-DoH",
       "title": "Dashboards Direction",
-      "contentHash": "27c6f694adce",
-      "pageUpdatedAt": 1798452164.993,
+      "contentHash": "058a06a7c343",
+      "pageUpdatedAt": 1798452618.529,
       "calloutElementId": "cl-uK7p0iN9s5",
       "sections": [
         {
@@ -2512,7 +2512,7 @@
         {
           "key": "## What it measures against",
           "elementId": "cl-GBPLSE-ARo",
-          "hash": "c59476a8ffd4"
+          "hash": "6414d3921005"
         },
         {
           "key": "## Type of dashboard",
