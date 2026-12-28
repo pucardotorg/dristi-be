@@ -19,8 +19,8 @@ from dataclasses import dataclass
 from apps.api.errors import BusinessError
 
 from .. import errors, signals
-from ..models import Case, CaseStatus
-from .case_types import DOCUMENTS_PART, get_config
+from ..models import Case, CaseEvidence, CaseStatus
+from .case_types import AFFIDAVIT_PART, DOCUMENTS_PART, get_config
 
 SCOPE_KEY = "correction"
 ALL = "ALL"
@@ -133,6 +133,59 @@ def changes(case, part, old, new, *, index=None, field=""):
         ref = field_id if field_id is None or index is None else f"{field_id}[{index}]"
         found.append(Change(ref, name, old.get(key), new.get(key)))
     return found
+
+
+def changes_since(case, moment):
+    """Return a ``Change`` for each value of the filing that differs from what it was at ``moment``.
+
+    Read from the history tables, which keep every saved version. It covers
+    the values with a field of their own: evidence, details sections and the
+    affidavit, not the parties. A value put back is not a change, nor is one
+    that never applied (``CaseTypeConfig.applicable``). Evidence is matched by
+    its type and number, as its refs are, so an item added or removed changes
+    each of its values.
+    """
+    config = get_config(case.case_type)
+
+    def before(model, **lookup):
+        """Return each row's version at ``moment``, the latest saved by then."""
+        found = {}
+        versions = model.history.filter(history_date__lte=moment, **lookup)
+        for version in versions.order_by("history_date", "history_id"):
+            found[getattr(version, model._meta.pk.attname)] = version
+        # A deleted row's last version is its deletion.
+        return [version for version in found.values() if version.history_type != "-"]
+
+    def items(rows):
+        return {
+            (row.evidence_type, row.ordinal): config.applicable(
+                row.evidence_type, row.evidence_info
+            )
+            for row in rows
+            if row.is_active
+        }
+
+    found = []
+    old = items(before(CaseEvidence, case_id=case.pk))
+    new = items(CaseEvidence.objects.active().filter(case=case))
+    for part, ordinal in sorted(old.keys() | new.keys()):
+        key = (part, ordinal)
+        found += changes(case, part, old.get(key), new.get(key), index=ordinal - 1)
+    model = config.get_detail_model()
+    was = next(iter(before(model, case_id=case.pk)), None)
+    now = model.objects.filter(case=case).first()
+    for section in config.sections:
+        found += changes(
+            case,
+            section,
+            config.applicable(section, getattr(was, section, None) or {}),
+            config.applicable(section, getattr(now, section, None) or {}),
+        )
+    for version in before(Case, id=case.pk):
+        found += changes(
+            case, AFFIDAVIT_PART, {"affidavit": version.affidavit}, {"affidavit": case.affidavit}
+        )
+    return [change for change in found if change.ref is not None]
 
 
 def check_write(case, actor, part, changed=(), *, whole=False, field=None, records=()):
