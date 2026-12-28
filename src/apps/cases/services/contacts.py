@@ -76,6 +76,17 @@ def first(contacts, contact_type):
     return next((row for row in contacts if row.contact_type == contact_type), None)
 
 
+def permanent_and_current(contacts):
+    """Return a person's permanent address row, and their current one when it differs, else ``None``.
+
+    A permanent address is stored only while it differs from the first address
+    (``set_permanent_address``), which is otherwise both.
+    """
+    current = first(contacts, ContactType.ADDRESS)
+    permanent = first(contacts, ContactType.PERMANENT_ADDRESS)
+    return (permanent, current) if permanent else (current, None)
+
+
 def owner_rows(case, *, participant=None, institution=None):
     """Return the active contacts of one owner: a participant, else an institution in ``case``."""
     rows = CaseContact.objects.active().filter(case=case)
