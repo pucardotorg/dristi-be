@@ -599,7 +599,7 @@ Updates only the participant's own data. The `person` and `institution` rows are
   "is_party_in_person": true,
   "party_in_person_affidavit": "<p>I request permission to appear and argue in person ...</p>",
   "additional_details": {},
-  "side": "ACCUSED",
+  "side": "COMPLAINANT",
   "what_will_witness_prove": "...",
   "institution": { "entity_type": "PRIVATE_LIMITED_COMPANY", "entity_name": "ABC Pvt Ltd", "pan": "AAACA1234A", "cin": null, "mobile_numbers": ["080-22334455"] },
   "institution_contacts": { "mobile_numbers": ["080-22334455"], "email_addresses": [], "addresses": [{ ... }] }
@@ -670,7 +670,7 @@ POST /cases/{case_id_or_draft_session_id}/witnesses
 
 **Implementation:**
 - Same steps as §4.1, with `role = 'WITNESS'`, plus a `witness` row (spec 0020 §4.5) holding `side`, `what_will_witness_prove` and `additional_details`.
-- `side` is required: `COMPLAINANT` (the complainant's witness) or `ACCUSED` (the accused's witness).
+- `side` is optional and defaults to `COMPLAINANT`: every witness added at filing is the complainant's (efiling PRD §13). Any other value, `ACCUSED` included, is refused here and on PATCH (`E00005`). The `witness` table still allows `ACCUSED` (spec 0020 §4.5), for witnesses added after filing.
 - `designation` is optional (the witness's job title) and is kept as `designation_at_filing`. To be filed, a witness needs a `name` or a `designation`; either may be left out or cleared while drafting (§6.3 asks for one). `mobile_numbers` is optional and may be emptied.
 - `what_will_witness_prove` is optional; left out or blank, it is stored empty.
 - A witness is always an individual: `institution` is not accepted. `"self": true` is. `is_party_in_person` does not apply to a witness and is refused.
@@ -1610,8 +1610,7 @@ later sent as their permanent one too. Nothing about it is kept on the
 person, so no other case changes.
 
 What still has to be sent is what says what is being saved: `case_type`,
-`evidence_type`, a witness's `side`, a party's `person`, `self` or
-`institution`, the
+`evidence_type`, a party's `person`, `self` or `institution`, the
 represented and client participant ids, and at least one field of an address
 that is sent (`E00002` on `addresses[0]` for an address with nothing in it).
 An address may be partly filled in: its blank fields are stored as `""`
@@ -1635,9 +1634,9 @@ rather than refusing it as blank or malformed:
   that take blank text (an address field, an affidavit) keep it.
 - A `""` entry in `mobile_numbers` or `email_addresses` is left out of the
   list; errors on the others keep the positions as sent.
-- What has to be sent still refuses `""`: `evidence_type` is `E00005`, and
-  a witness's `side` on create is `E00005` (on PATCH, `""` leaves it
-  unchanged).
+- What has to be sent still refuses `""`: `evidence_type` is `E00005`.
+  A witness's `side` sent as `""` is read as left out: `COMPLAINANT` on
+  create, unchanged on PATCH.
 
 **When to call:**
 Client calls this before attempting to submit for signing. Invalid cases cannot advance to `PENDING_SIGN`.

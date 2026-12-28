@@ -307,7 +307,7 @@ Witness-specific data, one row per witness. Every witness is also a `case_partic
 `side` and `what_will_witness_prove` apply only to witnesses. As columns on `case_participant` they would be empty for every other role; in `additional_details` `side` could not be a checked, required field. A table of their own keeps it enforced by the database.
 
 **Why `side`, not the calling party:**
-A witness is called by a side of the case, not by one complainant or accused. Recording the side is what the filing forms ask, and it does not tie the witness to a party who may later be removed or renumbered. A witness re-called by the other side is a new participant with its own `witness` row and the other side. A witness may also have a designation (their job title), kept as `case_participant.designation_at_filing`; it may stand in for the witness's name (§4.2).
+A witness is called by a side of the case, not by one complainant or accused. Filing always records the complainant's side (spec 0021 §4.3); a witness added later may be the accused's. Recording the side does not tie the witness to a party who may later be removed or renumbered. A witness re-called by the other side is a new participant with its own `witness` row and the other side. A witness may also have a designation (their job title), kept as `case_participant.designation_at_filing`; it may stand in for the witness's name (§4.2).
 
 ### 4.6 Contacts: The `case_contact` Table
 
