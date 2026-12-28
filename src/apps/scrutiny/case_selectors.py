@@ -471,9 +471,9 @@ def _cheque_summary(record):
 def _notice_summary(notice):
     """Return when and how a demand notice was sent, and what became of it.
 
-    The delivery date applies only to a delivered notice, the return date
-    and reason only to one that was not (efiling ``LDN-5``): ones stored
-    before the filer answered otherwise are not shown.
+    The delivery date and the reply apply only to a delivered notice, the
+    return date and reason only to one that was not (efiling ``LDN-5``): ones
+    stored before the filer answered otherwise are not shown.
     """
     delivered = notice.get("is_delivered") is True
     undelivered = notice.get("is_delivered") is False
@@ -483,7 +483,7 @@ def _notice_summary(notice):
         "tracking_number": notice.get("tracking_number"),
         "delivered": notice.get("is_delivered"),
         "delivered_on": notice.get("delivery_date") if delivered else None,
-        "replied": notice.get("accused_replied"),
+        "replied": notice.get("accused_replied") if delivered else None,
         "returned_on": notice.get("return_date") if undelivered else None,
         "non_delivery_reason": notice.get("non_delivery_reason") if undelivered else None,
     }

@@ -487,14 +487,14 @@ class SummaryDishonourSerializer(serializers.Serializer):
 
 
 class SummaryDemandNoticeSerializer(serializers.Serializer):
-    """A demand notice: its delivery, or how it came back when not delivered."""
+    """A demand notice: its delivery and reply, or how it came back when not delivered."""
 
     dispatched_on = serializers.DateField(allow_null=True)
     mode = serializers.ChoiceField(choices=ModeOfService.choices, allow_null=True)
     tracking_number = serializers.CharField(allow_null=True)
     delivered = serializers.BooleanField(allow_null=True)
     delivered_on = serializers.DateField(allow_null=True, help_text="Null unless delivered.")
-    replied = serializers.BooleanField(allow_null=True)
+    replied = serializers.BooleanField(allow_null=True, help_text="Null unless delivered.")
     returned_on = serializers.DateField(allow_null=True, help_text="Null unless not delivered.")
     non_delivery_reason = serializers.ChoiceField(
         choices=NonDeliveryReason.choices,

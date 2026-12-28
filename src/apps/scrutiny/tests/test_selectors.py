@@ -793,7 +793,7 @@ def test_summary_lists_each_party_and_the_persons_responsible(case):
 
 @pytest.mark.parametrize("delivered", [True, False])
 def test_summary_says_what_became_of_the_notice(filer, establishment, delivered):
-    """Its delivery date when delivered, else its return date and reason (LDN-5)."""
+    """Its delivery date and reply when delivered, else its return date and reason (LDN-5)."""
     case = make_case(filer, establishment, delivered=delivered)
     notice = CaseEvidence.objects.get(case=case, evidence_type=EvidenceType.LEGAL_DEMAND_NOTICE)
     # Both answers stored, as when the filer changed it: only the one that applies is shown.
@@ -814,7 +814,7 @@ def test_summary_says_what_became_of_the_notice(filer, establishment, delivered)
             "tracking_number": None,
             "delivered": delivered,
             "delivered_on": "2025-12-24" if delivered else None,
-            "replied": True,
+            "replied": True if delivered else None,
             "returned_on": None if delivered else "2026-01-01",
             "non_delivery_reason": None if delivered else "UNCLAIMED",
         }
