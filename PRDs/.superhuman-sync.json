@@ -1298,9 +1298,9 @@
     "dropped-ideas.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-_zbeNwNLPs",
       "title": "Dropped Ideas",
-      "contentHash": "d614cf43b588",
-      "pageUpdatedAt": 1798187520.692,
-      "note": "2026-12-23 patch sync; section hashes not recomputed; appended grid rows sit at the end of their tables 2026-12-24: patched in place (text replaced, table cells and rows edited, new blocks inserted); `sections` not recomputed. 2026-12-24 (later): PTK-22 entry appended at the end; `sections` still not recorded. 2026-12-25: patched in place (text replaced, blocks inserted/deleted, table cells and rows edited); `sections` not recomputed.",
+      "contentHash": "466c892ed969",
+      "pageUpdatedAt": 1798446976.611,
+      "note": "2026-12-23 patch sync; section hashes not recomputed; appended grid rows sit at the end of their tables 2026-12-24: patched in place (text replaced, table cells and rows edited, new blocks inserted); `sections` not recomputed. 2026-12-24 (later): PTK-22 entry appended at the end; `sections` still not recorded. 2026-12-25: patched in place (text replaced, blocks inserted/deleted, table cells and rows edited); `sections` not recomputed. 2026-12-28: patched in place (text replaced, blocks inserted/deleted, table cells and rows edited); `sections` not recomputed.",
       "calloutElementId": "cl-e-XQNr8pNU"
     },
     "office-management.md": {
@@ -1651,8 +1651,8 @@
     "cause-list-generation.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-1hS7eP_meC",
       "title": "Cause List Generation",
-      "contentHash": "f322059952f8",
-      "pageUpdatedAt": 1797044716.374,
+      "contentHash": "ea49216789ee",
+      "pageUpdatedAt": 1798446932.612,
       "calloutElementId": "cl-F3EnmA4_Ed",
       "sections": [
         {
@@ -1736,7 +1736,7 @@
           "hash": "ce1681d713e9"
         }
       ],
-      "note": "2026-11-27: patched in place for the catalogue's (26)-(27) round (table cells via table_rows_manage, changed blocks replaced, Status and callout by text replace). 2026-12-02: v1.10-v1.11 patched in place (CLG-02 and CLG-03 note cells updated, CLG-17 rows added, ENH-02 row deleted, Status and callout by text replace); `sections` hashes not refreshed. CLG-17 ID cell is plain text, not monospace. 2026-12-12: patched in place (no rebuild, no comments touched): Status line shortened, version history/decisions log moved to a Change log appended at the end, callout updated. Some Status blocks were deleted and re-inserted because replace_element_text misplaces edits in long formatted blocks. `sections` not recomputed; element IDs there may be stale."
+      "note": "2026-11-27: patched in place for the catalogue's (26)-(27) round (table cells via table_rows_manage, changed blocks replaced, Status and callout by text replace). 2026-12-02: v1.10-v1.11 patched in place (CLG-02 and CLG-03 note cells updated, CLG-17 rows added, ENH-02 row deleted, Status and callout by text replace); `sections` hashes not refreshed. CLG-17 ID cell is plain text, not monospace. 2026-12-12: patched in place (no rebuild, no comments touched): Status line shortened, version history/decisions log moved to a Change log appended at the end, callout updated. Some Status blocks were deleted and re-inserted because replace_element_text misplaces edits in long formatted blocks. `sections` not recomputed; element IDs there may be stale. 2026-12-28: patched in place (text replaced, blocks inserted/deleted, table cells and rows edited); `sections` not recomputed. New §6 inserted as fresh blocks after §5; §6/§7 headings renamed §7/§8."
     },
     "landing-page.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-t8yAVm_QV-",
@@ -2136,8 +2136,8 @@
     "state-configuration.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-UzQW1tmB2Z",
       "title": "State Configuration",
-      "contentHash": "99fcdefbccf9",
-      "pageUpdatedAt": 1798187467.248,
+      "contentHash": "fd924eb8bca4",
+      "pageUpdatedAt": 1798446775.828,
       "calloutElementId": "cl-p--ohQQpWL",
       "sections": [
         {
@@ -2216,13 +2216,13 @@
           "hash": "8fd345da76d9"
         }
       ],
-      "note": "2026-12-24 patch sync (witness-sequence names; witness side); section hashes not recomputed. 2026-12-23 patch sync; section hashes not recomputed; appended grid rows sit at the end of their tables 2026-12-25: patched in place (text replaced, blocks inserted/deleted, table cells and rows edited); `sections` not recomputed."
+      "note": "2026-12-24 patch sync (witness-sequence names; witness side); section hashes not recomputed. 2026-12-23 patch sync; section hashes not recomputed; appended grid rows sit at the end of their tables 2026-12-25: patched in place (text replaced, blocks inserted/deleted, table cells and rows edited); `sections` not recomputed. 2026-12-28: patched in place (text replaced, blocks inserted/deleted, table cells and rows edited); `sections` not recomputed."
     },
     "navigation.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-Rae28-31eb",
       "title": "Navigation",
-      "contentHash": "8a0b8b49c9bb",
-      "pageUpdatedAt": 1798187459.345,
+      "contentHash": "0727186f8981",
+      "pageUpdatedAt": 1798446684.237,
       "calloutElementId": "cl-x2LSTjEIqq",
       "sections": [
         {
@@ -2321,13 +2321,13 @@
           "hash": "84d6a4ada9f4"
         }
       ],
-      "note": "Created 2026-12-10 at v0.87. Four live views created; the empty '### ' lines the views left were deleted. The views are empty: 'navigation' is not an option in the PRDs column of the master tables. PRDs table row added (Status blank); page moved to position 19. 2026-12-21: patched in place to v0.88 (callout and Status text; CSL-04 cell in grid-dBzXJa8CXe, ending in a zero-width italic character so the bold [OWNER] renders; v0.88 change-log bullet). sections hashes not recomputed. 2026-12-25: patched in place (text replaced, blocks inserted/deleted, table cells and rows edited); `sections` not recomputed."
+      "note": "Created 2026-12-10 at v0.87. Four live views created; the empty '### ' lines the views left were deleted. The views are empty: 'navigation' is not an option in the PRDs column of the master tables. PRDs table row added (Status blank); page moved to position 19. 2026-12-21: patched in place to v0.88 (callout and Status text; CSL-04 cell in grid-dBzXJa8CXe, ending in a zero-width italic character so the bold [OWNER] renders; v0.88 change-log bullet). sections hashes not recomputed. 2026-12-25: patched in place (text replaced, blocks inserted/deleted, table cells and rows edited); `sections` not recomputed. 2026-12-28: patched in place (text replaced, blocks inserted/deleted, table cells and rows edited); `sections` not recomputed."
     },
     "tickets/adjournment-reasons.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-Olu1vqzVJh",
       "title": "Adjournment Reason",
       "pageUpdatedAt": 1798109417.366,
-      "note": "2026-12-21: created under Tickets and Other Documentation (the catch-all for synced files that are not main PRDs; not in the PRDs table). Appendix inserts timed out but landed late, three times; the duplicates were deleted, one full copy kept (table checked, 45 rows). Retitled \"Adjournment Reason\" on the page and in the file. 2026-12-21: synced v3 (top section rebuilt, change log added at the end). 2026-12-24: synced v4 (callout, Status, Related and a change-log line patched in place).",
+      "note": "2026-12-21: created under Tickets and Other Documentation (the catch-all for synced files that are not main PRDs; not in the PRDs table). Appendix inserts timed out but landed late, three times; the duplicates were deleted, one full copy kept (table checked, 45 rows). Retitled \"Adjournment Reason\" on the page and in the file. 2026-12-21: synced v3 (top section rebuilt, change log added at the end). 2026-12-24: synced v4 (callout, Status, Related and a change-log line patched in place). 2026-12-28: page updatedAt 1798437352.396 (Anshumanth Rao, 2026-12-28) differs from the recorded value; local file unchanged. Not synced; resolve before the next sync.",
       "calloutElementId": "cl-ASJVvgrxbg",
       "sections": [
         {
@@ -2371,7 +2371,8 @@
           "hash": "9ca819915575"
         }
       ],
-      "contentHash": "35190644b9c3"
+      "contentHash": "35190644b9c3",
+      "pageDirty": true
     },
     "tickets/compressed-document-preview.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-y6E7o6ihcE",
