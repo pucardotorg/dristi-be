@@ -1,6 +1,6 @@
 # Order item catalogue
 
-**Status:** 2026-12-24 (47) — Witness batta's paying party defaults to the witness's side. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** 2026-12-28 (48) — Terminology defines order data; the test for order items starts from why the order text alone is not enough. What changed in each version is in the [change log](#change-log) at the end.
 
 Source: `Untitled spreadsheet.xlsx` (Sheet2) · 2026-09-07. Combination restrictions and
 workflow order: `Composite Order.pdf` (old system PRD).
@@ -12,29 +12,48 @@ How an order is drafted from this configuration is owned by
 
 ## Terminology
 
-- **Order** — the document the judge signs. It is numbered, signed and published.
-- **Order item** — one entry in this catalogue. An order carries one or more order items;
-  each has its own variables and, optionally, a workflow
-  (`ORD-01`–`ORD-03` of [`order-generation.md`](order-generation.md)).
-- **Workflow** — what the system does once the order is signed, because an order item is
-  in it. A workflow is a property of the order item, not an order item itself.
+- **Order** — the document the judge signs.
+- **Order data** — the order's metadata: what the order text says, recorded in a
+  structured form for the system and for other purposes.
+- **Order item** — one piece of order data. Each order item in this catalogue has its own
+  variables (`ORD-01`–`ORD-03` of [`order-generation.md`](order-generation.md)).
 
 **Which things are order items.** A guideline for deciding whether a new order item is
-needed, not a requirement. Something in an order is an order item if either of these holds:
+needed, not a requirement. The order already exists, and its text already says what the
+judge directs. Something is order data only when it is not enough for that information to
+be in the order text, and it has to be entered as structured input. The
+purposes it is needed for are the test of whether it should be an order item.
+
+The three rules of thumb below cover what is known today to be order items. They are not a
+complete list of reasons and will be refined. Something in an order is an order item if
+any of these holds:
 
 1. **It triggers a workflow.** Once the order is signed, the system does something because
    the order item is in it: it creates a task for a party or the court, issues a process,
    schedules or reschedules a hearing, or allots or changes an exhibit or witness number.
    Its variables are what the workflow needs.
-2. **It marks the order as an event the system has to know about.** The system cannot read
+2. **It marks an event the system has to know about.** The system cannot read
    the order text, so an event that something else depends on needs an order item. What
-   depends on it may be the case stage (cognizance ends Pending Cognizance), a register
-   (the long pending register, the record room), which order items are offered later
-   (Cognizance is offered only until cognizance is taken or the case is dismissed), or the
-   case's outcome (the judgement's result, the disposal type). Its variables are the facts
-   that whatever depends on it needs.
+   depends on it may be the case stage (moving a case to or out of the long pending
+   register, consigning it to or restoring it from the record room), or, for cognizance,
+   much more: when cognizance is taken, the case type can change, the case gets a new case
+   number ([`case-numbers.md`](case-numbers.md) `CNO-04`, `CNO-10`), and the case moves
+   out of Pending Cognizance. Its variables are the facts that whatever depends on it
+   needs.
+3. **It is needed for record-keeping, accountability or data.** The court needs a structured
+   record of it, for example whether business was conducted in the hearing, or the case's
+   outcome (the judgement's result, the disposal type).
 
-Anything else the judge directs is written in the order text and is not an order item.
+   Being an order item does not mean someone always has to fill it in by hand. Where its
+   value can be filled in another way, it should be; filling it in by hand is the fallback
+   when nothing else works. That an order item would be extra work to fill in is no reason
+   not to make it one.
+
+Anything the judge directs that meets none of these rules of thumb stays in the order text.
+
+**Exception: attendance and the next hearing.** These are order data and, in effect, order
+items, but they are recorded differently: as their own parts of the order, not chosen from
+this catalogue ([`order-generation.md`](order-generation.md) §9).
 
 ---
 
@@ -401,6 +420,7 @@ rejected or because they need further evaluation against *Which things are order
 
 ## Change log
 
+- 2026-12-28 (48) — **[OWNER]** *Terminology*: **Order** is the document the judge signs (numbering, signing and publishing are no longer part of the definition); new term **Order data**, the order's metadata recorded in a structured form for the system and other purposes; **Order item** is one piece of order data; **Workflow** is no longer defined here. *Which things are order items* opens with why something becomes order data: the order text already exists, and order data is what must also be entered as structured input. The two criteria are called rules of thumb, covering what is known today and to be refined, not a complete list. A third rule of thumb: it is needed for record-keeping, accountability or data (for example, whether business was conducted in the hearing). Attendance and the next hearing are named as an exception: order data and in effect order items, recorded as their own parts of the order (order-generation §9). Rule of thumb 2: the long pending register and the record room are given as case stages, not registers; cognizance is an event where the case type can change, a new case number is given (case-numbers `CNO-04`, `CNO-10`) and the case moves out of Pending Cognizance. The case's outcome moves from rule 2 to rule 3 as an example of record-keeping. The note that filling in by hand is the fallback is part of rule 3. Rule 2 is reworded: it marks an event the system has to know about; which order items are offered later is no longer an example, and cognizance is given inline. The closing line now says anything that meets none of the rules of thumb stays in the order text. No requirement changed.
 - 2026-12-24 (47) — **[OWNER]** **#19 Witness batta**: the paying party defaults to the side of the witness chosen, where the witness has one ([`view-case.md`](view-case.md) `PTY-40`); otherwise it is left empty.
 - 2026-12-23 (46) — **[OWNER]** **#15 Judgement** and **#32 Dispose case** gain **Contested**: whether the case was contested or uncontested, mandatory. CIS requires it when a case is disposed of ([`cis-integration-punjab-haryana.md`](cis-integration-punjab-haryana.md) `CIF-87`).
 - 2026-12-23 (45) — **[OWNER]** **#21 Issue of attachment** gains **Accused's address**: one address from the accused's own record, defaulting to the first, printed on the attachment order.
