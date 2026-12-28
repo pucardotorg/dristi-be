@@ -154,17 +154,17 @@ def check_write(case, actor, part, changed=(), *, whole=False, field=None, recor
     config = get_config(case.case_type)
     section = config.correction_sections.get(part)
     if scope.get("mode") != ALL and section not in scope.get("sections", ()):
-        open_refs = _open_refs(config, scope)
+        opened = open_refs(case, scope)
         open_records = set(scope.get("records", ()))
         if whole:
             if not (
-                any(change.ref in open_refs for change in changed)
+                any(change.ref in opened for change in changed)
                 or any(f"{section}[{index}]" in open_records for index in records)
             ):
                 raise BusinessError(errors.FIELD_NOT_OPEN_FOR_CORRECTION, field=field)
         else:
             for change in changed:
-                if change.ref is None or change.ref not in open_refs:
+                if change.ref is None or change.ref not in opened:
                     raise BusinessError(errors.FIELD_NOT_OPEN_FOR_CORRECTION, field=change.field)
     mark_changed(case)
     if whole:
@@ -184,12 +184,13 @@ def check_write(case, actor, part, changed=(), *, whole=False, field=None, recor
         )
 
 
-def _open_refs(config, scope):
+def open_refs(case, scope):
     """Return the field refs ``scope`` opens, with the rest of each one's group.
 
     The groups are the schemas' conditions (``condition_groups``) and any
     others the case type lists (``correction_groups``).
     """
+    config = get_config(case.case_type)
     refs = {*scope.get("fields", ()), *scope.get("required", ())}
     for group in (*config.condition_groups(), *config.correction_groups):
         for ref in list(refs):
