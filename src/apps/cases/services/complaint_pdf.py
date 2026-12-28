@@ -25,6 +25,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen.canvas import Canvas
+from rest_framework.exceptions import NotFound
 
 from apps.api.errors import BusinessError
 from apps.files.services import FileNotFound, get_file, get_file_content
@@ -42,7 +43,6 @@ from apps.pdf.services.generator import document_filename, render_document_with_
 from .. import errors
 from ..access import require_case_editor, require_case_viewer
 from ..models import (
-    SIGNING_ROLES,
     Case,
     CaseParticipant,
     CaseStatus,
@@ -50,7 +50,7 @@ from ..models import (
     ParticipantRole,
     SigningPackageStatus,
 )
-from . import richtext
+from . import richtext, sign_tasks
 from .case_types import (
     CaseType,
     DocumentType,
@@ -66,7 +66,7 @@ from .filing import (
     validation_errors,
 )
 from .services import lock_case
-from .signing import signer_q
+from .signing import get_signer_case, required_signatories, slot_rows
 
 TEMPLATE_KEY = "case-complaint"
 APPENDIX_HEADING = "Documents uploaded by the Complainant."
@@ -130,7 +130,9 @@ def build_payload(case):
     }
 
     data["documents"] = _ordered_documents(data, complainant_label)
-    data["signatories"] = signatories(data, complainant_label)
+    # The round's slots are the single source (spec 0041 #3): a complainant who
+    # gave a PoA has no signature block, their PoA holder signs for them (D9).
+    data["signatories"] = slot_rows(required_signatories(case))
     data["extras"] = {
         "court_name": case.court.name if case.court_id else "-",
         "case_type_long_title": LONG_TITLES.get(case.case_type, case.get_case_type_display()),
@@ -141,31 +143,6 @@ def build_payload(case):
         "rich_text": _rich_text(data),
     }
     return data
-
-
-def signatories(data, complainant_label):
-    """Return one ``{key, name, label}`` per required signer, in signing-block order.
-
-    The signers the filing records (``SIGNING_ROLES``): each complainant, then
-    each POA holder, labelled with whom they sign for (``DOC-02``).
-    """
-    represented = {}
-    for mandate in data.get("poa_mandates", []):
-        label = complainant_label.get(mandate["represented_participant_id"])
-        if label:
-            represented.setdefault(mandate["poa_participant_id"], []).append(label)
-    rows = []
-    for role in SIGNING_ROLES:
-        for p in data["participants"]:
-            if p["role"] != role:
-                continue
-            if role == ParticipantRole.POA_HOLDER:
-                label = "PoA holder for " + ", ".join(represented.get(p["case_participant_id"], []))
-            else:
-                label = complainant_label[p["case_participant_id"]]
-            name = p["name_at_filing"] or p.get("entity_name_at_filing") or "-"
-            rows.append({"key": p["case_participant_id"], "name": name, "label": label})
-    return rows
 
 
 def _side_title(parties):
@@ -275,8 +252,12 @@ def render_preview(case_id, user):
     complaint with its documents and every signature recorded so far -- so
     what is shown is exactly what was, or is being, signed. A case pending
     signature whose package is not prepared yet is still rendered.
+
+    A signer who is not on the filing side may read the file they are asked to
+    sign, once the case is being signed (spec 0041 §7); the full case, its
+    documents and evidence stay filing-side only (spec 0040 A-1, A-4).
     """
-    case = require_case_viewer(case_id, user)
+    case = _preview_case(case_id, user)
     if case.status != CaseStatus.DRAFT_IN_PROGRESS:
         signed = current_signing_file(case)
         if signed is not None:
@@ -287,6 +268,21 @@ def render_preview(case_id, user):
         return pdf_jobs.render_sync(TEMPLATE_KEY, _tenant_id(), payload, user=user)
     except PDFError as exc:
         raise pdf_errors.api_error(exc) from exc
+
+
+def _preview_case(case_id, user):
+    """The case a preview may be shown for (spec 0041 §7).
+
+    Whoever may read the case (the filing side, a party once registered, court
+    staff). Otherwise, only the signer of a slot of the round's open package,
+    while the case is ``PENDING_SIGN`` (``signing.get_signer_case``), so a
+    co-signer can read the file they are asked to sign — never a draft, and
+    never the accused or a witness.
+    """
+    try:
+        return require_case_viewer(case_id, user)
+    except NotFound:
+        return get_signer_case(case_id, user)
 
 
 def current_signing_file(case):
@@ -315,16 +311,12 @@ def get_signing_package(case_id, user):
     """Return the round's signing package (open or complete), or ``None``.
 
     Readable by the filing side and by anyone who signs as one of the case's
-    signatories (``signing.signer_q``): a complainant with no account yet signs
-    from their own device by the number entered for them (efiling §18), and
-    needs the package -- its file and their placeholder -- to start the e-sign.
+    signatories (``signing.get_signer_case``): a complainant with no account yet
+    signs from their own device by the number entered for them (efiling §18),
+    and needs the package -- its file and their placeholder -- to start the
+    e-sign.
     """
-    signs_here = Case.objects.filter(
-        pk__in=CaseParticipant.objects.active().filter(signer_q(user)).values("case_id")
-    )
-    case = signs_here.filter(pk=case_id).first() or require_case_editor(
-        case_id, user, editable=False
-    )
+    case = get_signer_case(case_id, user)
     return case, current_package(case)
 
 
@@ -444,6 +436,9 @@ def _build_package(case, user):
         # The package row rolls back with the transaction; stored bytes do not.
         delete_documents(stored)
         raise
+    # The package's stored slots are authoritative for the round (spec 0041 #3):
+    # align the Sign tasks to them now that it exists.
+    sign_tasks.reconcile_sign_tasks(case, package)
     return package
 
 

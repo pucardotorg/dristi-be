@@ -31,6 +31,7 @@ from apps.organizations.models import CourtRole, Organization
 from apps.pdf.models import PDFTemplate, PDFTemplateVersion
 from apps.scrutiny.checks import routing
 from apps.scrutiny.models import ScrutinyRuleBinding
+from apps.workflows.models import TaskDefinition
 
 EXAMPLE_DIR = settings.BASE_DIR.parent / "data" / "seed" / "example"
 PUNJAB_HARYANA_DIR = settings.BASE_DIR.parent / "data" / "seed" / "punjab_haryana"
@@ -562,6 +563,7 @@ class TestCoreSeed:
         ScrutinyRuleBinding: 1,
         PageCategory: 3,
         Page: 3,
+        TaskDefinition: 2,
     }
     # The rest of core/, which tests seed themselves.
     REST = {
@@ -589,13 +591,13 @@ class TestCoreSeed:
         assert not any(model.objects.exists() for model in self.REST)
 
         output = run(str(CORE_DIR), "--strict")
-        assert "created 32, unchanged 85, skipped 0" in output
+        assert "created 32, unchanged 87, skipped 0" in output
         expected = {**self.SESSION, **self.REST}
         assert {m: m.objects.count() for m in expected} == expected
         # The state code is each state's, seeded from its own folder.
         assert not Configuration.objects.exists()
 
-        assert "created 0, unchanged 117, skipped 0" in run(str(CORE_DIR), "--strict")
+        assert "created 0, unchanged 119, skipped 0" in run(str(CORE_DIR), "--strict")
 
 
 def test_migrations_carry_no_data():
