@@ -250,7 +250,7 @@ anything new.
 
 | Part | Endpoints | Filing side | Complainant's advocate | Accused side | Accused's advocate | Clerk | Court | Refused with | PRD |
 | --- | --- | :-: | :-: | :-: | :-: | :-: | --- | --- | --- |
-| Sign in. Gate opt-out: `AllowAny` (0005) | `POST sessions/` | ✓ own account | ✓ own account | ✓ own account | ✓ own account | ✓ own account | ✓ own account, by password or OTP; `is_employee: true`, `next` never `"terms"` | `400 E00002` (`mobile_number`), `E01008`; `401 E01003`; `403 E01013` (advocate or clerk `PENDING`; never an employee) | `REG-34` (not followed, #4), `REG-55`–`REG-57` |
+| Sign in. Gate opt-out: `AllowAny` (0005) | `POST sessions/` | ✓ own account | ✓ own account | ✓ own account | ✓ own account | ✓ own account | ✓ own account, by password or OTP; `is_employee: true`, `next` never `"terms"` | `400 E00001` (`mobile_number` not in the `+91` format, such as `"abc"`), `E00002` (`mobile_number`), `E00003` (`null` `mobile_number`, `otp` or `password`), `E00004` (blank `mobile_number`, `otp` or `password`), `E00006` (`mobile_number` over 16 characters, `otp` over 10, `password` over 128), `E01008`; `401 E01003`; `403 E01013` (advocate or clerk `PENDING`; never an employee) | `REG-34` (not followed, #4), `REG-55`–`REG-57` |
 | Read own account. Gate opt-out: signed-in only (0005) | `GET users/me/` | ✓ own account | ✓ own account | ✓ own account | ✓ own account | ✓ own account | ✓ own account; `is_employee: true` | `403 E00102` | — |
 | Create or resume an account. Gate opt-out: `AllowAny` (0005) | `POST users/` | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ (an employee's account is `COMPLETE`) | `400 E00001`, `E00002` (`mobile_number`, `otp`); `401 E01001`; `409 E01002` | `REG-30` |
 | Finish registration. Gate opt-out: signed-in only (0005) | `POST litigants/`, `power-of-attorneys/`, `advocates/`, `clerks/` | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ (an employee's account is `COMPLETE` with no `role`) | `403 E00102`; `409 E01004`; for a `PENDING_PROFILE` account, 0005's `400` and `415` codes | `REG-30` |
@@ -267,12 +267,17 @@ anything new.
 - **The court-collection gate** of 0040 #2 lives in this app
   (`apps.users.services.permissions`): `IsCourtEmployee`, which refuses an
   account that is not an employee's with `403 E01016`, and
-  `EmployeeOnlyMixin`, which adds it to a viewset's collection routes only.
-  `apps.users` applies it to none of its own endpoints. The modules that add
-  it list it in their own tables: scrutiny and registration lists
-  ([0024](0024-scrutiny.md)), the hearings board and its collections
-  ([0023](0023-hearings.md)). An employee passes it and may still hold
-  nothing at the court asked about; that is the owning module's check.
+  `EmployeeOnlyMixin`, which adds it to a viewset's collection routes and to
+  the detail actions the viewset names in `employee_actions`, those whose
+  object is not hidden from anyone. Other detail routes keep the view's
+  permissions, so their lookup answers `404` to an outsider, citizen or
+  employee (A-1). `apps.users` applies the gate to none of its own endpoints.
+  The modules that add it list it in their own tables: scrutiny and
+  registration lists ([0024](0024-scrutiny.md)), the hearings board and its
+  collections, and a court's calendar and calendar entries, which are detail
+  actions ([0023](0023-hearings.md)). A citizen gets `403 E01016` there
+  before any court lookup. An employee passes it and may still hold nothing
+  at the court asked about; that is the owning module's check.
 - **Password reset** (0005 §4.5) works for an employee as for anyone, by OTP
   (Q-2). There is no administrator reset through the API (Out of scope).
 
@@ -282,8 +287,19 @@ anything new.
   `is_employee` is never read from a request, is not an editable admin field
   (#1), and is set only by `create_employee` (the Employees admin, #3) and the
   **Convert to employee account** action (#7). Both are Django admin, used by
-  a system admin with `is_staff` and the user permissions (0040 #9, Q-4), and
-  recorded in the model history and the admin log.
+  a system admin with `is_staff` and the user permissions (0040 #9, Q-4).
+  They are recorded differently today, and neither as 0040 #9 requires:
+  - **Creation** through the Employees add form gets a Django admin log
+    entry (an addition) and sets `created_by` and `updated_by`.
+  - **Conversion** is a bulk `QuerySet.update()`. It writes no admin log
+    entry and sets only `updated_by` and `updated_at`, which the account's
+    next edit overwrites. After that, nothing says who converted the account
+    or when.
+  - **Model history:** neither. `User` inherits `BaseModel`, not
+    `BaseAuditableModel`, so it has no history table.
+
+  Only an employee's account can hold a court action (#5), so the missing
+  audit is fixed in EL-1 (Changes to the code).
 - **Courtrooms and roles:** assigned on 0029's admin pages only (`REG-31`,
   `REG-35`, `REG-38`). The User picker there lists active employees only (#5).
 - **Current courtroom:** client-held (#6). No endpoint stores it, so it
@@ -297,15 +313,33 @@ anything new.
 
 ### Changes to the code
 
-None. Probed with `APIClient` against the test database, an employee with
-and without a court action gets the rows above: login `200` by password and by
-OTP with `is_employee: true` and `next: null` without the current terms;
-`GET users/me/` `200`; `POST users/` `409 E01002`; the four completion
-endpoints `409 E01004`; a default-gated endpoint (the advocate search) `200`
-without the terms, where an unconverted staff account and a superuser get
-`403 E01007`. The matrix test of 0005's table (0005 Access, RL-3) covers the
-Court column with an employee with and without an action, and an unconverted
-staff account.
+The access table needs no change to the code. Probed with `APIClient` against
+the test database, an employee with and without a court action gets the rows
+above: login `200` by password and by OTP with `is_employee: true` and
+`next: null` without the current terms; `GET users/me/` `200`;
+`POST users/` `409 E01002`; the four completion endpoints `409 E01004`; a
+default-gated endpoint (the advocate search) `200` without the terms, where an
+unconverted staff account and a superuser get `403 E01007`. No matrix test
+covers these rows yet: the matrix test of 0005's table (0005 Access, RL-3), a
+later code change, will cover the Court column with an employee with and
+without an action, and an unconverted staff account.
+
+The audit of employee accounts differs from 0040 #9 (Visibility notes). The
+fix follows in a later code change:
+
+- **EL-1, audit the creation and conversion of employees** (0040 #9): every
+  admin change is to be in the model's history (spec 0004) and the Django
+  admin log. Today `User` has no model history, and **Convert to employee
+  account** writes no admin log entry. Give `User` model history, which
+  covers creation, conversion and every later edit on the Employees and Users
+  pages, and keep the password hash out of it. Have the convert action write
+  a change entry to the admin log for each account it converts, naming
+  `is_employee`, and record its change in the model history too, which a bulk
+  `update()` skips. Test that creating and converting an employee each leave
+  an admin log entry and a history row naming the administrator.
+
+Files: `src/apps/users/models.py`, a migration in `src/apps/users/migrations/`,
+`admin.py`, `tests/test_employees.py` (EL-1).
 
 ## Design decisions
 
