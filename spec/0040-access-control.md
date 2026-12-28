@@ -123,7 +123,7 @@ module's access table (#5.2). The allowed kinds of opt-out are:
 | Opt-out | Typical endpoints | Why |
 | --- | --- | --- |
 | `AllowAny` | OTP request, sign-up, sessions, password reset; CMS pages; public configuration; languages; health; payment and e-sign provider callbacks (signature-verified) | Reached before sign-in, or by a provider |
-| Signed-in only | `users/me/`, terms acceptance, profile creation, resubmission; a registration's own request; API changelog | Part of finishing or fixing a registration |
+| Signed-in only | `users/me/`, terms acceptance, profile creation, resubmission; a registration's own request; API changelog; `court-roles/me/` (0029 Access) | Part of finishing or fixing a registration; for `court-roles/me/`, choosing a courtroom right after login (`REG-36`) |
 | `IsAuthenticatedOrReadOnly` | location and court-picker reads | Prefill and pickers before sign-up |
 
 Change:

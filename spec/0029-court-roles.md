@@ -686,6 +686,10 @@ module, which owns the codes and channel settings; this module provides
 
 ### 10. Consumers and migration path
 
+[0040](0040-access-control.md) #6.2 is the catalogue of PRD roles: which
+actions implement each `court-roles.md` §2 role, and which module owns them.
+The consumers below declare those actions in their own `court_actions.py`.
+
 #### 10.1 `apps.scrutiny` (court roles replace the groups)
 
 On `main` (PR #179), every role call goes through `apps/scrutiny/ports.py`
@@ -801,6 +805,56 @@ migration command.
 * **API:** `/court-roles/me/` for a user with establishment actions only, a courtroom role only, a mixed-level role, and none; `403 E00102` when anonymous.
 * **Signal:** `court_access_changed` is sent once after commit, not on rollback, and once per assigned organization on a role edit.
 * **Scrutiny, in its own suite (#10.1).** `factories.make_user` and the fixtures assign roles (built from the needed actions) with `assign_role` at the establishment instead of groups. The setting tests in `tests/test_establishment.py` go with the setting. The cross-court tests stay, rewritten on assignments. New: an officer with actions at two establishments sees both in the default list; an officer still reads a forwarded case on the *Closed* tab; an officer with `scrutiny.flag` but not `scrutiny.forward` is not offered Forward; an officer holding only `scrutiny.send_back` can start a scrutiny round and see the scrutiny list, but not start a registration round or see the registration list; a user with no stage action is refused start with `E09008`. `PATCH /scrutiny/cases/{case_id}/title/` returns 404 and `edit_title` is never offered.
+
+## Access
+
+In the format of [0040](0040-access-control.md) #5. The rules there (A-1 to
+A-11) apply; this section says only what is particular to court roles. It
+covers the one endpoint this spec adds, `GET court-roles/me/` (#9.2). The
+organization routes the same app serves are in [0008](0008-organization.md)
+"Access".
+
+A caller reads only their own court access. No row depends on a case
+relationship, so the party columns and the Clerk column state the same rule as
+the Court column: the caller's own rows. For a citizen account those rows are
+always empty, because only an employee's account holds court access (0042 #5).
+
+### Court actions
+
+None. This app hosts the court-action registry
+(`apps.organizations.court_actions`, #3) and the check helpers (#6, #7), but
+declares no action of its own. Each owning module declares its actions in its
+own #5.1 table; [0040](0040-access-control.md) #6.2 is the catalogue of PRD
+roles and the actions that implement them.
+
+### Access table
+
+The endpoint opts out of the default gates (0040 #2) to signed-in only
+(`IsAuthenticated`). The opt-out replaces gates 2–4, so a caller who has not
+finished registering, is awaiting approval or has not accepted the current
+terms still gets `200`, with an empty list. It adds no `IsCourtEmployee`: a
+citizen is answered, not refused.
+
+| Part | Endpoints | Filing side | Complainant's advocate | Accused side | Accused's advocate | Clerk | Court | Refused with | PRD |
+| --- | --- | :-: | :-: | :-: | :-: | :-: | --- | --- | --- |
+| My court roles. Gate opt-out: signed-in only (`IsAuthenticated`), so an employee can pick a courtroom right after login (`REG-36`) | `GET court-roles/me/` | ✓ own rows (empty list) | ✓ own rows (empty list) | ✓ own rows (empty list) | ✓ own rows (empty list) | ✓ own rows (empty list) | ✓ own establishments, courtrooms and actions | `403 E00102` (anonymous: session authentication sends no `WWW-Authenticate` header, so not `401`) | `REG-36`, `RLE-07` |
+
+### Visibility notes
+
+- **Own rows only:** the response is built by `selectors.court_access_summary(request.user)` and takes no parameter, so a caller cannot ask about another user, a court they are not on, or an action they do not hold. An establishment appears only when the caller is allowed an action there or has one of its courtrooms on their list; only listed courtrooms appear (#9.2).
+- **Roles are for display:** `roles` names the caller's titles. Clients act on `actions`, or better on each module's per-object `allowed_actions`, and never branch on a role code (`RLE-08`). The response never replaces a server-side check.
+- **No staff bypass:** `is_staff`, `is_superuser` and Django groups grant nothing (A-10, #3.2): a superuser or group member with no assignment is allowed nothing (`test_court_selectors.py`), so the response is empty.
+- **Employees only:** only an active employee's account holds actions (0042 #5). An assignment left on an account that is not an employee's grants nothing, so the response is empty, and `organizations.W002` reports the assignment. A deactivated account cannot sign in, so it never reaches the endpoint.
+
+### Changes to the code
+
+The table above matches the code today (`MyCourtRolesView`,
+`test_court_roles_api.py`). The changes below are follow-ups from 0040, listed
+here and not part of this change:
+
+- **CR-1, system checks:** `organizations.W005` (a declared action is held by no assignment in the deployment) and `organizations.W006` (a courtroom has staff but nobody holding the courtroom-level actions its open work needs), as specified in 0040 #7. Both are `database` checks in `apps/organizations/checks.py`, next to `W001`–`W004` (#9.3).
+- **CR-2, isolation test:** the test from 0040 #10 that no module outside `organizations` reads `user.groups`, `is_staff` or `is_superuser` for authorization (Django admin permissions excepted), modelled on `test_no_role_checks.py`. It fails on `main` today: `apps/applications/ports.py` `is_court_reader` and `can_draft_order` read `user.groups` (placeholders for `organizations.selectors.is_court_reader` and `orders.edit_text`). Those move to the selectors first, in 0033's own access change, or the test lands with them. The test matches reads of the `User` fields, not the name: `orders.permissions.is_staff` and `hearings.permissions.CourtAccess.is_staff` mean court staff and read no flag.
+- **CR-3, matrix test:** a row for `GET court-roles/me/` in the organizations access matrix test (`apps/organizations/tests/test_access.py`, 0040 #10), which has none today: every party column and Clerk gets `200` with an empty list, including callers the default gates 2–4 would stop; an employee with an assignment gets their own courts only; `is_staff` and `is_superuser` with no assignment get an empty list; anonymous gets `403 E00102`.
 
 ## Design decisions
 
