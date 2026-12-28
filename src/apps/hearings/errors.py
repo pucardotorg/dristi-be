@@ -100,3 +100,4 @@ BULK_TOO_LARGE = define("E10024", "Too many hearings for one bulk move.")
 ROLE_REQUIRED = define(
     "E10025", "You do not hold the court role this action needs in this court.", status=403
 )
+NO_VIDEO_LINK = define("E10026", "This hearing has no video link.", status=409)

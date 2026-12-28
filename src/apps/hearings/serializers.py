@@ -159,6 +159,15 @@ class HearingSerializer(serializers.Serializer):
         return data
 
 
+class JoinLinkSerializer(serializers.Serializer):
+    """The video-hearing join link for a party or staff on the case (issue #438)."""
+
+    hearing_id = serializers.UUIDField(read_only=True)
+    status = serializers.ChoiceField(choices=HearingStatus.choices, read_only=True)
+    video_link = serializers.URLField(read_only=True)
+    live = serializers.BooleanField(read_only=True)
+
+
 class AttendanceMarkSerializer(serializers.Serializer):
     attendee_type = serializers.ChoiceField(choices=AttendeeType.choices, read_only=True)
     participant_id = serializers.UUIDField(read_only=True)
