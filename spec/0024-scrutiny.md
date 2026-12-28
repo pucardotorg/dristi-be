@@ -1062,6 +1062,20 @@ state, and whether its field or document is open; an oath flag offers its two
 answers, *Record again at signing* and *Keep as filed* (#5.2); or, for `mode = ALL`, the
 Case registerer's comment. Visible to the filing side (`ROLE-01`–`ROLE-05`).
 
+It also says what the filer may change, so the screen unlocks the same fields
+the filing endpoints accept (#5.1):
+
+* `open_refs` — the flagged fields, the fields their answers control
+  (`JUR-1` opens `JUR-2` to `JUR-6a`; 0021 §7) for the same record, and the
+  condonation reason a late filing needs (`JUR-12`). `JUR-9`, `JUR-10` and
+  `JUR-11` are left out even when the date chain marked them, since the filer
+  cannot edit them (#3.3); their flags are still listed;
+* `open_sections` — sections open as a whole;
+* `open_records` — parties open as a whole (`ACC[1]`).
+
+All three are empty when the case is not in correction, and when `mode = ALL`,
+which opens everything except the oath.
+
 ### 8. APIs
 
 Mounted under `/api/v1/`, tags `scrutiny` and `registration`, owned by
