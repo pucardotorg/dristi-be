@@ -324,6 +324,13 @@ _JURISDICTION_FIELDS = {
         "other_complaints_pending",
     ),
 }
+# The case's other correctable fields, each shown by its own rule in ``fields``.
+_OTHER_LABELS = {
+    "JUR-7": "Court",
+    "JUR-8": "Case Number",
+    "JUR-9": "Cause of action",
+    "JUR-12": "Delay condonation prayer",
+}
 DELAY_FIELDS = ("JUR-11", "JUR-12")
 
 # Each date and the dates that must follow it (VAL-01/02). LDN-6 applies to a
@@ -413,16 +420,19 @@ def fields(case, today=None):
         # Repeatable per pending complaint, and written as one list (JUR-7/8).
         complaints = jurisdiction.get("other_complaints") or []
         catalogue["JUR-7"] = Field(
-            "JUR-7", "Court", "JUR", [complaint.get("court") for complaint in complaints]
+            "JUR-7",
+            _OTHER_LABELS["JUR-7"],
+            "JUR",
+            [complaint.get("court") for complaint in complaints],
         )
         catalogue["JUR-8"] = Field(
             "JUR-8",
-            "Case Number",
+            _OTHER_LABELS["JUR-8"],
             "JUR",
             [complaint.get("case_number") for complaint in complaints],
         )
     catalogue["JUR-9"] = Field(
-        "JUR-9", "Cause of action", "JUR", jurisdiction.get("cause_of_action_date")
+        "JUR-9", _OTHER_LABELS["JUR-9"], "JUR", jurisdiction.get("cause_of_action_date")
     )
     filed_on = case.filed_at and timezone.localdate(case.filed_at).isoformat()
     catalogue["JUR-10"] = Field("JUR-10", "Filing date", "JUR", filed_on)
@@ -431,15 +441,53 @@ def fields(case, today=None):
         # Shown only while delay applies (efiling JUR-12): a reason stored
         # when it does not is left over from earlier dates.
         catalogue["JUR-12"] = Field(
-            "JUR-12", "Delay condonation prayer", "JUR", jurisdiction.get("condonation_reason")
+            "JUR-12", _OTHER_LABELS["JUR-12"], "JUR", jurisdiction.get("condonation_reason")
         )
     for field in _party_fields(case):
         catalogue[field.ref] = field
     prayer = getattr(row, "adr_other_prayer", {}) or {}
     for field_id, (label, key) in _PRAYER_FIELDS.items():
         catalogue[field_id] = Field(field_id, label, "PRY", prayer.get(key))
-    catalogue[AFFIDAVIT_FIELD] = Field(AFFIDAVIT_FIELD, "Affidavit", "AFF", case.affidavit)
+    catalogue[AFFIDAVIT_FIELD] = Field(AFFIDAVIT_FIELD, AFFIDAVIT_LABEL, "AFF", case.affidavit)
     return catalogue
+
+
+def field_changes(case, moment):
+    """Return what the filer's correction changed since ``moment``, in the form's order (``SCR-17``).
+
+    Each is a field's ref, label and section with its value before and after,
+    flagged or not: an answer changed also shows the values it cleared, which
+    ``fields`` no longer lists. A party is written whole, so its fields are not
+    compared.
+    """
+    labels = {
+        **{field_id: row[0] for field_id, row in _EVIDENCE_FIELDS.items()},
+        **{field_id: row[0] for field_id, row in _JURISDICTION_FIELDS.items()},
+        **_OTHER_LABELS,
+        **{field_id: row[0] for field_id, row in _PRAYER_FIELDS.items()},
+        AFFIDAVIT_FIELD: AFFIDAVIT_LABEL,
+    }
+    sections, order = list(SECTIONS), list(labels)
+
+    def position(change):
+        field_id, index = split_ref(change.ref)
+        return sections.index(_section_of(field_id)), index or 0, order.index(field_id)
+
+    return [
+        {
+            "ref": change.ref,
+            "label": labels[split_ref(change.ref)[0]],
+            "section_id": _section_of(split_ref(change.ref)[0]),
+            "before": change.old,
+            "after": change.new,
+        }
+        for change in sorted(correction.changes_since(case, moment), key=position)
+    ]
+
+
+def _section_of(field_id):
+    """Return the section of ``field_id``: its prefix, but for the affidavit's screen of its own."""
+    return "AFF" if field_id == AFFIDAVIT_FIELD else field_id[:3]
 
 
 # Parties, prayer and affidavit (#7.2). A party's ref carries its place among
@@ -453,7 +501,7 @@ _PRAYER_FIELDS = {
     "PRY-2": ("Interim relief", "interim_relief"),
     "PRY-3": ("Final relief", "final_relief"),
 }
-AFFIDAVIT_FIELD = "PRY-4"
+AFFIDAVIT_FIELD, AFFIDAVIT_LABEL = "PRY-4", "Affidavit"
 INDIVIDUAL, INSTITUTION = "INDIVIDUAL", "INSTITUTION"
 MOBILE, EMAIL = ContactType.MOBILE_NUMBER, ContactType.EMAIL
 ADDRESS, PERMANENT = ContactType.ADDRESS, ContactType.PERMANENT_ADDRESS

@@ -344,6 +344,20 @@ class DetailFlagsSerializer(serializers.Serializer):
     raised_last_round = RaisedLastRoundSerializer(many=True)
 
 
+class FieldChangeSerializer(serializers.Serializer):
+    """A field the last correction changed, with its value before and after (``SCR-17``)."""
+
+    ref = serializers.CharField()
+    label = serializers.CharField()
+    section_id = serializers.CharField()
+    before = serializers.JSONField(
+        allow_null=True, help_text="When the case was sent back; null when it had none."
+    )
+    after = serializers.JSONField(
+        allow_null=True, help_text="Now; null when cleared or no longer applicable."
+    )
+
+
 class PaperUploadSerializer(serializers.Serializer):
     """Why the case was signed on a physically signed copy, and when (``SCR-15``)."""
 
@@ -375,6 +389,11 @@ class ScrutinyDetailSerializer(serializers.Serializer):
     courtrooms = NamedSerializer(many=True)
     registration_types = RegistrationTypeSerializer(many=True)
     flags = DetailFlagsSerializer()
+    field_changes = FieldChangeSerializer(
+        many=True,
+        help_text="Every field changed since the previous round's send back, flagged or not, "
+        "except a party's. Empty unless this round is open and the previous one sent the case back.",
+    )
     allowed_actions = serializers.ListField(child=serializers.CharField())
     workflow_version = serializers.IntegerField()
 

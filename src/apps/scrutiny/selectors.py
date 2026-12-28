@@ -491,6 +491,11 @@ def scrutiny_detail(case, round_, user, today=None):
         for flag in flags
         if flag.status == FlagStatus.DRAFT and flag.carried_from_id is not None
     }
+    # Not while the filer is still correcting: the round on screen is then the
+    # one sent back, and what they changed so far is not submitted.
+    returned = (
+        round_.is_open and previous is not None and previous.decision == RoundDecision.SENT_BACK
+    )
     establishment = Organization.objects.filter(pk=round_.establishment_id).first()
     detail = {
         "case": {
@@ -521,6 +526,7 @@ def scrutiny_detail(case, round_, user, today=None):
                 if flag.status in SENT
             ],
         },
+        "field_changes": ports.field_changes(case, previous.decided_at) if returned else [],
         "allowed_actions": allowed_actions(round_, court.actions_of(user, round_.establishment_id)),
         "workflow_version": ports.workflow_version(case),
     }
