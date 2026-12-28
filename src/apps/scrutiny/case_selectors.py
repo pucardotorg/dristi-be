@@ -415,9 +415,8 @@ def missing_facts_alerts(case):
 def get_registration_summary(case):
     """Return the *Register case* summary: parties, cheques, dishonour, notices, cause, prayer.
 
-    The synopsis's values (efiling §15) but for its dates, which the timeline
-    states. The demand notices are listed on their own, each once (``SYN-14…21``):
-    a notice is tied to no cheque.
+    The synopsis's values (efiling §15). The demand notices are listed on
+    their own, each once (``SYN-14…21``): a notice is tied to no cheque.
     """
     records, notices = _evidence(case)
     detail = ports.detail(case)
@@ -436,6 +435,7 @@ def get_registration_summary(case):
         "cheques": [_cheque_summary(record) for _, record in records],
         "demand_notices": [_notice_summary(notice.evidence_info) for notice in notices],
         "cause_of_action": {
+            "arose_on": jurisdiction.get("cause_of_action_date"),
             "jurisdiction": _jurisdiction_basis(jurisdiction, cheques[0] if cheques else {}),
             "other_complaints_pending": jurisdiction.get("other_complaints_pending"),
             "other_complaints": _other_complaints(jurisdiction),
@@ -452,6 +452,7 @@ def _cheque_summary(record):
     cheque = record.get(EvidenceType.CHEQUE, {})
     memo = record.get(EvidenceType.RETURN_MEMO, {})
     return {
+        "cheque_date": cheque.get("cheque_date"),
         "amount": cheque.get("amount"),
         "number": cheque.get("cheque_number"),
         "drawn_on": {
@@ -461,26 +462,30 @@ def _cheque_summary(record):
         },
         "dishonour": {
             "presented_on": memo.get("presentation_date"),
+            "returned_on": memo.get("return_date"),
             "return_reason": memo.get("return_reason"),
         },
     }
 
 
 def _notice_summary(notice):
-    """Return how a demand notice was sent and, if it came back undelivered, when and why.
+    """Return when and how a demand notice was sent, and what became of it.
 
-    The return date and reason apply only to a notice that was not delivered
-    (efiling ``LDN-5``): ones stored before the filer answered otherwise are
-    not shown.
+    The delivery date applies only to a delivered notice, the return date
+    and reason only to one that was not (efiling ``LDN-5``): ones stored
+    before the filer answered otherwise are not shown.
     """
+    delivered = notice.get("is_delivered") is True
     undelivered = notice.get("is_delivered") is False
     return {
+        "dispatched_on": notice.get("dispatch_date"),
         "mode": notice.get("mode_of_service"),
         "tracking_number": notice.get("tracking_number"),
         "delivered": notice.get("is_delivered"),
+        "delivered_on": notice.get("delivery_date") if delivered else None,
+        "replied": notice.get("accused_replied"),
         "returned_on": notice.get("return_date") if undelivered else None,
         "non_delivery_reason": notice.get("non_delivery_reason") if undelivered else None,
-        "replied": notice.get("accused_replied"),
     }
 
 

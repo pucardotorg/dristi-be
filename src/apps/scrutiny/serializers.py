@@ -482,27 +482,31 @@ class SummaryDishonourSerializer(serializers.Serializer):
     """From the cheque's return memo."""
 
     presented_on = serializers.DateField(allow_null=True)
+    returned_on = serializers.DateField(allow_null=True)
     return_reason = serializers.ChoiceField(choices=ReturnReason.choices, allow_null=True)
 
 
 class SummaryDemandNoticeSerializer(serializers.Serializer):
-    """A demand notice; how it came back only when it was not delivered."""
+    """A demand notice: its delivery, or how it came back when not delivered."""
 
+    dispatched_on = serializers.DateField(allow_null=True)
     mode = serializers.ChoiceField(choices=ModeOfService.choices, allow_null=True)
     tracking_number = serializers.CharField(allow_null=True)
     delivered = serializers.BooleanField(allow_null=True)
+    delivered_on = serializers.DateField(allow_null=True, help_text="Null unless delivered.")
+    replied = serializers.BooleanField(allow_null=True)
     returned_on = serializers.DateField(allow_null=True, help_text="Null unless not delivered.")
     non_delivery_reason = serializers.ChoiceField(
         choices=NonDeliveryReason.choices,
         allow_null=True,
         help_text="Null unless not delivered.",
     )
-    replied = serializers.BooleanField(allow_null=True)
 
 
 class SummaryChequeSerializer(serializers.Serializer):
     """One cheque and its dishonour."""
 
+    cheque_date = serializers.DateField(allow_null=True)
     amount = _FiledNumberField(allow_null=True, help_text="Rupees, as filed.")
     number = serializers.CharField(allow_null=True)
     drawn_on = SummaryDrawnOnSerializer()
@@ -533,8 +537,9 @@ class SummaryOtherComplaintSerializer(serializers.Serializer):
 
 
 class SummaryCauseOfActionSerializer(serializers.Serializer):
-    """Jurisdiction and other complaints between the same parties."""
+    """Its date, jurisdiction and other complaints between the same parties."""
 
+    arose_on = serializers.DateField(allow_null=True)
     jurisdiction = SummaryJurisdictionSerializer()
     other_complaints_pending = serializers.BooleanField(allow_null=True)
     other_complaints = SummaryOtherComplaintSerializer(
@@ -550,7 +555,7 @@ class SummaryPrayerSerializer(serializers.Serializer):
 
 
 class RegistrationSummarySerializer(serializers.Serializer):
-    """The synopsis of a forwarded case (efiling §15), but for its dates."""
+    """The synopsis of a forwarded case (efiling §15)."""
 
     parties = SummaryPartiesSerializer()
     cheques = SummaryChequeSerializer(many=True)

@@ -792,26 +792,56 @@ def test_summary_lists_each_party_and_the_persons_responsible(case):
 
 
 @pytest.mark.parametrize("delivered", [True, False])
-def test_summary_says_how_the_notice_came_back(filer, establishment, delivered):
-    """Its return date and reason only when it was not delivered (LDN-5, LDN-7, LDN-8)."""
+def test_summary_says_what_became_of_the_notice(filer, establishment, delivered):
+    """Its delivery date when delivered, else its return date and reason (LDN-5)."""
     case = make_case(filer, establishment, delivered=delivered)
     notice = CaseEvidence.objects.get(case=case, evidence_type=EvidenceType.LEGAL_DEMAND_NOTICE)
-    if delivered:
-        # Left from before the filer answered that the notice was delivered.
-        notice.evidence_info.update(return_date="2026-01-01", non_delivery_reason="UNCLAIMED")
-        notice.save()
+    # Both answers stored, as when the filer changed it: only the one that applies is shown.
+    notice.evidence_info.update(
+        dispatch_date="2025-12-20",
+        delivery_date="2025-12-24",
+        accused_replied=True,
+        return_date="2026-01-01",
+        non_delivery_reason="UNCLAIMED",
+    )
+    notice.save()
 
     summary = case_selectors.get_registration_summary(case)
     assert summary["demand_notices"] == [
         {
+            "dispatched_on": "2025-12-20",
             "mode": "REGISTERED_POST",
             "tracking_number": None,
             "delivered": delivered,
-            "returned_on": None if delivered else notice.evidence_info["return_date"],
+            "delivered_on": "2025-12-24" if delivered else None,
+            "replied": True,
+            "returned_on": None if delivered else "2026-01-01",
             "non_delivery_reason": None if delivered else "UNCLAIMED",
-            "replied": False,
         }
     ]
+
+
+def test_summary_states_the_dates_of_the_cheque_and_of_the_cause_of_action(case):
+    """The cheque's dates and return reason (SYN-4, SYN-10…12), and JUR-9 (SYN-22)."""
+    cheque, memo = (
+        CaseEvidence.objects.get(case=case, evidence_type=kind).evidence_info
+        for kind in (EvidenceType.CHEQUE, EvidenceType.RETURN_MEMO)
+    )
+    row = ports.detail(case)
+    row.jurisdiction_limitation = {
+        **row.jurisdiction_limitation,
+        "cause_of_action_date": "2026-01-09",
+    }
+    row.save()
+
+    summary = case_selectors.get_registration_summary(case)
+    assert summary["cheques"][0]["cheque_date"] == cheque["cheque_date"]
+    assert summary["cheques"][0]["dishonour"] == {
+        "presented_on": memo["presentation_date"],
+        "returned_on": memo["return_date"],
+        "return_reason": "FUNDS_INSUFFICIENT",
+    }
+    assert summary["cause_of_action"]["arose_on"] == "2026-01-09"
 
 
 @pytest.mark.parametrize(
