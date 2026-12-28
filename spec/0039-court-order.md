@@ -7,7 +7,8 @@ Implemented, with the divergences and open follow-ups in *Implementation notes* 
 ## References
 
 - PRDs: `order-generation.md` v8.6 (`ORD-`, `ROL-`, `TXT-`, `SHC-`, `TIT-`, `OTY-`, `ITM-`, `VAR-`, `APL-`, `DFT-`, `SND-`, `PLC-`, `ATT-`, `NXT-`, `CLS-07`, `CLS-08`, `CLS-10`, `CLS-12`, `PND-`, `SGN-`, `CMP-`, `PUB-`, `DEN-`, `RZN-`, `RZT-`, §15, `ENH-`, `Q-12`) and v8.16 for §5.1 *Templates* (`SHC-01`, `SHC-04`, `SHC-05`), `templates.md` v2.8 (`TMP-01`–`TMP-03`, `TMP-09`, `TMP-12`–`TMP-15`, `TMP-17`), `order-template-catalogue.md` (order items, variables — #10 *Issue of warrants* and #12 *Issue of notice* as of version 24 — combination restrictions, workflow trigger order, hearing purposes), `court-roles.md` (`RLE-`), `a-diary.md` (`ADY-05`, `ADY-09`), `signing-methods.md` (`SGM-`), `cognizance-cheat-sheet.md` (§6), `case-lifecycle.md` (§3, §5), `application-lifecycle.md` (`ALC-16`, `ALC-19`, `ALC-21`, `ALC-22`), `process.md` v14.11 (`PRC-01`–`PRC-03`, `PRC-06`, `TPL-03`, `TPL-04`, `AUT-`, §3.1 *Order item fields*), `pending-task-drafts.md` (§1–§3), `view-case.md` (§8), `pending-tasks.md`
-- Specs: [`0028`](0028-warrant-and-summons.md) §5.1 (a process item's values), §5.2 and §11.7 (its error codes): the convention this spec follows for every process item
+- Specs: [`0028`](0028-warrant-and-summons.md) §5.1 (a process item's values), §5.2 and §11.7 (its error codes): the convention this spec follows for every process item;
+  [`0040`](0040-access-control.md): the access rules (A-1 to A-11, C-1, C-2), the default gates (#2), case access (#4) and the format of this spec's *Access* section (#5); with [`0029`](0029-court-roles.md) #3, #6 (court actions and reading), [`0015`](0015-cdac-esign.md) *Access* (the `ORDER` authorizer's row), [`0017`](0017-orders-management.md) *Access* (a cost's demand), [`0023`](0023-hearings.md) (attendance) and [`0042`](0042-employee-login.md) (`IsCourtEmployee`)
 - Issue [#192](https://github.com/pucardotorg/dristi-be/issues/192): the order generation PRD's backend changes from v8.4 to v8.6
 
 > **Scope note.** An order is always an order **of one case**, and, when it is
@@ -339,14 +340,17 @@ removing and confirming items, the diary entry and bulk items need
 Templates are personal: they need `orders.edit_text` in some courtroom, and a
 person sees and maintains only their own (`TMP-13`).
 
-Attendance is marked by an order data filler on [`0023`](0023-hearings.md)'s
-endpoint (#6.5 there). Starting, ending and passing over hearings is the
+Attendance is marked on [`0023`](0023-hearings.md)'s endpoint (#6.5 there)
+with `hearings.mark_attendance`, which hearings declares under the Order data
+filler group; each state's seed gives it to every title holding
+`orders.fill_data`. Starting, ending and passing over hearings is the
 hearing controller's, in [`0023`](0023-hearings.md).
 
 Roles are checked when the action is taken; a role change applies at once
 (`RLE-03`). Reading is not a role: any staff of the courtroom sees its orders
-(`RLE-06`). A person without a role sees what it would change, read only, and
-`allowed_actions` omits it (`ROL-06`, `RLE-07`).
+(`RLE-06`). *Access* states who may call each endpoint. A person without a
+role sees what it would change, read only, and `allowed_actions` omits it
+(`ROL-06`, `RLE-07`).
 
 #### 2.2 Order types and diary entries by state
 
@@ -1551,7 +1555,7 @@ with the `orders` tag, the `meta` envelope and the standard error shape.
 | Method | Path | Purpose | Who |
 | --- | --- | --- | --- |
 | POST | `/orders/` | #5.1, #5.2 | order drafter |
-| GET | `/orders/{id}/` | #10.2 | court staff of the courtroom |
+| GET | `/orders/{id}/` | #10.2 | court staff of the courtroom; parties, signed orders only |
 | PATCH | `/orders/{id}/text/` | #5.4 | order drafter |
 | PATCH | `/orders/{id}/title/` | #5.5 | order drafter, order data filler |
 | POST / DELETE | `/orders/{id}/documents/` · `…/{document_id}/` | #5.6 | order drafter |
@@ -1568,7 +1572,7 @@ with the `orders` tag, the `meta` envelope and the standard error shape.
 | POST | `/orders/{id}/move-to-draft/` | #7.2 | order drafter |
 | POST | `/orders/{id}/sign/` · `/sign/confirm/` | #8.1 | order signer |
 | POST | `/orders/{id}/roznama/sign/` · `/roznama/sign/confirm/` | #8.4, Gujarat | order signer |
-| POST | `/orders/{id}/items/{item_id}/confirm-paid/` | witness batta (#9.3) | the paying side |
+| POST | `/orders/{id}/items/{item_id}/confirm-paid/` | witness batta (#9.3) | the paying side's parties (*Access*) |
 
 #### 11.2 Lists, bulk and catalogue
 
@@ -1599,12 +1603,13 @@ are not orders.
 
 #### 11.4 Permissions
 
-Baseline from [`0000`](0000-api-coding-spec.md) #6: `IsAuthenticated`,
-`IsAuthenticatedAndRegistered`. On top, in `permissions.py`:
+*Access* (below #13) is the statement of who may call each endpoint, in the
+format of [`0040`](0040-access-control.md) #5. In short, every endpoint runs
+the four default gates (0040 #2), and on top, in `permissions.py`:
 
-* **Court staff** — an active courtroom membership for the order's `court` ([`0023`](0023-hearings.md) #1.2). They read every order of the courtroom (`RLE-06`). Each action needs the role in #11.1–#11.2 in that courtroom, checked server-side (`RLE-04`, `ROL-06`); without it, `403 E14019`.
-* **Parties** — users with an active relationship on the case ([`0003`](0003-case-relationships.md)). Read signed orders only; confirm witness batta for their side.
-* **Everyone else**, and staff of another courtroom — `404 E00105`, never `403`, so the API does not reveal an order exists. A role held in another courtroom grants nothing here (`RLE-02b`).
+* **Court staff** — the people on the order's courtroom's list (`is_court_reader`, [`0029`](0029-court-roles.md) #6). They read every order of the courtroom (`RLE-06`). Each action needs its court action in that courtroom, checked server-side (`RLE-04`, `ROL-06`); without it, `403 E14019`.
+* **Parties** — the filer, the case's active parties and their advocates (`cases.selectors.case_ids_visible_to`, 0040 #4). Read signed orders only; the paying side's parties confirm a witness batta.
+* **Everyone else**, and staff of another courtroom — `404 E00105` on an order, never `403`, so the API does not reveal an order exists. A role held in another courtroom grants nothing here (`RLE-02b`). Routes that name a courtroom rather than an order refuse with `403 E14019`; create and the cause-list column do so today for a hearing or case too, which *Access* OR-1 changes to `404`.
 
 #### 11.5 Serializer responsibilities
 
@@ -1776,7 +1781,7 @@ sweep_stranded_runs()             # #9.2; @cron("*/5 * * * *"), max_retries=0 (0
 * **Cause list column:** `order_status_for_hearings` for a day in one query; an order sent for signing matches both of its stages.
 * **Bulk:** items added per order with each case's defaults, skipped orders reported; bulk text appends, creates drafts for started hearings, skips sent and unstarted; bulk next hearing keeps or sets purposes, skips sent orders, and reaches listings not yet started; bulk items never mark data complete; size limit.
 * **Templates:** per person; name unique per owner case-insensitively; nobody else sees or changes them; a template for one case type listed only with that case type, one for every case type always; offered on the screen it was created on, which an edit cannot change; the order detail carries the case type.
-* **Permissions:** each action allowed with its role in the courtroom and `403 E14019` without it, including a role held only in another courtroom; staff of another courtroom and outsiders `404 E00105`; parties see signed orders only.
+* **Permissions:** each action allowed with its role in the courtroom and `403 E14019` without it, including a role held only in another courtroom; staff of another courtroom and outsiders `404 E00105`; parties see signed orders only. The matrix test of the *Access* table is *Access* OR-6.
 * **Seed:** `data/seed/core/orders/` loads with `--strict` and a second run changes nothing; the catalogue seeds exactly the items, categories, phases, `stage_event`s and `closes_case` values of #3.3, the combination rules of #3.4, and one `NORMAL` type for every state; every seeded `suggested_for_purposes` code is a seeded hearing purpose; every item with `has_workflow` has a handler.
 * **Isolation:** `apps.orders` does not import applications, processes, submissions or the A-Diary; `apps.cases`, `apps.hearings` and `apps.workflows` do not import `apps.orders`.
 * **API:** success paths, `meta` envelope, pagination, filters, read-only fields; every code in #11.6 asserted by `code` and `field`, never message ([`0000`](0000-api-coding-spec.md) #13).
@@ -1788,6 +1793,322 @@ cd src && DJANGO_SETTINGS_MODULE=config.settings.test pytest
 cd src && ruff check . && ruff format .
 cd src && python manage.py check
 ```
+
+---
+
+## Access
+
+In the format of [0040](0040-access-control.md) #5. The rules there (A-1 to
+A-11) apply; this section says only what is particular to orders. It covers
+every endpoint `apps/orders/urls.py` serves, including
+`GET cases/{case_id}/orders/` and `PUT hearings/{hearing_id}/next-hearing/`,
+which this module owns (#11). It replaces #11.4 as the statement of who may
+call what.
+
+An order belongs to its case, and is worked by the staff of the case's
+courtroom (`Order.court`). The two sides have different rules:
+
+- **Court side.** `R` (0040 #6.3) here is the courtroom's list:
+  `permissions.is_staff` calls `is_court_reader(user, None, order.court_id)`.
+  An order exists only on a registered case with a courtroom (#5.2), so the
+  establishment's holders never read one (0040 R-3). Every act needs its court
+  action at the order's courtroom, read with `actions_of` (A-5, A-6). A role
+  can be assigned at a courtroom only to someone on its list
+  (`organizations.models.assignment_problems`), so holding an action there
+  always means being `R` there.
+- **Party side.** A party reads a case's **signed** orders, and nothing of a
+  draft (`PUB-02`, `DFT-07`). "Party" is `cases.selectors.case_ids_visible_to`:
+  the filer, an active complainant, accused or PoA holder linked to the user,
+  and an active advocate of any party (0040 #4). A case with orders is
+  registered, so the accused side's "once filed" always holds. A witness is
+  not a party (0040 #3). A party acts on an order in one way only: the paying
+  side confirms a witness batta (#9.3).
+
+Endpoints served elsewhere that this module's work depends on:
+- `POST esign/_esign/` with `entity_type=ORDER` is [0015](0015-cdac-esign.md)'s
+  row *Sign an order*. It runs this module's authorizer,
+  `permissions.can_sign_via_esign`, so it never reaches further than
+  `POST orders/{id}/sign/` and, for a Gujarat Roznama awaiting its signature,
+  `roznama/sign/` below.
+- Attendance (`ATT-04`) is marked on [0023](0023-hearings.md)'s
+  `PUT hearings/{id}/attendance/`, with `hearings.mark_attendance`.
+- The demand a *Cost* item raises is read and paid under
+  [0017](0017-orders-management.md)'s Access section.
+- Retrying a failed workflow step is a Django admin action (#12.8), under the
+  operator's admin permissions (0040 #9). It is not an API.
+
+### Court actions
+
+Declared in `apps/orders/court_actions.py` ([0029](0029-court-roles.md) #3).
+
+| Action | Level | Scope | PRD role(s) | Allows |
+| --- | :-: | --- | --- | --- |
+| `orders.edit_text` | C | — | Order drafter | Create a draft; edit its text, title and type; link documents; bulk text; keep one's own templates (`ROL-01`, `OTY-05`, `CLS-12`, `TMP-13`). |
+| `orders.send_for_signing` | C | — | Order drafter | Send a draft for signing (`SND-01`–`SND-07`). |
+| `orders.move_to_draft` | C | — | Order drafter | Move an order sent for signing back to draft (`SND-05`). |
+| `orders.discard_draft` | C | — | Order drafter | Discard a draft (`DFT-06`). |
+| `orders.fill_data` | C | — | Order data filler | Add, edit, remove and confirm order items; set the diary entry; edit the title; bulk order items; edit a Gujarat Roznama's text until it is signed (`ROL-02`, `ITM-10`, `ITM-12`, `PUB-04`, `RZN-04`). |
+| `orders.mark_data_complete` | C | — | Order data filler | Mark the order data complete (`CMP-01`). |
+| `orders.reopen_data` | C | — | Order data filler | Reopen complete order data before signing (`CMP-05`). |
+| `orders.sign` | C | — | Order signer | Sign orders and, in Gujarat, Roznamas; edit a Roznama's text until it is signed (`ROL-04`, `SGN-01`, `RZN-02`, `RZN-04`). |
+
+- All are held at a courtroom: an action held at Courtroom A allows nothing
+  at Courtroom B (`RLE-02b`).
+- Checked here but owned by hearings: `hearings.set_next` (Next hearing
+  setter), for the next hearing on the order, in bulk and on the cause list.
+  Its row is in the Court column below with its owner's name.
+- The title takes `orders.edit_text` **or** `orders.fill_data` (#5.5). A
+  diary entry of a triggered order takes `orders.fill_data` **or**
+  `orders.sign` (#6.6). Every other step takes one action.
+
+### Access table
+
+No endpoint opts out of the default gates (0040 #2). Each refuses an
+anonymous caller with `403 E00102` (session authentication sends no
+`WWW-Authenticate`, so never `401`), an unfinished registration with
+`403 E01006`, an advocate or clerk awaiting approval with `403 E00104`, and a
+citizen who owes the current terms with `403 E01007`. No route adds the
+court-collection gate yet (OR-2).
+
+| Part | Endpoints | Filing side | Complainant's advocate | Accused side | Accused's advocate | Clerk | Court | Refused with | PRD |
+| --- | --- | :-: | :-: | :-: | :-: | :-: | --- | --- | --- |
+| Read an order | `GET orders/{id}/` | ✓ signed only | ✓ signed only | ✓ signed only | ✓ signed only | ✗ (as advocate) | R, every status | `404 E00105` | `PUB-02`, `RLE-06`, `PND-08` |
+| Read the case's orders | `GET cases/{case_id}/orders/` | ✓ signed rows | ✓ signed rows | ✓ signed rows | ✓ signed rows | ✗ (as advocate) | R at the case's courtroom: every order but discarded ones (any reader of the case after OR-5) | `404 E00105` | view case `ORD-04`–`ORD-10`, `DEN-08`, `PUB-02` |
+| Watch a draft live | `GET orders/{id}/changes/` | ✗ | ✗ | ✗ | ✗ | ✗ | R | `404 E00105`; `403 E14019` (a party on an order it can read, after OR-8); `429 E00110` | `DFT-02` |
+| Read the catalogue | `GET order-items/`; with `?order=` | ✗ | ✗ | ✗ | ✗ | ✗ | on any courtroom's list; with `?order=`, R at the order's courtroom | `403 E14019`; `404 E00105` (`?order=`; a party on an order it can read gets `403 E14019` after OR-8) | `ITM-02`, `ITM-03` |
+| Create a draft | `POST orders/` with `hearing_id` or `case_id` | ✗ | ✗ | ✗ | ✗ | ✗ | `R + orders.edit_text` at the hearing's or case's courtroom | `404 E00105`; `403 E14019`; `409 E14003`, `E14004`, `E14008`, `E14009` (presets); `400 E14010`, `E14011` (presets), `E14024` | `ROL-01`, `DFT-01`, `DFT-03`, `ORD-10` |
+| Draft the text | `PATCH orders/{id}/text/`, `type/`; `POST orders/{id}/documents/`, `DELETE orders/{id}/documents/{document_id}/` | ✗ | ✗ | ✗ | ✗ | ✗ | `R + orders.edit_text` | `404 E00105`; `403 E14019`; `409 E14001`, `E14023`, `E14025`; `412 E14002`; `400 E14020`, `E14021`, `E14024`, `E14027`; `429 E00110` (text) | `ROL-01`, `TXT-05`, `OTY-05`, `ORD-17` (links: question 9) |
+| Edit the title | `PATCH orders/{id}/title/` | ✗ | ✗ | ✗ | ✗ | ✗ | `R + orders.edit_text` or `orders.fill_data` | `404 E00105`; `403 E14019`; `409 E14001` | `TIT-05`, `TIT-07` (question 9) |
+| Discard | `POST orders/{id}/discard/` | ✗ | ✗ | ✗ | ✗ | ✗ | `R + orders.discard_draft` | `404 E00105`; `403 E14019`; `409 E14001` | `DFT-06` |
+| Send for signing | `POST orders/{id}/send-for-signing/` | ✗ | ✗ | ✗ | ✗ | ✗ | `R + orders.send_for_signing` | `404 E00105`; `403 E14019`; `400 E14005`; `409 E14001`, `E14006`, `E14007`, 0023 `E100xx` | `SND-02`, `SND-03`, `ATT-04` |
+| Move back to draft | `POST orders/{id}/move-to-draft/` | ✗ | ✗ | ✗ | ✗ | ✗ | `R + orders.move_to_draft` | `404 E00105`; `403 E14019`; `409 E14001`, `E14016` | `SND-05` |
+| Fill the order data | `POST orders/{id}/items/`; `PATCH`, `DELETE orders/{id}/items/{item_id}/`; `POST orders/{id}/items/{item_id}/confirm/`; `PUT orders/{id}/diary-entry/` before triggering | ✗ | ✗ | ✗ | ✗ | ✗ | `R + orders.fill_data` | `404 E00105`; `403 E14019`; `409 E14001`, `E14008`, `E14009`, `E14013`, `E14026`; `412 E14002`; `400 E14010`, `E14011`, `E14020`, `E14027` | `ROL-02`, `ITM-03`–`ITM-12`, `PUB-04` |
+| Mark complete | `POST orders/{id}/data/complete/` | ✗ | ✗ | ✗ | ✗ | ✗ | `R + orders.mark_data_complete` | `404 E00105`; `403 E14019`; `409 E14001`, `E14012`, 0023 `E100xx` | `CMP-01`, `CMP-02` |
+| Reopen | `POST orders/{id}/data/reopen/` | ✗ | ✗ | ✗ | ✗ | ✗ | `R + orders.reopen_data` | `404 E00105`; `403 E14019`; `409 E14001`, `E14016` | `CMP-05` |
+| Set the next hearing | `PUT orders/{id}/next-hearing/` | ✗ | ✗ | ✗ | ✗ | ✗ | `R + hearings.set_next` (hearings) | `404 E00105`; `403 E14019`; `409 E14001`; `412 E14002`; `400 E14011`; 0023 `E10003`–`E10009`, `E10014` | `ROL-03`, `PLC-04`, `NXT-01` |
+| Edit a triggered order's diary entry | `PUT orders/{id}/diary-entry/` on a `TRIGGERED` order | ✗ | ✗ | ✗ | ✗ | ✗ | `R + orders.fill_data` or `orders.sign`; only while a Gujarat Roznama awaits its signature | `404 E00105`; `403 E14019`; `409 E14014`; `412 E14002` | `RZN-04`, `ADY-09`, `DEN-07` |
+| Sign | `POST orders/{id}/sign/`, `sign/confirm/` | ✗ | ✗ | ✗ | ✗ | ✗ (never, `ROLE-08`) | `R + orders.sign` | `404 E00105`; `403 E14019`; `400 E14017`, `E14028`; `409 E14001`, `E14006`, `E14015`, `E14016` | `SGN-01`, `SGN-04`, `SGM-05` |
+| Sign a Roznama (Gujarat) | `POST orders/{id}/roznama/sign/`, `roznama/sign/confirm/` | ✗ | ✗ | ✗ | ✗ | ✗ (never) | `R + orders.sign` | `404 E00105`; `403 E14019`; `400 E14017`, `E14028`; `409 E14001`, `E14014`, `E14015`, `E14016` | `RZN-02`, `RZN-05`, `RZN-06` |
+| Confirm a witness batta paid | `POST orders/{id}/items/{item_id}/confirm-paid/` | ✓ paying side's parties only, once triggered | ✗ (question 15) | ✓ paying side's parties only, once triggered | ✗ (question 15) | ✗ | ✗ | `404 E00105`; `403 E14019` (`E14030` after OR-3); `409 E14001`, today before the side check (OR-3) | catalogue *Witness batta*, #9.3 |
+| Pending orders | `GET orders/pending/`, `orders/pending/counts/` with `?court=` | ✗ | ✗ | ✗ | ✗ | ✗ | R at `court` | `403 E14019` | `PND-01`–`PND-08`, `RLE-06` |
+| Diary entries | `GET diary-entries/` with `?court=` | ✗ | ✗ | ✗ | ✗ | ✗ | R at `court` | `403 E14019` | `DEN-05` |
+| Bulk order items | `POST orders/bulk/items/` | ✗ | ✗ | ✗ | ✗ | ✗ | `R + orders.fill_data` at the orders' one courtroom; orders elsewhere skipped as `E00105` | `403 E14019` (on the orders' courtroom without the action); a caller on none of the orders' courtrooms gets `200` with every order skipped as `E00105`; `400 E14022`, `E14029`; per order: `E00105`, `E14001`, `E14008`, `E14009`, `E14010`, `E14011`, `E14013` | `ITM-10`, `PND-07` |
+| Bulk text | `POST orders/bulk/text/` | ✗ | ✗ | ✗ | ✗ | ✗ | `R + orders.edit_text` at `court` | `403 E14019`; `400 E14022`, `E14027`; per listing: `E00105`, `E14001`, `E14004`, `E14020` | `CLS-12` |
+| Next hearing from the cause list | `POST orders/bulk/next-hearing/`; `PUT hearings/{hearing_id}/next-hearing/` | ✗ | ✗ | ✗ | ✗ | ✗ | `R + hearings.set_next` (hearings) at `court`, or at the hearing's courtroom | `404 E00105` (unknown hearing); `403 E14019`; `409 E14004`; `412 E14002`; `400 E14011`, `E14022`; 0023 `E100xx`; per listing: `E00105`, `E14001` | `PLC-04`, `PLC-05`, `CLS-10` |
+| Own templates | `GET`, `POST templates/`; `PATCH`, `DELETE templates/{id}/` | ✗ | ✗ | ✗ | ✗ | ✗ | `orders.edit_text` at any courtroom; own rows | `403 E14019`; `404 E00105` (another's template); `409 E14018`; `400 E14020`, `E14027` | `SHC-05`, `TMP-13`, `TMP-14` |
+
+- **Reading comes first.** On every route by order id, a caller who cannot
+  read the order gets `404 E00105` before any other check, so a draft is
+  hidden from parties, and every order from staff of another courtroom
+  (`RLE-02b`). A party who can read a signed order and calls a court act on
+  it gets `403 E14019` (A-2), except on the live view and the catalogue,
+  which answer `404` today (OR-8).
+- **Action before state.** A court reader without the action gets
+  `403 E14019` whatever the order's status. The status codes (`409 E14001`
+  with `allowed_actions`, and the rest) reach only holders. Two exceptions:
+  today confirm-paid checks the order is triggered before the side, so
+  every reader of an untriggered order gets `409 E14001` (OR-3 changes it);
+  and `POST orders/` with `case_id` checks the case's state before the
+  action, by design, since no one holds an action on a case with no
+  courtroom (OR-1).
+- **Create and the cause-list column** name a hearing or a case, not an
+  order. Today they check the action first and answer `403 E14019` to
+  everyone without it, outsiders included, and `POST orders/` answers
+  `409 E14003` for a case with no courtroom before any check. The `404 E00105`
+  in their rows is the target (OR-1).
+- **Collections** (`pending/`, `pending/counts/`, `diary-entries/`,
+  `order-items/` without `?order=`, `bulk/*`, `templates/`) name a courtroom
+  or no entity, so they refuse with `403`, never `404`. A citizen gets
+  `403 E14019` today, except on `bulk/items/`, which answers `200` with every
+  order skipped; after OR-2 a citizen gets `403 E01016` on all of them.
+- **The paying side** of a witness batta is the item's `paying_party`:
+  complainants and PoA holders when it is `COMPLAINANT`, accused when it is
+  `ACCUSED`, each an active participant linked to the caller
+  (`services.items.confirm_paid`). A filer who is not a party, and the
+  advocates of either side, are refused (question 15). Only once the order is
+  triggered and the item's workflow step is done (`409 E14001` before).
+- **Clerks:** no case access until office access exists (0040 #3.1). After
+  it, a clerk reads signed orders as their advocate does. A clerk never signs
+  (`ROLE-08`). This module has no clerk-specific rule.
+- **Templates** are a person's own (`TMP-13`), reached only through
+  `orders.edit_text` held anywhere. A drafter is told another's template does
+  not exist (`404 E00105`). No case relationship reaches them.
+
+### Visibility notes
+
+- **Lists:**
+  - `GET orders/pending/`, `pending/counts/` and `diary-entries/` list the
+    orders of the courtroom in `?court=` (`Order.court`), for a caller on its
+    list. They do not use 0040 #4's `visible_case_ids`: orders are listed per
+    courtroom, and a party has no list here.
+  - `GET cases/{case_id}/orders/` gives court readers of the case's
+    courtroom every order but discarded ones, and parties the signed and
+    triggered ones (`selectors.case_orders`).
+  - `POST orders/bulk/items/` drops every order outside the caller's
+    courtrooms before checking the action, and reports it skipped as
+    `E00105`, as if it did not exist.
+  - `GET templates/` lists only the caller's own (`owner = user`).
+- **Hidden fields:** a party's view of an order (`selectors.party_view`) has
+  its id, type, title, number, date, status label, signed file and text. It
+  has no order data, items, next hearing, diary entry, linked documents,
+  versions or `allowed_actions`. A party never sees a linked document through
+  this module, so C-2 (identity proofs) does not arise here. The case's list
+  (`GET cases/{case_id}/orders/`) also gives parties a triggered order's
+  diary entry as `business_of_the_day` and a signed Roznama's file
+  (`roznama_file_id`), as view case `DEN-08` asks. Court readers see
+  linked documents as they see the case file. Court readers may open a
+  discarded order by id; the case's list leaves it out.
+- **`allowed_actions`** (A-8, `RLE-07`) on the order screen is built from
+  `permissions.ACTION_GRANTS`, the same map the views check
+  (`services.common.allowed_for_roles_view`). Pending orders' `my_action` and
+  the default tab come from the caller's actions at `court`.
+- **States:** the text, the next hearing, discarding and sending need
+  `DRAFT`; the type and links need the order unsigned, the title untriggered
+  (#5.5, #5.6, #5.8); order items need it untriggered and not complete
+  (`409 E14013`); signing needs `SENT_FOR_SIGNING`; a Roznama needs a
+  triggered Gujarat normal order whose Roznama awaits its signature. A diary entry is checked against
+  its own rule (#6.6, `409 E14014` after triggering), not `E14013`. Moving
+  back or reopening a signed order is `409 E14016`. Anything else is
+  `409 E14001` with `allowed_actions` (#4).
+- **Ended relationships:** parties are read through `case_ids_visible_to`,
+  which today counts a participant or representation whose `end_date` or
+  `to_date` has passed while `is_active` is still true. Such a person still
+  reads signed orders. 0040 C-1 fixes this in `apps.cases`, and orders follows
+  it with no change (OR-4). The batta's own side check has the same gap (OR-3).
+- **System admins** (0040 #9): nothing in `apps.orders` reads `is_staff`,
+  `is_superuser` or groups for an API (A-10). A superuser or `is_staff`
+  account with no court role is `404 E00105` on every order and `403 E14019`
+  on every collection (`200` with every order skipped on `bulk/items/`),
+  once past the default gates. The order admin is read only. Its *Retry
+  failed step* needs the model's Django change permission,
+  which is the operator's (#12.8).
+- **Open questions:** 9, 15; 0040 Q-1.
+
+### Changes to the code
+
+The table above is the target. Today's code differs as follows. Each change
+lands with this section (0040 #8). The probe that found them called every
+route above with `APIClient` as each profile.
+
+- **OR-1, not visible is `404`** (A-1). Today `POST orders/` and
+  `PUT hearings/{hearing_id}/next-hearing/` call `permissions.require_role`
+  on the hearing's or case's courtroom, which checks the action only. Anyone
+  without it, a stranger included, gets `403 E14019` for a hearing or case
+  that exists and `404 E00105` for one that does not, so any signed-in user
+  can tell whether an id is real. `POST orders/` with a `case_id` whose case
+  has no courtroom answers `409 E14003` to anyone, so it also tells them the
+  case is not yet registered. The change:
+  - both views look up the hearing (its case) or case, then call
+    `apps.cases.access.require_case_viewer(case_id, user)` (0040 #4) and
+    answer `404 E00105` to a caller who cannot read the case;
+  - with a `case_id`, the case's state comes next (`409 E14003`: not
+    registered, or no courtroom), since no one can hold a courtroom action
+    on a case with no courtroom (`actions_of(user, None)` is empty) and
+    `require_role` would otherwise answer every reader `403`. So `E14003`
+    reaches only a reader of the case: before registration, a court reader
+    of its establishment (`cases.access.is_court_reader`; parties read only
+    once it is registered);
+  - then `require_role` (`403 E14019`), and for a hearing, `409 E14004`;
+  - `require_role`'s docstring, which states the `403` for outsiders as
+    intended, goes.
+  `bulk/text/` and `bulk/next-hearing/` name a courtroom, not a case or
+  hearing (each hearing not in `court` is skipped as `E00105`), so they keep
+  `403 E14019`.
+- **OR-2, the court-collection gate** (0040 #2). Pending orders, their
+  counts, diary entries, the catalogue without `?order=`, the three bulk
+  routes and the templates are used only by court staff, yet a citizen passes
+  the default gates and is refused only after the courtroom lookup, with
+  `403 E14019`, or on `bulk/items/` not at all (`200`, every order skipped).
+  Pending orders, counts, diary entries, the catalogue and the templates say
+  "You need the order drafter role" (`role_error("create")`), which names a
+  role reading does not need. The change:
+  - `OrderViewSet`, `TemplateViewSet`, `DiaryEntriesView` and
+    `OrderItemCatalogueView` add `IsCourtEmployee` (`EmployeeOnlyMixin`, or
+    `with_employee_gate()` for the `APIView`s; the catalogue only without
+    `?order=`), so a citizen gets `403 E01016` first;
+  - `EmployeeOnlyMixin` gates every `detail=False` route and has no way to
+    leave one out, so `OrderViewSet.get_permissions` returns the default
+    gates for `create`: create names a case and answers `404` (OR-1);
+  - `TemplateViewSet` lists `partial_update` and `destroy` in
+    `employee_actions`: a template is never a citizen's, so nothing is hidden
+    by gating its detail routes;
+  - for an employee not on the courtroom's list, the collections keep
+    `403 E14019` but say what is missing ("You are not on this courtroom's
+    list"), not a drafter role. The code and status do not change.
+- **OR-3, the paying side of a witness batta** (A-4, A-8, C-1).
+  `services.items.confirm_paid` keeps its own "on the paying side" query,
+  `CaseParticipant.objects.active().filter(role__in=…, person__user=user)`,
+  which 0040 #4 rules out ("No module keeps its own copy"). It ignores
+  `end_date`, so a complainant removed from the case can still confirm. A
+  party not on the paying side, and any court reader, is refused with
+  `403 E14019` "You need the order data filler role", which a filler also
+  gets. The change:
+  - the side check moves to `permissions.py`. It asks `apps.cases` for the
+    caller's live participations on the case (a selector applying C-1's
+    dates) and maps them to a side with `cases.selectors.PARTY_SIDES`, so it
+    follows A-4 when C-1 lands. Whether advocates count waits for question 15;
+  - the side check comes before the state check, so a caller who is not on
+    the paying side is refused with `403` whatever the order's status;
+    `test_confirm_paid_is_only_for_a_witness_batta_of_a_triggered_order`
+    calls it as staff and changes to a paying-side party;
+  - the refusal is a new code `E14030` `NOT_PAYING_SIDE`, 403, "Only the
+    paying side can confirm this payment.", declared on the endpoint
+    (`error_responses`). `E14019` stays for court actions;
+  - a party reaches this from its *Witness batta* task (#9.3), not from the
+    order view, which has no `allowed_actions` for parties; the check still
+    lives in `permissions.py` only (A-8).
+- **OR-4, ended relationships** (A-4, C-1): no change in `apps.orders`. It
+  reads parties only through `case_ids_visible_to`, so it follows C-1 when it
+  lands. The matrix test (OR-6) carries the case and is marked expected to
+  fail until then.
+- **OR-5, who reads the case's orders** (A-1, 0040 #4). `CaseOrdersView`
+  asks only "staff of `case.court_id`" or "party" (`case_ids_visible_to`,
+  with no status condition). So:
+  - a court reader of a case not yet registered (an establishment action
+    holder in scrutiny or registration, 0040 #6.3), with or without a chosen
+    courtroom, reads the case but gets `404 E00105`;
+  - a party of a case that is not yet filed or registered (the accused of a
+    draft) gets `200 []`, which tells them the case exists.
+
+  It becomes `require_case_viewer` first, which counts parties only once the
+  case is registered, then the courtroom's list for the staff rows. The
+  establishment reader gets `200` and an empty list, since an order needs a
+  registered case with a courtroom (#5.2); the accused of a draft gets
+  `404 E00105`.
+- **OR-6, tests** (0040 #10):
+  - `apps/orders/tests/test_access.py`, the matrix test of the table: each
+    `✓` passes and each `✗` gets its row's status and code, with the Court
+    column from `make_staff(*roles, court=…)`. Today `test_api.py` covers
+    roles, the sibling courtroom and parties on signed orders, but not every
+    row or profile: no accused-side, PoA or clerk caller, no witness, and no
+    gate refusal.
+  - Rule tests: an outsider and staff of another courtroom get `404` on
+    create and on the cause-list column (OR-1); a citizen gets `403 E01016` on
+    every collection (OR-2); the other side and a court reader get
+    `403 E14030` on confirm-paid, on a triggered order and on one that is not
+    (OR-3), and an advocate of the paying side as question 15 decides; a party
+    gets `403` on the live view and the catalogue of a signed order (OR-8); the
+    accused of a draft gets `404` on the case's orders (OR-5); a participant
+    or advocate whose end or to date has passed gets `404` (OR-4, expected to
+    fail until C-1); an establishment reader gets `200 []` for a case with no
+    courtroom (OR-5); a superuser and an `is_staff` account with no court role
+    get `404` on an order (A-10).
+- **OR-7, naming** (0040 #10 isolation test): `permissions.is_staff(user,
+  court_id)` is renamed `is_court_staff`. The isolation test 0040 #10 plans
+  (not written yet) will look for `is_staff` reads outside `organizations`;
+  the helper is a court-list check, not Django's flag, and its name should
+  not need an exception.
+- **OR-8, a readable order answers `403`, not `404`** (A-2).
+  `GET orders/{id}/changes/` and `GET order-items/?order=` raise `NotFound`
+  for anyone who is not court staff, so a party gets `404 E00105` on a signed
+  order it reads through `GET orders/{id}/`. Both answer `403 E14019` to a
+  caller `visible_order` lets see the order but who is not staff.
+
+Files:
+- `src/apps/orders/views.py`, `permissions.py` (OR-1, OR-2, OR-5, OR-8)
+- `src/apps/orders/services/items.py`, `permissions.py`, `errors.py`, `views.py`, `src/apps/cases/selectors.py` (a live-participation selector) (OR-3)
+- `src/apps/orders/permissions.py`, `services/bulk.py`, `views.py`, `tests/test_foundation.py` (OR-7, the rename)
+- `src/apps/orders/tests/test_access.py`, `test_api.py` (OR-6)
 
 ---
 
@@ -1839,6 +2160,7 @@ cd src && python manage.py check
 12. A bulk next hearing on a listing not yet started creates its draft (`PLC-05`). Is that intended, or should the value be held on the hearing until its order is drafted?
 13. *Sign Roznama* is not in the Pending Tasks master table. Should it be a task of its own, or covered by *Sign order*?
 14. In Gujarat, does a Roznama-type order also go into the list of Roznamas only once triggered, or from when it is signed?
+15. Who on the paying side may confirm a witness batta paid: only its parties (today), or also their advocates and, for the complainant side, a filer who is not a party? `ROLE-07` lets an advocate pay, and the batta is paid outside the system (*Access*, OR-3).
 
 ---
 
@@ -1895,7 +2217,7 @@ Every model, the lifecycle table, drafting with presets, text sanitising (`nh3`)
 | Scheduling / Rescheduling items | Rescheduling available outside a hearing when a hearing is scheduled | only the system adds them, from the next hearing; a person gets `E14008 FOLLOWS_NEXT_HEARING` | question 5 read as proposed: one source for the date |
 | Cognizance, Long Pending Register | `order_context` and the workflow stage | read from the case's own triggered orders | no `apps.workflows`; `Case` has no such flags |
 | `apps.cases` contracts | `order_context`, `case_documents`, `state_code`, `delay_applicable`, `record_outcome` | first four added as selectors; `order_context` has no *joined* or *examined* flags, so a process item's default recipient follows `AUT-05` only (the accused, where there is exactly one) and never `AUT-06` (the one unexamined witness once the accused has joined); `state_code` is `tenant.state_code`; `delay_applicable` reads the filing's `condonation_reason`; `record_outcome` is a stand-in | not modelled yet |
-| Court roles | `apps.organizations.selectors.court_roles` returning roles | court actions through `apps.organizations.selectors.actions_of` ([`0029`](0029-court-roles.md)); `hearings.set_next` declared in `apps/hearings/court_actions.py`, whose own endpoints still read the placeholder groups | 0029 checks actions, never roles; hearings has not moved to it yet |
+| Court roles | `apps.organizations.selectors.court_roles` returning roles | court actions through `apps.organizations.selectors.actions_of` ([`0029`](0029-court-roles.md)); `hearings.set_next` and `hearings.mark_attendance` declared in `apps/hearings/court_actions.py` | 0029 checks actions, never roles |
 | Pending tasks, stage events | `apps.workflows` | `ports.py`: logged only; stage events also sent as `case_stage_event` | `apps.workflows` does not exist |
 | Process, bail, withdrawal-from-application handlers | registered by their modules | placeholders that fail with `HANDLER_MODULE_NOT_AVAILABLE` and warn with `orders.W001`; a real handler replaces a placeholder | those modules are not built |
 | Move reason at confirm | `PARTY_APPLICATION` when the order accepts an Advance / Postpone application | always `JUDICIAL_DIRECTION` / `COURT` | needs the applications module |
@@ -1909,7 +2231,7 @@ Every model, the lifecycle table, drafting with presets, text sanitising (`nh3`)
 ### Open follow-ups
 
 * **PRDs ahead of this spec.** The repo's `PRDs/` are v8.3; this spec cites v8.6, and v8.16 for §5.1 *Templates*; `origin/prds` is v8.16, with catalogue version 32. Not yet reflected: v8.11's `ORD-09`, which leaves when each item is offered to the catalogue's new *Logic* column (catalogue 26); catalogue 28–32's evidence-marking and witness-number items #28–#31; and the rest of v8.7–v8.15. v8.8's *Application action* (catalogue #27) and catalogue 25's *States* are seeded, and [`0033`](0033-applications.md)'s handler answers #27's questions. v8.7 and v8.9 (cause-list latency, load counts by purpose) belong to hearings.
-* **Hearings on [`0029`](0029-court-roles.md).** Hearings still reads the `HEARING_CONTROLLER`, `NEXT_HEARING_SETTER` and `ORDER_DATA_FILLER` groups (`apps/hearings/ports.py`) for starting hearings, marking attendance and rescheduling, while orders reads court actions. Until hearings moves, a person needs both: the court role at the courtroom for orders, and the group for hearings — an order data filler without the group cannot mark the attendance an order needs to be sent for signing (`ATT-04`).
+* **Access changes OR-1 to OR-8** (*Access*): `404` for a hearing or case the caller cannot read on create and the cause-list column, the court-collection gate, the witness batta's side check and code, who reads the case's orders, the matrix test, a rename, and `403` for a party on the live view and catalogue of a readable order.
 * Replace each stand-in in `ports.py` when its module lands, and register the real handlers from `AppConfig.ready()`.
 * **The processes handler** ([`0028`](0028-warrant-and-summons.md)), when it registers: pass `ctx.listed_hearing_id` to `start_from_order_item` as the round's hearing and drop its fallback to `next_hearing(case)`, which returns a hearing still in progress; return its refusals from `validate()` as `Problem`s with its own codes instead of raising on the first one; agree the notice type code `DELAY_CONDONATION`.
 * **Templates move to a module of their own** before e-filing and bulk filing use them for Additional details (`TMP-18`, `TMP-19`): those modules cannot import `apps.orders`. That module's spec owns variables, filling them and reporting the unfilled (`TMP-06`–`TMP-08`, `TMP-20`), the filer's default template (`TMP-13a`), its own API and roles; this module keeps the order text's checks on a template's body. One templates feature, not one per screen.
@@ -1920,4 +2242,4 @@ Every model, the lifecycle table, drafting with presets, text sanitising (`nh3`)
 * PDF tables ignore `colspan` / `rowspan` (the HTML keeps them); the signature box is fixed at the foot of the last page.
 * `TXT-02` lists, lettered lists and tables can only be used at the top level of the text: a list nested in a list item (a numbered list with lettered sub-items), or a list or table in a cell, is refused with `E14027`, as the PDF renderer draws items and cells as flat text.
 * The *Cognizance* rule (`COGNIZANCE_TAKEN`) is checked when an item is added, as the catalogue's combination restrictions are (`ITM-07`). Two draft orders of one case that both hold *Cognizance* before either triggers can both trigger, and the second repeats the `COGNIZANCE_TAKEN` stage event; the PRDs fix no rule at trigger time (`CMP-04`, `CMP-05`).
-* Open questions 1-14 above are unchanged and still open.
+* Open questions 1-14 above are unchanged and still open; 15 is added with *Access*.
