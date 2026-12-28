@@ -309,6 +309,16 @@ def _raise_broken_rules(rules):
         raise ValidationError(errors)
 
 
+class LitigantType(models.TextChoices):
+    """What a complainant or an accused is (PRD ``LIT-2``, ``ACC-1``).
+
+    Not stored: a party with an institution is an institution.
+    """
+
+    INDIVIDUAL = "INDIVIDUAL", "Individual"
+    INSTITUTION = "INSTITUTION", "Institution"
+
+
 class CaseParticipant(BaseModel, BaseActivatableModel, BaseAuditableModel):
     """One person's or institution's involvement in one case, in one role (spec 0020 §4).
 
@@ -449,6 +459,11 @@ class CaseParticipant(BaseModel, BaseActivatableModel, BaseAuditableModel):
     def __str__(self):
         label = self.name_at_filing or self.designation_at_filing
         return f"{self.role} #{self.ordinal} ({label}) for {self.case_id}"
+
+    @property
+    def litigant_type(self):
+        """Return whether the party is an individual or an institution."""
+        return LitigantType.INSTITUTION if self.institution_id else LitigantType.INDIVIDUAL
 
     def clean(self):
         """Apply the rules the database cannot express (spec 0020 §4.2, §7.2, §14.1).

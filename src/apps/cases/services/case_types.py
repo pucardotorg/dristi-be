@@ -836,6 +836,9 @@ CASE_TYPES = {
             DOCUMENTS_PART: "DCM",
         },
         correction_fields={
+            # A party's other values are written whole, under its record.
+            ("COMPLAINANT", "litigant_type"): "LIT-2",
+            ("ACCUSED", "litigant_type"): "ACC-1",
             (EvidenceType.CHEQUE, "cheque_date"): "CHQ-1",
             (EvidenceType.CHEQUE, "amount"): "CHQ-2",
             (EvidenceType.CHEQUE, "cheque_number"): "CHQ-3",

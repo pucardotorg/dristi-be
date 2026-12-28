@@ -39,6 +39,7 @@ from .models import (
     CaseParticipant,
     ComplaintSigningPackage,
     ContactType,
+    LitigantType,
     ParticipantRole,
     PhysicalSignReason,
     PoaMandate,
@@ -799,6 +800,45 @@ class ParticipantCreateSerializer(PartySerializer):
         return attrs
 
 
+class ParticipantSwitchSerializer(RejectUnknownFieldsMixin, ParticipantCreateSerializer):
+    """Body of PATCH /cases/{case_id}/case-participants/{id} that changes the party's type.
+
+    The party as it would be added anew, with the ``litigant_type`` it becomes
+    (spec 0021 §4.1). An institution comes with the person acting for it, who
+    cannot be added later. The two party-in-person fields,
+    ``resides_within_jurisdiction`` and ``additional_details`` are kept when
+    left out.
+    """
+
+    litigant_type = serializers.ChoiceField(choices=LitigantType.choices)
+    is_party_in_person = serializers.BooleanField(required=False)
+    additional_details = serializers.DictField(required=False)
+
+    def validate(self, attrs):
+        """Require the new type's party, and refuse an institution for an individual.
+
+        Checked first, so that what is missing is reported rather than the
+        fields that do not fit without it.
+        """
+        sent = [field for field in ("institution", "institution_id") if field in attrs]
+        problems = {}
+        if attrs["litigant_type"] == LitigantType.INDIVIDUAL:
+            for field in sent:
+                problems[field] = [
+                    errors.coded(errors.FIELD_NOT_APPLICABLE, "Not for an individual.")
+                ]
+        else:
+            if not sent:
+                problems["institution"] = [errors.coded(api_errors.REQUIRED)]
+            if not (attrs["self"] or "person" in attrs):
+                problems["person"] = [
+                    errors.coded(api_errors.REQUIRED, "Send the person acting for the institution.")
+                ]
+        if problems:
+            raise serializers.ValidationError(problems)
+        return super().validate(attrs)
+
+
 class IndividualPartySerializer(RejectUnknownFieldsMixin, PartySerializer):
     """Base body for a party who is always an individual, never an institution.
 
@@ -949,9 +989,11 @@ class ParticipantUpdateSerializer(ContactListsSerializer, PartialUpdateSerialize
     person cannot change. A contact list sent replaces the person's whole list. ``institution_contacts`` replaces
     the institution's own lists in this case and nothing else; ``institution``
     re-links an institution participant to the one its PAN or CIN names, and
-    may carry the lists too (spec 0021 §4.1).
+    may carry the lists too (spec 0021 §4.1). ``litigant_type`` other than the
+    party's own is another body, ``ParticipantSwitchSerializer``.
     """
 
+    litigant_type = serializers.ChoiceField(choices=LitigantType.choices, required=False)
     # ``null`` clears it; only a witness with a designation may have no name.
     name_at_filing = serializers.CharField(max_length=256, required=False, allow_null=True)
     gender_at_filing = serializers.ChoiceField(
@@ -987,6 +1029,11 @@ class ParticipantUpdateSerializer(ContactListsSerializer, PartialUpdateSerialize
     # Witnesses only (spec 0021 §4.3); they change the witness row.
     side = serializers.ChoiceField(choices=FILING_WITNESS_SIDES, required=False)
     what_will_witness_prove = serializers.CharField(required=False, allow_blank=True)
+
+    def validate(self, attrs):
+        """Leave out the type, which is the party's own here and so no change."""
+        attrs.pop("litigant_type", None)
+        return super().validate(attrs)
 
 
 class WitnessSerializer(serializers.ModelSerializer):

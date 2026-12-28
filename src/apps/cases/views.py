@@ -11,7 +11,12 @@ ever reach their own cases.
 
 from django.http import FileResponse, HttpResponse
 from drf_spectacular.types import OpenApiTypes
-from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
+from drf_spectacular.utils import (
+    OpenApiParameter,
+    PolymorphicProxySerializer,
+    extend_schema,
+    extend_schema_view,
+)
 from rest_framework import generics, status
 from rest_framework.exceptions import NotFound
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
@@ -40,6 +45,7 @@ from .models import (
     CaseEvidence,
     CaseParticipant,
     CaseStatus,
+    LitigantType,
     ParticipantRole,
     PoaMandate,
     Representation,
@@ -68,6 +74,7 @@ from .serializers import (
     EvidenceCreateSerializer,
     EvidenceUpdateSerializer,
     ParticipantCreateSerializer,
+    ParticipantSwitchSerializer,
     ParticipantUpdateSerializer,
     PhysicalSignCodeSerializer,
     PhysicalSignConfirmSerializer,
@@ -728,6 +735,12 @@ class CaseParticipantListView(generics.ListAPIView):
         return load_contacts(page) if page is not None else None
 
 
+def _switches_type(participant, body):
+    """Return whether a PATCH ``body`` asks for the party's other ``litigant_type``."""
+    wanted = body.get("litigant_type") if isinstance(body, dict) else None
+    return wanted in LitigantType.values and wanted != participant.litigant_type
+
+
 @extend_schema(tags=TAGS)
 class CaseParticipantDetailView(APIView):
     """PATCH or DELETE /cases/{case_id}/case-participants/{case_participant_id}."""
@@ -736,7 +749,11 @@ class CaseParticipantDetailView(APIView):
 
     @extend_schema(
         tags=TAGS,
-        request=ParticipantUpdateSerializer,
+        request=PolymorphicProxySerializer(
+            component_name="CaseParticipantPatch",
+            serializers=[ParticipantUpdateSerializer, ParticipantSwitchSerializer],
+            resource_type_field_name=None,
+        ),
         responses={
             200: CaseParticipantSerializer,
             **error_responses(
@@ -749,6 +766,7 @@ class CaseParticipantDetailView(APIView):
                 ),
                 errors.ROLE_ALREADY_HELD.example(field="institution"),
                 errors.BOTH_SIDES.example(field="institution"),
+                errors.SELF_REPRESENTATION.example(field="self"),
                 errors.WITNESS_ALREADY_ON_SIDE.example(field="side"),
                 errors.CASE_NOT_EDITABLE,
                 errors.FIELD_NOT_OPEN_FOR_CORRECTION,
@@ -756,13 +774,18 @@ class CaseParticipantDetailView(APIView):
         },
     )
     def patch(self, request, case_id, case_participant_id):
-        """Change the case's copy of the party's details; never the person or institution rows."""
+        """Change the case's copy of the party's details; never the person or institution rows.
+
+        Sending the other ``litigant_type`` turns an individual into an
+        institution, or the reverse, in a correction that flagged the type.
+        """
         participant = participants.get_participant(case_participant_id, request.user, case_id)
-        serializer = ParticipantUpdateSerializer(data=request.data)
+        serializer_class, save = ParticipantUpdateSerializer, participants.update_participant
+        if _switches_type(participant, request.data):
+            serializer_class, save = ParticipantSwitchSerializer, participants.switch_participant
+        serializer = serializer_class(data=request.data, context={"role": participant.role})
         serializer.is_valid(raise_exception=True)
-        participant = participants.update_participant(
-            participant, request.user, serializer.validated_data
-        )
+        participant = save(participant, request.user, serializer.validated_data)
         return Response(CaseParticipantSerializer(participant).data)
 
     @extend_schema(

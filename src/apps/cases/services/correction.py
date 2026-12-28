@@ -237,6 +237,26 @@ def check_write(case, actor, part, changed=(), *, whole=False, field=None, recor
         )
 
 
+def check_field_open(case, part, key, index):
+    """Refuse changing ``key`` of record ``index`` unless the court flagged that very field.
+
+    For a value of a party that a flag on another of its values does not open
+    (its type). Its section, or everything, being open is enough too. It only
+    checks: the write itself still goes through ``check_write``.
+    """
+    if case.status != CaseStatus.PENDING_CORRECTION:
+        return
+    scope = get_scope(case) or {}
+    config = get_config(case.case_type)
+    if scope.get("mode") == ALL or config.correction_sections.get(part) in scope.get(
+        "sections", ()
+    ):
+        return
+    field_id = config.correction_fields.get((part, key))
+    if field_id is None or f"{field_id}[{index}]" not in scope.get("fields", ()):
+        raise BusinessError(errors.FIELD_NOT_OPEN_FOR_CORRECTION, field=key)
+
+
 def open_refs(case, scope):
     """Return the field refs ``scope`` opens, with the rest of each one's group.
 

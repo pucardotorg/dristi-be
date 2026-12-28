@@ -9,6 +9,7 @@ assigned and renumbered one write at a time.
 A party's details have no field the court flags on its own, so in correction
 editing a party needs a flag on one of its values or on its section, and adding
 or removing one needs its whole section open (``correction.check_write``).
+Changing a party's type needs a flag on the type itself (``switch_participant``).
 """
 
 from django.db.models import Q
@@ -41,10 +42,12 @@ from ..models import (
     POA_GIVEN_MESSAGE,
     CaseContact,
     CaseParticipant,
+    CaseStatus,
     ContactType,
     ParticipantRole,
     PoaMandate,
     Representation,
+    UpfrontProcessChoice,
     Witness,
 )
 from . import correction
@@ -53,7 +56,9 @@ from .contacts import (
     CONTACT_LISTS,
     KEEP_PERMANENT_ADDRESS,
     contacts_of,
+    drop,
     move_institution_contacts,
+    owner_rows,
     replace_contacts,
     set_permanent_address,
 )
@@ -79,6 +84,21 @@ REPRESENTATION_FIELD_NAMES = {"case_participant": "client_participant_ids"}
 
 # What an edit in place may change on an institution no other filing shares.
 INSTITUTION_DETAILS = ("entity_type", "entity_name", "pan_cin_skip_declared")
+# The case's own copy of a party's details, taken when it is added (``_snapshot``).
+SNAPSHOT_FIELDS = (
+    "name_at_filing",
+    "gender_at_filing",
+    "age_at_filing",
+    "designation_at_filing",
+    "entity_name_at_filing",
+)
+# What a party keeps when its type changes, unless the request sends it.
+KEPT_ON_SWITCH = (
+    "is_party_in_person",
+    "resides_within_jurisdiction",
+    "party_in_person_affidavit",
+    "additional_details",
+)
 # Sent with an institution's details or contacts, but the case's, not the
 # institution row's: ``CaseParticipant.institution_contact_details_unknown_declared``.
 INSTITUTION_DECLARATION = "contact_details_unknown_declared"
@@ -90,6 +110,14 @@ INSTITUTION_CONTACTS_TWICE_MESSAGE = (
 INSTITUTION_SWITCH_MESSAGE = (
     "Only for an institution. To switch between an individual and an institution, "
     "remove the participant and add it again."
+)
+SWITCH_IN_CORRECTION_MESSAGE = (
+    "Only in a correction. In a draft, remove the participant and add it again."
+)
+SWITCH_ROLE_MESSAGE = "Only for a complainant or an accused."
+ALREADY_OF_TYPE_MESSAGE = "The participant is already of this type."
+SWITCH_REPRESENTATIVES_MESSAGE = (
+    "Others are accused for this institution too, so this one cannot become an individual."
 )
 INSTITUTION_DECLARATION_TWICE_MESSAGE = (
     "Declare the institution's contact details unknown once, here or under institution."
@@ -254,6 +282,28 @@ def end_representation(representation, user):
 
 def _create_participant(case, user, role, data):
     """Save a new participant in ``role`` on ``case``, with its contacts, in the caller's transaction."""
+    participant = CaseParticipant(
+        case=case,
+        role=role,
+        ordinal=next_ordinal(CaseParticipant.objects.active().filter(case=case, role=role)),
+        is_party_in_person=data["is_party_in_person"],
+        # Yes unless the filer says otherwise; recorded for an accused only.
+        resides_within_jurisdiction=data.get(
+            "resides_within_jurisdiction", True if role == ParticipantRole.ACCUSED else None
+        ),
+        party_in_person_affidavit=data.get("party_in_person_affidavit"),
+        additional_details=data["additional_details"],
+        created_by=user,
+    )
+    return _fill_participant(participant, user, data)
+
+
+def _fill_participant(participant, user, data):
+    """Make ``participant`` the person and institution ``data`` names, save it and its contacts.
+
+    For a new participant, or one changing type, whose old contacts are gone.
+    """
+    case, role = participant.case, participant.role
     own_lists = {field: data[field] for field in CONTACT_LISTS if field in data}
 
     institution = None
@@ -302,25 +352,18 @@ def _create_participant(case, user, role, data):
                 designation=data.get("designation"),
             )
 
-    participant = CaseParticipant(
-        case=case,
-        person=person,
-        institution=institution,
-        role=role,
-        ordinal=next_ordinal(CaseParticipant.objects.active().filter(case=case, role=role)),
-        is_party_in_person=data["is_party_in_person"],
-        poa_given=data.get("poa_given"),
-        # Yes unless the filer says otherwise; recorded for an accused only.
-        resides_within_jurisdiction=data.get(
-            "resides_within_jurisdiction", True if role == ParticipantRole.ACCUSED else None
-        ),
-        party_in_person_affidavit=data.get("party_in_person_affidavit"),
-        contact_details_unknown_declared=data.get("contact_details_unknown_declared", False),
-        additional_details=data["additional_details"],
-        created_by=user,
-        updated_by=user,
-        **_snapshot(person, data, institution),
+    participant.person = person
+    participant.institution = institution
+    participant.poa_given = data.get("poa_given")
+    participant.contact_details_unknown_declared = data.get(
+        "contact_details_unknown_declared", False
     )
+    # Declared below, once the institution's contacts are saved.
+    participant.institution_contact_details_unknown_declared = False
+    snapshot = _snapshot(person, data, institution)
+    for field in SNAPSHOT_FIELDS:
+        setattr(participant, field, snapshot.get(field))
+    participant.updated_by = user
     if represented is not None:
         # The case's name for the institution, as its other participants have it.
         participant.entity_name_at_filing = represented.entity_name_at_filing
@@ -764,6 +807,79 @@ def update_participant(participant, user, data):
     return participant
 
 
+def switch_participant(participant, user, data):
+    """Turn an individual party into an institution, or the reverse, in a correction (#572).
+
+    ``data`` is a validated ``ParticipantSwitchSerializer`` body: the party as
+    it would be added anew. The court must have flagged the party's type
+    (``LIT-2``, ``ACC-1``) or opened its section. The participant keeps its id
+    and ordinal, so its advocates and documents, and the court's refs to it,
+    still hold. What belonged to the old type goes: the details, the contacts,
+    the power of attorney it gave, and the addresses chosen for its processes,
+    which are the state's defaults again. The person and institution rows are
+    left as they are, as other cases may share them.
+    """
+    ensure_editable(participant.case)
+    data = dict(data)
+    litigant_type = data.pop("litigant_type")
+    with editing(participant.case, user) as case:
+        # Read again under the case lock: a concurrent removal is not undone.
+        participant = get_participant(participant.pk, user)
+        _check_switch(case, participant, litigant_type)
+        correction.check_write(
+            case, user, participant.role, whole=True, records=_court_records(participant)
+        )
+        _end_mandates(
+            PoaMandate.objects.active().filter(represented_participant=participant),
+            user,
+            timezone.now(),
+        )
+        old_rows = list(owner_rows(case, participant=participant))
+        if participant.institution_id:
+            old_rows += owner_rows(case, institution=participant.institution)
+        for row in old_rows:
+            drop(case, row, user)
+        UpfrontProcessChoice.objects.filter(case_participant=participant).delete()
+        for field in KEPT_ON_SWITCH:
+            if field in data:
+                setattr(participant, field, data[field])
+        participant = _fill_participant(participant, user, data)
+        _check_not_own_advocate(participant)
+    return participant
+
+
+def _check_switch(case, participant, litigant_type):
+    """Raise unless ``participant`` may become a ``litigant_type`` now."""
+    problem = None
+    if participant.role not in INSTITUTION_ROLES:
+        problem = SWITCH_ROLE_MESSAGE
+    elif case.status != CaseStatus.PENDING_CORRECTION:
+        problem = SWITCH_IN_CORRECTION_MESSAGE
+    elif participant.litigant_type == litigant_type:
+        problem = ALREADY_OF_TYPE_MESSAGE
+    else:
+        correction.check_field_open(
+            case, participant.role, "litigant_type", participant.ordinal - 1
+        )
+        if (
+            participant.institution_id
+            and participant.role == ParticipantRole.ACCUSED
+            and _institution_accused(participant).exclude(pk=participant.pk).exists()
+        ):
+            problem = SWITCH_REPRESENTATIVES_MESSAGE
+    if problem:
+        raise errors.FIELD_NOT_APPLICABLE.validation_error({"litigant_type": [problem]})
+
+
+def _check_not_own_advocate(participant):
+    """Refuse a party whose new person is one of the advocates it keeps."""
+    user_id = participant.person.user_id if participant.person_id else None
+    if user_id and participant.representations.active().filter(advocate__user_id=user_id).exists():
+        raise errors.SELF_REPRESENTATION.validation_error(
+            {"self": [models.ADVOCATE_FOR_SELF_MESSAGE]}
+        )
+
+
 def _relink_institution(participant, user, fields, data):
     """Point ``participant`` at the institution ``fields`` names, resolved as on create.
 
@@ -977,13 +1093,25 @@ def _remove(participant, user, now):
     for representation in participant.representations.active():
         deactivate(representation, user, to_date=now)
 
-    holders = {}
-    mandates = PoaMandate.objects.active().filter(
-        Q(poa_participant=participant) | Q(represented_participant=participant)
+    _end_mandates(
+        PoaMandate.objects.active().filter(
+            Q(poa_participant=participant) | Q(represented_participant=participant)
+        ),
+        user,
+        now,
+        removed=participant,
     )
+
+
+def _end_mandates(mandates, user, now, *, removed=None):
+    """Revoke ``mandates``, and remove each holder left acting for no one.
+
+    ``removed`` is a holder already being removed.
+    """
+    holders = {}
     for mandate in mandates.select_related("poa_participant"):
         deactivate(mandate, user, revoked_at=now)
-        if mandate.poa_participant_id != participant.pk:
+        if removed is None or mandate.poa_participant_id != removed.pk:
             holders[mandate.poa_participant_id] = mandate.poa_participant
     for holder in holders.values():
         if holder.is_active and not holder.poa_mandates_held.active().exists():

@@ -3721,3 +3721,35 @@ class TestItemsUnderTheirCase:
         )
 
         assert client.delete(url).status_code == 204
+
+
+class TestChangingTheType:
+    """An individual becomes an institution, or the reverse, only in a correction (#572).
+
+    The correction itself is tested with scrutiny (``test_party_type_switch.py``).
+    """
+
+    def test_a_draft_refuses_it(self, client, draft):
+        body = add_complainant(client, draft)
+
+        response = patch(
+            client,
+            body["case_participant_id"],
+            {"litigant_type": "INSTITUTION", "institution": INSTITUTION, "person": PERSON},
+        )
+
+        assert response.status_code == 400
+        assert error_codes(response) == {"litigant_type": ["E07023"]}
+        assert not Institution.objects.exists()
+
+    def test_a_witness_has_no_type_to_change(self, client, draft):
+        witness = add_witness(client, draft).json()
+
+        response = patch(
+            client,
+            witness["case_participant_id"],
+            {"litigant_type": "INSTITUTION", "institution": INSTITUTION, "person": PERSON},
+        )
+
+        assert response.status_code == 400
+        assert error_codes(response) == {"institution": ["E07012"]}

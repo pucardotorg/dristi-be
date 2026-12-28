@@ -810,7 +810,9 @@ need their whole section open. A party is written whole, so a field flag on a
 complainant, accused or witness opens that party's record: `records` holds
 `LIT[0]`, `ACC[1]`, `WIT[0]`, and the filer may edit that party but not
 another, nor add or remove one, which renumbers the rest and would move the
-flag onto someone else. A POA holder is open when the record of a complainant
+flag onto someone else. The party's type (`LIT-2`, `ACC-1`) is the exception:
+only a flag on that field, or its section, lets the filer change it, in place
+(0021 §4.1, `litigant_type`). A POA holder is open when the record of a complainant
 they act for is. An advocate is only added or removed, never edited, so a field
 flag in `ADV` puts `ADV` in `sections`. The prayer's values (`PRY-1`, `PRY-2`, `PRY-3`, `PRY-5`)
 and the affidavit (`PRY-4`, written through `PUT /cases/{id}/affidavit`) each
