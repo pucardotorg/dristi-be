@@ -25,7 +25,13 @@ from apps.cases.models import (
     Representation,
     SigningPackageStatus,
 )
-from apps.cases.services.case_types import DocumentType, EvidenceType
+from apps.cases.services.case_types import (
+    DocumentType,
+    EvidenceType,
+    ModeOfService,
+    NonDeliveryReason,
+    ReturnReason,
+)
 
 from . import ports
 
@@ -415,8 +421,9 @@ def missing_facts_alerts(case):
 def get_registration_summary(case):
     """Return the *Register case* summary: parties, cheques, dishonour, notices, cause, prayer.
 
-    The synopsis's values (efiling §15). The demand notices are listed on
-    their own, each once (``SYN-14…21``): a notice is tied to no cheque.
+    The synopsis's values (efiling §15), a drop-down's label next to its code.
+    The demand notices are listed on their own, each once (``SYN-14…21``): a
+    notice is tied to no cheque.
     """
     records, notices = _evidence(case)
     detail = ports.detail(case)
@@ -447,6 +454,11 @@ def get_registration_summary(case):
     }
 
 
+def _choice_label(choices, code):
+    """Return a drop-down value as the filer saw it, ``None`` when unanswered."""
+    return dict(choices.choices).get(code, code)
+
+
 def _cheque_summary(record):
     """Return a cheque as drawn and its dishonour."""
     cheque = record.get(EvidenceType.CHEQUE, {})
@@ -464,6 +476,7 @@ def _cheque_summary(record):
             "presented_on": memo.get("presentation_date"),
             "returned_on": memo.get("return_date"),
             "return_reason": memo.get("return_reason"),
+            "return_reason_label": _choice_label(ReturnReason, memo.get("return_reason")),
         },
     }
 
@@ -477,15 +490,18 @@ def _notice_summary(notice):
     """
     delivered = notice.get("is_delivered") is True
     undelivered = notice.get("is_delivered") is False
+    reason = notice.get("non_delivery_reason") if undelivered else None
     return {
         "dispatched_on": notice.get("dispatch_date"),
         "mode": notice.get("mode_of_service"),
+        "mode_label": _choice_label(ModeOfService, notice.get("mode_of_service")),
         "tracking_number": notice.get("tracking_number"),
         "delivered": notice.get("is_delivered"),
         "delivered_on": notice.get("delivery_date") if delivered else None,
         "replied": notice.get("accused_replied") if delivered else None,
         "returned_on": notice.get("return_date") if undelivered else None,
-        "non_delivery_reason": notice.get("non_delivery_reason") if undelivered else None,
+        "non_delivery_reason": reason,
+        "non_delivery_reason_label": _choice_label(NonDeliveryReason, reason),
     }
 
 
