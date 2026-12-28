@@ -159,6 +159,34 @@ class HearingSerializer(serializers.Serializer):
         return data
 
 
+class CauseListRowSerializer(serializers.Serializer):
+    """One public cause-list row (issue #438): the published board, no staff-only fields.
+
+    Reads a ``queries.hearing_views`` dict. Omits attendance, reason codes,
+    allowed actions and the trial-target/adjournment internals.
+    """
+
+    item_no = serializers.IntegerField(source="hearing.sequence", read_only=True, allow_null=True)
+    court = serializers.UUIDField(source="hearing.court_id", read_only=True)
+    status = serializers.ChoiceField(
+        source="hearing.status", choices=HearingStatus.choices, read_only=True
+    )
+    hearing_type = PurposeRefSerializer(source="hearing.purpose", read_only=True)
+    advocates = AdvocateRefSerializer(many=True, read_only=True)
+    case_number = serializers.SerializerMethodField()
+    parties = serializers.SerializerMethodField()
+
+    @extend_schema_field(OpenApiTypes.STR)
+    def get_case_number(self, view):
+        case = view.get("case")
+        return case["display_number"] if case else None
+
+    @extend_schema_field(OpenApiTypes.STR)
+    def get_parties(self, view):
+        case = view.get("case")
+        return case["title"] if case else None
+
+
 class AttendanceMarkSerializer(serializers.Serializer):
     attendee_type = serializers.ChoiceField(choices=AttendeeType.choices, read_only=True)
     participant_id = serializers.UUIDField(read_only=True)
@@ -282,6 +310,12 @@ class BoardQuerySerializer(serializers.Serializer):
                     {"date_to": f"Ask for at most {MAX_CALENDAR_DAYS} days at a time."}
                 )
         return attrs
+
+
+class CauseListQuerySerializer(serializers.Serializer):
+    """``?date=`` for the public cause list (issue #438); defaults to the business date."""
+
+    date = serializers.DateField(required=False)
 
 
 class CourtQuerySerializer(serializers.Serializer):
