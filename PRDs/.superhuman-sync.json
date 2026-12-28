@@ -2491,6 +2491,50 @@
         }
       ],
       "note": "2026-12-23: created 2026-12-24: synced v0.6; everything between the callout and the live views replaced, change log re-inserted after the views; views kept."
+    },
+    "dashboards-direction.md": {
+      "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-Gpulsr-DoH",
+      "title": "Dashboards Direction",
+      "contentHash": "27c6f694adce",
+      "pageUpdatedAt": 1798452164.993,
+      "calloutElementId": "cl-uK7p0iN9s5",
+      "sections": [
+        {
+          "key": "# Dashboards: goals and type (v1)",
+          "elementId": "cl-KaIEkJH3tk",
+          "hash": "d1172ca485c4"
+        },
+        {
+          "key": "## How ambitious to be",
+          "elementId": "cl-9G6gu9I8QL",
+          "hash": "7f86bfadf358"
+        },
+        {
+          "key": "## What it measures against",
+          "elementId": "cl-GBPLSE-ARo",
+          "hash": "c59476a8ffd4"
+        },
+        {
+          "key": "## Type of dashboard",
+          "elementId": "cl-g7kLHE-sGD",
+          "hash": "b99b7b828eae"
+        },
+        {
+          "key": "## What this dashboard is not",
+          "elementId": "cl-eGgh5aix_J",
+          "hash": "86c6064e1749"
+        },
+        {
+          "key": "## Who it's for",
+          "elementId": "cl-GkBA2onckP",
+          "hash": "c35946b7cc20"
+        },
+        {
+          "key": "## Open questions",
+          "elementId": "cl-belkPz4bWR",
+          "hash": "3c943c1fb086"
+        }
+      ]
     }
   },
   "prdsTableUri": "superhuman://docs/KtL_rwN6Qw/pages/section-WnGJlAWqcu/tables/grid-3QCTt30e1H"
