@@ -651,8 +651,8 @@ def _accused(participant):
     if institution is None:
         rows += [
             ("ACC-2", "Full name", participant.name_at_filing, None),
-            ("ACC-6", "Mobile number", _contact(own, MOBILE), None),
-            ("ACC-7", "Email address", _contact(own, EMAIL), None),
+            ("ACC-6", "Mobile number", _contacts(own, MOBILE), None),
+            ("ACC-7", "Email address", _contacts(own, EMAIL), None),
             ("ACC-8", "Addresses", _contacts(own, ADDRESS), None),
             ("ACC-13", "Police stations", _police_stations(own), None),
         ]
@@ -660,8 +660,8 @@ def _accused(participant):
         rows += [
             ("ACC-4", "Type of institution", institution.entity_type, None),
             ("ACC-5", "Institution name", participant.entity_name_at_filing, None),
-            ("ACC-6", "Mobile number", _contact(of_institution, MOBILE), None),
-            ("ACC-7", "Email address", _contact(of_institution, EMAIL), None),
+            ("ACC-6", "Mobile number", _contacts(of_institution, MOBILE), None),
+            ("ACC-7", "Email address", _contacts(of_institution, EMAIL), None),
             ("ACC-8", "Addresses", _contacts(of_institution, ADDRESS), None),
             ("ACC-13", "Police stations", _police_stations(of_institution), None),
         ]
@@ -669,8 +669,8 @@ def _accused(participant):
             rows += [
                 ("ACC-14", "Representative full name", participant.name_at_filing, None),
                 ("ACC-15", "Representative designation", participant.designation_at_filing, None),
-                ("ACC-16", "Representative mobile number", _contact(own, MOBILE), None),
-                ("ACC-17", "Representative email address", _contact(own, EMAIL), None),
+                ("ACC-16", "Representative mobile number", _contacts(own, MOBILE), None),
+                ("ACC-17", "Representative email address", _contacts(own, EMAIL), None),
                 ("ACC-18", "Representative addresses", _contacts(own, ADDRESS), None),
                 ("ACC-23", "Representative police stations", _police_stations(own), None),
             ]
@@ -693,8 +693,8 @@ def _witness(participant):
         ("WIT-2", "Age", participant.age_at_filing, None),
         ("WIT-4", "Designation", participant.designation_at_filing, None),
         ("WIT-3", "What will the witness prove", witness and witness.what_will_witness_prove, None),
-        ("WIT-5", "Mobile number", _contact(own, MOBILE), None),
-        ("WIT-6", "Email address", _contact(own, EMAIL), None),
+        ("WIT-5", "Mobile number", _contacts(own, MOBILE), None),
+        ("WIT-6", "Email address", _contacts(own, EMAIL), None),
         ("WIT-7", "Addresses", _contacts(own, ADDRESS), None),
         ("WIT-8", "Police stations", _police_stations(own), None),
     ]

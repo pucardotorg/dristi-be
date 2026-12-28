@@ -111,7 +111,7 @@ def test_detail_shows_parties_prayer_and_affidavit(case, officer):
     accused = values(found["ACC"])["Accused 1"]
     assert accused["ACC-1[0]"]["value"] == "INDIVIDUAL"
     assert accused["ACC-2[0]"]["value"] == "Accused"
-    assert accused["ACC-6[0]"]["value"] == "+919812345678"
+    assert accused["ACC-6[0]"]["value"] == ["+919812345678"]
     assert len(accused["ACC-8[0]"]["value"]) == 1
     assert accused["ACC-24[0]"]["value"] is True
 
@@ -299,6 +299,71 @@ def test_police_stations_are_fields_of_their_own(case, officer):
         for address in (field["value"] if isinstance(field["value"], list) else [field["value"]])
     ]
     assert addresses and not any("police_station" in address for address in addresses)
+
+
+def test_every_mobile_and_email_of_an_accused_and_a_witness_is_shown(case, officer):
+    """They may each have any number of them (efiling ACC-6/7, ACC-16/17, WIT-5/6)."""
+
+    def add(ordinal, contact_type, value, **owner):
+        CaseContact.objects.create(
+            case=case, contact_type=contact_type, value=value, ordinal=ordinal, **owner
+        )
+
+    accused = party(case, ParticipantRole.ACCUSED)
+    add(2, ContactType.MOBILE_NUMBER, "+919812345679", case_participant=accused)
+    add(1, ContactType.EMAIL, "one@example.com", case_participant=accused)
+    add(2, ContactType.EMAIL, "two@example.com", case_participant=accused)
+    institution = make_institution(entity_name="Drawer Pvt Ltd", cin="U12345KL2020PTC000002")
+    company = add_individual(
+        case,
+        ParticipantRole.ACCUSED,
+        "Ravi",
+        2,
+        institution=institution,
+        entity_name_at_filing="Drawer Pvt Ltd",
+        resides_within_jurisdiction=True,
+    )
+    add(1, ContactType.MOBILE_NUMBER, "+919812345670", institution=institution)
+    add(2, ContactType.MOBILE_NUMBER, "+919812345671", institution=institution)
+    add(1, ContactType.EMAIL, "office@example.com", institution=institution)
+    add(2, ContactType.EMAIL, "legal@example.com", institution=institution)
+    add(1, ContactType.MOBILE_NUMBER, "+919812345672", case_participant=company)
+    add(2, ContactType.MOBILE_NUMBER, "+919812345673", case_participant=company)
+    add(1, ContactType.EMAIL, "ravi@example.com", case_participant=company)
+    add(2, ContactType.EMAIL, "ravi.home@example.com", case_participant=company)
+    witness = add_individual(case, ParticipantRole.WITNESS, "Witness", 1)
+    Witness.objects.create(case_participant=witness, side=WitnessSide.COMPLAINANT)
+    add(1, ContactType.MOBILE_NUMBER, "+919812345674", case_participant=witness)
+    add(2, ContactType.MOBILE_NUMBER, "+919812345675", case_participant=witness)
+    second_witness = add_individual(case, ParticipantRole.WITNESS, "Second witness", 2)
+    Witness.objects.create(case_participant=second_witness, side=WitnessSide.COMPLAINANT)
+    add(1, ContactType.EMAIL, "w1@example.com", case_participant=second_witness)
+    add(2, ContactType.EMAIL, "w2@example.com", case_participant=second_witness)
+
+    found = sections(case, officer)
+    shown = {
+        ref: field["value"]
+        for section in ("ACC", "WIT")
+        for group in values(found[section]).values()
+        for ref, field in group.items()
+        if ref.split("[")[0] in ("ACC-6", "ACC-7", "ACC-16", "ACC-17", "WIT-5", "WIT-6")
+    }
+    assert shown == {
+        "ACC-6[0]": ["+919812345678", "+919812345679"],
+        "ACC-7[0]": ["one@example.com", "two@example.com"],
+        "ACC-6[1]": ["+919812345670", "+919812345671"],
+        "ACC-7[1]": ["office@example.com", "legal@example.com"],
+        "ACC-16[1]": ["+919812345672", "+919812345673"],
+        "ACC-17[1]": ["ravi@example.com", "ravi.home@example.com"],
+        "WIT-5[0]": ["+919812345674", "+919812345675"],
+        # None given is an empty list, as for addresses.
+        "WIT-6[0]": [],
+        "WIT-5[1]": [],
+        "WIT-6[1]": ["w1@example.com", "w2@example.com"],
+    }
+
+    flag = draft_field(case, officer, "ACC-6[0]", note="The second number is wrong.")[0]
+    assert flag.value_at_flag == ["+919812345678", "+919812345679"]
 
 
 def test_a_police_station_flag_opens_its_party_for_correction(case, officer, filer):
