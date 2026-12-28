@@ -64,8 +64,3 @@ The dashboard is for the people who review a court's performance together each m
 - **PUCAR**, to start with
 
 There will also be a public dashboard. It will likely be a subset of this one, with some overlap. Because this dashboard is internal, it can go into more depth and detail than a public one would allow.
-
-## Open questions
-
-- **How far the drill-down goes:** stop at court level, or go down to the list of cases behind a number?
-- **Outside systems:** does data from eCourts, CIS or NJDG count as data we have?
