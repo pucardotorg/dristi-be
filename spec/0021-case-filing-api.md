@@ -1063,14 +1063,20 @@ digits with no spaces or separators, sent as a string so leading zeros are kept.
 }
 ```
 `nature_of_debt_other` is the filer's own description of the debt, required
-when `nature_of_debt` is `OTHER_LIABILITY`. Sent with any other nature of debt
-it is refused on save (`E07023`), so no stale description is kept.
+when `nature_of_debt` is `OTHER_LIABILITY`.
 `delivery_date` is required when `is_delivered` is true; the 15-day payment
 window runs from it. When the notice was not delivered, `return_date` (when it
 came back to the delivery agency undelivered) and `non_delivery_reason` are
 required instead. `part_payment_amount` is required when `payment_status` is
-`PART_PAYMENT`. A field sent when its condition does not hold (a `return_date`
-on a delivered notice, an amount with `NO_PAYMENT_MADE`) is accepted and stored.
+`PART_PAYMENT`.
+
+**A value another answer rules out is cleared on save**, here and in the details
+sections (§5.3), whether it is still sent or not: a `return_date` on a delivered
+notice, an amount with `NO_PAYMENT_MADE`, a `nature_of_debt_other` with another
+nature. It is left out before the other checks run, so it never refuses the
+save, and the response shows what was stored. While the answer itself is not
+given, its values are kept, so a partly filled draft loses nothing
+(`CaseTypeConfig.applicable`).
 
 These `allOf` rules (`_required_when`) are the one place a value is declared to
 depend on another answer. `CaseTypeConfig.applies(part, data, key)` says
@@ -1215,6 +1221,10 @@ the payee deposited the cheque. Otherwise the police station of the drawer's
 `other_complaints` lists each other S.138 complaint pending between the same
 parties, with its `court` and `case_number` (PRD JUR-7/8), both required. It is
 required, with at least one entry, when `other_complaints_pending` is true.
+
+Changing `cheque_deposited_by_payee` or `other_complaints_pending` clears the
+values the new answer rules out (§5.2). `condonation_reason` depends on dates,
+not on an answer, so it is kept when the filing is no longer late, and not shown.
 
 `complaint_filing_date` is the date of filing the complaint as entered on the
 form. It is separate from the case's `filed_at`, which the server sets at
@@ -1645,7 +1655,7 @@ Draft creation sets `status = 'DRAFT_IN_PROGRESS'`. Moving through the lifecycle
 - adding or removing an item, changing a party, or changing a value with no field id needs its whole section in `sections`; an item may also be added when one of its own values is in `fields` (a return memo the court flagged as missing, `CHQ-8[0]`);
 - a document may be replaced (§3.3a) when it is in `documents` or the documents section is open.
 
-Anything else is refused with `409 Conflict` and `E07029`, on the request field outside the scope (`evidence_info.cheque_number`, `data.other_complaints_pending`). A write that changes nothing passes. Each accepted write marks the scope `changed` and, in the write's transaction, sends `signals.case_field_changed(case_id, field_ref, section, old, new, actor)` once per changed value (`field_ref` is null for a change with no field id) or `signals.case_document_replaced(case_id, old_document_id, new_document_id, actor)`; scrutiny records the filer's answers from them. Once the case returns to `PENDING_SIGN` it is read-only again. Every successful write also sets the case's `updated_at` (and `updated_by`), which listings show and the concurrent-modification check (§10.4) relies on.
+Anything else is refused with `409 Conflict` and `E07029`, on the request field outside the scope (`evidence_info.cheque_number`, `data.other_complaints_pending`). A write that changes nothing passes. A value the filer's answer clears (§5.2) is a change like any other, on its own ref; one stored before such values were cleared, which already did not apply, is not a change when it goes. Each accepted write marks the scope `changed` and, in the write's transaction, sends `signals.case_field_changed(case_id, field_ref, section, old, new, actor)` once per changed value (`field_ref` is null for a change with no field id) or `signals.case_document_replaced(case_id, old_document_id, new_document_id, actor)`; scrutiny records the filer's answers from them. Once the case returns to `PENDING_SIGN` it is read-only again. Every successful write also sets the case's `updated_at` (and `updated_by`), which listings show and the concurrent-modification check (§10.4) relies on.
 
 **Error codes** (domain `07`, spec 0000 §9). Errors use the standard body; besides the common codes, the case filing endpoints return:
 
