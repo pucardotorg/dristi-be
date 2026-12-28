@@ -354,6 +354,7 @@ SPECTACULAR_SETTINGS = {
         "HearingSideEnum": "apps.hearings.enums.Side",
         # A witness's side and the side of a hearing's party share these two values.
         "PartySideEnum": "apps.cases.models.WitnessSide",
+        "FilingWitnessSideEnum": "apps.cases.models.FILING_WITNESS_SIDES",
         "ReasonCodeEnum": "apps.scrutiny.enums.DocumentIssue",
         # A flag response's `kind` and a flag's direct `answers` share these values.
         "FlagResponseKindEnum": "apps.scrutiny.enums.ResponseKind",

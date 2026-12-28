@@ -26,6 +26,7 @@ from .models import (
     COMPLAINANT_ONLY_MESSAGE,
     CONTACT_UNKNOWN_MESSAGE,
     DESIGNATION_NOT_ALLOWED_MESSAGE,
+    FILING_WITNESS_SIDES,
     INSTITUTION_CONTACT_UNKNOWN_MESSAGE,
     INSTITUTION_CONTACTS_MESSAGE,
     INSTITUTION_ROLES,
@@ -821,14 +822,15 @@ class IndividualPartySerializer(RejectUnknownFieldsMixin, PartySerializer):
 class WitnessCreateSerializer(IndividualPartySerializer):
     """Body of POST /cases/{id}/witnesses (spec 0021 §4.3).
 
-    ``side`` may be left out: the witness is then the complainant's.
+    ``side`` may be left out: every witness added at filing is the
+    complainant's, and the accused's side is refused.
     ``designation`` is the witness's job title, kept on the participant. A
     name or designation, and an address, are asked for by the completeness
     check, not here; the police station is optional. ``additional_details`` is stored on
     the witness row.
     """
 
-    side = serializers.ChoiceField(choices=WitnessSide.choices, default=WitnessSide.COMPLAINANT)
+    side = serializers.ChoiceField(choices=FILING_WITNESS_SIDES, default=WitnessSide.COMPLAINANT)
     what_will_witness_prove = serializers.CharField(required=False, allow_blank=True)
     designation = serializers.CharField(max_length=128, required=False, allow_null=True)
 
@@ -983,7 +985,7 @@ class ParticipantUpdateSerializer(ContactListsSerializer, PartialUpdateSerialize
     institution = InstitutionInputSerializer(required=False)
     institution_contacts = InstitutionContactsSerializer(required=False)
     # Witnesses only (spec 0021 §4.3); they change the witness row.
-    side = serializers.ChoiceField(choices=WitnessSide.choices, required=False)
+    side = serializers.ChoiceField(choices=FILING_WITNESS_SIDES, required=False)
     what_will_witness_prove = serializers.CharField(required=False, allow_blank=True)
 
 

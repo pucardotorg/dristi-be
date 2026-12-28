@@ -569,6 +569,10 @@ class WitnessSide(models.TextChoices):
     ACCUSED = "ACCUSED", "Accused's witness"
 
 
+# Every witness added at filing is the complainant's (efiling PRD §13).
+FILING_WITNESS_SIDES = [(WitnessSide.COMPLAINANT.value, WitnessSide.COMPLAINANT.label)]
+
+
 class Witness(BaseModel, BaseAuditableModel):
     """What only a witness has, one row per witness participant (spec 0020 §4.5).
 

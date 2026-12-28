@@ -1797,11 +1797,15 @@ class TestAddWitness:
         assert response.json()["witness"]["side"] == "COMPLAINANT"
 
     def test_each_side_may_call_the_same_person_but_not_one_side_twice(self, client, draft):
-        for side in ("COMPLAINANT", "ACCUSED"):
-            response = add_witness(client, draft, side, self=True, person=None)
-            assert response.status_code == 201, response.json()
+        first = add_witness(client, draft, self=True, person=None)
+        assert first.status_code == 201, first.json()
+        # Filing cannot add the accused's witness, so the row is changed directly.
+        Witness.objects.filter(pk=first.json()["case_participant_id"]).update(side="ACCUSED")
 
-        again = add_witness(client, draft, "COMPLAINANT", self=True, person=None)
+        other_side = add_witness(client, draft, self=True, person=None)
+        assert other_side.status_code == 201, other_side.json()
+
+        again = add_witness(client, draft, self=True, person=None)
 
         assert again.status_code == 400
         assert error_codes(again) == {"side": ["E07033"]}
@@ -1879,6 +1883,7 @@ class TestAddWitness:
         [
             ({"institution": INSTITUTION}, "institution", "E07024"),
             ({"is_party_in_person": True}, "is_party_in_person", "E07024"),
+            ({"side": "ACCUSED"}, "side", "E00005"),
             ({"side": "JUDGE"}, "side", "E00005"),
             ({"called_by_participant_id": str(uuid.uuid4())}, "called_by_participant_id", "E07024"),
             ({"party_in_person_affidavit": "<p>T</p>"}, "party_in_person_affidavit", "E07024"),
@@ -1906,13 +1911,13 @@ class TestWitnessUpdate:
             "Saw the cheque being signed"
         )
 
-    def test_changes_the_statement_side_designation_and_details(self, client, draft, witness):
+    def test_changes_the_statement_designation_and_details(self, client, draft, witness):
         response = patch(
             client,
             witness["case_participant_id"],
             {
                 "what_will_witness_prove": "Saw the notice served",
-                "side": "ACCUSED",
+                "side": "COMPLAINANT",
                 "additional_details": {"lang": "kn"},
                 "name_at_filing": "Meena S. Rao",
                 "designation_at_filing": "Clerk",
@@ -1925,7 +1930,7 @@ class TestWitnessUpdate:
         assert body["designation_at_filing"] == "Clerk"
         assert body["additional_details"] == {}
         assert body["witness"] == {
-            "side": "ACCUSED",
+            "side": "COMPLAINANT",
             "what_will_witness_prove": "Saw the notice served",
             "additional_details": {"lang": "kn"},
         }
@@ -1933,6 +1938,7 @@ class TestWitnessUpdate:
     @pytest.mark.parametrize(
         ("change", "field", "code"),
         [
+            ({"side": "ACCUSED"}, "side", "E00005"),
             ({"side": "JUDGE"}, "side", "E00005"),
             ({"is_party_in_person": True}, "is_party_in_person", "E07023"),
         ],

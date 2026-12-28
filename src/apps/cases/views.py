@@ -680,7 +680,7 @@ class WitnessCreateView(APIView):
         },
     )
     def post(self, request, case_id):
-        """Add the witness; send ``person`` or ``"self": true``, and which side calls them."""
+        """Add the witness; send ``person`` or ``"self": true``. They are the complainant's witness."""
         serializer = WitnessCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         participant = participants.add_witness(case_id, request.user, serializer.validated_data)
