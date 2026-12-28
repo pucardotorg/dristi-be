@@ -50,7 +50,7 @@ from apps.cases.models import (
 )
 from apps.cases.services import case_types, correction, fees, numbering
 from apps.cases.services.case_types import DocumentType, EvidenceType, get_config
-from apps.cases.services.contacts import contacts_of, load_contacts
+from apps.cases.services.contacts import contacts_of, load_contacts, permanent_and_current
 from apps.cases.services.filing import return_to_signing
 from apps.organizations import selectors as court
 
@@ -504,7 +504,7 @@ _PRAYER_FIELDS = {
 AFFIDAVIT_FIELD, AFFIDAVIT_LABEL = "PRY-4", "Affidavit"
 INDIVIDUAL, INSTITUTION = "INDIVIDUAL", "INSTITUTION"
 MOBILE, EMAIL = ContactType.MOBILE_NUMBER, ContactType.EMAIL
-ADDRESS, PERMANENT = ContactType.ADDRESS, ContactType.PERMANENT_ADDRESS
+ADDRESS = ContactType.ADDRESS
 # The PRD's address composite (efiling §5). The police station is not part of
 # it: it is a field of its own, per address, for an accused (ACC-13), an
 # accused's representative (ACC-23) and a witness (WIT-8).
@@ -569,10 +569,15 @@ def _contact(rows, contact_type):
     return values[0] if values else None
 
 
+def _address(row):
+    """Return the address of the contact ``row`` as its parts, or None without one."""
+    return {key: getattr(row.address, key) for key in _ADDRESS_KEYS} if row else None
+
+
 def _contacts(rows, contact_type):
     """Return every value or address of ``contact_type`` in ``rows``, primary first."""
     return [
-        {key: getattr(row.address, key) for key in _ADDRESS_KEYS} if row.address_id else row.value
+        _address(row) if row.address_id else row.value
         for row in rows
         if row.contact_type == contact_type
     ]
@@ -611,9 +616,9 @@ def _complainant(participant, proofs):
                 "age": ("LIT-5", "Age"),
                 "gender": ("LIT-5a", "Gender"),
                 "disability": ("LIT-5b", "Differently abled?"),
-                "address": ("LIT-9", "Residential address"),
-                "same": ("LIT-8", "Permanent address same as residential?"),
                 "permanent": ("LIT-7", "Permanent address"),
+                "same": ("LIT-8", "Is the current address the same as the permanent address?"),
+                "current": ("LIT-9", "Current address"),
             },
         )
         poa_document = proofs.get((participant.pk, DocumentType.POA_DOCUMENT))
@@ -658,9 +663,12 @@ def _poa_holder(holder, proofs):
             "email": ("LIT-13a", "POA holder email address"),
             "name": ("LIT-12", "POA holder full name"),
             "age": ("LIT-13", "POA holder age"),
-            "address": ("LIT-16", "POA holder residential address"),
-            "same": ("LIT-15", "POA holder permanent address same as residential?"),
             "permanent": ("LIT-14", "POA holder permanent address"),
+            "same": (
+                "LIT-15",
+                "Is the POA holder's current address the same as the permanent address?",
+            ),
+            "current": ("LIT-16", "POA holder current address"),
         },
     )
 
@@ -668,10 +676,10 @@ def _poa_holder(holder, proofs):
 def _individual(participant, own, proof, ids):
     """Return an individual's fields, under the PRD ids of their role in ``ids``.
 
-    The residential address is the first one entered; a permanent address is
-    stored only when it differs (``ContactType.PERMANENT_ADDRESS``).
+    The permanent address comes first, and the current one only when it
+    differs (efiling #5, *Address order*).
     """
-    permanent = _contact(own, PERMANENT)
+    permanent, current = permanent_and_current(own)
     values = {
         "mobile": (_contact(own, MOBILE), None),
         "name": (participant.name_at_filing, proof),
@@ -679,13 +687,13 @@ def _individual(participant, own, proof, ids):
         "gender": (participant.gender_at_filing, None),
         "disability": (_disability(participant), None),
         "email": (_contact(own, EMAIL), None),
-        "address": (_contact(own, ADDRESS), proof),
-        "same": (permanent is None, None),
-        "permanent": (permanent, proof),
+        "permanent": (_address(permanent), proof),
+        "same": (current is None, None),
+        "current": (_address(current), proof),
     }
     rows = []
     for key, (value, document_id) in values.items():
-        if key not in ids or (key == "permanent" and permanent is None):
+        if key not in ids or (key == "current" and current is None):
             continue
         field_id, label = ids[key]
         rows.append((field_id, label, value, document_id))

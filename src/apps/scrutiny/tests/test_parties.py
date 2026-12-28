@@ -93,17 +93,17 @@ def test_detail_shows_parties_prayer_and_affidavit(case, officer):
         "LIT-5a[0]": None,
         "LIT-5b[0]": None,
         "LIT-6[0]": None,
-        "LIT-9[0]": litigant["LIT-9[0]"]["value"],
+        "LIT-7[0]": litigant["LIT-7[0]"]["value"],
         "LIT-8[0]": True,
         "LIT-10[0]": None,
         "LIT-27[0]": "<p>I ask to appear in person.</p>",
     }
-    assert litigant["LIT-9[0]"]["value"]["line1"]
+    assert litigant["LIT-7[0]"]["value"]["line1"]
     # Name, age and address are read from the complainant's ID card.
     assert {ref for ref, field in litigant.items() if field["source_document_id"]} == {
         "LIT-4[0]",
         "LIT-5[0]",
-        "LIT-9[0]",
+        "LIT-7[0]",
     }
     assert litigant["LIT-4[0]"]["source_document_id"] == proof.pk
     assert complainant.ordinal == 1
@@ -201,6 +201,50 @@ def test_detail_shows_institutions_poa_holders_advocates_and_witnesses(case, off
     assert witness_fields["WIT-3[0]"]["value"] == "The loan"
 
 
+@pytest.mark.parametrize("differs", [False, True])
+@pytest.mark.parametrize(
+    ("role", "refs"),
+    [
+        (ParticipantRole.COMPLAINANT, ["LIT-7[0]", "LIT-8[0]", "LIT-9[0]"]),
+        (ParticipantRole.POA_HOLDER, ["LIT-14[0]", "LIT-15[0]", "LIT-16[0]"]),
+    ],
+)
+def test_the_permanent_address_comes_first_and_the_current_only_when_it_differs(
+    case, officer, role, refs, differs
+):
+    """The PRD's address order (efiling #5), for a complainant and a POA holder."""
+    complainant = party(case, ParticipantRole.COMPLAINANT)
+    holder = add_individual(case, ParticipantRole.POA_HOLDER, "Holder", 1)
+    PoaMandate.objects.create(
+        case=case, poa_participant=holder, represented_participant=complainant
+    )
+    owner = complainant if role == ParticipantRole.COMPLAINANT else holder
+    first_address = CaseContact.objects.get(
+        case_participant=owner, contact_type=ContactType.ADDRESS
+    ).address.line1
+    if differs:
+        CaseContact.objects.create(
+            case=case,
+            case_participant=owner,
+            contact_type=ContactType.PERMANENT_ADDRESS,
+            address=make_address(line1="12 Home Street"),
+            ordinal=1,
+        )
+
+    litigant = values(sections(case, officer)["LIT"])["Complainant 1"]
+
+    shown = [
+        (ref, field["value"]["line1"] if isinstance(field["value"], dict) else field["value"])
+        for ref, field in litigant.items()
+        if ref in refs
+    ]
+    permanent, same, current = refs
+    if differs:
+        assert shown == [(permanent, "12 Home Street"), (same, False), (current, first_address)]
+    else:
+        assert shown == [(permanent, first_address), (same, True)]
+
+
 def test_advocate_for_names_an_accused_institution_once(case, officer):
     """However many of its persons responsible the advocate acts for (ADV-2)."""
     beta = make_institution(entity_name="Beta Finance Ltd")
@@ -295,7 +339,7 @@ def test_police_stations_are_fields_of_their_own(case, officer):
         for section in found.values()
         for group in section["groups"]
         for field in group["fields"]
-        if field["ref"].split("[")[0] in ("LIT-9", "ACC-8", "ACC-18", "WIT-7")
+        if field["ref"].split("[")[0] in ("LIT-7", "ACC-8", "ACC-18", "WIT-7")
         for address in (field["value"] if isinstance(field["value"], list) else [field["value"]])
     ]
     assert addresses and not any("police_station" in address for address in addresses)
