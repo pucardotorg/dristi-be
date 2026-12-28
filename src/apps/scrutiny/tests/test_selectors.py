@@ -22,7 +22,12 @@ from apps.cases.models import (
     Representation,
     SigningPackageStatus,
 )
-from apps.cases.services.case_types import EvidenceType
+from apps.cases.services.case_types import (
+    EvidenceType,
+    ModeOfService,
+    NonDeliveryReason,
+    ReturnReason,
+)
 from apps.cases.signals import case_oath_recorded
 from apps.parties.models import Person
 from apps.parties.tests.factories import make_institution
@@ -811,12 +816,14 @@ def test_summary_says_what_became_of_the_notice(filer, establishment, delivered)
         {
             "dispatched_on": "2025-12-20",
             "mode": "REGISTERED_POST",
+            "mode_label": ModeOfService.REGISTERED_POST.label,
             "tracking_number": None,
             "delivered": delivered,
             "delivered_on": "2025-12-24" if delivered else None,
             "replied": True if delivered else None,
             "returned_on": None if delivered else "2026-01-01",
             "non_delivery_reason": None if delivered else "UNCLAIMED",
+            "non_delivery_reason_label": None if delivered else NonDeliveryReason.UNCLAIMED.label,
         }
     ]
 
@@ -840,6 +847,7 @@ def test_summary_states_the_dates_of_the_cheque_and_of_the_cause_of_action(case)
         "presented_on": memo["presentation_date"],
         "returned_on": memo["return_date"],
         "return_reason": "FUNDS_INSUFFICIENT",
+        "return_reason_label": ReturnReason.FUNDS_INSUFFICIENT.label,
     }
     assert summary["cause_of_action"]["arose_on"] == "2026-01-09"
 

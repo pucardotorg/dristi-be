@@ -503,6 +503,7 @@ class SummaryDishonourSerializer(serializers.Serializer):
     presented_on = serializers.DateField(allow_null=True)
     returned_on = serializers.DateField(allow_null=True)
     return_reason = serializers.ChoiceField(choices=ReturnReason.choices, allow_null=True)
+    return_reason_label = serializers.CharField(allow_null=True)
 
 
 class SummaryDemandNoticeSerializer(serializers.Serializer):
@@ -510,6 +511,7 @@ class SummaryDemandNoticeSerializer(serializers.Serializer):
 
     dispatched_on = serializers.DateField(allow_null=True)
     mode = serializers.ChoiceField(choices=ModeOfService.choices, allow_null=True)
+    mode_label = serializers.CharField(allow_null=True)
     tracking_number = serializers.CharField(allow_null=True)
     delivered = serializers.BooleanField(allow_null=True)
     delivered_on = serializers.DateField(allow_null=True, help_text="Null unless delivered.")
@@ -519,6 +521,9 @@ class SummaryDemandNoticeSerializer(serializers.Serializer):
         choices=NonDeliveryReason.choices,
         allow_null=True,
         help_text="Null unless not delivered.",
+    )
+    non_delivery_reason_label = serializers.CharField(
+        allow_null=True, help_text="Null unless not delivered."
     )
 
 
