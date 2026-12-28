@@ -16,26 +16,14 @@ Whoever works on this won't have a detailed picture of what data the system hold
 
 Everything on the dashboard ties back to three goals, which are equally important.
 
-The measures listed under each goal are examples to show what the goal means. They are not a complete list, and the dashboard isn't limited to them.
-
 **Efficiency:** reduce the time it takes to move cases forward across the judicial process.
-
-- Time between hearings
-- Time to disposal
-- Time to cognizance
-- Time to appearance
-- Number of hearings to disposal
-- Use of judicial time, for example how it is divided between hearings and writing judgments
+*Examples:* time to disposal, time between hearings, time in each stage of the case, number of hearings to disposal, use of judicial time.
 
 **Predictability:** ensure processes and outcomes are consistent, trustworthy and easy to anticipate for users.
-
-- Percentage of substantial hearings
-- Number of issues being raised with Rakhi
+*Example:* percentage of substantial hearings.
 
 **Seamlessness:** enable smooth, low-friction, trustworthy and accessible workflows for everyone who interacts with the system.
-
-- Number of physical court visits
-- Number of litigants self-filing
+*Examples:* number of physical court visits, number of litigants self-filing.
 
 For much of the monitoring, efficiency may matter slightly more, and time to disposal comes close to being a single headline measure. It isn't one exactly, though: predictability and seamlessness matter just as much.
 
