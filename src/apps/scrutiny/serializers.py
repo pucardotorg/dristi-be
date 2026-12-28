@@ -155,6 +155,10 @@ class FlagResponseSerializer(serializers.Serializer):
     kind = serializers.ChoiceField(choices=ResponseKind.choices)
     note = serializers.CharField()
     value_after = serializers.JSONField(allow_null=True)
+    value_after_label = serializers.CharField(
+        allow_null=True,
+        help_text="A drop-down value's label; null otherwise, and under a section flag.",
+    )
     document_id = serializers.UUIDField(allow_null=True)
     responded_at = serializers.DateTimeField()
     contested = serializers.BooleanField(help_text="Explained without a change.")
@@ -182,6 +186,9 @@ class FlagSerializer(serializers.Serializer):
     reason_code = serializers.CharField()
     note = serializers.CharField()
     value_at_flag = serializers.JSONField(allow_null=True)
+    value_at_flag_label = serializers.CharField(
+        allow_null=True, help_text="A drop-down value's label; null otherwise."
+    )
     status = serializers.ChoiceField(choices=FlagStatus.choices)
     auto_marked_by = serializers.UUIDField(allow_null=True)
     linked_flag = serializers.UUIDField(allow_null=True)
@@ -278,6 +285,9 @@ class FieldSerializer(serializers.Serializer):
     ref = serializers.CharField()
     label = serializers.CharField()
     value = serializers.JSONField(allow_null=True)
+    value_label = serializers.CharField(
+        allow_null=True, help_text="A drop-down value's label; null otherwise."
+    )
     source_document_id = serializers.UUIDField(allow_null=True)
     flaggable = serializers.BooleanField(
         help_text="False for a computed date, marked only through the date chain (#3.3)."
@@ -353,8 +363,14 @@ class FieldChangeSerializer(serializers.Serializer):
     before = serializers.JSONField(
         allow_null=True, help_text="When the case was sent back; null when it had none."
     )
+    before_label = serializers.CharField(
+        allow_null=True, help_text="A drop-down value's label; null otherwise."
+    )
     after = serializers.JSONField(
         allow_null=True, help_text="Now; null when cleared or no longer applicable."
+    )
+    after_label = serializers.CharField(
+        allow_null=True, help_text="A drop-down value's label; null otherwise."
     )
 
 
@@ -631,6 +647,9 @@ class HistoryItemSerializer(serializers.Serializer):
     reason_code = serializers.CharField(allow_blank=True)
     note = serializers.CharField(allow_blank=True)
     value_at_flag = serializers.JSONField(allow_null=True)
+    value_at_flag_label = serializers.CharField(
+        allow_null=True, help_text="A drop-down value's label; null otherwise."
+    )
     answer = HistoryAnswerSerializer()
 
 

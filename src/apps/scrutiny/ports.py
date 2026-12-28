@@ -49,10 +49,21 @@ from apps.cases.models import (
     SigningPackageStatus,
 )
 from apps.cases.services import case_types, correction, fees, numbering
-from apps.cases.services.case_types import DocumentType, EvidenceType, get_config
+from apps.cases.services.case_types import (
+    AdrPreference,
+    DocumentType,
+    EvidenceType,
+    ModeOfService,
+    NatureOfDebt,
+    NonDeliveryReason,
+    PaymentStatus,
+    ReturnReason,
+    get_config,
+)
 from apps.cases.services.contacts import contacts_of, load_contacts, permanent_and_current
 from apps.cases.services.filing import return_to_signing
 from apps.organizations import selectors as court
+from apps.parties.models import EntityType, Gender
 
 from . import errors as scrutiny_errors
 from .enums import RoundStage
@@ -479,7 +490,9 @@ def field_changes(case, moment):
             "label": labels[split_ref(change.ref)[0]],
             "section_id": _section_of(split_ref(change.ref)[0]),
             "before": change.old,
+            "before_label": value_label(change.ref, change.old),
             "after": change.new,
+            "after_label": value_label(change.ref, change.new),
         }
         for change in sorted(correction.changes_since(case, moment), key=position)
     ]
@@ -503,12 +516,39 @@ _PRAYER_FIELDS = {
 }
 AFFIDAVIT_FIELD, AFFIDAVIT_LABEL = "PRY-4", "Affidavit"
 INDIVIDUAL, INSTITUTION = "INDIVIDUAL", "INSTITUTION"
+_PARTY_TYPES = {INDIVIDUAL: "Individual", INSTITUTION: "Institution"}
+# Each drop-down field's labels by code, as the complaint prints them (``DOC-05``).
+_VALUE_LABELS = {
+    "LIT-2": _PARTY_TYPES,
+    "LIT-5a": dict(Gender.choices),
+    "LIT-17": dict(EntityType.choices),
+    "LIT-24a": dict(Gender.choices),
+    "ACC-1": _PARTY_TYPES,
+    "ACC-4": dict(EntityType.choices),
+    "CHQ-10": dict(ReturnReason.choices),
+    "LDN-1": dict(NatureOfDebt.choices),
+    "LDN-3": dict(ModeOfService.choices),
+    "LDN-8": dict(NonDeliveryReason.choices),
+    "LDN-10": dict(PaymentStatus.choices),
+    "PRY-5": dict(AdrPreference.choices),
+}
 MOBILE, EMAIL = ContactType.MOBILE_NUMBER, ContactType.EMAIL
 ADDRESS = ContactType.ADDRESS
 # The PRD's address composite (efiling §5). The police station is not part of
 # it: it is a field of its own, per address, for an accused (ACC-13), an
 # accused's representative (ACC-23) and a witness (WIT-8).
 _ADDRESS_KEYS = ("line1", "city", "district", "state", "pincode")
+
+
+def value_label(ref, value):
+    """Return the label of drop-down field ``ref``'s ``value``, as the filer saw it.
+
+    ``None`` for any other field or target, and for an empty or unknown value.
+    """
+    parts = split_ref(ref)
+    if parts is None or not isinstance(value, str):
+        return None
+    return _VALUE_LABELS.get(parts[0], {}).get(value)
 
 
 def party_name(participant):

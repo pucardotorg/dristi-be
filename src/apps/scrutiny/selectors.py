@@ -75,6 +75,8 @@ def response_view(response):
         "kind": response.kind,
         "note": response.note,
         "value_after": response.value_after,
+        # Null under a section flag, which does not say which field changed.
+        "value_after_label": ports.value_label(response.flag.target_ref, response.value_after),
         "document_id": response.document_id,
         "responded_at": response.responded_at,
         # An explanation without a change is contested (#3.6).
@@ -123,6 +125,7 @@ def flag_view(flag):
         "reason_code": flag.reason_code,
         "note": flag.note,
         "value_at_flag": flag.value_at_flag,
+        "value_at_flag_label": ports.value_label(flag.target_ref, flag.value_at_flag),
         "status": flag.status,
         "auto_marked_by": flag.auto_marked_by_id,
         "linked_flag": flag.linked_flag_id,
@@ -624,6 +627,7 @@ def _history_item(flag):
         "reason_code": flag.reason_code,
         "note": flag.note,
         "value_at_flag": flag.value_at_flag,
+        "value_at_flag_label": ports.value_label(flag.target_ref, flag.value_at_flag),
         "answer": {
             "kind": answer.kind if answer else None,
             "text": _answer_text(flag, answer),

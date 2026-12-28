@@ -959,7 +959,7 @@ the same way.
   "sections": [
     { "id": "CHQ", "title": "Cheque Details", "groups": [
       { "title": "Cheque 1", "fields": [
-        { "ref": "CHQ-2[0]", "label": "Amount", "value": "₹ 52,05,000",
+        { "ref": "CHQ-2[0]", "label": "Amount", "value": "₹ 52,05,000", "value_label": null,
           "source_document_id": "…", "source_note": "Cheque (front)",
           "reading": { "status": "MISMATCH", "value": "₹ 50,25,000" },
           "flaggable": true, "flag_id": null }
@@ -986,8 +986,8 @@ the same way.
   "registration_types": [ { "code": "ECC", "label": "eCC Criminal Case" } ],
   "flags": { "draft": [ ], "raised_last_round": [ ] },
   "field_changes": [
-    { "ref": "LDN-5[0]", "label": "Whether delivered?", "section_id": "LDN", "before": true, "after": false },
-    { "ref": "LDN-6[0]", "label": "Delivery of demand notice", "section_id": "LDN", "before": "2026-02-05", "after": null }
+    { "ref": "LDN-5[0]", "label": "Whether delivered?", "section_id": "LDN", "before": true, "before_label": null, "after": false, "after_label": null },
+    { "ref": "LDN-6[0]", "label": "Delivery of demand notice", "section_id": "LDN", "before": "2026-02-05", "before_label": null, "after": null, "after_label": null }
   ],
   "allowed_actions": ["start", "flag", "send_back", "forward"],
   "workflow_version": 9,
@@ -997,6 +997,7 @@ the same way.
 
 * `sections` follow the filing form — `LIT`, `ADV`, `ACC`, `CHQ`, `LDN`, `JUR`, `PRY`, `WIT`, `AFF` — and a section the case has nothing in is left out (no `ADV` when every complainant is a party-in-person). Values are what the filer entered, as printed in the complaint (`DOC-01`): a complainant's or POA holder's contact is the primary one, an address an object (`line1`, `city`, `district`, `state`, `pincode`), an accused's, their representative's or a witness's mobile numbers, emails and addresses each a list, primary first and empty when none was given (`ACC-6`, `ACC-7`, `ACC-16`, `ACC-17`, `WIT-5`, `WIT-6`), and the police station of each of those addresses a field of its own (`ACC-13`, `ACC-23`, `WIT-8`: a list in the same order, `null` where none was given; efiling #5 keeps it out of the composite address), rich text as stored. Each record is a group: *Complainant 1*, *Advocate 1*, *Accused 2*, *Witness 1*, *Cheque 1*, *Notice 1*; a section without records is one group named after it. A party's name, age and address carry their identity proof as `source_document_id`; an advocate's fields, the vakalatnama.
 * Every value the filer files is shown, under its PRD field id ([`efiling.md`](efiling.md)), in the form's order within its record. A value deliberately left out is listed, with the reason, next to the test that enforces this (`test_every_filed_value_is_shown_to_scrutiny`). `CHQ-4` (bank details same as the previous cheque) is not stored, since the bank is copied onto each cheque, so it is not shown.
+* A drop-down value comes with its label next to its code, as the complaint prints it (`DOC-05`): `value_label` on a field, `value_at_flag_label` on a flag and a history item (#7.5), `value_after_label` on a response, `before_label` and `after_label` in `field_changes`. The drop-downs are `LIT-2`, `LIT-5a`, `LIT-17`, `LIT-24a`, `ACC-1`, `ACC-4`, `CHQ-10`, `LDN-1`, `LDN-3`, `LDN-8`, `LDN-10` and `PRY-5`; the label is `null` for every other field and for an empty value. It is worked out when read and never stored, so earlier flags have it too. A response to a section flag has no `value_after_label`, as it does not record which field changed; `field_changes` does.
 * `flaggable` is false only for a computed date (`JUR-9…11`), marked only through the date chain (#3.3); every other field can be flagged on its own (`SCR-02`). Each cheque value is mapped in the case type's `correction_fields`, so a flag on it opens just that value for correction; a flag on the IFSC, bank name or branch (`CHQ-5…7`) opens all three, since the IFSC lookup fills in the other two.
 * The four Fields tabs group the sections: *Parties* `LIT`, `ADV`, `ACC`, `WIT`; *Case details* `JUR`, `PRY`; *Evidence* `CHQ`, `LDN`; *Affidavit* `AFF`.
 * `reading` is present only when a reading module has supplied one: `MATCH`, `MISMATCH`, `UNREADABLE`, `NOT_IN_DOCUMENT`. It is advisory and never gates an action.

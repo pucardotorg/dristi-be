@@ -18,7 +18,7 @@ from apps.cases.models import (
     Witness,
     WitnessSide,
 )
-from apps.cases.services import participants
+from apps.cases.services import complaint_pdf, participants
 from apps.cases.services import services as case_services
 from apps.cases.services.case_types import DocumentType
 from apps.files.tests.factories import make_file
@@ -76,6 +76,26 @@ def add_individual(case, role, name, ordinal, **kwargs):
 # The detail's sections (#7.2)
 
 
+@pytest.mark.parametrize(
+    ("field_id", "printed"),
+    [
+        ("LIT-5a", "gender"),
+        ("LIT-17", "entity_type"),
+        ("LIT-24a", "gender"),
+        ("ACC-4", "entity_type"),
+        ("CHQ-10", "return_reason"),
+        ("LDN-1", "nature_of_debt"),
+        ("LDN-3", "mode_of_service"),
+        ("LDN-8", "non_delivery_reason"),
+        ("LDN-10", "payment_status"),
+        ("PRY-5", "adr"),
+    ],
+)
+def test_a_drop_down_reads_as_the_complaint_prints_it(field_id, printed):
+    for value, label in complaint_pdf._labels()[printed].items():
+        assert ports.value_label(f"{field_id}[0]", value) == label
+
+
 def test_detail_shows_parties_prayer_and_affidavit(case, officer):
     found = sections(case, officer)
     complainant = party(case, ParticipantRole.COMPLAINANT)
@@ -117,6 +137,11 @@ def test_detail_shows_parties_prayer_and_affidavit(case, officer):
 
     prayer = values(found["PRY"])["Prayer"]
     assert prayer["PRY-5"]["value"] == "NO"
+    # A drop-down value has its label next to its code; no other value has one.
+    assert prayer["PRY-5"]["value_label"] == "No"
+    assert litigant["LIT-2[0]"]["value_label"] == "Individual"
+    assert litigant["LIT-4[0]"]["value_label"] is None
+    assert litigant["LIT-5a[0]"]["value_label"] is None
     assert prayer["PRY-2"]["value"] == "Direct the accused to pay interim compensation."
     assert found["AFF"]["title"] == "Affidavit"
     affidavit = values(found["AFF"])["Affidavit"]

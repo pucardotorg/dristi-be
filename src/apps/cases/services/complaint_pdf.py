@@ -52,6 +52,7 @@ from ..models import (
 )
 from . import richtext
 from .case_types import (
+    AdrPreference,
     CaseType,
     DocumentType,
     ModeOfService,
@@ -229,7 +230,7 @@ def _labels():
         "mode_of_service": dict(ModeOfService.choices),
         "non_delivery_reason": dict(NonDeliveryReason.choices),
         "payment_status": dict(PaymentStatus.choices),
-        "adr": {"YES": "Yes", "NO": "No", "MAYBE": "Maybe"},
+        "adr": dict(AdrPreference.choices),
     }
 
 

@@ -149,6 +149,14 @@ class PaymentStatus(models.TextChoices):
     NO_PAYMENT_MADE = "NO_PAYMENT_MADE", "No Payment Made"
 
 
+class AdrPreference(models.TextChoices):
+    """Whether the complainant would settle through alternative dispute resolution."""
+
+    YES = "YES", "Yes"
+    NO = "NO", "No"
+    MAYBE = "MAYBE", "Maybe"
+
+
 # Parts of a filing that are neither an evidence type, a details section nor a
 # participant role, as ``CaseTypeConfig.correction_sections`` names them.
 DOCUMENTS_PART = "DOCUMENTS"
@@ -681,7 +689,7 @@ CASE_TYPES = {
             "adr_other_prayer": _object(
                 required=["adr_preference", "interim_relief", "final_relief"],
                 properties={
-                    "adr_preference": {"enum": ["YES", "NO", "MAYBE"]},
+                    "adr_preference": {"enum": AdrPreference.values},
                     "other_details": _rich_text(),
                     "interim_relief": _text(),
                     "final_relief": _text(),

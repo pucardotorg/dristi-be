@@ -11,7 +11,7 @@ from apps.cases.signals import case_oath_recorded
 from apps.scrutiny import ports, selectors
 from apps.scrutiny.enums import DocumentIssue, FlagStatus, FlagTarget, ResponseKind
 from apps.scrutiny.models import ScrutinyRound
-from apps.scrutiny.serializers import ScrutinyDetailSerializer
+from apps.scrutiny.serializers import HistorySerializer, ScrutinyDetailSerializer
 from apps.scrutiny.services import flags, responses, rounds
 
 from .factories import code, correct_amount, draft_field, enter, open_round
@@ -430,6 +430,56 @@ def changed_fields(case, officer):
 def answer_the_rest(case, filer):
     for flag in responses.unanswered_flags(ScrutinyRound.objects.filter(case=case).last()):
         responses.explain(case.pk, flag.pk, filer, "As filed.")
+
+
+def change_return_reason(case, filer, reason):
+    memo = CaseEvidence.objects.active().get(
+        case=case, evidence_type=EvidenceType.RETURN_MEMO, ordinal=1
+    )
+    info = {**memo.evidence_info, "return_reason": reason}
+    case_services.update_evidence(memo, filer, evidence_info=info)
+
+
+def test_a_drop_down_reads_as_its_label_before_and_after(case, officer, filer):
+    """The code stays next to it, wherever the flagged and corrected values are shown."""
+    draft_field(case, officer, "CHQ-10[0]")
+    rounds.send_back(case.pk, officer)
+    change_return_reason(case, filer, "ACCOUNT_CLOSED")
+    resubmit(case, filer)
+
+    detail = ScrutinyDetailSerializer(
+        selectors.scrutiny_detail(case, open_round(case), officer)
+    ).data
+    flag = detail["flags"]["raised_last_round"][0]
+    assert (flag["value_at_flag"], flag["value_at_flag_label"]) == (
+        "FUNDS_INSUFFICIENT",
+        "Funds insufficient",
+    )
+    response = flag["responses"][0]
+    assert (response["value_after"], response["value_after_label"]) == (
+        "ACCOUNT_CLOSED",
+        "Account closed",
+    )
+    change = detail["field_changes"][0]
+    assert (change["before"], change["before_label"]) == (
+        "FUNDS_INSUFFICIENT",
+        "Funds insufficient",
+    )
+    assert (change["after"], change["after_label"]) == ("ACCOUNT_CLOSED", "Account closed")
+
+    history = HistorySerializer(selectors.history(case)).data
+    sent_back = next(entry for entry in history["entries"] if entry["kind"] == "SENT_BACK")
+    assert sent_back["items"][0]["value_at_flag_label"] == "Funds insufficient"
+
+
+def test_a_correction_under_a_section_flag_has_no_label(case, officer, filer):
+    flag = flags.draft(
+        case.pk, officer, target_type=FlagTarget.SECTION, target_ref="CHQ", note="Check these."
+    )[0]
+    rounds.send_back(case.pk, officer)
+    change_return_reason(case, filer, "ACCOUNT_CLOSED")
+    response = selectors.response_view(flag.responses.get())
+    assert (response["value_after"], response["value_after_label"]) == ("ACCOUNT_CLOSED", None)
 
 
 def test_a_first_scrutiny_has_no_field_changes(case, officer):
