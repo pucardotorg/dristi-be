@@ -736,7 +736,8 @@ is registered and dismissed by order at cognizance.
 
 When the corrected case returns, round *N+1* opens (#4.1). The detail lists the
 flags sent back in the previous round, each with the filer's answer; a
-corrected field shows its value before and after. The officer may also flag
+corrected field shows its value before and after, and `field_changes` lists every
+field the correction changed, flagged or not (#7.2). The officer may also flag
 anything not flagged before, as in round 1, and the next send back raises the
 raised-again flags and the new ones (`SCR-17`). An oath
 that was not recorded again, including one the filer kept as filed, says so, with the date it was recorded, so the
@@ -984,6 +985,10 @@ the same way.
   "courtrooms": [ { "id": "…", "name": "Courtroom 1" }, { "id": "…", "name": "Courtroom 2" } ],
   "registration_types": [ { "code": "ECC", "label": "eCC Criminal Case" } ],
   "flags": { "draft": [ ], "raised_last_round": [ ] },
+  "field_changes": [
+    { "ref": "LDN-5[0]", "label": "Whether delivered?", "section_id": "LDN", "before": true, "after": false },
+    { "ref": "LDN-6[0]", "label": "Delivery of demand notice", "section_id": "LDN", "before": "2026-02-05", "after": null }
+  ],
   "allowed_actions": ["start", "flag", "send_back", "forward"],
   "workflow_version": 9,
   "meta": { "...": "standard envelope" }
@@ -999,6 +1004,7 @@ the same way.
 * `bundle` is numbered in bundle order, generated documents first; `poor_scan` is the upload step's mark. A generated document has no `document_id` and cannot be flagged (`DOC-01`): it is a `page` of the signed complaint that `GET /cases/{case_id}/complaint-pdf/` serves — the complaint from page 1, the affidavit on the page its signatures are on. There are none before the case is first sent for signing, and no synopsis until one is generated.
 * `checklist` is display only; nothing is stored against it.
 * `flags.draft` are this round's drafts; a raised-again one has `carried_from`. `flags.raised_last_round` are the flags the previous round sent back, each with its responses and `raised_again_flag_id` — its draft here, or `null` (#4.5).
+* `field_changes` are the fields the last correction changed, in the form's order, each with its value when the case was sent back and now (`SCR-17`), flagged or not: when only `LDN-5` was flagged, the delivery date its new answer cleared is listed too, though `sections` no longer shows it. A value changed and put back is left out, and so is one that did not apply. It is read from the history `apps.cases` keeps of evidence, details sections and the affidavit (`correction.changes_since`), so nothing is stored for it, and that history must be kept while a case is open. A party is written whole, so its fields are not listed. Empty unless the round is open and the previous one sent the case back, so the filer's unsubmitted changes are never listed.
 * `oaths` is present only where the state requires an oath: one per complainant, with who recorded it and when; `carried_over` is true when it was not recorded again in a later round (`SCR-14`). Selecting one plays the video in the centre panel.
 * `paper_upload` is present only when the case was signed by uploading a physically signed copy (`SCR-15`), read from its last completed signing: a case signed digitally after a correction no longer has it. `reason` is the code the filer picked (`SIG-10`: `OTP_NOT_RECEIVED`, `DSC_NOT_WORKING`, `OTHER_PARTY_CANNOT_SIGN`, `SERVICE_NOT_RESPONDING`, `OTHER`), `reason_note` their own words, and `given_at` when the copy was uploaded.
 * `alerts` are the `CHECKS` rule's output for today (#2.4), shown as a warning line under each field in `field_refs`; advisory only (`SCR-05a`).
