@@ -2,7 +2,7 @@ name: Build and push Docker image
 
 on:
   push:
-    branches: [main, release/rc1]
+    branches: [main, "release/*"]
 
 env:
   REGISTRY: ghcr.io
@@ -30,6 +30,11 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # Docker tags cannot contain "/": release/rc1 is tagged release-rc1.
+      - name: Branch tag
+        id: branch
+        run: echo "slug=${GITHUB_REF_NAME//\//-}" >> "$GITHUB_OUTPUT"
+
       - name: Extract Docker metadata
         id: meta
         uses: docker/metadata-action@v6
@@ -38,8 +43,8 @@ jobs:
           tags: |
             type=sha,prefix={{branch}}-,enable={{is_default_branch}}
             type=raw,value=latest,enable={{is_default_branch}}
-            type=raw,value=release-rc1,enable=${{ github.ref == 'refs/heads/release/rc1' }}
-            type=sha,prefix=release-rc1-,enable=${{ github.ref == 'refs/heads/release/rc1' }}
+            type=raw,value=${{ steps.branch.outputs.slug }},enable=${{ startsWith(github.ref, 'refs/heads/release/') }}
+            type=sha,prefix=${{ steps.branch.outputs.slug }}-,enable=${{ startsWith(github.ref, 'refs/heads/release/') }}
 
       - name: Build and push Docker image
         id: push
