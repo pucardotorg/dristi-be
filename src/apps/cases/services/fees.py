@@ -664,7 +664,8 @@ def save_upfront_processes(case, user, choices):
     Each accused and process type sent is set; one not sent keeps its choice or
     the default. Refused where the state offers no upfront payment
     (``UPFRONT_NOT_OFFERED``), and for an accused, process type, rounds or
-    address the state or the case does not allow.
+    address the state or the case does not allow. In a correction the accused
+    must be open, as their addresses may have changed since the choice.
     """
     options = fee_rules.upfront_options(case.case_type, delay_condonation_applies(case))
     if not options.offered:
@@ -705,6 +706,17 @@ def save_upfront_processes(case, user, choices):
             user,
             ParticipantRole.ACCUSED,
             correction.changes(case, ParticipantRole.ACCUSED, old, new, field="processes"),
+            # An institution's representatives share its addresses, so a change
+            # made through one may leave the choices for the others without any.
+            records=[
+                other.ordinal - 1
+                for other in accused.values()
+                if other.pk == participant.pk
+                or (
+                    participant.institution_id
+                    and other.institution_id == participant.institution_id
+                )
+            ],
         )
         if existing is None:
             UpfrontProcessChoice.objects.create(

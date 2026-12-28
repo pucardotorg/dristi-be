@@ -198,8 +198,10 @@ def check_write(case, actor, part, changed=(), *, whole=False, field=None, recor
     values it fills (a missing return memo's dates): ``changed`` then holds
     the new item's values. ``records`` are the court's record indexes of the
     party an edit changes: a flag on one of that party's values opens it
-    (``records`` in the scope). A write that changes nothing passes, and so
-    does anything outside correction.
+    (``records`` in the scope). Without ``whole`` they are the parties the
+    values belong to (an accused's process choices): one of them being open is
+    enough, but the write answers none of its flags. A write that changes
+    nothing passes, and so does anything outside correction.
     """
     if case.status != CaseStatus.PENDING_CORRECTION or not (whole or changed):
         return
@@ -209,13 +211,11 @@ def check_write(case, actor, part, changed=(), *, whole=False, field=None, recor
     if scope.get("mode") != ALL and section not in scope.get("sections", ()):
         opened = open_refs(case, scope)
         open_records = set(scope.get("records", ()))
+        record_open = any(f"{section}[{index}]" in open_records for index in records)
         if whole:
-            if not (
-                any(change.ref in opened for change in changed)
-                or any(f"{section}[{index}]" in open_records for index in records)
-            ):
+            if not (record_open or any(change.ref in opened for change in changed)):
                 raise BusinessError(errors.FIELD_NOT_OPEN_FOR_CORRECTION, field=field)
-        else:
+        elif not record_open:
             for change in changed:
                 if change.ref is None or change.ref not in opened:
                     raise BusinessError(errors.FIELD_NOT_OPEN_FOR_CORRECTION, field=change.field)
@@ -233,7 +233,7 @@ def check_write(case, actor, part, changed=(), *, whole=False, field=None, recor
             old=change.old,
             new=change.new,
             actor=actor,
-            records=tuple(records),
+            records=tuple(records) if whole else (),
         )
 
 
