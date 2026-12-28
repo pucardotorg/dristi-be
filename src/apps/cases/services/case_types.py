@@ -242,6 +242,29 @@ class CaseTypeConfig:
         answers = [(answer, value) for answer, value, keys in _dependencies(schema) if key in keys]
         return not answers or any(data.get(answer) == value for answer, value in answers)
 
+    def applicable(self, part, data):
+        """Return ``data`` without the values of ``part`` that an answer in it rules out.
+
+        A delivered notice keeps no return date, for one. A value whose answer
+        is not given yet is kept, so a partly filled draft loses nothing;
+        ``applies`` says no to that one, as it is not to be shown.
+        """
+        if not isinstance(data, dict):
+            return data
+        schema = self.section_schemas.get(part) or self.evidence_schemas.get(part) or {}
+        answers = {}
+        for answer, value, keys in _dependencies(schema):
+            for key in keys:
+                answers.setdefault(key, []).append((answer, value))
+
+        def ruled_out(key):
+            rules = answers.get(key, ())
+            return bool(rules) and all(
+                answer in data and data[answer] != value for answer, value in rules
+            )
+
+        return {key: value for key, value in data.items() if not ruled_out(key)}
+
     def condition_groups(self):
         """Return each answer a condition turns on with the keys depending on it, as field ids.
 
@@ -301,7 +324,8 @@ def _required_when(field, value, fields):
 
     Several rules on one object go in an ``allOf`` list, since an object has
     only one ``if``. This is where a value is declared to depend on another
-    answer: ``CaseTypeConfig.applies`` and ``condition_groups`` read it.
+    answer: ``CaseTypeConfig.applies``, ``applicable`` and ``condition_groups``
+    read it.
     """
     return {
         "if": {"properties": {field: {"const": value}}, "required": [field]},

@@ -137,6 +137,86 @@ def test_a_value_applies_for_the_answer_it_depends_on(part, data, key, applies):
     assert config.applies(part, data, key) is applies
 
 
+_SERVICE = {"delivery_date": "2024-02-05", "return_date": "2024-02-06"}
+_PAYEE = {
+    "payee_ifsc_code": "SBIN0001234",
+    "payee_bank_name": "SBI",
+    "payee_bank_branch": "Kochi",
+    "payee_bank_police_station": "Kochi South",
+}
+_BRANCHES = {**_PAYEE, "drawer_bank_police_station": "Ernakulam Central"}
+_COMPLAINTS = {"other_complaints": [{"court": "JMFC Kochi", "case_number": "CC/1/2024"}]}
+
+
+@pytest.mark.parametrize(
+    ("part", "answer", "values", "cleared"),
+    [
+        (
+            EvidenceType.LEGAL_DEMAND_NOTICE,
+            {"is_delivered": True},
+            {**_SERVICE, "non_delivery_reason": "REFUSED"},
+            {"return_date", "non_delivery_reason"},
+        ),
+        (
+            EvidenceType.LEGAL_DEMAND_NOTICE,
+            {"is_delivered": False},
+            {**_SERVICE, "non_delivery_reason": "REFUSED"},
+            {"delivery_date"},
+        ),
+        (
+            EvidenceType.LEGAL_DEMAND_NOTICE,
+            {"nature_of_debt": "GOODS_SUPPLIED"},
+            {"nature_of_debt_other": "Rent arrears"},
+            {"nature_of_debt_other"},
+        ),
+        (
+            EvidenceType.LEGAL_DEMAND_NOTICE,
+            {"nature_of_debt": "OTHER_LIABILITY"},
+            {"nature_of_debt_other": "Rent arrears"},
+            set(),
+        ),
+        (
+            EvidenceType.LEGAL_DEMAND_NOTICE,
+            {"payment_status": "NO_PAYMENT_MADE"},
+            {"part_payment_amount": 1000},
+            {"part_payment_amount"},
+        ),
+        (
+            EvidenceType.LEGAL_DEMAND_NOTICE,
+            {"payment_status": "PART_PAYMENT"},
+            {"part_payment_amount": 1000},
+            set(),
+        ),
+        (
+            "jurisdiction_limitation",
+            {"cheque_deposited_by_payee": True},
+            _BRANCHES,
+            {"drawer_bank_police_station"},
+        ),
+        ("jurisdiction_limitation", {"cheque_deposited_by_payee": False}, _BRANCHES, set(_PAYEE)),
+        (
+            "jurisdiction_limitation",
+            {"other_complaints_pending": False},
+            _COMPLAINTS,
+            {"other_complaints"},
+        ),
+        ("jurisdiction_limitation", {"other_complaints_pending": True}, _COMPLAINTS, set()),
+        # An answer not given yet rules nothing out: a draft keeps what is filled in.
+        (EvidenceType.LEGAL_DEMAND_NOTICE, {}, _SERVICE, set()),
+        ("jurisdiction_limitation", {}, {**_BRANCHES, **_COMPLAINTS}, set()),
+        # A reason for delay depends on dates, not on an answer, so it is never cleared.
+        ("jurisdiction_limitation", {}, {"condonation_reason": "Illness"}, set()),
+    ],
+)
+def test_an_answer_clears_the_values_it_rules_out(part, answer, values, cleared):
+    config = CASE_TYPES[CaseType.CHEQUE_BOUNCE]
+    data = {**answer, **values}
+
+    kept = config.applicable(part, data)
+
+    assert kept == {key: value for key, value in data.items() if key not in cleared}
+
+
 @pytest.mark.parametrize("case_type", list(CASE_TYPES))
 def test_an_empty_section_or_evidence_item_is_a_valid_draft_but_not_complete(case_type):
     config = CASE_TYPES[case_type]
