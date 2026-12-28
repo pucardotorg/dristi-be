@@ -2495,8 +2495,8 @@
     "dashboards-direction.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-Gpulsr-DoH",
       "title": "Dashboards Direction",
-      "contentHash": "058a06a7c343",
-      "pageUpdatedAt": 1798452618.529,
+      "contentHash": "b757b92b5fd2",
+      "pageUpdatedAt": 1798452724.9,
       "calloutElementId": "cl-uK7p0iN9s5",
       "sections": [
         {
@@ -2527,12 +2527,7 @@
         {
           "key": "## Who it's for",
           "elementId": "cl-GkBA2onckP",
-          "hash": "c35946b7cc20"
-        },
-        {
-          "key": "## Open questions",
-          "elementId": "cl-belkPz4bWR",
-          "hash": "3c943c1fb086"
+          "hash": "c000f8494ca3"
         }
       ]
     }
