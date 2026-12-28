@@ -954,6 +954,26 @@ class TestDetails:
         saved = ChequeBounceCase.objects.get(case_id=draft).jurisdiction_limitation
         assert saved["other_complaints"] == data["other_complaints"]
 
+    def test_changing_a_jurisdiction_answer_clears_what_it_rules_out(self, client, draft):
+        data = {
+            **JURISDICTION,
+            "cheque_deposited_by_payee": False,
+            "drawer_bank_police_station": "Ernakulam Central",
+            "other_complaints_pending": False,
+        }
+        stale = {
+            "payee_bank_branch": "Kochi",
+            "other_complaints": [{"court": "JMFC-II, Kochi", "case_number": "CC/482/2025"}],
+        }
+
+        response = put_section(client, draft, "jurisdiction_limitation", {**data, **stale})
+
+        assert response.status_code == 200, response.json()
+        saved = ChequeBounceCase.objects.get(case_id=draft).jurisdiction_limitation
+        assert response.json()["data"] == saved
+        assert not stale.keys() & saved.keys()
+        assert saved["drawer_bank_police_station"] == "Ernakulam Central"
+
     def test_an_empty_list_of_pending_complaints_is_400(self, client, draft):
         change = {"other_complaints_pending": True, "other_complaints": []}
 
@@ -1312,7 +1332,7 @@ class TestEvidence:
 
         assert message not in validation_messages(client, draft, "evidence.LEGAL_DEMAND_NOTICE")
 
-    def test_a_description_with_another_listed_nature_is_400(self, client, draft):
+    def test_a_description_with_another_listed_nature_is_cleared(self, client, draft):
         response = client.post(
             reverse("case-evidence-list", args=[draft]),
             {
@@ -1322,8 +1342,25 @@ class TestEvidence:
             format="json",
         )
 
-        assert response.status_code == 400
-        assert error_codes(response) == {"evidence_info.nature_of_debt_other": ["E07023"]}
+        assert response.status_code == 201, response.json()
+        assert response.json()["evidence_info"] == DEMAND_NOTICE_INFO
+
+    def test_changing_an_answer_clears_what_it_rules_out(self, client, draft):
+        response = add_evidence(client, draft, "LEGAL_DEMAND_NOTICE", DEMAND_NOTICE_INFO)
+        url = item_url("case-evidence-detail", response.json()["case_evidence_id"])
+        returned = {
+            "is_delivered": False,
+            "return_date": "2024-02-07",
+            "non_delivery_reason": "REFUSED",
+        }
+        # The delivery date is still sent, and is even before the dispatch date.
+        info = {**DEMAND_NOTICE_INFO, **returned, "delivery_date": "2024-01-01"}
+
+        response = client.patch(url, {"evidence_info": info}, format="json")
+
+        del info["delivery_date"]
+        assert response.status_code == 200, response.json()
+        assert response.json()["evidence_info"] == info
 
     def test_a_blank_nature_of_debt_description_is_400(self, client, draft):
         notice = {**DEMAND_NOTICE_INFO, "nature_of_debt": "OTHER_LIABILITY"}

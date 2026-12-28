@@ -461,30 +461,11 @@ def _return_memo_errors(info):
 
 
 def _demand_notice_errors(info):
-    """Refuse what contradicts the notice itself.
-
-    A delivery or return date before the dispatch date (LDN-6, LDN-7 >= LDN-2),
-    and a description of the nature of debt when another listed nature is
-    chosen (LDN-1), which would leave a stale one behind.
-    """
-    problems = []
-    nature = info.get("nature_of_debt")
-    if (
-        "nature_of_debt_other" in info
-        and nature is not None
-        and nature != NatureOfDebt.OTHER_LIABILITY
-    ):
-        problems.append(
-            SchemaError(
-                "nature_of_debt_other",
-                "Only when the nature of debt is Other liability.",
-                "not_applicable",
-            )
-        )
+    """Refuse a delivery or return date before the dispatch date (LDN-6, LDN-7 >= LDN-2)."""
     dispatched = _date_of(info, "dispatch_date")
     if dispatched is None:
-        return problems
-    return problems + [
+        return []
+    return [
         SchemaError(
             key,
             f"The {label} date cannot be before the dispatch date.",

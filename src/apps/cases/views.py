@@ -500,11 +500,6 @@ class CaseAffidavitView(APIView):
         )
 
 
-# A demand notice's own description of its nature of debt, sent with another nature.
-NATURE_OF_DEBT_OTHER_ERROR = errors.FIELD_NOT_APPLICABLE.example(
-    field="evidence_info.nature_of_debt_other",
-    message="Only when the nature of debt is Other liability.",
-)
 # A demand notice whose service date moves the derived cause of action past the
 # complaint filing date.
 DERIVED_DETAILS_ERROR = errors.DERIVED_DETAILS_CONFLICT.example(
@@ -547,7 +542,6 @@ class CaseEvidenceListView(generics.ListAPIView):
             201: CaseEvidenceSerializer,
             **error_responses(
                 errors.NOT_ACCEPTED_FOR_CASE_TYPE.example(field="evidence_type"),
-                NATURE_OF_DEBT_OTHER_ERROR,
                 *SCAN_LINK_ERRORS,
                 errors.CASE_NOT_EDITABLE,
                 errors.FIELD_NOT_OPEN_FOR_CORRECTION,
@@ -575,7 +569,6 @@ class CaseEvidenceDetailView(APIView):
         responses={
             200: CaseEvidenceSerializer,
             **error_responses(
-                NATURE_OF_DEBT_OTHER_ERROR,
                 *SCAN_LINK_ERRORS,
                 errors.CASE_NOT_EDITABLE,
                 errors.FIELD_NOT_OPEN_FOR_CORRECTION,
