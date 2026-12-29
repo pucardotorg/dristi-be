@@ -812,7 +812,10 @@ complainant, accused or witness opens that party's record: `records` holds
 another, nor add or remove one, which renumbers the rest and would move the
 flag onto someone else. The party's type (`LIT-2`, `ACC-1`) is the exception:
 only a flag on that field, or its section, lets the filer change it, in place
-(0021 §4.1, `litigant_type`). A POA holder is open when the record of a complainant
+(0021 §4.1, `litigant_type`). So is whether a complainant appears in person
+(`LIT-1`): changing it to yes also ends their advocates and vakalatnama, and
+changing it to no lets the filer add them for that complainant only, kept in
+the scope as `advocates_for` (0021 §4.1, §7). A POA holder is open when the record of a complainant
 they act for is. An advocate is only added or removed, never edited, so a field
 flag in `ADV` puts `ADV` in `sections`. The prayer's values (`PRY-1`, `PRY-2`, `PRY-3`, `PRY-5`)
 and the affidavit (`PRY-4`, written through `PUT /cases/{id}/affidavit`) each
@@ -1080,9 +1083,10 @@ the filing endpoints accept (#5.1):
   `JUR-11` are left out even when the date chain marked them, since the filer
   cannot edit them (#3.3); their flags are still listed;
 * `open_sections` — sections open as a whole;
-* `open_records` — parties open as a whole (`ACC[1]`).
+* `open_records` — parties open as a whole (`ACC[1]`);
+* `open_advocates` — ids of the complainants who stopped appearing in person in this correction, whose advocates and vakalatnama may be added (#5.1).
 
-All three are empty when the case is not in correction, and when `mode = ALL`,
+All four are empty when the case is not in correction, and when `mode = ALL`,
 which opens everything except the oath.
 
 ### 8. APIs

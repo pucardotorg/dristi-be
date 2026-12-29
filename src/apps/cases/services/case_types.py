@@ -837,6 +837,7 @@ CASE_TYPES = {
         },
         correction_fields={
             # A party's other values are written whole, under its record.
+            ("COMPLAINANT", "is_party_in_person"): "LIT-1",
             ("COMPLAINANT", "litigant_type"): "LIT-2",
             ("ACCUSED", "litigant_type"): "ACC-1",
             (EvidenceType.CHEQUE, "cheque_date"): "CHQ-1",

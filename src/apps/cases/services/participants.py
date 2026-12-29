@@ -9,7 +9,8 @@ assigned and renumbered one write at a time.
 A party's details have no field the court flags on its own, so in correction
 editing a party needs a flag on one of its values or on its section, and adding
 or removing one needs its whole section open (``correction.check_write``).
-Changing a party's type needs a flag on the type itself (``switch_participant``).
+Changing a party's type needs a flag on the type itself (``switch_participant``),
+and so does whether a complainant appears in person (``_change_in_person``).
 """
 
 from django.db.models import Q
@@ -49,9 +50,10 @@ from ..models import (
     Representation,
     UpfrontProcessChoice,
     Witness,
+    has_visible_text,
 )
 from . import correction
-from .case_types import ADVOCATES_PART
+from .case_types import ADVOCATES_PART, DocumentType
 from .contacts import (
     CONTACT_LISTS,
     KEEP_PERMANENT_ADDRESS,
@@ -115,6 +117,7 @@ SWITCH_IN_CORRECTION_MESSAGE = (
     "Only in a correction. In a draft, remove the participant and add it again."
 )
 SWITCH_ROLE_MESSAGE = "Only for a complainant or an accused."
+IN_PERSON_AFFIDAVIT_MESSAGE = "Send the affidavit asking to appear in person."
 ALREADY_OF_TYPE_MESSAGE = "The participant is already of this type."
 SWITCH_REPRESENTATIVES_MESSAGE = (
     "Others are accused for this institution too, so this one cannot become an individual."
@@ -251,7 +254,7 @@ def add_advocate(case_or_draft_id, user, data):
     if advocate is None:
         raise api_errors.DOES_NOT_EXIST.validation_error({"advocate_id": ["Advocate not found."]})
     with editing_or_creating(case_or_draft_id, user) as case:
-        correction.check_write(case, user, ADVOCATES_PART, whole=True)
+        correction.check_client_write(case, user, ADVOCATES_PART, data["client_participant_ids"])
         clients = _get_represented(case, data, "client_participant_ids")
         representations = []
         for client in clients:
@@ -276,7 +279,9 @@ def end_representation(representation, user):
     """End a representation (soft delete); the row is kept as the record of who acted when."""
     ensure_editable(representation.case)
     with editing(representation.case, user) as case:
-        correction.check_write(case, user, ADVOCATES_PART, whole=True)
+        correction.check_client_write(
+            case, user, ADVOCATES_PART, [representation.case_participant_id]
+        )
         deactivate(representation, user, to_date=timezone.now())
 
 
@@ -648,7 +653,16 @@ def update_participant(participant, user, data):
         problems["party_in_person_affidavit"] = [
             errors.coded(errors.FIELD_NOT_APPLICABLE, COMPLAINANT_ONLY_MESSAGE)
         ]
-    if data.get("is_party_in_person") and participant.representations.active().exists():
+    # In a correction a complainant's advocates go with the change (``_change_in_person``).
+    ends_advocates = (
+        participant.role == ParticipantRole.COMPLAINANT
+        and participant.case.status == CaseStatus.PENDING_CORRECTION
+    )
+    if (
+        data.get("is_party_in_person")
+        and not ends_advocates
+        and participant.representations.active().exists()
+    ):
         problems["is_party_in_person"] = [
             errors.coded(errors.PARTY_IN_PERSON, models.PARTY_HAS_ADVOCATES_MESSAGE)
         ]
@@ -722,6 +736,7 @@ def update_participant(participant, user, data):
     with editing(participant.case, user) as case:
         # Read again under the case lock: a concurrent removal is not undone.
         participant = get_participant(participant.pk, user)
+        _change_in_person(case, participant, user, data)
         correction.check_write(
             case, user, participant.role, whole=True, records=_court_records(participant)
         )
@@ -826,6 +841,7 @@ def switch_participant(participant, user, data):
         # Read again under the case lock: a concurrent removal is not undone.
         participant = get_participant(participant.pk, user)
         _check_switch(case, participant, litigant_type)
+        _change_in_person(case, participant, user, data)
         correction.check_write(
             case, user, participant.role, whole=True, records=_court_records(participant)
         )
@@ -846,6 +862,46 @@ def switch_participant(participant, user, data):
         participant = _fill_participant(participant, user, data)
         _check_not_own_advocate(participant)
     return participant
+
+
+def _change_in_person(case, participant, user, data):
+    """Carry out what a complainant's new ``is_party_in_person`` answer means, in a correction (#573).
+
+    Only a flag on the answer itself (``LIT-1``), or its section, opens it.
+    One who now appears in person needs the affidavit (``LIT-27``), and their
+    advocates and vakalatnama go. One who no longer does loses the affidavit,
+    in ``data``, and may be given advocates and a vakalatnama. The caller saves
+    ``data``. Outside correction the filer makes each change separately.
+    """
+    in_person = data.get("is_party_in_person", participant.is_party_in_person)
+    if (
+        case.status != CaseStatus.PENDING_CORRECTION
+        or participant.role != ParticipantRole.COMPLAINANT
+        or in_person == participant.is_party_in_person
+    ):
+        return
+    correction.check_field_open(
+        case, participant.role, "is_party_in_person", participant.ordinal - 1
+    )
+    correction.set_advocates_open(case, participant.pk, not in_person)
+    if not in_person:
+        data["party_in_person_affidavit"] = None
+        return
+    if not has_visible_text(
+        data.get("party_in_person_affidavit", participant.party_in_person_affidavit)
+    ):
+        raise api_errors.REQUIRED.validation_error(
+            {"party_in_person_affidavit": [IN_PERSON_AFFIDAVIT_MESSAGE]}
+        )
+    representations = list(participant.representations.active())
+    if representations and correction.section_open(case, ADVOCATES_PART):
+        # Their removal answers the court's flags on the advocates.
+        correction.check_write(case, user, ADVOCATES_PART, whole=True)
+    now = timezone.now()
+    for representation in representations:
+        deactivate(representation, user, to_date=now)
+    for document in participant.documents.active().filter(document_type=DocumentType.VAKALATNAMA):
+        deactivate(document, user)
 
 
 def _check_switch(case, participant, litigant_type):

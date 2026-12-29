@@ -20,10 +20,13 @@ from apps.api.errors import BusinessError
 
 from .. import errors, signals
 from ..models import Case, CaseEvidence, CaseStatus
-from .case_types import AFFIDAVIT_PART, DOCUMENTS_PART, get_config
+from .case_types import AFFIDAVIT_PART, DOCUMENTS_PART, DocumentType, get_config
 
 SCOPE_KEY = "correction"
 ALL = "ALL"
+# In the scope: the ids of the complainants who stopped appearing in person in
+# this correction, and so may be given advocates and their vakalatnama.
+ADVOCATES_FOR = "advocates_for"
 
 
 # The scope, kept on the detail row until the case model has a place for it
@@ -70,6 +73,23 @@ def require(case, refs):
     if missing:
         required.extend(missing)
         row.save(update_fields=["additional_details", "updated_at"])
+
+
+def set_advocates_open(case, participant_id, is_open):
+    """Open, or close, giving the complainant ``participant_id`` advocates and a vakalatnama."""
+    row = _detail_row(case)
+    scope = row.additional_details.get(SCOPE_KEY)
+    if scope is None:
+        return
+    others = [pk for pk in scope.get(ADVOCATES_FOR, []) if pk != str(participant_id)]
+    scope[ADVOCATES_FOR] = [*others, str(participant_id)] if is_open else others
+    row.save(update_fields=["additional_details", "updated_at"])
+
+
+def _advocates_open(scope, participant_ids):
+    """Return whether ``scope`` opens the advocates of every one of ``participant_ids``."""
+    wanted = {str(pk) for pk in participant_ids if pk}
+    return bool(wanted) and wanted <= set(scope.get(ADVOCATES_FOR, ()))
 
 
 def _open_document(case, document_id):
@@ -237,22 +257,43 @@ def check_write(case, actor, part, changed=(), *, whole=False, field=None, recor
         )
 
 
+def section_open(case, part):
+    """Return whether the correction opens the whole section of ``part``, or everything."""
+    scope = get_scope(case) or {}
+    section = get_config(case.case_type).correction_sections.get(part)
+    return scope.get("mode") == ALL or section in scope.get("sections", ())
+
+
+def check_client_write(case, actor, part, participant_ids, *, field=None):
+    """Refuse adding or removing an advocate or vakalatnama of ``participant_ids`` outside the scope.
+
+    ``part`` is the advocates or the documents. Its section being open is
+    enough, as for any item (``check_write``). So is every client having
+    stopped appearing in person in this correction (``set_advocates_open``):
+    that change already answered its flag, so this answers none.
+    """
+    if (
+        case.status == CaseStatus.PENDING_CORRECTION
+        and not section_open(case, part)
+        and _advocates_open(get_scope(case) or {}, participant_ids)
+    ):
+        mark_changed(case)
+        return
+    check_write(case, actor, part, whole=True, field=field)
+
+
 def check_field_open(case, part, key, index):
     """Refuse changing ``key`` of record ``index`` unless the court flagged that very field.
 
     For a value of a party that a flag on another of its values does not open
-    (its type). Its section, or everything, being open is enough too. It only
-    checks: the write itself still goes through ``check_write``.
+    (its type, or whether it appears in person). Its section, or everything,
+    being open is enough too. It only checks: the write itself still goes
+    through ``check_write``.
     """
-    if case.status != CaseStatus.PENDING_CORRECTION:
+    if case.status != CaseStatus.PENDING_CORRECTION or section_open(case, part):
         return
     scope = get_scope(case) or {}
-    config = get_config(case.case_type)
-    if scope.get("mode") == ALL or config.correction_sections.get(part) in scope.get(
-        "sections", ()
-    ):
-        return
-    field_id = config.correction_fields.get((part, key))
+    field_id = get_config(case.case_type).correction_fields.get((part, key))
     if field_id is None or f"{field_id}[{index}]" not in scope.get("fields", ()):
         raise BusinessError(errors.FIELD_NOT_OPEN_FOR_CORRECTION, field=key)
 
@@ -298,17 +339,20 @@ def check_replacement(case, actor, old_document, new_document):
     """Refuse replacing a document the scope does not open; otherwise announce the replacement.
 
     A flagged document may be replaced; an unflagged one only when the
-    documents section is open (spec 0024 #5.1). The new upload takes the
-    flagged one's place in the scope, so it may be replaced again.
+    documents section is open (spec 0024 #5.1), or it is the vakalatnama of a
+    complainant who stopped appearing in person in this correction. The new
+    upload takes the flagged one's place in the scope, so it may be replaced again.
     """
     if case.status != CaseStatus.PENDING_CORRECTION:
         return
     scope = get_scope(case) or {}
-    section = get_config(case.case_type).correction_sections.get(DOCUMENTS_PART)
     if (
-        scope.get("mode") != ALL
-        and section not in scope.get("sections", ())
+        not section_open(case, DOCUMENTS_PART)
         and str(old_document.pk) not in scope.get("documents", ())
+        and not (
+            old_document.document_type == DocumentType.VAKALATNAMA
+            and _advocates_open(scope, [old_document.case_participant_id])
+        )
     ):
         raise BusinessError(
             errors.FIELD_NOT_OPEN_FOR_CORRECTION, "Only a flagged document may be replaced."

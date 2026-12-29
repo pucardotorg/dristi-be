@@ -718,6 +718,13 @@ class CorrectionsSerializer(serializers.Serializer):
         child=serializers.CharField(),
         help_text="Parties open as a whole (ACC[1]): any of that party's values.",
     )
+    open_advocates = serializers.ListField(
+        child=serializers.UUIDField(),
+        help_text=(
+            "Complainants who stopped appearing in person in this correction: "
+            "their advocates and vakalatnama may be added."
+        ),
+    )
     flags = CorrectionItemSerializer(many=True)
     document_issues = CorrectionItemSerializer(many=True)
 

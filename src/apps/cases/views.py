@@ -764,6 +764,10 @@ class CaseParticipantDetailView(APIView):
                 errors.PARTY_IN_PERSON.example(
                     "Remove this party's advocates first.", field="is_party_in_person"
                 ),
+                api_errors.REQUIRED.example(
+                    "Send the affidavit asking to appear in person.",
+                    field="party_in_person_affidavit",
+                ),
                 errors.ROLE_ALREADY_HELD.example(field="institution"),
                 errors.BOTH_SIDES.example(field="institution"),
                 errors.SELF_REPRESENTATION.example(field="self"),
@@ -778,6 +782,9 @@ class CaseParticipantDetailView(APIView):
 
         Sending the other ``litigant_type`` turns an individual into an
         institution, or the reverse, in a correction that flagged the type.
+        In a correction that flagged ``is_party_in_person``, a complainant who
+        now appears in person loses their advocates and vakalatnama, and one
+        who no longer does loses the affidavit and may be given an advocate.
         """
         participant = participants.get_participant(case_participant_id, request.user, case_id)
         serializer_class, save = ParticipantUpdateSerializer, participants.update_participant

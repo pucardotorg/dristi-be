@@ -391,7 +391,8 @@ Files a new upload in place of the document: a new `CaseDocument` of the same
 the evidence linked to the old one is linked to the new one, in one
 transaction. The upload is checked as in §3.1. This is how a filer re-uploads a
 document the court flagged (spec 0024 #5.2); in correction only a flagged
-document may be replaced, unless the documents section is open (`E07029`).
+document may be replaced, unless the documents section is open (`E07029`) or it
+is the vakalatnama of a complainant who stopped appearing in person (§7).
 
 ### 3.4 Document Type Enum
 
@@ -618,13 +619,16 @@ Updates only the participant's own data. The `person` and `institution` rows are
   - A new power of attorney still needs the section open, so a flag on the type alone cannot add its holder.
   - One of several participants accused for the same institution cannot become an individual (`E07023` on `litigant_type`).
   - An advocate of the party cannot be its new person (`E07018` on `self`).
-- Setting `is_party_in_person` to true is refused while the participant has an active advocate.
+- Setting `is_party_in_person` to true is refused while the participant has an active advocate (`E07022`), except for a complainant in a correction, below.
+- **`is_party_in_person` of a complainant in a correction** (PRD `LIT-1`) changes only under a flag on that field, its section open, or everything open (`E07029` on `is_party_in_person` otherwise, even when another of the party's values is flagged). The same holds when it is sent with `litigant_type`. Sending the answer already stored is no change.
+  - **To true:** needs the affidavit (PRD `LIT-27`), sent in the same request or already stored (`E00002` on `party_in_person_affidavit`). In the same transaction the complainant's active representations end and their vakalatnama is soft-deleted; another complainant's, by the same advocate or not, are untouched.
+  - **To false:** the affidavit is cleared, and the filer may then add and remove that complainant's advocates (§4.4) and upload, replace and remove their vakalatnama (§3), with no flag on those sections (§7). An advocate added for several clients needs every one of them open.
 - `poa_given` (boolean or `null`) is the answer to "Has this litigant transferred Power of Attorney to somebody else?" (PRD LIT-10). Accepted on create and on PATCH for an individual complainant only (`E07023` for another role, or a complainant institution, unless `null`); `null`, or left out, is not answered. It is returned on every participant. It does not add a holder: POA holders are added under §4.5.
 - `designation_at_filing` is accepted only for a person acting for an institution, or a witness.
 - `disability_status` is accepted only for a participant with a person (`E07023` otherwise, and for a person another user has claimed, unless the filer is that user, an advocate actively representing the participant on this case, or an active complainant on this case) and is set on the person; `null` means not answered. On create it is `person.disability_status`, null when left out.
 - `contact_details_unknown_declared` is accepted only for an accused with a person (`E07023` otherwise; an institution's is sent inside `institution` or `institution_contacts`, §4.2), and only while that person has no phone number or email of their own (`E00001`).
 - `entity_name_at_filing` is accepted only when the participant has an institution (`E07023` otherwise); `null` or `""` clears it while drafting.
-- `party_in_person_affidavit` (rich text) is accepted only for a complainant (`E07023` otherwise), here and when the complainant is added; `null` clears it, and empty editor output is stored as sent. It is stored whether or not the complainant is party-in-person, and required by the completeness check (§6.3) only when they are. For an institution with no person acting for it, `name_at_filing` and `entity_name_at_filing` are the same value: changing one changes the other.
+- `party_in_person_affidavit` (rich text) is accepted only for a complainant (`E07023` otherwise), here and when the complainant is added; `null` clears it, and empty editor output is stored as sent. It is stored whether or not the complainant is party-in-person (a correction that changes the answer to no clears it), and required by the completeness check (§6.3) only when they are. For an institution with no person acting for it, `name_at_filing` and `entity_name_at_filing` are the same value: changing one changes the other.
 
 **DELETE `/cases/{case_id}/case-participants/{case_participant_id}`:**
 Soft delete: sets `is_active = false`, `end_date = now()`. Then, in the same transaction:
@@ -1659,7 +1663,8 @@ Draft creation sets `status = 'DRAFT_IN_PROGRESS'`. Moving through the lifecycle
 - a ref opens the rest of its group for the same record: an answer with the values that depend on it (`condition_groups`, from the schemas' `_required_when` rules: `LDN-6[0]` opens `LDN-5[0]`, `LDN-7[0]` and `LDN-8[0]`), and any group the case type lists in `correction_groups`;
 - adding or removing an item, changing a party, or changing a value with no field id needs its whole section in `sections`; an item may also be added when one of its own values is in `fields` (a return memo the court flagged as missing, `CHQ-8[0]`);
 - an accused's upfront process choices (§8.1) may change when that accused's record is in `records`, or that of another representative of the same institution, as they share its addresses; choosing them answers no flag;
-- a document may be replaced (§3.3a) when it is in `documents` or the documents section is open.
+- a document may be replaced (§3.3a) when it is in `documents` or the documents section is open;
+- the advocates and vakalatnama of a complainant in `advocates_for` may be added, replaced and removed. The cases module adds a complainant there when a correction changes their `is_party_in_person` to false (§4.1), and takes them out when it goes back to true. These writes answer no flag: the change of answer did.
 
 Anything else is refused with `409 Conflict` and `E07029`, on the request field outside the scope (`evidence_info.cheque_number`, `data.other_complaints_pending`). A write that changes nothing passes. A value the filer's answer clears (§5.2) is a change like any other, on its own ref; one stored before such values were cleared, which already did not apply, is not a change when it goes. Each accepted write marks the scope `changed` and, in the write's transaction, sends `signals.case_field_changed(case_id, field_ref, section, old, new, actor)` once per changed value (`field_ref` is null for a change with no field id) or `signals.case_document_replaced(case_id, old_document_id, new_document_id, actor)`; scrutiny records the filer's answers from them. Once the case returns to `PENDING_SIGN` it is read-only again. Every successful write also sets the case's `updated_at` (and `updated_by`), which listings show and the concurrent-modification check (§10.4) relies on.
 
