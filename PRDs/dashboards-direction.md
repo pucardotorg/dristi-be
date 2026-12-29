@@ -1,6 +1,6 @@
 # Dashboards: goals and type (v1)
 
-The [dashboards proposal](dashboards-proposal.md) sets out who the dashboards are for and why the work is spun off. This note sets the direction for v1: how ambitious to be, what it measures against, and what kind of dashboard it is.
+This note sets the direction for v1: how ambitious to be, what it measures against, and what kind of dashboard it is.
 
 ## How ambitious to be
 
