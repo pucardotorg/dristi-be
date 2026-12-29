@@ -2539,14 +2539,14 @@
     "dashboards-direction.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-Gpulsr-DoH",
       "title": "Dashboards Direction",
-      "contentHash": "b757b92b5fd2",
-      "pageUpdatedAt": 1798452724.9,
+      "contentHash": "573ebd52c589",
+      "pageUpdatedAt": 1798536431.363,
       "calloutElementId": "cl-uK7p0iN9s5",
       "sections": [
         {
           "key": "# Dashboards: goals and type (v1)",
           "elementId": "cl-KaIEkJH3tk",
-          "hash": "d1172ca485c4"
+          "hash": "14dce8e9eef5"
         },
         {
           "key": "## How ambitious to be",
