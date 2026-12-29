@@ -1791,7 +1791,21 @@ signed **and** the advocate slots the round still needs have signed (§8.3).
   other signature (`LIFE-13`).
 - **Paper.** Every party, and the fewest advocates that cover every
   complainant, are sent a code at upload; another advocate can be sent one
-  with `physical-sign/resend` (`signatory_id`).
+  with `physical-sign/resend` (`signatory_id`). Only advocates who can still
+  sign (approved, active account, not a clerk) are chosen. One who can no
+  longer sign is refused a code or a confirmation (`409 E07055`). The upload
+  is refused (`409 E07055`) when the advocates who can sign cannot cover the
+  complainants. With paper-signing confirmation off
+  (`ui_efiling.paper_signing_confirmation_on`, the default), the upload signs
+  the complaint. The filer then names the advocate rows who signed the copy
+  in `advocate_signatory_ids` (each row's `signatory_id`; repeat the multipart
+  field for several). Those must meet the state's rule (`400 E07056`; `E07053`
+  for a row that is not an advocate's, `E07055` for one who can no longer
+  sign). Only they are recorded as signed (spec 0044 #9).
+- **Replacing an advocate in correction.** A complainant whose advocates can
+  no longer sign can have them replaced while the case is in correction,
+  whatever the scope opens. The same goes for filing the new advocate's
+  vakalatnama, which the completeness check then requires (spec 0044 #5.1).
 - **For scrutiny: an empty signature box is expected.** The complaint PDF is
   rendered once per round with a box for every advocate slot. When another
   advocate's signature covers a complainant, the redundant advocate's box
@@ -1800,8 +1814,8 @@ signed **and** the advocate slots the round still needs have signed (§8.3).
   signature, provided each complainant with an advocate is covered by a signed
   one.
 
-Errors: `E07052` (503, the state's rule is broken), `E07053`, `E07054`
-(spec 0044 #11).
+Errors: `E07052` (503, the state's rule is broken), `E07053`, `E07054`,
+`E07055`, `E07056` (spec 0044 #11).
 
 ### 8.1 Payment (efiling §19, payment-logic.md)
 
@@ -1926,7 +1940,8 @@ package (`signing_option`). Every party signs the same way (efiling `SIG-04`):
 * **`PHYSICAL`**: the printed complaint PDF is signed on paper:
   1. `POST /cases/{id}/complaint-pdf/` prepares the copy to sign; `GET` downloads it.
   2. `POST /cases/{id}/complaint-pdf/physical-upload/` (multipart: `file` PDF,
-     `reason`, `reason_note`, optional `send_codes`, default `true`) stores the
+     `reason`, `reason_note`, optional `send_codes`, default `true`, and
+     `advocate_signatory_ids` with confirmation off, §8.3) stores the
      signed scan as the package's current file. With `send_codes=false` nobody
      is texted (the codes for an earlier copy are still revoked): the filer
      sends each code when that signer is ready (step 3, issue #511). Otherwise
@@ -2393,9 +2408,9 @@ their own actions (spec 0024, `scrutiny.*`, `registration.*`).
 | Check and move on | `POST cases/{id}/validate/`, `submit-for-signing/`, `submit-for-payment/`, `submit-for-scrutiny/`, `return-to-draft/` | ✓ (as for every write: also a complainant or POA holder matched by the number entered for them) | ✓ | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E07004`; `400 E07005`, `E07006`; `409 E07039` | `LIFE-13`, `SIG-07`, §4 |
 | Prepare the copy to sign | `POST cases/{id}/complaint-pdf/` | ✓ | ✓ | ✗ | ✗ | ✗ | ✗ | `404 E00105`; `409 E07004` | `SIG-03` |
 | Open the copy being signed | `GET cases/{id}/complaint-pdf/signing/` | ✓; also, while `PENDING_SIGN`, the signer of a slot of the round's open package, matched by the number entered for them (`signing.get_signer_case`, efiling §18) | ✓ | ✗ (an accused or witness matched by their own number is refused) | ✗ | ✗ (as advocate) | ✗ | `404 E00105` | `SIG-03` |
-| Sign on paper | `POST cases/{id}/signing-option/physical/`, `complaint-pdf/physical-upload/`, `physical-sign/resend/` | ✓ | ✓ | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E07004`, `E07044`, `E07045`, `E07047`, `E07050`; `400 E07046`; `429 E01005` | `SIG-01/02`, `SIG-05`, `SIG-10` |
-| Confirm a paper signature | `POST cases/{id}/physical-sign/send-otp/`, `physical-sign/confirm/` | open, no login: the signatory's link `token` and phone code (`SIG-05`) | — | — | — | — | — | `400 E07046`; `409 E07044`, `E07045`, `E07047`; `429 E01005` | `SIG-05` |
-| Enter a signatory's code | `POST cases/{id}/physical-sign/filer-confirm/` (issue #511) | ✓ the code the signatory read out | ✓ | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `400 E07046`; `409 E07004`, `E07044`, `E07045`, `E07047`, `E07054` | `SIG-05` |
+| Sign on paper | `POST cases/{id}/signing-option/physical/`, `complaint-pdf/physical-upload/`, `physical-sign/resend/` | ✓ | ✓ | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E07004`, `E07044`, `E07045`, `E07047`, `E07050`, `E07054`, `E07055`; `400 E07046`, `E07053`, `E07056`; `429 E01005` | `SIG-01/02`, `SIG-05`, `SIG-10` |
+| Confirm a paper signature | `POST cases/{id}/physical-sign/send-otp/`, `physical-sign/confirm/` | open, no login: the signatory's link `token` and phone code (`SIG-05`) | — | — | — | — | — | `400 E07046`; `409 E07044`, `E07045`, `E07047`, `E07054`, `E07055`; `429 E01005` | `SIG-05` |
+| Enter a signatory's code | `POST cases/{id}/physical-sign/filer-confirm/` (issue #511) | ✓ the code the signatory read out | ✓ | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `400 E07046`; `409 E07004`, `E07044`, `E07045`, `E07047`, `E07054`, `E07055` | `SIG-05` |
 | Record a signature | `POST cases/{id}/participants/{id}/sign/` | ✓ for a slot of the round (§8, spec 0041 #3), whose own e-sign made the signature (the e-sign authorizer lets only them sign); also the signer of a slot matched by the number entered for them (`signing.get_signer_case`) | ✓ records it; never signs for the client (§8) | ✗ (`404`, not `400`: the case is not disclosed) | ✗ | ✗ (never signs, `ROLE-08`) | ✗ | `404 E00105`; `409 E07004`; `400 E07008` (a participant with no slot), `E07027`; `409 E07007` | `SIG-03`, `ROLE-08` |
 | Read the corrections and timeline | `GET cases/{id}/corrections/`, `scrutiny-history/` (spec 0024 #7.5, #7.6) | ✓ | ✓ | ✗ | ✗ | ✗ (as advocate) | R | `404 E00105` | `SCR-*`, 0024 §8.4 |
 | Answer the corrections | `POST cases/{id}/corrections/flags/{flag_id}/explain/`, `corrections/submit/` | ✓ in `PENDING_CORRECTION` | ✓ in `PENDING_CORRECTION` | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E09001`; `409 E09012` | `SCR-*` |

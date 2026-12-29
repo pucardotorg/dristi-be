@@ -167,6 +167,15 @@ NOT_A_SIGNING_ADVOCATE = define("E07053", "This advocate does not sign this fili
 ADVOCATE_SIGNATURE_NOT_NEEDED = define(
     "E07054", "Another advocate has already signed for these complainants.", status=409
 )
+# The advocate of a signing slot is no longer approved, their account is
+# inactive, or it is a clerk's (ROLE-07, ROLE-08): they cannot sign, on paper
+# as digitally. The filer returns the case to draft and replaces them.
+ADVOCATE_CANNOT_SIGN = define("E07055", "This advocate can no longer sign the filing.", status=409)
+# Paper signing with confirmation off: the advocates the filer says signed the
+# uploaded copy do not meet the state's rule (spec 0044 #9, spec 0041 D11).
+ADVOCATES_DO_NOT_COVER = define(
+    "E07056", "The advocates named do not cover every complainant the state's rule requires."
+)
 
 # Reading a case document's file (spec 0021 §3.2).
 DOCUMENT_TOO_LARGE = define("E07048", "This document is too large to download.", status=413)

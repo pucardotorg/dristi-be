@@ -71,7 +71,7 @@ from ..models import (
     scan_type_message,
 )
 from ..serializers import CasePreviewSerializer
-from . import fees, sign_tasks, signing_rules
+from . import correction, fees, sign_tasks, signing_rules
 from .case_types import (
     EVIDENCE_SCAN_TYPES,
     DocumentType,
@@ -92,6 +92,7 @@ from .services import (
 from .signing import (
     ADVOCATE,
     PARTICIPANT,
+    clients_without_signing_advocate,
     get_signer_case,
     is_signer,
     package_round,
@@ -311,15 +312,7 @@ def _no_signing_advocate(case):
     complainants; when it cannot be read, nothing is reported here and
     ``submit-for-signing`` refuses with ``E07052`` itself.
     """
-    from . import signing_rules
-    from .signing import signing_representations
-
-    represented = set(
-        Representation.objects.active()
-        .filter(case=case, case_participant__role=ParticipantRole.COMPLAINANT)
-        .values_list("case_participant_id", flat=True)
-    )
-    stranded = represented - {rep.case_participant_id for rep in signing_representations(case)}
+    stranded = clients_without_signing_advocate(case)
     if stranded:
         try:
             if not signing_rules.advocate_policy(case).advocate_signs:
@@ -656,6 +649,9 @@ def validation_errors(case):
                 "documents.VAKALATNAMA",
                 f"Complainant #{complainant.ordinal} has an advocate but no vakalatnama.",
             )
+    # A replaced advocate's vakalatnama, in correction (spec 0044 #5.1).
+    for field, message in correction.replacement_problems(case):
+        error(field, message)
     with_poa_document = linked(DocumentType.POA_DOCUMENT, "case_participant_id")
     acting_for = list(
         CaseParticipant.objects.active()

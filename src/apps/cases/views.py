@@ -1418,6 +1418,10 @@ class PhysicalUploadView(APIView):
             **error_responses(
                 errors.INVALID_STATUS_TRANSITION,
                 errors.WRONG_SIGNING_OPTION,
+                errors.ADVOCATE_CANNOT_SIGN,
+                errors.ADVOCATE_CANNOT_SIGN.example(field="advocate_signatory_ids"),
+                errors.NOT_A_SIGNING_ADVOCATE.example(field="advocate_signatory_ids"),
+                errors.ADVOCATES_DO_NOT_COVER.example(field="advocate_signatory_ids"),
                 pdf_errors.STORAGE_UNAVAILABLE,
             ),
         },
@@ -1426,13 +1430,18 @@ class PhysicalUploadView(APIView):
         """Store the signed copy; with confirmation off, it signs the complaint.
 
         With ``ui_efiling.paper_signing_confirmation_on`` off (the default),
-        every signatory counts as confirmed, the package is ``COMPLETE`` and
-        the case moves to ``PENDING_PAYMENT``; no SMS is sent, and a second
-        upload is refused (``E07004``: the case is no longer pending signature).
+        every party and the advocates named in ``advocate_signatory_ids``
+        count as confirmed, the package is ``COMPLETE`` and the case moves to
+        ``PENDING_PAYMENT``; no SMS is sent, and a second upload is refused
+        (``E07004``: the case is no longer pending signature). The advocates
+        named must still be able to sign (``E07055``) and meet the state's rule
+        (``E07056``); the others are not recorded as signed.
         With it on, the signatories are texted a code unless ``send_codes`` is
         false (the filer then sends each one, issue #511); uploading again
         replaces the copy, revokes every code sent for the old one, and every
-        confirmation starts over.
+        confirmation starts over. Only advocates who can still sign are
+        texted; the upload is refused (``E07055``) when they cannot cover the
+        complainants.
         """
         serializer = PhysicalUploadRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -1444,6 +1453,7 @@ class PhysicalUploadView(APIView):
             data["reason"],
             data["reason_note"],
             send_codes=data["send_codes"],
+            advocate_signatory_ids=data["advocate_signatory_ids"],
         )
         return Response(
             ComplaintSigningPackageSerializer(package, context={"request": request}).data
@@ -1471,6 +1481,7 @@ class PhysicalSignSendCodeView(APIView):
                 errors.SIGN_CONFIRMATION_INVALID.example(field="token"),
                 errors.SIGNED_COPY_NOT_UPLOADED,
                 errors.ALREADY_CONFIRMED,
+                errors.ADVOCATE_CANNOT_SIGN,
                 errors.WRONG_SIGNING_OPTION,
             ),
         },
@@ -1515,6 +1526,7 @@ class PhysicalSignResendView(APIView):
                 errors.SIGN_CONFIRMATION_INVALID.example(field="signatory_id"),
                 errors.SIGNED_COPY_NOT_UPLOADED,
                 errors.ALREADY_CONFIRMED,
+                errors.ADVOCATE_CANNOT_SIGN,
                 errors.ADVOCATE_SIGNATURE_NOT_NEEDED,
                 errors.SIGNATORY_HAS_NO_MOBILE,
                 errors.WRONG_SIGNING_OPTION,
@@ -1573,6 +1585,7 @@ class PhysicalSignConfirmView(APIView):
                 errors.SIGN_CONFIRMATION_INVALID.example(field="token"),
                 errors.SIGNED_COPY_NOT_UPLOADED,
                 errors.ALREADY_CONFIRMED,
+                errors.ADVOCATE_CANNOT_SIGN,
                 errors.WRONG_SIGNING_OPTION,
             ),
         },
@@ -1621,6 +1634,7 @@ class PhysicalSignFilerConfirmView(APIView):
                 errors.SIGN_CONFIRMATION_INVALID.example(field="signatory_id"),
                 errors.SIGNED_COPY_NOT_UPLOADED,
                 errors.ALREADY_CONFIRMED,
+                errors.ADVOCATE_CANNOT_SIGN,
                 errors.ADVOCATE_SIGNATURE_NOT_NEEDED,
                 errors.WRONG_SIGNING_OPTION,
                 errors.INVALID_STATUS_TRANSITION,

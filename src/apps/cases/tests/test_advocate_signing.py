@@ -812,32 +812,473 @@ class TestPaperFilerEntersTheAdvocatesCode:
         assert error_codes(response) == {None: ["E07054"]}
 
 
-def test_with_confirmation_off_the_upload_signs_the_advocates_too(
-    client, user, draft, pdf, make_user
-):
-    """#526 (the default) with advocates: the wet-signed upload signs every slot (spec 0044 #9)."""
+def upload_copy(client, case_id, **extra):
+    """Upload a signed copy of ``case_id``'s complaint PDF (multipart; lists repeat the field)."""
     from django.core.files.uploadedfile import SimpleUploadedFile
 
     from apps.pdf.tests.factories import simple_pdf
 
-    set_paper_signing_confirmation(False)
-    ids, (a, b) = represented_case(client, draft, pdf, make_user)
-    assert submit(client, draft, "signing").status_code == 200
-    open_signing_package(user, draft)
-    assert client.post(reverse("case-signing-option-physical", args=[draft])).status_code == 200
-
-    response = client.post(
-        reverse("case-physical-upload", args=[draft]),
+    return client.post(
+        reverse("case-physical-upload", args=[case_id]),
         {
             "file": SimpleUploadedFile("s.pdf", simple_pdf(text="s"), "application/pdf"),
             "reason": "OTP_NOT_RECEIVED",
+            **extra,
         },
         format="multipart",
     )
 
-    assert response.status_code == 200, response.json()
-    assert response.json()["status"] == SigningPackageStatus.COMPLETE
-    assert set(
-        Representation.objects.filter(case_id=draft).values_list("has_signed", flat=True)
-    ) == {True}
-    assert Case.objects.get(pk=draft).status != CaseStatus.PENDING_SIGN
+
+def advocate_slot_keys(case_id):
+    """``{advocate profile id: signatory_id}`` of the open package's advocate rows."""
+    return {
+        r["advocate_id"]: r["key"]
+        for r in package(case_id).signatories
+        if r.get("kind") == "ADVOCATE"
+    }
+
+
+def lose_signing(profile, how):
+    """Make ``profile``'s advocate unable to sign: rejected, deactivated, or a clerk."""
+    if how == "rejected":
+        type(profile).objects.filter(pk=profile.pk).update(approval_status=ApprovalStatus.REJECTED)
+    elif how == "deactivated":
+        type(profile.user).objects.filter(pk=profile.user_id).update(is_active=False)
+    else:
+        type(profile.user).objects.filter(pk=profile.user_id).update(role=Role.CLERK)
+
+
+LOSSES = ["rejected", "deactivated", "clerk"]
+
+
+class TestPaperUploadWithConfirmationOff:
+    """#526 (the default) with advocates: only the advocates the filer names are signed.
+
+    Complainants 1 and 2; advocate A for both, B for complainant 1 only. Under
+    ``ONE_PER_LITIGANT`` A alone covers both (spec 0044 #9).
+    """
+
+    @pytest.fixture
+    def paper(self, client, user, draft, pdf, make_user):
+        set_paper_signing_confirmation(False)
+        ids, (a, b) = represented_case(client, draft, pdf, make_user)
+        assert submit(client, draft, "signing").status_code == 200
+        open_signing_package(user, draft)
+        assert client.post(reverse("case-signing-option-physical", args=[draft])).status_code == 200
+        slots = advocate_slot_keys(draft)
+        return ids, a, b, slots[str(a.pk)], slots[str(b.pk)]
+
+    def test_only_the_advocates_named_are_signed(self, client, draft, paper):
+        ids, a, b, a_slot, b_slot = paper
+
+        response = upload_copy(client, draft, advocate_signatory_ids=[a_slot])
+
+        assert response.status_code == 200, response.json()
+        assert response.json()["status"] == SigningPackageStatus.COMPLETE
+        assert Case.objects.get(pk=draft).status != CaseStatus.PENDING_SIGN
+        stored = package(draft)
+        assert set(stored.physical_confirmed) == {*ids, a_slot}
+        signed = dict(Representation.objects.filter(case_id=draft).values_list("pk", "has_signed"))
+        a_reps = set(
+            Representation.objects.filter(case_id=draft, advocate=a).values_list("pk", flat=True)
+        )
+        assert {pk for pk, has in signed.items() if has} == a_reps
+        assert not rep_of(draft, b).signature_document_id
+        assert set(
+            CaseParticipant.objects.filter(pk__in=ids).values_list("has_signed", flat=True)
+        ) == {True}
+
+    def test_every_advocate_named_is_signed(self, client, draft, paper):
+        _, a, b, a_slot, b_slot = paper
+
+        response = upload_copy(client, draft, advocate_signatory_ids=[a_slot, b_slot])
+
+        assert response.status_code == 200, response.json()
+        assert set(
+            Representation.objects.filter(case_id=draft).values_list("has_signed", flat=True)
+        ) == {True}
+
+    @pytest.mark.parametrize("named", ["none", "b_only"])
+    def test_advocates_short_of_the_rule_are_refused(self, client, draft, paper, named):
+        _, _, _, _, b_slot = paper
+        extra = {"advocate_signatory_ids": [b_slot]} if named == "b_only" else {}
+
+        response = upload_copy(client, draft, **extra)
+
+        # B covers complainant 1 only; nobody is recorded, the case stays put.
+        assert response.status_code == 400
+        assert error_codes(response) == {"advocate_signatory_ids": ["E07056"]}
+        assert package(draft).physical_uploaded_at is None
+        assert Case.objects.get(pk=draft).status == CaseStatus.PENDING_SIGN
+        assert not Representation.objects.filter(case_id=draft, has_signed=True).exists()
+
+    def test_a_party_row_is_not_an_advocate(self, client, draft, paper):
+        ids, _, _, a_slot, _ = paper
+
+        response = upload_copy(client, draft, advocate_signatory_ids=[a_slot, ids[0]])
+
+        assert error_codes(response) == {"advocate_signatory_ids": ["E07053"]}
+
+    @pytest.mark.parametrize("how", LOSSES)
+    def test_an_advocate_who_can_no_longer_sign_is_refused(self, client, draft, paper, how):
+        _, _, b, a_slot, b_slot = paper
+        lose_signing(b, how)
+
+        response = upload_copy(client, draft, advocate_signatory_ids=[a_slot, b_slot])
+
+        assert response.status_code == 409
+        assert error_codes(response) == {"advocate_signatory_ids": ["E07055"]}
+        assert package(draft).physical_uploaded_at is None
+
+    def test_a_round_nobody_left_can_complete_says_to_replace_them(self, client, draft, paper):
+        _, a, _, _, b_slot = paper
+        lose_signing(a, "rejected")
+
+        # B covers complainant 1 only, and A can no longer sign for complainant 2.
+        response = upload_copy(client, draft, advocate_signatory_ids=[b_slot])
+
+        assert response.status_code == 409
+        assert error_codes(response) == {None: ["E07055"]}
+
+
+class TestPaperRefusesAnAdvocateWhoCannotSign:
+    """An advocate rejected, deactivated or made a clerk after the PDF was built (spec 0044 #9).
+
+    Paper signing refuses them as digital signing does (``advocate_user_ids``).
+    """
+
+    @pytest.fixture(autouse=True)
+    def confirmation_on(self):
+        set_paper_signing_confirmation(True)
+
+    @pytest.fixture
+    def paper(self, client, user, draft, pdf, make_user):
+        """Complainants 1 and 2; A for both, B for 1; the copy uploaded silently."""
+        ids, (a, b) = represented_case(client, draft, pdf, make_user)
+        assert submit(client, draft, "signing").status_code == 200
+        open_signing_package(user, draft)
+        assert client.post(reverse("case-signing-option-physical", args=[draft])).status_code == 200
+        response = upload_copy(client, draft, send_codes="false")
+        assert response.status_code == 200, response.json()
+        slots = advocate_slot_keys(draft)
+        return ids, a, slots[str(a.pk)]
+
+    send = staticmethod(TestPaperFilerEntersTheAdvocatesCode.send_and_capture)
+
+    @pytest.mark.parametrize("how", LOSSES)
+    def test_no_code_is_sent_to_them(self, client, draft, paper, how):
+        _, a, a_slot = paper
+        lose_signing(a, how)
+
+        response, codes = self.send(client, draft, a_slot)
+
+        assert response.status_code == 409
+        assert error_codes(response) == {None: ["E07055"]}
+        assert codes == {}
+
+    @pytest.mark.parametrize("how", LOSSES)
+    def test_nor_from_their_own_link(self, client, draft, paper, how):
+        from apps.cases.services import physical_sign
+
+        _, a, a_slot = paper
+        lose_signing(a, how)
+
+        response = client.post(
+            reverse("case-physical-sign-send-otp", args=[draft]),
+            {"token": physical_sign.signatory_token(draft, a_slot)},
+            format="json",
+        )
+
+        assert response.status_code == 409
+        assert error_codes(response) == {None: ["E07055"]}
+
+    @pytest.mark.parametrize("how", LOSSES)
+    def test_a_code_sent_before_they_lost_it_confirms_nothing(self, client, draft, paper, how):
+        from apps.cases.services import physical_sign
+
+        _, a, a_slot = paper
+        _, codes = self.send(client, draft, a_slot)
+        code = codes[a.user.mobile_number]
+        lose_signing(a, how)
+
+        response = client.post(
+            reverse("case-physical-sign-filer-confirm", args=[draft]),
+            {"signatory_id": a_slot, "otp": code},
+            format="json",
+        )
+        assert response.status_code == 409
+        assert error_codes(response) == {None: ["E07055"]}
+        response = client.post(
+            reverse("case-physical-sign-confirm", args=[draft]),
+            {"token": physical_sign.signatory_token(draft, a_slot), "otp": code},
+            format="json",
+        )
+        assert response.status_code == 409
+        assert error_codes(response) == {None: ["E07055"]}
+        assert a_slot not in package(draft).physical_confirmed
+
+    @pytest.mark.parametrize("how", LOSSES)
+    def test_the_upload_is_refused_when_nobody_left_can_cover(self, client, draft, paper, how):
+        _, a, _ = paper
+        lose_signing(a, how)
+        uploaded_at = package(draft).physical_uploaded_at
+
+        # B covers complainant 1 only; complainant 2 has nobody who can sign.
+        response = upload_copy(client, draft)
+
+        assert response.status_code == 409
+        assert error_codes(response) == {None: ["E07055"]}
+        assert package(draft).physical_uploaded_at == uploaded_at
+
+    @pytest.mark.parametrize("how", LOSSES)
+    def test_the_upload_asks_a_co_advocate_who_can_sign(
+        self,
+        client,
+        user,
+        draft,
+        pdf,
+        make_user,
+        monkeypatch,
+        django_capture_on_commit_callbacks,
+        how,
+    ):
+        from apps.cases.services import physical_sign
+
+        ids, (a, b) = represented_case(client, draft, pdf, make_user, complainants=1)
+        assert submit(client, draft, "signing").status_code == 200
+        open_signing_package(user, draft)
+        assert client.post(reverse("case-signing-option-physical", args=[draft])).status_code == 200
+        slots = advocate_slot_keys(draft)
+        (first,) = [
+            r["advocate_id"]
+            for r in physical_sign._first_asked(package(draft))
+            if r.get("kind") == "ADVOCATE"
+        ]
+        chosen, other = (a, b) if first == str(a.pk) else (b, a)
+        lose_signing(chosen, how)
+        texted = []
+        monkeypatch.setattr(
+            physical_sign,
+            "_send_codes",
+            lambda case, signers, file_id, previous=None, asked=None: texted.extend(asked),
+        )
+
+        with django_capture_on_commit_callbacks(execute=True):
+            response = upload_copy(client, draft)
+
+        assert response.status_code == 200, response.json()
+        assert set(texted) == {ids[0], slots[str(other.pk)]}
+
+
+# --- Replacing an advocate who can no longer sign, in correction (spec 0044 #5.1) ---
+
+
+class TestReplacingAnAdvocateInCorrection:
+    """A filed case sent back with only the cheque section open (``CHQ``).
+
+    Its complainants' only advocate (A, for both) is rejected or deactivated:
+    the filer may replace them and file the new vakalatnama, though the
+    advocates and documents sections are closed, and return it to signing.
+    """
+
+    @pytest.fixture
+    def sent_back(self, client, user, draft, pdf, make_user):
+        from apps.cases.services import correction
+
+        ids, (a,) = represented_case(client, draft, pdf, make_user, advocates=1)
+        assert submit(client, draft, "signing").status_code == 200
+        open_signing_package(user, draft)
+        Case.objects.filter(pk=draft).update(
+            status=CaseStatus.PENDING_CORRECTION, filed_at=timezone.now()
+        )
+        scope = {"mode": "MARKED", "fields": [], "sections": ["CHQ"], "documents": []}
+        correction.open_for_correction(Case.objects.get(pk=draft), scope, uuid.uuid4())
+        replacement = make_advocate(make_user)
+        type(replacement.user).objects.filter(pk=replacement.user_id).update(role=Role.ADVOCATE)
+        return ids, a, replacement
+
+    @staticmethod
+    def return_to_signing(case_id):
+        from django.db import transaction
+
+        from apps.cases.services.filing import return_to_signing
+
+        with transaction.atomic():
+            return_to_signing(Case.objects.select_for_update().get(pk=case_id))
+
+    @staticmethod
+    def vakalatnamas(case_id, client_id):
+        from apps.cases.models import CaseDocument
+
+        return CaseDocument.objects.active().filter(
+            case_id=case_id, case_participant_id=client_id, document_type="VAKALATNAMA"
+        )
+
+    def test_an_advocate_who_can_still_sign_stays_closed(self, client, draft, pdf, sent_back):
+        ids, _, replacement = sent_back
+
+        response = add_advocate(client, draft, replacement.pk, ids)
+        assert (response.status_code, error_codes(response)) == (409, {None: ["E07029"]})
+        response = upload(client, draft, pdf, "VAKALATNAMA", case_participant_id=ids[0])
+        assert error_codes(response) == {"document_type": ["E07029"]}
+
+    @pytest.mark.parametrize("how", ["rejected", "deactivated"])
+    def test_the_filer_replaces_them_and_returns_to_signing(
+        self, client, user, draft, pdf, sent_back, how
+    ):
+        from rest_framework.exceptions import ValidationError
+
+        from .conftest import item_url
+
+        ids, a, replacement = sent_back
+        lose_signing(a, how)
+        with pytest.raises(ValidationError) as excinfo:
+            self.return_to_signing(draft)
+        assert {str(e.code) for e in excinfo.value.detail[f"participants.{ids[1]}"]} == {"E07005"}
+
+        # Only the affected complainants' advocates: a document of any other
+        # kind stays closed.
+        response = upload(client, draft, pdf, "IDENTITY_PROOF", case_participant_id=ids[1])
+        assert error_codes(response) == {"document_type": ["E07029"]}
+        # End the old advocate first: the complainants are left with none.
+        for rep in Representation.objects.active().filter(case_id=draft, advocate=a):
+            assert client.delete(item_url("representation-detail", rep.pk)).status_code == 204
+        response = add_advocate(client, draft, replacement.pk, ids)
+        assert response.status_code == 201, response.json()
+
+        # The old vakalatnamas still pass the completeness check, but not as
+        # the new advocate's.
+        with pytest.raises(ValidationError) as excinfo:
+            self.return_to_signing(draft)
+        assert [str(e.code) for e in excinfo.value.detail["documents.VAKALATNAMA"]] == [
+            "E07005",
+            "E07005",
+        ]
+        # Complainant 1's is replaced, complainant 2's filed alongside.
+        old = self.vakalatnamas(draft, ids[0]).get()
+        response = client.post(
+            item_url("case-document-replace", old.pk), {"file": pdf()}, format="multipart"
+        )
+        assert response.status_code == 201, response.json()
+        response = upload(client, draft, pdf, "VAKALATNAMA", case_participant_id=ids[1])
+        assert response.status_code == 201, response.json()
+
+        self.return_to_signing(draft)
+
+        assert Case.objects.get(pk=draft).status == CaseStatus.PENDING_SIGN
+        open_signing_package(user, draft)
+        assert set(advocate_slot_keys(draft)) == {str(replacement.pk)}
+
+    def test_adding_the_new_advocate_first_also_works(self, client, draft, pdf, sent_back):
+        from .conftest import item_url
+
+        ids, a, replacement = sent_back
+        lose_signing(a, "rejected")
+
+        assert add_advocate(client, draft, replacement.pk, ids).status_code == 201
+        for rep in Representation.objects.active().filter(case_id=draft, advocate=a):
+            assert client.delete(item_url("representation-detail", rep.pk)).status_code == 204
+        for client_id in ids:
+            old = self.vakalatnamas(draft, client_id).get()
+            assert client.delete(item_url("case-document-detail", old.pk)).status_code == 204
+            response = upload(client, draft, pdf, "VAKALATNAMA", case_participant_id=client_id)
+            assert response.status_code == 201, response.json()
+
+        self.return_to_signing(draft)
+
+        assert Case.objects.get(pk=draft).status == CaseStatus.PENDING_SIGN
+
+    @pytest.fixture
+    def replaced(self, client, draft, pdf, sent_back):
+        """A rejected; the filer has added B for both complainants, ended A and filed B's papers."""
+        from .conftest import item_url
+
+        ids, a, b = sent_back
+        lose_signing(a, "rejected")
+        assert add_advocate(client, draft, b.pk, ids).status_code == 201
+        for rep in Representation.objects.active().filter(case_id=draft, advocate=a):
+            assert client.delete(item_url("representation-detail", rep.pk)).status_code == 204
+        for client_id in ids:
+            response = upload(client, draft, pdf, "VAKALATNAMA", case_participant_id=client_id)
+            assert response.status_code == 201, response.json()
+        return ids, b
+
+    def test_once_an_advocate_can_sign_the_scope_applies_again(
+        self, client, draft, pdf, make_user, replaced
+    ):
+        ids, _ = replaced
+        another = make_advocate(make_user)
+
+        response = add_advocate(client, draft, another.pk, ids)
+
+        assert (response.status_code, error_codes(response)) == (409, {None: ["E07029"]})
+
+    def test_a_second_replacement_needs_its_own_vakalatnama(
+        self, client, draft, pdf, make_user, replaced
+    ):
+        from rest_framework.exceptions import ValidationError
+
+        from .conftest import item_url
+
+        ids, b = replaced
+        c = make_advocate(make_user)
+        # B was the filer's own choice in this replacement, so it can be undone.
+        for rep in Representation.objects.active().filter(case_id=draft, advocate=b):
+            assert client.delete(item_url("representation-detail", rep.pk)).status_code == 204
+        assert add_advocate(client, draft, c.pk, ids).status_code == 201
+
+        # B's vakalatnamas were filed before C was added: they are not C's.
+        with pytest.raises(ValidationError) as excinfo:
+            self.return_to_signing(draft)
+        assert len(excinfo.value.detail["documents.VAKALATNAMA"]) == 2
+        for client_id in ids:
+            response = upload(client, draft, pdf, "VAKALATNAMA", case_participant_id=client_id)
+            assert response.status_code == 201, response.json()
+
+        self.return_to_signing(draft)
+
+        assert Case.objects.get(pk=draft).status == CaseStatus.PENDING_SIGN
+
+    def test_a_replacement_who_loses_it_after_a_return_to_draft(
+        self, client, user, draft, pdf, make_user, replaced
+    ):
+        from rest_framework.exceptions import ValidationError
+
+        from .conftest import item_url
+
+        ids, b = replaced
+        self.return_to_signing(draft)
+        open_signing_package(user, draft)
+        lose_signing(b, "deactivated")
+        response = client.post(
+            reverse("case-return-to-draft", args=[draft]), {"reason": "B left."}, format="json"
+        )
+        assert response.status_code == 200, response.json()
+        assert Case.objects.get(pk=draft).status == CaseStatus.PENDING_CORRECTION
+        c = make_advocate(make_user)
+
+        for rep in Representation.objects.active().filter(case_id=draft, advocate=b):
+            assert client.delete(item_url("representation-detail", rep.pk)).status_code == 204
+        assert add_advocate(client, draft, c.pk, ids).status_code == 201
+        with pytest.raises(ValidationError) as excinfo:
+            self.return_to_signing(draft)
+        assert len(excinfo.value.detail["documents.VAKALATNAMA"]) == 2
+        for client_id in ids:
+            response = upload(client, draft, pdf, "VAKALATNAMA", case_participant_id=client_id)
+            assert response.status_code == 201, response.json()
+
+        self.return_to_signing(draft)
+
+        assert Case.objects.get(pk=draft).status == CaseStatus.PENDING_SIGN
+
+    def test_an_advocate_who_can_still_sign_is_not_ended_outside_the_scope(
+        self, client, draft, sent_back
+    ):
+        from .conftest import item_url
+
+        _, a, _ = sent_back
+        rep = Representation.objects.active().filter(case_id=draft, advocate=a).first()
+
+        response = client.delete(item_url("representation-detail", rep.pk))
+
+        assert (response.status_code, error_codes(response)) == (409, {None: ["E07029"]})

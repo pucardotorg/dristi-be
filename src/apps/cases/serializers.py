@@ -1667,6 +1667,17 @@ class PhysicalUploadRequestSerializer(serializers.Serializer):
             "sends each code with `physical-sign/resend` when that signer is ready."
         ),
     )
+    advocate_signatory_ids = serializers.ListField(
+        child=serializers.UUIDField(),
+        required=False,
+        default=list,
+        help_text=(
+            "With paper-signing confirmation off: the `signatory_id` of each advocate row "
+            "who signed the copy (repeat the field for several). Only they are recorded as "
+            "signed, and they must meet the state's rule (`E07056`). Not read while "
+            "confirmation is on: each advocate then confirms with their own code."
+        ),
+    )
 
     def validate_file(self, upload):
         """Accept a real PDF within the size limit: the signed copy of the complaint PDF."""

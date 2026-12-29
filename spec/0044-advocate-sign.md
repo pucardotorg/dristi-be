@@ -245,6 +245,35 @@ then never finish. The check evaluates the rule; if the rule is unavailable it
 reports nothing and `submit-for-signing` refuses with `E07052` itself, as the
 fee check does.
 
+**Replacing an advocate in correction** (PR #548 review). An advocate can be
+rejected, deactivated or made a clerk after filing. If the court then sends the
+case back without opening the advocates section (`ADV`), the guard above
+refuses `return_to_signing`, and the filer could not change the advocate
+(`E07029`). So these writes are accepted whatever the correction scope:
+
+- `add_advocate`, when every client it names has no advocate who can sign:
+  their advocates were all rejected, deactivated or made clerks
+  (`signing.clients_without_signing_advocate`), or the filer has ended them in
+  this replacement. This closes as soon as one of the client's advocates can
+  sign.
+- `end_representation`, for a representation whose advocate can no longer
+  sign, or one added in this replacement (to undo a wrong choice).
+- Adding, replacing or removing the client's vakalatnama, while they have no
+  advocate who can sign or have an advocate added in this replacement.
+
+This is checked at write time, not opened at send back, so it also covers an
+advocate deactivated during the correction. The write is still recorded and
+announced like any correction (`correction.check_write(permitted=True)`).
+
+Each such complainant is recorded on the scope (`advocate_replacements`) with
+the representations they had when the replacement began. The completeness
+check then requires, for each one given a new advocate, a vakalatnama uploaded
+after their newest advocate was added: `E07005` on `documents.VAKALATNAMA`.
+An earlier vakalatnama does not count, whether it was the old advocate's or
+an earlier replacement's (in the same correction or after a return to draft),
+so the case is never signed again with the wrong one. The filer uploads it
+after adding the advocate.
+
 ### 5.2 `Slot` changes
 
 ```python
@@ -521,6 +550,8 @@ by the filer (issue #511, `SIG-05` v50.51: "entered on the uploader's screen").
 | `_send_codes` at upload | Codes go to every party, and to the fewest advocate slots that cover every complainant (`signing.fewest_advocate_slots`, #471). Every signatory's earlier code is revoked. Another advocate still needed can be sent one with `resend`. |
 | `confirm` | Confirms every slot sharing the number, as today. Completion is `round_state(package, physical_confirmed).complete`. On completion, participants in participant slots and the representations of **confirmed** advocate slots get `has_signed = True` and `signature_document = current_file`. |
 | `send_code`, `confirm` on a slot in `not_needed` | `409 E07054`. |
+| An advocate who can no longer sign | Uses the rule digital signing uses (`signing.advocate_user_ids`: approved, active account, not a clerk). `send-otp`, `resend`, `confirm` and `filer-confirm` refuse them with `409 E07055`. `confirm` checks this again, because they may lose eligibility after the code was sent. `_mobile_of` still returns their number, so codes already sent for a replaced copy are still revoked. At upload, the fewest covering advocates are chosen only among those who can sign, so a co-advocate is asked instead. The upload is refused (`409 E07055`), with confirmation on or off, when those advocates cannot complete the round. |
+| Upload with confirmation off | The filer names the advocate rows who signed the copy in `advocate_signatory_ids` (their `signatory_id`s). Each must be an advocate row (`400 E07053`) who can still sign (`409 E07055`, on the field), and together they must make `round_state` complete with every party (`400 E07056`). Every party and only those advocates are confirmed and recorded as signed. A redundant advocate is never marked signed by guesswork (PR #548 review). The field is ignored while confirmation is on. |
 | `resend` body | Accepts `signatory_id` (new) or `case_participant_id` (kept). It is `400 E00001` when neither or both are sent. `E07050` covers an advocate account with no mobile. |
 | `switch_to_physical` | Also refused (`E07044`) when any representation `has_signed`. |
 | `upload_signed_copy` | Also resets `Representation.has_signed`. |
@@ -556,6 +587,8 @@ The codes are the next free ones. `main` and every remote branch stop at
 | `E07052` | `ADVOCATE_SIGNING_RULE_UNAVAILABLE` | 503 | The state's `ADVOCATE_SIGNING` rule is broken or off-contract, so the case cannot enter signing (#4.5). A missing rule uses the `SIG-03` default instead. |
 | `E07053` | `NOT_A_SIGNING_ADVOCATE` | 400 | Field `representation_id`. The representation's advocate has no slot this round: an accused's advocate, the policy says advocates do not sign, an old package, or an advocate not approved when the package was built. |
 | `E07054` | `ADVOCATE_SIGNATURE_NOT_NEEDED` | 409 | The advocate slot's complainants are already covered (D11 / `ONE_PER_CASE`): signing, a paper code or a confirmation is refused. |
+| `E07055` | `ADVOCATE_CANNOT_SIGN` | 409 | Paper signing: the advocate is no longer approved, their account is inactive, or it is a clerk's. A code or confirmation is refused, and so is an upload whose advocates who can sign cannot complete the round (#9). |
+| `E07056` | `ADVOCATES_DO_NOT_COVER` | 400 | Field `advocate_signatory_ids`. Upload with confirmation off: the advocates named do not meet the state's rule (#9). |
 
 These existing codes are reused with the same meaning: `E07004`, `E07007`,
 `E07009`, `E07026`, `E07027`, `E07028`, `E07038`, `E07039`, `E07044`, `E07046`,
@@ -751,6 +784,10 @@ What the build settled, in the order a reviewer meets it:
   scrutiny note on empty advocate boxes; 0041's status and rollout step 4
   point here.
 - **Paper** (PR #506 review, #471): codes go to the fewest covering advocates.
+- **PR #548 review**:
+  - With confirmation off, only the advocates the filer names are signed (#9, `E07056`).
+  - Paper signing refuses an advocate who can no longer sign (#9, `E07055`).
+  - In correction, an advocate who can no longer sign can be replaced, with their vakalatnama, whatever the scope (#5.1).
 - **Tests**: Kerala's rule is seeded for every cases test (`conftest.fee_rules`)
   and every scrutiny test (`advocate_signing_rule`), as each deployment seeds
   its own folder. `open_signing_package` freezes the policy and reconciles the

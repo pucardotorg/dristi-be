@@ -158,6 +158,25 @@ def signing_representations(case):
     )
 
 
+def clients_without_signing_advocate(case):
+    """The active complainants of ``case`` with an advocate, none of whom can sign.
+
+    Their advocates were all rejected, deactivated or made clerks after being
+    added (``signing_representations``). Whether the state's rule has
+    advocates sign is for the caller to ask.
+    """
+    represented = set(
+        Representation.objects.active()
+        .filter(
+            case=case,
+            case_participant__is_active=True,
+            case_participant__role=ParticipantRole.COMPLAINANT,
+        )
+        .values_list("case_participant_id", flat=True)
+    )
+    return represented - {rep.case_participant_id for rep in signing_representations(case)}
+
+
 def advocate_slots(case, policy):
     """The advocate slots of ``case`` under ``policy`` (spec 0044 #5.1).
 

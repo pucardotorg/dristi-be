@@ -20,8 +20,17 @@ signatory confirms the copy they actually signed.
 
 Steps 2 and 3 apply only while ``conf.paper_signing_confirmation_on()``. With
 the switch off (the default), the upload itself signs the complaint: every
-signatory counts as confirmed, no code is sent, and the case moves to payment
-in the upload's transaction (``_complete``, as the last confirmation does).
+party, and the advocates the filer says signed the copy, count as confirmed,
+no code is sent, and the case moves to payment in the upload's transaction
+(``_complete``, as the last confirmation does). Those advocates must meet the
+state's rule (``round_state``); one who did not sign is never recorded as
+signed (spec 0044 #9).
+
+An advocate signs on paper only while they could sign digitally: approved,
+their account active and not a clerk's (``signing.advocate_user_ids``). One who
+can no longer sign is refused a code and a confirmation (``E07055``), and at
+upload only advocates who can sign are asked; the upload is refused when they
+cannot cover the complainants, as the round could never complete.
 """
 
 import logging
@@ -64,6 +73,7 @@ from .services import clear_preview_cache, lock_case, touch
 from .signing import (
     ADVOCATE,
     PARTICIPANT,
+    advocate_user_ids,
     fewest_advocate_slots,
     policy_of,
     round_state,
@@ -174,21 +184,35 @@ def switch_to_physical(case_id, user):
     return case
 
 
-def upload_signed_copy(case_id, user, upload, reason, reason_note="", send_codes=True):
+def upload_signed_copy(
+    case_id,
+    user,
+    upload,
+    reason,
+    reason_note="",
+    send_codes=True,
+    advocate_signatory_ids=(),
+):
     """Store the physically signed copy and, with ``send_codes``, send the signatories a code.
 
-    Every party gets one; of the advocates, only the fewest that cover every
-    complainant (``_first_asked``, #471). Without ``send_codes`` nobody is
-    texted: the filer sends each code when that signer is ready
-    (``resend_code``, issue #511).
+    Every party gets one; of the advocates who can still sign, only the fewest
+    that cover every complainant (``_first_asked``, #471). Without
+    ``send_codes`` nobody is texted: the filer sends each code when that signer
+    is ready (``resend_code``, issue #511). Refused (``E07055``) when the
+    advocates who can still sign cannot cover the complainants.
 
     ``upload`` has passed the PDF upload check. Replaces an earlier upload and
     resets every confirmation. Once the upload commits, the previous scan is
     deleted and every code sent for it is revoked, whatever ``send_codes``
     says; a failure there is logged and never undoes the committed upload.
 
-    With paper-signing confirmation off, no code is sent: every signatory is
-    confirmed and the case moves to payment in the same transaction.
+    With paper-signing confirmation off, no code is sent: every party and the
+    advocates the filer names in ``advocate_signatory_ids`` (the
+    ``signatory_id`` of each advocate row who signed the copy) are confirmed,
+    and the case moves to payment in the same transaction. Those advocates
+    must be able to sign and meet the state's rule (``_named_advocates``);
+    only they are recorded as signed. ``advocate_signatory_ids`` is not read
+    while confirmation is on: each advocate then confirms with their own code.
     """
     case = require_case_editor(case_id, user, editable=False)
     stored = store_document(
@@ -204,6 +228,8 @@ def upload_signed_copy(case_id, user, upload, reason, reason_note="", send_codes
             package = _open_package(case)
             # Read under the case lock, so the whole upload acts on one value.
             confirmation_on = conf.paper_signing_confirmation_on()
+            _refuse_unsignable(package)
+            confirmed = [] if confirmation_on else _named_advocates(package, advocate_signatory_ids)
             previous = (
                 str(package.current_file_id)
                 if package.physical_uploaded_at and package.current_file_id
@@ -215,13 +241,13 @@ def upload_signed_copy(case_id, user, upload, reason, reason_note="", send_codes
             package.physical_uploaded_by = user
             package.physical_uploaded_at = timezone.now()
             signers = list(package.signatories)
-            package.physical_confirmed = [] if confirmation_on else [row["key"] for row in signers]
+            package.physical_confirmed = confirmed
             package.updated_by = user
             package.save()
             clear_signed(case, keep_documents=True)
             touch(case, user)
-            # Of the advocates, only the fewest that cover every complainant
-            # are asked (#471); every party always is.
+            # Of the advocates who can sign, only the fewest that cover every
+            # complainant are asked (#471); every party always is.
             asked = {row["key"] for row in _first_asked(package)}
             # Robust: a failure after the commit is logged, never raised into
             # the ``except`` below, which would delete the committed scan.
@@ -260,6 +286,7 @@ def send_code(case_id, case_participant_id):
     if case_participant_id in package.physical_confirmed:
         raise BusinessError(errors.ALREADY_CONFIRMED)
     _refuse_not_needed(package, case_participant_id)
+    _refuse_cannot_sign(package, row)
     _send_code(case, row, scope=_code_scope(case, package.current_file_id))
     return package
 
@@ -278,13 +305,15 @@ def resend_code(
     confirmation. ``ResendTooSoonError`` inside the
     number's cooldown, as ``send_code``. A signatory with no mobile number on
     the case is refused (``SIGNATORY_HAS_NO_MOBILE``): nothing could be sent,
-    and the filer is told so rather than that it was.
+    and the filer is told so rather than that it was. So is an advocate who can
+    no longer sign (``ADVOCATE_CANNOT_SIGN``).
     """
     require_case_editor(case_id, user, editable=False)
     case, package, row = _signatory(case_id, case_participant_id, field=field)
     if case_participant_id in package.physical_confirmed:
         raise BusinessError(errors.ALREADY_CONFIRMED)
     _refuse_not_needed(package, case_participant_id)
+    _refuse_cannot_sign(package, row)
     mobile = _mobile_of(row)
     if not mobile:
         raise BusinessError(errors.SIGNATORY_HAS_NO_MOBILE)
@@ -327,11 +356,15 @@ def _confirm(case_id, case_participant_id, otp, *, field):
     A code goes to a number, so it confirms every signatory with that number:
     the same person signing in two roles, or a PoA holder sharing a
     co-complainant's number (LIT-3), holds one code for all of them.
+
+    An advocate who can no longer sign is refused (``ADVOCATE_CANNOT_SIGN``),
+    checked again here since they may have lost it after their code was sent.
     """
     case, package, row = _signatory(case_id, case_participant_id, field=field)
     if case_participant_id in package.physical_confirmed:
         raise BusinessError(errors.ALREADY_CONFIRMED)
     _refuse_not_needed(package, case_participant_id)
+    _refuse_cannot_sign(package, row)
     uploaded_at = package.physical_uploaded_at
     scope = _code_scope(case, package.current_file_id)
     mobile = _mobile_of(row)
@@ -353,17 +386,21 @@ def _confirm(case_id, case_participant_id, otp, *, field):
             raise errors.SIGN_CONFIRMATION_INVALID.validation_error(
                 {"otp": [errors.SIGN_CONFIRMATION_INVALID.message]}
             )
+        _refuse_cannot_sign(package, row)
+        # Of the rows sharing the number, never an advocate who cannot sign.
+        slots = slots_of(package)
+        unsignable = _unsignable_keys(slots)
         mobiles = {row["key"]: _mobile_of(row) for row in package.signatories}
         confirmed = [
             row["key"]
             for row in package.signatories
-            if row["key"] == case_participant_id or mobiles[row["key"]] == mobile
+            if (row["key"] == case_participant_id or mobiles[row["key"]] == mobile)
+            and row["key"] not in unsignable
         ]
         package.physical_confirmed = [
             *package.physical_confirmed,
             *(key for key in confirmed if key not in package.physical_confirmed),
         ]
-        slots = slots_of(package)
         state = round_state(slots, policy_of(package), signed_keys(package, slots))
         if state.complete:
             _complete(case, package)
@@ -450,18 +487,88 @@ def _first_asked(package):
     """The signatory rows sent a code at upload (#471).
 
     Every party, and only the fewest advocates that cover every complainant
-    (``signing.fewest_advocate_slots``). Another advocate still needed can be
-    sent one by the filing side (``resend_code``) if a chosen one does not
-    confirm; once the complainants are covered the rest are refused
-    (``E07054``).
+    (``signing.fewest_advocate_slots``), chosen among those who can still
+    sign, so a co-advocate who can is asked in place of one who cannot.
+    Another advocate still needed can be sent one by the filing side
+    (``resend_code``) if a chosen one does not confirm; once the complainants
+    are covered the rest are refused (``E07054``).
     """
     slots = slots_of(package)
-    asked = {slot.key for slot in fewest_advocate_slots(slots, policy_of(package))}
+    unsignable = _unsignable_keys(slots)
+    signable = [slot for slot in slots if str(slot.key) not in unsignable]
+    asked = {slot.key for slot in fewest_advocate_slots(signable, policy_of(package))}
     return [
         row
         for row, slot in zip(package.signatories, slots, strict=True)
         if slot.kind != ADVOCATE or slot.key in asked
     ]
+
+
+def _unsignable_keys(slots):
+    """The keys, as strings, of the advocate slots whose advocate can no longer sign.
+
+    The rule digital signing applies (``signing.advocate_user_ids``): approved,
+    an active account, not a clerk's.
+    """
+    signable = advocate_user_ids(slots)
+    return {str(slot.key) for slot in slots if slot.kind == ADVOCATE and slot.key not in signable}
+
+
+def _refuse_cannot_sign(package, row):
+    """Refuse a code or confirmation for an advocate who can no longer sign (E07055)."""
+    if row.get("kind", PARTICIPANT) == ADVOCATE and row["key"] in _unsignable_keys(
+        slots_of(package)
+    ):
+        raise BusinessError(errors.ADVOCATE_CANNOT_SIGN)
+
+
+def _refuse_unsignable(package):
+    """Refuse an upload whose round the advocates who can still sign could never complete.
+
+    Every party may yet confirm; an advocate who can no longer sign never
+    will (E07055). The filer returns the case to draft and replaces them.
+    """
+    slots = slots_of(package)
+    unsignable = _unsignable_keys(slots)
+    if not unsignable:
+        return
+    possible = {slot.key for slot in slots if str(slot.key) not in unsignable}
+    state = round_state(slots, policy_of(package), possible)
+    if not state.complete:
+        names = ", ".join(
+            f"{slot.name} ({slot.label})" for slot in slots if slot.key in state.needed
+        )
+        raise BusinessError(
+            errors.ADVOCATE_CANNOT_SIGN,
+            f"{names} can no longer sign, and no advocate who can covers their complainants. "
+            "Return the case to draft and replace them.",
+        )
+
+
+def _named_advocates(package, advocate_signatory_ids, field="advocate_signatory_ids"):
+    """The keys confirmed by an upload with confirmation off: every party and the advocates named.
+
+    ``advocate_signatory_ids`` are the advocate rows the filer says signed the
+    copy. Each must be an advocate row of the round (``E07053``) whose advocate
+    can still sign (``409 E07055`` on the field), and together they must meet the state's rule
+    (``round_state``, ``E07056``): a signature nobody vouched for is never
+    recorded (spec 0044 #9). Returns the keys in signature-block order.
+    """
+    slots = slots_of(package)
+    named = {str(key) for key in advocate_signatory_ids}
+    advocates = {str(slot.key) for slot in slots if slot.kind == ADVOCATE}
+    if named - advocates:
+        raise errors.NOT_A_SIGNING_ADVOCATE.validation_error(
+            {field: [errors.NOT_A_SIGNING_ADVOCATE.message]}
+        )
+    if named & _unsignable_keys(slots):
+        raise BusinessError(errors.ADVOCATE_CANNOT_SIGN, field=field)
+    signed = {slot.key for slot in slots if slot.kind == PARTICIPANT or str(slot.key) in named}
+    if not round_state(slots, policy_of(package), signed).complete:
+        raise errors.ADVOCATES_DO_NOT_COVER.validation_error(
+            {field: [errors.ADVOCATES_DO_NOT_COVER.message]}
+        )
+    return [str(slot.key) for slot in slots if slot.key in signed]
 
 
 def _refuse_not_needed(package, key):
