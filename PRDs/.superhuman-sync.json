@@ -1813,50 +1813,139 @@
       ],
       "note": "2026-11-17 v2.5: page edit by the owner (P&H application fee 20) pulled into the file first; PMT-15, Q-16, Q-3, fee cell, Status and callout patched. 2026-11-17 v2.7: §3.1–§3.3 and §4 rebuilt; <mark>Not known</mark> in the file is written on the page as yellow-highlighted \"Not known\" cell by cell (a <color> tag inside a markdown table insert is dropped; set it through table_rows_manage). `sections` not recomputed. 2026-12-04 v2.8: page-side typo in §2 (\"Each stat§3\") overwritten with the owner's approval: block replaced (new cl-pMIxgL16i1; replace_element_text on the old block hit the wrong offsets). Status, callout, new §3 paragraph (cl-16ptMi5Df1) and Kerala join-a-case cells (grid-kaDGmD6dFw) patched; Anshumanth's comment on P&H **Case filing** (cl-4Do14k0Na6) untouched. `sections` now one per `## ` heading, elementId = the heading block; each chunk spans many page blocks (grids etc.). 2026-12-07 v2.12: §3 fee grids patched in place (column 4 rewritten as Paid to with yellow Not known cells, columns 5–8 deleted); Q-12 and Q-14 rows deleted, Q-1 and Q-15 updated; Status and callout patched; §6 inserted at the end (heading cl-8YOTA4L5dC, grids grid-_ZTxeuGLG9 and grid-yR4kjD0525). 2026-12-12: patched in place (no rebuild, no comments touched): Status line shortened, version history/decisions log moved to a Change log appended at the end, callout updated. Some Status blocks were deleted and re-inserted because replace_element_text misplaces edits in long formatted blocks. `sections` not recomputed; element IDs there may be stale."
     },
-    "cis-integration-punjab-haryana.md": {
-      "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-eBrQVdOTYN",
-      "title": "CIS Integration — Punjab & Haryana",
-      "contentHash": "75475e33a4ed",
-      "pageUpdatedAt": 1798521787.153,
-      "calloutElementId": "cl-Qcco2ObXrW",
+    "cis-integration.md": {
+      "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-0GayR6wQ-1",
+      "title": "CIS Integration",
+      "contentHash": "56aa5240a6e4",
+      "pageUpdatedAt": 1798525761.988,
+      "calloutElementId": "cl-k9NApTH6qu",
       "sections": [
         {
-          "key": "# CIS Integration — Punjab & Haryana",
+          "key": "# CIS Integration",
+          "elementId": "cl-h_cUTIn87L",
+          "hash": "7a5c50b670d6"
+        },
+        {
+          "key": "## 1. Context",
+          "elementId": "cl-mCE8k-cC0e",
+          "hash": "9d58cbdf8a1d"
+        },
+        {
+          "key": "## 2. How CIS is kept in sync",
+          "elementId": "cl-A6FWBap9EJ",
+          "hash": "6f14a071eec6"
+        },
+        {
+          "key": "## 3. PUCAR's CIS scripts",
+          "elementId": "cl-4Eszy8edX1",
+          "hash": "f67970df4b16"
+        },
+        {
+          "key": "## 4. Work left",
+          "elementId": "cl-50miNf5uw_",
+          "hash": "f428407d674d"
+        },
+        {
+          "key": "## 5. Decisions that hold in every state",
+          "elementId": "cl-ImSnUNF65b",
+          "hash": "ee7f51bc7a66"
+        },
+        {
+          "key": "## 6. State mappings",
+          "elementId": "cl-t3xy_zA_k6",
+          "hash": "6131a3173376"
+        },
+        {
+          "key": "## Linked records",
+          "elementId": "cl-dauFEeUeJA",
+          "hash": "b006517e61ad"
+        },
+        {
+          "key": "view: Pending tasks (Court Side) — CIS Integration",
+          "elementId": "table-iUkQcVkdvG",
+          "hash": null
+        },
+        {
+          "key": "### Pending tasks (Citizen-Side)",
+          "elementId": "cl-InWwXzCHAe",
+          "hash": "20c1668ccaf5"
+        },
+        {
+          "key": "view: Pending tasks (Citizen-Side) — CIS Integration",
+          "elementId": "table-doWtospHhr",
+          "hash": null
+        },
+        {
+          "key": "### Notifications",
+          "elementId": "cl-iLHFgiDMEB",
+          "hash": "65ac5c2cf5a5"
+        },
+        {
+          "key": "view: Notifications — CIS Integration",
+          "elementId": "table-7EV2mGulmH",
+          "hash": null
+        },
+        {
+          "key": "### Events",
+          "elementId": "cl-ouDbo9p6bH",
+          "hash": "72199396868f"
+        },
+        {
+          "key": "view: Events — CIS Integration",
+          "elementId": "table-LeYFsoCI66",
+          "hash": null
+        },
+        {
+          "key": "15",
+          "elementId": "edl-TlVubd7b2l",
+          "hash": "cb3f91d54eee"
+        },
+        {
+          "key": "## Change log",
+          "elementId": "cl-KdOALzVlgV",
+          "hash": "577320b90978"
+        }
+      ]
+    },
+    "cis-mapping/punjab-haryana.md": {
+      "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-eBrQVdOTYN",
+      "title": "CIS Mapping — Punjab & Haryana",
+      "contentHash": "0f7a235c553a",
+      "pageUpdatedAt": 1798525602.602,
+      "calloutElementId": "cl-Qcco2ObXrW",
+      "note": "2026-12-29: synced v0.26 by diff and patch after the split; page moved under PRD-Adjacent and renamed; Linked records and its four views removed; table cells whose only change was a relative link target (x.md -> ../x.md) were not rewritten on the page; the visible link text is the same.",
+      "sections": [
+        {
+          "key": "# CIS Mapping — Punjab & Haryana",
           "elementId": "cl-38KcQg9JIT",
-          "hash": "f9fd01ef0d68"
+          "hash": "26c97c84caa9"
         },
         {
           "key": "## 1. Context",
           "elementId": "cl-fgKnsfR2a0",
-          "hash": "849ac75b9bdc"
+          "hash": "33bce7866934"
         },
         {
           "key": "## 2. Touchpoints at a glance",
-          "elementId": "cl-Gi82FD_k-e",
+          "elementId": "cl-SPIHb_JqX8",
           "hash": "680bc3df2300"
         },
         {
           "key": "## 3. Touchpoints",
-          "elementId": "cl-ldav0ZZd2Z",
-          "hash": "d5eeb1b4e2ab"
+          "elementId": "cl-eW7IjU2t4e",
+          "hash": "fa1d18fc56a6"
         },
         {
           "key": "## 4. Open questions",
-          "elementId": "cl-cyVRLtrtvZ",
+          "elementId": "cl-ev9npAwV6k",
           "hash": "3ee20dbee337"
-        },
-        {
-          "key": "## Linked records",
-          "elementId": "cl-s48FrCTiOa",
-          "hash": "464b126fe002"
         },
         {
           "key": "## Change log",
           "elementId": "cl-7L-pA9J8Vt",
-          "hash": "3f6b30ecccce"
+          "hash": "2a0b79a7ea08"
         }
-      ],
-      "note": "2026-12-29: synced v0.25 by diff and patch; section hashes recomputed (chunk text stripped); the file's four superhuman-view directives and the chunks between them have no entries in sections."
+      ]
     },
     "case-file.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-WBYZ9C_w-f",
@@ -2407,22 +2496,23 @@
       "pageUpdatedAt": 1797944217.597,
       "note": "2026-12-22: file moved from tickets/c4gt-order-item-suggestions.md and rewritten from the page as it stood (last edited 2026-12-21), so the two match. The page was edited by hand and has no sync callout or recorded sections: the first sync of a change to this file has to be a force-sync (step 7c), with the owner's go-ahead."
     },
-    "cis-integration-gujarat.md": {
+    "cis-mapping/gujarat.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-lyhiKfPIph",
-      "title": "CIS Integration — Gujarat",
-      "contentHash": "e8445da7a28e",
-      "pageUpdatedAt": 1798521737.091,
+      "title": "CIS Mapping — Gujarat",
+      "contentHash": "e8fce33a8d94",
+      "pageUpdatedAt": 1798525594.896,
       "calloutElementId": "cl-idhm1U-CAq",
+      "note": "2026-12-29: synced v0.8 by diff and patch after the split; page moved under PRD-Adjacent and renamed; Linked records and its four views removed; table cells whose only change was a relative link target (x.md -> ../x.md) were not rewritten on the page; the visible link text is the same.",
       "sections": [
         {
-          "key": "# CIS Integration — Gujarat",
+          "key": "# CIS Mapping — Gujarat",
           "elementId": "cl-cCBKP3-0Uf",
-          "hash": "d0aba758146a"
+          "hash": "3b030e8ee14e"
         },
         {
           "key": "## 1. Context",
           "elementId": "cl-yuHCY_398s",
-          "hash": "46e2118a7a8d"
+          "hash": "172b190159c4"
         },
         {
           "key": "## 2. Touchpoints at a glance",
@@ -2432,7 +2522,7 @@
         {
           "key": "## 3. Touchpoints",
           "elementId": "cl-hJr2CrpuaP",
-          "hash": "5afcd67bf94f"
+          "hash": "92054ad1e140"
         },
         {
           "key": "## 4. Open questions",
@@ -2440,57 +2530,11 @@
           "hash": "18fad31ebce9"
         },
         {
-          "key": "## Linked records",
-          "elementId": "cl-c4BnXPGnwG",
-          "hash": "7427436a3ff6"
-        },
-        {
-          "key": "view: Pending tasks (Court Side) — CIS Integration — Gujarat",
-          "elementId": "table-XrKzueHvYD",
-          "hash": null
-        },
-        {
-          "key": "### Pending tasks (Citizen-Side)",
-          "elementId": "cl-RNoZlUT85-",
-          "hash": "20c1668ccaf5"
-        },
-        {
-          "key": "view: Pending tasks (Citizen-Side) — CIS Integration — Gujarat",
-          "elementId": "table-JuwbbhgaNc",
-          "hash": null
-        },
-        {
-          "key": "### Notifications",
-          "elementId": "cl--lssYBRyNl",
-          "hash": "65ac5c2cf5a5"
-        },
-        {
-          "key": "view: Notifications — CIS Integration — Gujarat",
-          "elementId": "table-6pmdDOssUF",
-          "hash": null
-        },
-        {
-          "key": "### Events",
-          "elementId": "cl-2co68FgVQH",
-          "hash": "72199396868f"
-        },
-        {
-          "key": "view: Events — CIS Integration — Gujarat",
-          "elementId": "table-IpT0rzY01E",
-          "hash": null
-        },
-        {
-          "key": "13",
-          "elementId": "edl-E3ww0CSyHJ",
-          "hash": "cb3f91d54eee"
-        },
-        {
           "key": "## Change log",
           "elementId": "cl-EuAHoawwn-",
-          "hash": "2c37e6bb43ce"
+          "hash": "681508195ab8"
         }
-      ],
-      "note": "2026-12-29: synced v0.7 by diff and patch; §1.4 list items replaced in place (4 deleted), change log entry inserted; views kept."
+      ]
     },
     "dashboards-direction.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-Gpulsr-DoH",
