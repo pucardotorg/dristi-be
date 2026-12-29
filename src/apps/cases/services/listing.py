@@ -12,9 +12,14 @@ from uuid import UUID
 
 from apps.payments.models import Demand
 
-from ..access import filing_side
+from ..access import (
+    filing_side,
+    filing_side_participant_q,
+    live_representation_q,
+    party_participant_q,
+    signer_q,
+)
 from ..models import (
-    FILING_SIDE_ROLES,
     Case,
     CaseParticipant,
     CaseStatus,
@@ -23,7 +28,7 @@ from ..models import (
     ParticipantRole,
     Representation,
 )
-from .signing import signature_progress, signer_q
+from .signing import signature_progress
 
 FILER = "FILER"
 ADVOCATE = "ADVOCATE"
@@ -33,8 +38,8 @@ ADVOCATE = "ADVOCATE"
 class ListRow:
     """The caller's view of one listed case.
 
-    ``my_role``: ``FILER``, ``ADVOCATE``, ``POA_HOLDER`` or ``COMPLAINANT``,
-    the first that applies; ``None`` when none does.
+    ``my_role``: ``FILER``, ``ADVOCATE``, ``POA_HOLDER``, ``COMPLAINANT`` or
+    ``ACCUSED``, the first that applies; ``None`` when none does.
     ``filing_side``: whether the caller may change the filing and move it on
     (``access.filing_side``), which includes a complainant or POA holder
     matched by the mobile number entered for them.
@@ -64,22 +69,27 @@ def list_rows(cases, user) -> dict[UUID, ListRow]:
     on_filing_side = set(
         Case.objects.filter(filing_side(user), pk__in=ids).values_list("pk", flat=True).distinct()
     )
+    # An advocate of any party: the accused's advocate lists a registered case too.
     represents = set(
-        Representation.objects.active()
-        .filter(case_id__in=ids, advocate__user=user, case_participant__role__in=FILING_SIDE_ROLES)
-        .values_list("case_id", flat=True)
+        Representation.objects.filter(
+            live_representation_q(), case_id__in=ids, advocate__user=user
+        ).values_list("case_id", flat=True)
     )
     is_party = {}
     signs_as = {}
-    parties = (
-        CaseParticipant.objects.active()
-        .filter(case_id__in=ids, role__in=FILING_SIDE_ROLES)
+    filing_parties = (
+        CaseParticipant.objects.filter(filing_side_participant_q(), case_id__in=ids)
         .filter(signer_q(user))
         .values_list("case_id", "pk", "role")
     )
-    for case_id, pk, role in parties:
+    for case_id, pk, role in filing_parties:
         is_party.setdefault(case_id, set()).add(role)
         signs_as.setdefault(case_id, set()).add(str(pk))
+    # The accused side, and a PoA holder acting for the accused: by account only.
+    for case_id, role in CaseParticipant.objects.filter(
+        party_participant_q(), case_id__in=ids, person__user=user
+    ).values_list("case_id", "role"):
+        is_party.setdefault(case_id, set()).add(role)
     # Who must sign comes from the round's slots, so a complainant who gave a
     # PoA (no slot, D9) owes no signature; only slots the caller signs as count.
     progress = signature_progress(cases)
@@ -96,6 +106,8 @@ def list_rows(cases, user) -> dict[UUID, ListRow]:
             my_role = ParticipantRole.POA_HOLDER.value
         elif ParticipantRole.COMPLAINANT in roles:
             my_role = ParticipantRole.COMPLAINANT.value
+        elif ParticipantRole.ACCUSED in roles:
+            my_role = ParticipantRole.ACCUSED.value
         else:
             my_role = None
         signing = progress[case.pk]

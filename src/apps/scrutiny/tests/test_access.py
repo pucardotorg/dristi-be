@@ -42,6 +42,8 @@ from .test_api import client_for, error_codes, filer_url, registration_url, url
 pytestmark = pytest.mark.django_db
 
 NOT_FOUND = (404, "E00105")
+# Reads the case but is not on its filing side (spec 0021 §13.4 CS-7, 0040 A-2).
+NOT_ON_FILING_SIDE = (403, "E07053")
 NOT_EMPLOYEE = (403, "E01016")
 ROLE_REQUIRED = (403, "E09008")
 ROUND_NOT_OPEN = (409, "E09001")
@@ -217,6 +219,21 @@ def reads_filer(column, state):
     return column in FILING_SIDE or reads_court(column, state)
 
 
+def reads_case(column, state):
+    """Whether the column reads the case at all: its court, or a party once registered.
+
+    Such a caller refused a filer's route gets ``403 E07053``, not ``404``
+    (spec 0040 A-2).
+    """
+    accused = column in ("accused_side", "accused_advocate") and state == REGISTERED
+    return reads_court(column, state) or accused
+
+
+def refused_filer(column, state):
+    """What a caller off the filing side gets on a filer's route."""
+    return NOT_ON_FILING_SIDE if reads_case(column, state) else NOT_FOUND
+
+
 def needs(*needed):
     return lambda column: set(needed) <= held(column)
 
@@ -323,7 +340,7 @@ def test_reads(world, column, state):
     expected = court if has_registration else NOT_FOUND
     assert result(client.get(registration_url(case))) == expected
 
-    filer = (200, None) if reads_filer(column, state) else NOT_FOUND
+    filer = (200, None) if reads_filer(column, state) else refused_filer(column, state)
     assert result(client.get(filer_url(case, "corrections"))) == filer
     assert result(client.get(filer_url(case, "scrutiny-history"))) == filer
 
@@ -521,7 +538,8 @@ def test_filer_steps_in_correction(world, step, column):
     user = COLUMNS[column](world)
     bring_to(world, IN_CORRECTION)
     response = client_for(user).post(path(world), body, format="json")
-    assert result(response) == (success if column in FILING_SIDE else NOT_FOUND)
+    expected = success if column in FILING_SIDE else refused_filer(column, IN_CORRECTION)
+    assert result(response) == expected
 
 
 @pytest.mark.parametrize("column", sorted(FILING_SIDE))
@@ -607,11 +625,9 @@ def test_a_registered_case_offers_nothing(world):
     assert client_for(staff).get(url(world.case)).json()["allowed_actions"] == []
 
 
-# SC-2: ended relationships. ``cases.access.filing_side`` gets spec 0040 C-1;
-# until then these fail, and the strict xfail flags the day they pass.
+# SC-2: ended relationships (spec 0040 C-1, ``cases.access`` live filters).
 
 
-@pytest.mark.xfail(strict=True, reason="spec 0040 C-1 is not built in apps.cases yet (SC-2)")
 def test_an_ended_representation_is_not_found(world):
     advocate = complainants_advocate(world)
     Representation.objects.filter(case=world.case).update(
@@ -621,7 +637,6 @@ def test_an_ended_representation_is_not_found(world):
     assert result(response) == NOT_FOUND
 
 
-@pytest.mark.xfail(strict=True, reason="spec 0040 C-1 is not built in apps.cases yet (SC-2)")
 def test_an_ended_participant_is_not_found(world):
     party = make_user(name="Complainant")
     participant = _party(world.case, ParticipantRole.COMPLAINANT)

@@ -161,3 +161,10 @@ DOCUMENT_TOO_LARGE = define("E07048", "This document is too large to download.",
 NOT_THE_CREATOR = define(
     "E07049", "Only the user who created this filing can delete it.", status=403
 )
+
+# Access (spec 0021 §13). An employee account cannot start a filing (§13.4
+# CS-6): an employee files their own case from a citizen account.
+MAY_NOT_FILE = define("E07052", "This account cannot start a filing.", status=403)
+# A caller who may read the case but is not on its filing side (spec 0040 A-2):
+# the accused side and court staff, on a write, a filing step or the corrections.
+NOT_ON_FILING_SIDE = define("E07053", "Only the case's filing side can do this.", status=403)

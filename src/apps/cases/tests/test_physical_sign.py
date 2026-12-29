@@ -16,6 +16,7 @@ from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from apps.cases.access import can_sign_case_filing
 from apps.cases.models import (
     Case,
     CaseContact,
@@ -26,7 +27,6 @@ from apps.cases.models import (
     SigningPackageStatus,
 )
 from apps.cases.services.physical_sign import signatory_token
-from apps.cases.services.signing import can_sign_case_filing
 from apps.esign.constants import ESignStatus
 from apps.esign.models import ESignTransaction
 from apps.files.models import File

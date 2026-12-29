@@ -16,7 +16,7 @@ class CasesConfig(AppConfig):
         from apps.esign.permissions import register_entity_authorizer
 
         from . import receivers  # noqa: F401
+        from .access import can_sign_case_filing
         from .services import checks  # noqa: F401
-        from .services.signing import can_sign_case_filing
 
         register_entity_authorizer(EntityType.CASE_FILING.value, can_sign_case_filing)

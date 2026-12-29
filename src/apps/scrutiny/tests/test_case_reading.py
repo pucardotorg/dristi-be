@@ -131,11 +131,12 @@ def test_court_staff_cannot_change_the_filing(case, officer):
     section = reverse("case-details-section", args=[case.pk, "jurisdiction_limitation"])
     evidence = reverse("case-evidence-list", args=[case.pk])
 
-    assert client.put(section, {}, format="json").status_code == 404
+    # They read the case, so are told they may not change it (spec 0040 A-2).
+    assert client.put(section, {}, format="json").status_code == 403
     cheque = {"evidence_type": "CHEQUE", "evidence_info": CHEQUE_INFO}
-    assert client.post(evidence, cheque, format="json").status_code == 404
+    assert client.post(evidence, cheque, format="json").status_code == 403
     to_draft = reverse("case-return-to-draft", args=[case.pk])
-    assert client.post(to_draft, {"reason": "Fix it."}, format="json").status_code == 404
+    assert client.post(to_draft, {"reason": "Fix it."}, format="json").status_code == 403
     assert Case.objects.get(pk=case.pk).status == CaseStatus.UNDER_SCRUTINY
 
 
@@ -173,8 +174,9 @@ def test_once_registered_the_accused_reads_the_case_but_not_the_scrutiny(case, o
     rounds.register(case.pk, registerer)
 
     assert all_found(accused, case)
-    # Corrections and the round timeline are between the filer and the court (spec 0024 §8.4).
-    assert set(filer_reads(accused, case).values()) == {404}
+    # Corrections and the round timeline are between the filer and the court
+    # (spec 0024 §8.4). The accused reads the case, so is refused with 403 (0040 A-2).
+    assert set(filer_reads(accused, case).values()) == {403}
 
 
 def test_court_staff_read_the_corrections_and_the_timeline(case, officer):

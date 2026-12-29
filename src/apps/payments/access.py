@@ -51,7 +51,7 @@ from django.utils import timezone
 
 from apps.api import errors as api_errors
 from apps.api.errors import BusinessError
-from apps.cases.access import PARTY_READABLE_STATUSES, filing_side
+from apps.cases.access import PARTY_READABLE_STATUSES, filing_side, signer_q
 from apps.cases.models import (
     FILING_SIDE_ROLES,
     Case,
@@ -60,7 +60,6 @@ from apps.cases.models import (
     ParticipantRole,
     Representation,
 )
-from apps.cases.services.signing import signer_q
 from apps.organizations import selectors as court
 
 from . import errors

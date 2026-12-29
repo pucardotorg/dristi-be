@@ -241,11 +241,11 @@ class CaseListItemSerializer(CaseSerializer):
 
     @extend_schema_field(
         serializers.ChoiceField(
-            choices=["FILER", "ADVOCATE", "POA_HOLDER", "COMPLAINANT"], allow_null=True
+            choices=["FILER", "ADVOCATE", "POA_HOLDER", "COMPLAINANT", "ACCUSED"], allow_null=True
         )
     )
     def get_my_role(self, case):
-        """The caller's part on the case: the first of filer, advocate, PoA holder, complainant."""
+        """The caller's part on the case: the first of filer, advocate, PoA holder, complainant, accused."""
         row = self._row(case)
         return row.my_role if row else None
 

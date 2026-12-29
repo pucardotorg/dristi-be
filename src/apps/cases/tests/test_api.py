@@ -359,6 +359,9 @@ class TestCasesTheCallerIsInvolvedIn:
         participant = add_party(case, role, "Rajesh Kumar")
         participant.person.user = user
         participant.person.save()
+        if role == ParticipantRole.POA_HOLDER:
+            # A holder is on the filing side only while acting for a complainant.
+            give_poa(add_party(case, ParticipantRole.COMPLAINANT, "Meena"), participant)
 
         assert listed_ids(client) == [str(case.pk)]
 
@@ -374,7 +377,10 @@ class TestCasesTheCallerIsInvolvedIn:
 
     @pytest.mark.parametrize("role", [ParticipantRole.COMPLAINANT, ParticipantRole.POA_HOLDER])
     def test_one_entered_by_mobile_sees_it_with_no_linked_account(self, client, user, case, role):
-        add_mobile(add_party(case, role, "Rajesh Kumar"), user.mobile_number)
+        participant = add_party(case, role, "Rajesh Kumar")
+        add_mobile(participant, user.mobile_number)
+        if role == ParticipantRole.POA_HOLDER:
+            give_poa(add_party(case, ParticipantRole.COMPLAINANT, "Meena"), participant)
 
         assert listed_ids(client) == [str(case.pk)]
 
@@ -558,6 +564,8 @@ class TestListRowsSayWhereTheCallerStands:
     ):
         for role in (ParticipantRole.COMPLAINANT, ParticipantRole.POA_HOLDER):
             add_mobile(add_party(case, role, "Rajesh"), user.mobile_number)
+        holder = case.participants.get(role=ParticipantRole.POA_HOLDER)
+        give_poa(add_party(case, ParticipantRole.COMPLAINANT, "Meena", ordinal=2), holder)
 
         assert listed(client, case)["my_role"] == "POA_HOLDER"
 

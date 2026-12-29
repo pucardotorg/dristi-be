@@ -27,7 +27,7 @@ where a dependency is noted.
 | Advocate search | `GET /advocates/?search=` (`apps.users`) |
 | Find case to join | `CaseByNumberView` (`apps.cases`) |
 | Board / queue computation | `apps.hearings` `queries.board()`, `hearing_views()` |
-| Party visibility to cases | `cases.selectors.case_ids_visible_to`, `involved_case_ids` |
+| Party visibility to cases | `cases.access.case_ids_visible_to` (re-exported by `cases.selectors`), `visible_case_ids` |
 
 ## Shared conventions (all endpoints)
 
@@ -339,14 +339,16 @@ has **several readers** (not just one), each of which must be rewritten in 6.2:
 |---|---|
 | `applications/ports.py` (`office_advocate_user_ids`, `case_access`) | application access |
 | `applications/access.py` `circle_q` (line ~112) | application drafting circles |
-| `cases/selectors.py` `case_ids_visible_to` | hearings, orders (and `GET /hearings/mine/`) |
-| `cases/access.py` `involved_case_ids` | **"Your cases"** (`GET /cases/`) — `OFC-07` needs office cases here |
+| `cases/access.py` `case_ids_visible_to` (re-exported by `cases/selectors.py`) | hearings, orders (and `GET /hearings/mine/`) |
+| `cases/access.py` `visible_case_ids(user, courts=False)` | **"Your cases"** (`GET /cases/`) — `OFC-07` needs office cases here |
 | `payments/access.py` `involved_case_ids` | payments |
 
-Note there is **no** `cases.selectors.involved_case_ids`: `involved_case_ids`
-lives in `cases/access.py` and (separately) `payments/access.py`, and
-`case_ids_visible_to` is a third, distinct function. Updating only
-`case_ids_visible_to` would leave office cases out of "Your cases" and payments.
+Since spec 0021 §13.4 (CS-5, CS-10), every cases rule lives in
+`cases/access.py`: `filing_side`, `case_ids_visible_to` and
+`visible_case_ids` (which `GET /cases/` uses, built on the other two).
+`payments/access.py` `involved_case_ids` is still payments' own copy (PY-5).
+Updating `filing_side` and `case_ids_visible_to` carries office cases into
+"Your cases"; payments still needs its own change.
 
 ### Design (per `office-management-handover.md`, requirement ids `OFC-*`)
 1. **Real model(s)** replacing the placeholder:
@@ -396,8 +398,8 @@ existing access-control tests green.
   Data migration from the placeholder. *Large.*
 - **6.2 — Rewrite every reader + add an "own cases" selector.** Update all five
   readers (`applications/ports.py`, `applications/access.py` `circle_q`,
-  `cases/selectors.py` `case_ids_visible_to`, `cases/access.py`
-  `involved_case_ids`, `payments/access.py` `involved_case_ids`) to the
+  `cases/access.py` `case_ids_visible_to` and `filing_side` (behind
+  `visible_case_ids`), `payments/access.py` `involved_case_ids`) to the
   per-grant semantics, so existing access-control tests stay green and office
   cases flow into "my hearings", "Your cases", payments and task 5.1. Also add a
   distinct **own-cases** selector (active representations + own drafts) for the

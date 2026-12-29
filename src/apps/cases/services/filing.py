@@ -91,7 +91,6 @@ from .services import (
 )
 from .signing import (
     PARTICIPANT,
-    get_signer_case,
     is_signer,
     required_signatories,
     slots_of,
@@ -393,7 +392,7 @@ def _signer_number_errors(case, participants):
     included) or POA holder may be the filer's account number, unless the
     participant's person is the filer's (added with ``"self": true``), nor the
     number of an active clerk's account. The e-sign authorizer and
-    ``record_signature`` refuse both again at signing (``signing.signer_q``),
+    ``record_signature`` refuse both again at signing (``access.signer_q``),
     because a number or a role can change after this check.
     """
     filer = case.created_by
@@ -927,9 +926,9 @@ def record_signature(case_id, case_participant_id, user, signature_document_id):
     checked (``_check_signature``).
     """
     with transaction.atomic():
-        # The slot's own signer (matched by their number) or the filing side may
-        # record it; anyone else gets 404 (spec 0041 §7).
-        case = lock_case(get_signer_case(case_id, user))
+        # The filing side, the slot's own signer among them (matched by their
+        # number), may record it (spec 0041 §7).
+        case = lock_case(require_case_editor(case_id, user, editable=False))
         participant = (
             CaseParticipant.objects.active().filter(pk=case_participant_id, case=case).first()
         )

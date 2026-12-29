@@ -540,7 +540,9 @@ class TestPreview:
         assert accused.get(reverse("case-detail", args=[draft])).status_code == 200
         assert accused.get(reverse("case-document-list", args=[draft])).status_code == 200
         to_draft = reverse("case-return-to-draft", args=[draft])
-        assert accused.post(to_draft, {"reason": "No."}, format="json").status_code == 404
+        refused = accused.post(to_draft, {"reason": "No."}, format="json")
+        # They read the case, so are told they may not act (spec 0040 A-2).
+        assert (refused.status_code, error_codes(refused)) == (403, {None: ["E07053"]})
 
     def test_an_advocate_of_the_accused_reads_it_only_once_registered(
         self, client, client_for, make_user, other_user, draft

@@ -12,7 +12,8 @@ from apps.workflows.enums import CaseSide, ClosedReason, ReferenceType, TaskStat
 from apps.workflows.models import CaseTask
 from apps.workflows.services.tasks import TaskService, court_today
 
-from ..models import FILING_SIDE_ROLES, Representation
+from ..access import filing_side_participant_q, live_representation_q
+from ..models import ParticipantRole, Representation
 from .sign_tasks import case_name, may_act, participant_users
 
 TASK_KEY = "pay_case_filing"
@@ -21,23 +22,23 @@ TASK_KEY = "pay_case_filing"
 def pay_task_users(case):
     """Every account on the complainant side (spec 0041 #5.4).
 
-    The filer; each active complainant and PoA holder (a complainant who gave a
-    PoA included — D9 changes only who signs), resolved as in #5.3; and each
-    active advocate of them. Never a clerk, the accused side or a witness.
+    The filer; each live complainant and each PoA holder acting for one (a
+    complainant who gave a PoA included — D9 changes only who signs), resolved
+    as in #5.3 (``access.filing_side_participant_q``); and each live advocate
+    of a complainant. Never a clerk, the accused side or a witness.
     """
     candidates = set()
     if case.created_by_id:
         candidates.add(case.created_by_id)
-    for participant in case.participants.active().filter(role__in=FILING_SIDE_ROLES):
+    for participant in case.participants.filter(filing_side_participant_q()):
         candidates.update(account.pk for account in participant_users(case, participant.pk))
     candidates.update(
-        Representation.objects.active()
-        .filter(
+        Representation.objects.filter(
+            live_representation_q(),
             case=case,
-            case_participant__role__in=FILING_SIDE_ROLES,
+            case_participant__role=ParticipantRole.COMPLAINANT,
             advocate__user__isnull=False,
-        )
-        .values_list("advocate__user_id", flat=True)
+        ).values_list("advocate__user_id", flat=True)
     )
     # A clerk who created the draft, or a deactivated account, is not a user.
     return list(may_act(User.objects.filter(pk__in=candidates)).order_by("pk"))

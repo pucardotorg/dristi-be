@@ -61,7 +61,7 @@ next.
 - **No task store exists.** There is no `apps.workflows` and no `CaseTask`. Scrutiny's ports and spec 0033 both wait on `TaskService`. Error domain `08` is reserved for `workflows` (`apps/api/errors.py`).
 - **0011 §10.1 plans one shared task.** It is a single `sign_case` task whose `users` shrink as people sign. The PRD instead closes a sign task "when that person's signature is no longer needed" (§20.1), keeps each task its own record in a batch (handover §4), and 0033 already opens one task per signer.
 - **Signer matching exists.**
-  - `signing.signer_q(user)` matches a participant by `person.user`, else by the account whose mobile equals the participant's primary mobile on the case.
+  - `signing.signer_q(user)` (now `access.signer_q`, 0021 §13.4 CS-10) matches a participant by `person.user`, else by the account whose mobile equals the participant's primary mobile on the case.
   - `Person.user` is set only for the filer's own person. OTP sign-up and sign-in never link.
 - **The signing SMS is seeded but never sent.** `CASE_FILING_SIGNATURE_PENDING_SMS` is in `data/seed/core/messaging/case_filing_templates.toml`.
 
@@ -488,15 +488,17 @@ the task opened.
 - **Receiver `apps.cases.receivers.refresh_task_users`:**
   1. Find active `COMPLAINANT` / `POA_HOLDER` participants, including an institution's representative, whose person has **no** account and whose primary mobile on that case equals the number, on any case that is not deleted. The accused and witnesses are never matched.
   2. Call `TaskService.set_users` on the live (open or archived) `sign_complaint` of each, with users re-resolved by #5.3, and on the live `pay_case_filing` of their cases, re-resolved by #5.4 — **whatever the case's state**. A Sign task lives in `PENDING_SIGN`, a Pay task in `PENDING_PAYMENT`, so limiting the refresh to signing would leave anyone who signs up while the bill is open (a complainant who gave a PoA, for one) seeing the Pay task with `can_act: false`.
-- **Nothing is bound (D7).** The receiver never sets `Person.user` or `verification_level`. An OTP proves control of the phone, not who the person is, and the number the filer typed may be an advocate's or a clerk's, entered for a client without a phone: binding would make that account the litigant for good, and the client could never claim their own record. The mobile match (#5.3, `signing.signer_q`) already lets the holder of the number see, sign and pay, and filing-side access follows the same match (`access.filing_side`). Claiming the person record is a separate, explicit step, outside this spec. Clerks are never task users (#5.3), so a clerk's number lists nobody.
+- **Nothing is bound (D7).** The receiver never sets `Person.user` or `verification_level`. An OTP proves control of the phone, not who the person is, and the number the filer typed may be an advocate's or a clerk's, entered for a client without a phone: binding would make that account the litigant for good, and the client could never claim their own record. The mobile match (#5.3, `access.signer_q`) already lets the holder of the number see, sign and pay, and filing-side access follows the same match (`access.filing_side`). Claiming the person record is a separate, explicit step, outside this spec. Clerks are never task users (#5.3), so a clerk's number lists nobody.
 
 Access is not part of this spec. The co-signer must be able to open the
 complaint PDF and record their signature: `GET /complaint-pdf`,
 `GET /complaint-pdf/signing` and `POST …/participants/{id}/sign` go through
-`signing.get_signer_case(case_id, user)` — the filing side, or, only while the
-case is `PENDING_SIGN`, the signer (`signer_q`) of a slot of the round's open
-package. An accused or witness matched by their own number is no signer and
-gets `404`. That is specified in 0021 §8 and 0021's access table (spec 0040
+the filing side's checks (`require_case_viewer`, `require_case_editor`), which
+count every signer: a slot's participant is a complainant or a PoA holder
+acting for one, matched by `access.signer_q`. (`signing.get_signer_case`,
+which also admitted the signer of a slot while `PENDING_SIGN`, admitted no one
+else and was removed, 0021 §13.4 CS-10.) An accused or witness matched by
+their own number is no signer and gets `404`. That is specified in 0021 §8 and 0021's access table (spec 0040
 #5). The task's `link` only needs those to succeed.
 
 ### 8. Signing SMS

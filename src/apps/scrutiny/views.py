@@ -445,7 +445,9 @@ class RegistrationViewSet(EmployeeOnlyMixin, viewsets.GenericViewSet):
 class CorrectionsView(APIView):
     """GET /cases/{case_id}/corrections/ — what the latest send back asks for (#7.6)."""
 
-    @extend_schema(responses=CorrectionsSerializer)
+    @extend_schema(
+        responses={200: CorrectionsSerializer, **error_responses(ports.NOT_ON_FILING_SIDE)}
+    )
     def get(self, request, case_id):
         """The raised items, grouped as the screen groups them, or the registerer's comment."""
         case = permissions.filing_case(case_id, request.user)
@@ -460,7 +462,9 @@ class CorrectionExplainView(APIView):
         responses={
             201: FlagResponseSerializer,
             **error_responses(
-                errors.ROUND_NOT_OPEN, errors.EXPLANATION_REQUIRED.example(field="note")
+                ports.NOT_ON_FILING_SIDE,
+                errors.ROUND_NOT_OPEN,
+                errors.EXPLANATION_REQUIRED.example(field="note"),
             ),
         },
     )
@@ -482,7 +486,9 @@ class CorrectionRerecordView(APIView):
         request=None,
         responses={
             201: FlagResponseSerializer,
-            **error_responses(errors.ROUND_NOT_OPEN, errors.RERECORD_NOT_FOR_TARGET),
+            **error_responses(
+                ports.NOT_ON_FILING_SIDE, errors.ROUND_NOT_OPEN, errors.RERECORD_NOT_FOR_TARGET
+            ),
         },
     )
     def post(self, request, case_id, flag_id):
@@ -503,6 +509,7 @@ class CorrectionSubmitView(APIView):
         responses={
             200: ResubmittedSerializer,
             **error_responses(
+                ports.NOT_ON_FILING_SIDE,
                 errors.ROUND_NOT_OPEN,
                 errors.FLAGS_UNANSWERED,
                 errors.NOTHING_TO_RESUBMIT,
@@ -524,7 +531,7 @@ class CorrectionSubmitView(APIView):
 class FilerHistoryView(APIView):
     """GET /cases/{case_id}/scrutiny-history/ — the round timeline, for the filing side (#7.5)."""
 
-    @extend_schema(responses=HistorySerializer)
+    @extend_schema(responses={200: HistorySerializer, **error_responses(ports.NOT_ON_FILING_SIDE)})
     def get(self, request, case_id):
         """The rounds and items, without court staff names."""
         case = permissions.filing_case(case_id, request.user)

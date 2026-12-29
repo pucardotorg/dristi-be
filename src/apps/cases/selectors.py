@@ -10,12 +10,18 @@ from uuid import UUID
 
 from django.db.models import Exists, OuterRef, Q
 
+from .access import REPRESENTABLE_ROLES, live_mandate_q
+
+# Re-exported: other modules read who is on a case through this module (#1.1).
+from .access import case_ids_visible_to as case_ids_visible_to
+from .access import filing_side_case_ids as filing_side_case_ids
 from .models import (
     Case,
     CaseParticipant,
     CaseStatus,
     ContactType,
     ParticipantRole,
+    PoaMandate,
     Representation,
 )
 from .services.contacts import contacts_of, first, load_contacts
@@ -127,11 +133,36 @@ def get_listability(case_id) -> Listability:
 
 COMPLAINANT_SIDE = "COMPLAINANT"
 ACCUSED_SIDE = "ACCUSED"
+# The parties of a case: a witness is not one.
+PARTY_ROLES = (ParticipantRole.COMPLAINANT, ParticipantRole.ACCUSED, ParticipantRole.POA_HOLDER)
+
+# The side of a party, by role. A PoA holder is on the side of the parties
+# their live mandates represent (``holder_sides``, spec 0021 §13.4 CS-2).
 PARTY_SIDES = {
     ParticipantRole.COMPLAINANT: COMPLAINANT_SIDE,
-    ParticipantRole.POA_HOLDER: COMPLAINANT_SIDE,
     ParticipantRole.ACCUSED: ACCUSED_SIDE,
 }
+
+
+def holder_sides(case_id):
+    """Return ``{holder participant id: [side, ...]}`` for the case's PoA holders.
+
+    Each holder is on the side of every party a live mandate of theirs
+    represents (``access.live_mandate_q``), complainant side first. A holder
+    acting for no one is on no side and is left out. One query.
+    """
+    sides = defaultdict(set)
+    mandates = PoaMandate.objects.filter(
+        live_mandate_q(), case_id=case_id, represented_participant__role__in=REPRESENTABLE_ROLES
+    )
+    for holder_id, role in mandates.values_list(
+        "poa_participant_id", "represented_participant__role"
+    ):
+        sides[holder_id].add(PARTY_SIDES[role])
+    return {
+        holder_id: sorted(found, key=lambda side: side != COMPLAINANT_SIDE)
+        for holder_id, found in sides.items()
+    }
 
 
 @dataclass(frozen=True)
@@ -156,35 +187,42 @@ def _value(contacts, contact_type):
 
 
 def get_case_contacts(case_id) -> list[Contact]:
-    """Return the case's active parties and advocates with how to reach them. Three queries.
+    """Return the case's active parties and advocates with how to reach them. Four queries.
 
     A party's current phone and email come from its person, falling back to
     the primary mobile number and email given on the case: the person's own,
     or for an institution with no person, the institution's (spec 0020 §4.6).
-    Witnesses are not parties and are left out.
+    A PoA holder is listed once per side they act for (``holder_sides``); one
+    acting for no one is left out. Witnesses are not parties and are left out.
     """
     contacts = []
     parties = load_contacts(
         CaseParticipant.objects.active()
-        .filter(case_id=case_id, role__in=list(PARTY_SIDES))
+        .filter(case_id=case_id, role__in=PARTY_ROLES)
         .select_related("person")
         .order_by("role", "ordinal")
     )
+    acting = holder_sides(case_id)
     for party in parties:
         person = party.person
         own, of_institution = contacts_of(party)
         on_case = own if person else of_institution
-        contacts.append(
-            Contact(
-                name=party.name_at_filing,
-                phone=(person.phone_number if person else "")
-                or _value(on_case, ContactType.MOBILE_NUMBER),
-                email=(person.email_address if person else "")
-                or _value(on_case, ContactType.EMAIL),
-                side=PARTY_SIDES[party.role],
-                kind=party.role,
+        if party.role == ParticipantRole.POA_HOLDER:
+            sides = acting.get(party.pk, [])
+        else:
+            sides = [PARTY_SIDES[party.role]]
+        for side in sides:
+            contacts.append(
+                Contact(
+                    name=party.name_at_filing,
+                    phone=(person.phone_number if person else "")
+                    or _value(on_case, ContactType.MOBILE_NUMBER),
+                    email=(person.email_address if person else "")
+                    or _value(on_case, ContactType.EMAIL),
+                    side=side,
+                    kind=party.role,
+                )
             )
-        )
     representations = (
         Representation.objects.active()
         .filter(case_id=case_id, case_participant__role__in=list(PARTY_SIDES))
@@ -335,8 +373,8 @@ def get_case_advocates(case_ids) -> dict[UUID, list[AdvocateRef]]:
     """Return ``{case_id: [AdvocateRef]}`` for the cases. One query, however many cases.
 
     One entry per advocate and side, complainant side first, each in the order
-    they were engaged. An advocate of a PoA holder appears for the complainant.
-    A case with no advocate has an empty list.
+    they were engaged. Only a complainant or an accused has an advocate
+    (``Representation.clean``). A case with no advocate has an empty list.
     """
     case_ids = list(case_ids)
     advocates = {case_id: [] for case_id in case_ids}
@@ -366,51 +404,6 @@ def get_case_advocates(case_ids) -> dict[UUID, list[AdvocateRef]]:
 
 
 # Access and search (spec 0023 #1.1, #10.3, #10.5)
-
-# The parties a case shows its hearings to; a witness is not one.
-PARTY_ROLES = tuple(PARTY_SIDES)
-
-
-def case_ids_visible_to(user):
-    """Return the ids of the cases ``user`` has an active relationship with (spec 0023 #10.5).
-
-    The filer; an active complainant, accused or PoA holder who is the user;
-    and an active advocate of any party. Advocate clerks are not linked to
-    cases or advocates yet, so they see none. A lazy ``QuerySet`` of ids, to
-    use inside another query.
-    """
-    if not user or not user.is_authenticated:
-        return Case.objects.none().values_list("pk", flat=True)
-    party = CaseParticipant.objects.active().filter(
-        case=OuterRef("pk"), role__in=PARTY_ROLES, person__user=user
-    )
-    advocate = Representation.objects.active().filter(case=OuterRef("pk"), advocate__user=user)
-    return Case.objects.filter(Q(created_by=user) | Exists(party) | Exists(advocate)).values_list(
-        "pk", flat=True
-    )
-
-
-def filing_side_case_ids(user):
-    """Return the ids of the cases ``user`` is on the complainant filing side of (spec 0040 #4).
-
-    The same rule as changing a filing (``access.filing_side``): the filer; an
-    active complainant or PoA holder who is the user, or whose primary mobile on
-    the case is the user's (``signing.signer_q``, before their account is
-    linked); and an active advocate of either. This is the ``SAME_SIDE``
-    COMPLAINANT audience of a task (spec 0041 #6): everyone here sees the case's
-    complainant-side tasks, whether or not they are one of the task's users. A
-    deleted case is no one's. A lazy ``QuerySet`` of ids.
-    """
-    # Imported here: ``access`` imports the services, which import this module.
-    from .access import filing_side
-
-    if not user or not user.is_authenticated:
-        return Case.objects.none().values_list("pk", flat=True)
-    return (
-        Case.objects.filter(filing_side(user))
-        .exclude(status=CaseStatus.DELETED)
-        .values_list("pk", flat=True)
-    )
 
 
 def search_case_ids(text, court_id=None):

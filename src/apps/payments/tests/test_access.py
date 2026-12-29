@@ -21,6 +21,7 @@ from apps.cases.models import (
     CaseStatus,
     ContactType,
     ParticipantRole,
+    PoaMandate,
     Representation,
 )
 from apps.parties.models import Person
@@ -122,6 +123,14 @@ class TestWhoIsInvolved:
             value=party.mobile_number,
             ordinal=1,
         )
+        if role == ParticipantRole.POA_HOLDER:
+            # A holder is on the filing side only while acting for a complainant (0040 #3).
+            complainant = involve(make_user("Complainant"), demand.case_id)
+            PoaMandate.objects.create(
+                case_id=demand.case_id,
+                poa_participant=participant,
+                represented_participant=complainant,
+            )
         assert sees(party, demand)
 
     def test_an_accused_without_an_account_is_not_matched_by_mobile(

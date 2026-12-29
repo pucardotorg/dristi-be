@@ -526,7 +526,8 @@ def test_filer_history_and_access(case, officer, filer):
 def test_court_readers_cannot_act_for_the_filer(case, officer):
     flag = draft_field(case, officer, "CHQ-3[0]")[0]
     client_for(officer).post(url(case, "send-back"))
-    # The officer reads the case as its court staff (RLE-06), but is not its filing side.
+    # The officer reads the case as its court staff (RLE-06), but is not its
+    # filing side: told they may not (spec 0040 A-2), not that it is missing.
     client = client_for(officer)
     assert client.get(filer_url(case, "corrections")).status_code == 200
     explain = filer_url(case, "corrections", "flags", str(flag.pk), "explain")
@@ -535,7 +536,7 @@ def test_court_readers_cannot_act_for_the_filer(case, officer):
         client.post(filer_url(case, "corrections", "flags", str(flag.pk), "rerecord")),
         client.post(filer_url(case, "corrections", "submit")),
     ):
-        assert (response.status_code, error_codes(response)) == (404, {None: ["E00105"]})
+        assert (response.status_code, error_codes(response)) == (403, {None: ["E07053"]})
     case.refresh_from_db()
     assert case.status == CaseStatus.PENDING_CORRECTION
 
