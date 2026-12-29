@@ -425,8 +425,11 @@ permanently, so the backend normalizes the rendered body first:
 A body that still has any code point > 127 after this (for example an accented
 letter such as `é`, or Devanagari) raises
 `MessagePermanentError(code=UNSUPPORTED_CONTENT_TYPE)`. Accented letters are not
-stripped to plain ones. The normalized body is what is sent; it is not written
-back to `MessageLog.rendered_content`.
+stripped to plain ones. The normalized body is what is sent; the addon cannot
+write it back to `MessageLog.rendered_content`, which keeps the text as
+rendered. So that a DLT mismatch can be traced to the text actually sent,
+`GATEWAY_REQUEST` logs `normalized=true` when normalization changed the body
+(never the body itself, §10).
 
 The addon does not guess at an unconfirmed Unicode encoding. Adding Unicode later
 (a `msgType`-style parameter plus whatever encoding the gateway requires) only
@@ -461,20 +464,28 @@ changes this addon.
   response can take. Their sum must stay below `MESSAGING_TASK_TIME_LIMIT`
   (checked, §7).
 
-Transport errors are transient. They are checked in this order, because
-`ConnectTimeout` is a subclass of both `Timeout` and `ConnectionError`:
+Transport errors are checked in this order, because `ConnectTimeout` is a
+subclass of both `Timeout` and `ConnectionError`, and `SSLError` is a subclass
+of `ConnectionError`:
 
-| Exception | Code | Meaning |
-| --- | --- | --- |
-| `requests.ConnectTimeout` | `GATEWAY_CONNECT_TIMEOUT` | The gateway never received the request; a retry cannot send a duplicate. |
-| `requests.ReadTimeout` | `GATEWAY_READ_TIMEOUT` | The gateway may already have accepted and sent the SMS; a retry can send a duplicate (§9). |
-| `requests.ConnectionError` | `GATEWAY_CONNECTION_ERROR` | |
-| any other `RequestException` | `GATEWAY_UNAVAILABLE` | |
+| Exception | Code | Retried? | Meaning |
+| --- | --- | --- | --- |
+| `requests.ConnectTimeout` | `GATEWAY_CONNECT_TIMEOUT` | yes | The gateway never received the request; a retry cannot send a duplicate. |
+| `requests.ReadTimeout` | `GATEWAY_READ_TIMEOUT` | yes, **except for `OTP`** | The gateway may already have accepted and sent the SMS; a retry can send a duplicate (§9). |
+| `requests.exceptions.SSLError` | `GATEWAY_TLS_ERROR` | **no** (permanent) | The certificate did not verify or the TLS handshake failed. Retrying cannot fix it; every SMS fails until the trust store or `NETCORE_SMS_CA_BUNDLE` is fixed. |
+| `requests.ConnectionError` | `GATEWAY_CONNECTION_ERROR` | yes | |
+| any other `RequestException` | `GATEWAY_UNAVAILABLE` | yes | |
 
-Both timeout codes are retried within `MessageTemplate.max_retries`, like the
-others. They are kept apart so that read timeouts can later be treated as
-"outcome unknown" (for example, not retried for OTPs) without renaming the
-codes or changing what was recorded in `MessageLog` before.
+A read timeout on a message whose `category` is `OTP` raises
+`MessagePermanentError(code=GATEWAY_READ_TIMEOUT)`: the OTP templates are
+seeded with `max_retries = 1`, so a retry could send the same code twice about a
+minute later. The user asks for a new code instead (`Resend OTP`, after the
+cooldown). For every other category a read timeout is a transient
+`MessageSendError` with the same code.
+
+`GATEWAY_TLS_ERROR` is permanent and logged at `ERROR` (§10), like
+`GATEWAY_REJECTED_PERMANENT`, because it breaks every message for the
+deployment.
 
 > **Credentials travel in the URL.** The client must never put
 > `str(exc)` or the request URL into an exception message or log line. Both
@@ -483,7 +494,10 @@ codes or changing what was recorded in `MessageLog` before.
 >
 > The `requests` exception must not travel with ours either. Its text holds
 > the full URL (`Max retries exceeded with url: /failsafe/HTTPLink?username=…&pin=…`),
-> and tracebacks and Dramatiq's error logging record chained exceptions.
+> and anything that prints or logs a traceback (`logger.exception`, a test
+> failure, a debugger, a future error reporter) includes chained exceptions.
+> (`apps.messaging.tasks.send_message` catches every exception and records it
+> on the `MessageLog`, so Dramatiq itself does not log it today.)
 > `raise … from None` is not enough: it clears `__cause__` and hides the context
 > from printed tracebacks, but `__context__` still holds the `requests`
 > exception. So the `except` block only records which failure code applies, and
@@ -570,9 +584,17 @@ caches it (`lru_cache`). A `setting_changed` receiver clears the cache for
 
 ### 6.3 Production guards
 
-`config/settings/production.py` adds the following next to the CDAC guards:
+`config/settings/production.py` adds the following next to the CDAC guards. The
+two names are imported from `.base` explicitly, like the CDAC ones, because the
+module's `from .base import *` is not enough for Ruff:
 
 ```python
+from .base import (  # noqa: F401
+    ...
+    NETCORE_SMS_USE_DEFAULT_NUMBER,
+    NETCORE_SMS_VERIFY_SSL,
+)
+
 if NETCORE_SMS_USE_DEFAULT_NUMBER:
     raise ImproperlyConfigured("NETCORE_SMS_USE_DEFAULT_NUMBER must be disabled in production.")
 if not NETCORE_SMS_VERIFY_SSL:
@@ -582,8 +604,11 @@ if not NETCORE_SMS_VERIFY_SSL:
 ### 6.4 Documentation
 
 Following `AGENTS.md`: add every variable (plus `MESSAGING_SMS_BACKEND`) to
-`.env.example` and the required ones to `.env.prod.example` as empty placeholders,
-and document them in the `README.md` environment table. Real credentials are
+`.env.example`. In `.env.prod.example`, add `MESSAGING_SMS_BACKEND` and the
+required Netcore settings as a commented-out block headed "Only when
+`MESSAGING_SMS_BACKEND` is the Netcore backend", since CDAC stays the default
+and a CDAC deployment needs none of them. Document every variable in the
+`README.md` environment table. Real credentials are
 never committed. The `curl` in References is redacted.
 
 ---
@@ -621,15 +646,23 @@ without an ID. It is a warning, not an error, because `migrate` runs before
 seeding: a release that adds a template must not be blocked before the template
 exists and its ID can be set in admin.
 
+`migrate` also runs database checks **before** it creates any table, and
+`docker/entrypoint.sh` runs `migrate` on every deploy. On a new database the
+query would raise and stop `migrate`. So, like `payments.W001`
+(`apps/payments/checks.py`), W003 returns `[]` when `databases` is empty and
+returns `[]` on `DatabaseError` ("not migrated yet").
+
 ---
 
 ## 8. Failure codes (`constants.py`)
 
 ```text
 PERMANENT: INVALID_CONFIGURATION, INVALID_RECIPIENT, MISSING_TEMPLATE_ID,
-           UNSUPPORTED_CONTENT_TYPE, GATEWAY_REJECTED_PERMANENT
-TRANSIENT: GATEWAY_CONNECT_TIMEOUT, GATEWAY_READ_TIMEOUT, GATEWAY_CONNECTION_ERROR,
-           GATEWAY_UNAVAILABLE, GATEWAY_ERROR, GATEWAY_REJECTED, RESPONSE_UNPARSEABLE
+           UNSUPPORTED_CONTENT_TYPE, GATEWAY_REJECTED_PERMANENT, GATEWAY_TLS_ERROR,
+           GATEWAY_READ_TIMEOUT (OTP only)
+TRANSIENT: GATEWAY_CONNECT_TIMEOUT, GATEWAY_READ_TIMEOUT (not OTP),
+           GATEWAY_CONNECTION_ERROR, GATEWAY_UNAVAILABLE, GATEWAY_ERROR,
+           GATEWAY_REJECTED, RESPONSE_UNPARSEABLE
 FILTERED : disabled
 ```
 
@@ -650,9 +683,13 @@ errors become `failed`, and filtered messages become `filtered`, with no retry.
 A `GET` that times out after the gateway accepted the message can send a duplicate
 SMS when retried. That is the `GATEWAY_READ_TIMEOUT` case; a
 `GATEWAY_CONNECT_TIMEOUT` never reached the gateway, so retrying it is safe.
-CDAC has the same issue. The gateway offers no idempotency key, and the seeded
-templates use `max_retries = 0`, which keeps the risk low. The addon itself
-never retries: the transport adapter has `max_retries=0` (§5.6).
+CDAC has the same issue, and the gateway offers no idempotency key.
+
+The seeded notification and transaction templates use `max_retries = 0`, so
+they are never retried. The four OTP templates use `max_retries = 1`, so a read
+timeout on an OTP is made permanent instead (§5.6): no OTP is sent twice, and
+the user asks for a new code. The addon itself never retries: the transport
+adapter has `max_retries=0` (§5.6).
 
 ---
 
@@ -670,14 +707,16 @@ removed.
 | Event | Level | Emitted by | Fields |
 | --- | --- | --- | --- |
 | `FILTERED` | INFO | `backend.py` | `message_id`, `correlation_id`, `gateway=netcore`, `reason` |
-| `GATEWAY_REQUEST` | INFO | `client.py` | ids, URL **without query**, masked `Mnumber`, `dlt_template_id`, `prefix_applied` |
+| `GATEWAY_REQUEST` | INFO | `client.py` | ids, URL **without query**, masked `Mnumber`, `dlt_template_id`, `prefix_applied`, `normalized` |
 | `GATEWAY_RESPONSE` | INFO | `response.py` | ids, `category`, `attempt`, HTTP status, gateway `code`, body (if `PRINT_RESPONSE`) |
 | `GATEWAY_REJECTED_PERMANENT` | **ERROR** | `response.py` | ids, gateway `code`, `info` |
+| `GATEWAY_TLS_ERROR` | **ERROR** | `client.py` | ids, URL host, exception type name |
 
 `GATEWAY_REJECTED_PERMANENT` is logged for every code in
-`NETCORE_SMS_PERMANENT_CODES` (§5.4). It is at `ERROR` so that log-based
-alerting picks it up: these codes usually mean the deployment's credentials or
-DLT registration are broken, and every SMS will fail until someone fixes them.
+`NETCORE_SMS_PERMANENT_CODES` (§5.4), and `GATEWAY_TLS_ERROR` for every TLS
+failure (§5.6). Both are at `ERROR` so that log-based alerting picks them up:
+they usually mean the deployment's credentials, DLT registration or trust store
+are broken, and every SMS will fail until someone fixes them.
 
 `ENQUEUED` / `SENT` / `FAILED` / `RETRYING` are still emitted by `apps.messaging.tasks`.
 
@@ -728,7 +767,10 @@ gateway echoes them.
 6. If TLS verification fails, add the missing chain as a PEM file and set
    `NETCORE_SMS_CA_BUNDLE`. Do not set `VERIFY_SSL=False`.
 7. On staging, send one OTP and one notification with
-   `NETCORE_SMS_USE_DEFAULT_NUMBER=True`. Check that the `MessageLog` rows are
+   `NETCORE_SMS_USE_DEFAULT_NUMBER=True`. This works only while staging runs
+   with non-production settings (for now it does): `config.settings.production`,
+   which `docker-compose.prod.yml` sets, refuses to start with the override on
+   (§6.3). Check that the `MessageLog` rows are
    `sent` with a `provider_message_id`. Note any new rejection codes and add the
    ones retrying cannot fix to `NETCORE_SMS_PERMANENT_CODES`.
 
@@ -759,9 +801,14 @@ gateway echoes them.
   - the request is sent with `allow_redirects=False`; a `3xx` → `GATEWAY_ERROR`
   - the timeout passed is the `(connect, read)` tuple from settings
   - `verify` is the CA bundle when one is set
-  - `ConnectTimeout` → `GATEWAY_CONNECT_TIMEOUT`, `ReadTimeout` →
-    `GATEWAY_READ_TIMEOUT`, other connection errors → `GATEWAY_CONNECTION_ERROR`,
-    other `RequestException` → `GATEWAY_UNAVAILABLE`
+  - `ConnectTimeout` → transient `GATEWAY_CONNECT_TIMEOUT`
+  - `ReadTimeout` → transient `GATEWAY_READ_TIMEOUT` for `NOTIFICATION` and
+    `TRANSACTION`, **permanent** for `OTP`
+  - `SSLError` → permanent `GATEWAY_TLS_ERROR`, logged once at `ERROR` (not
+    `GATEWAY_CONNECTION_ERROR`, although `SSLError` subclasses `ConnectionError`)
+  - other connection errors → `GATEWAY_CONNECTION_ERROR`, other
+    `RequestException` → `GATEWAY_UNAVAILABLE`
+  - `GATEWAY_REQUEST` carries `normalized=true` only when normalization changed the body
   - for each of these, the raised exception's `__cause__` and `__context__` are `None`
   - exception messages and logs never contain the PIN or the query string
 - response:
@@ -781,6 +828,8 @@ gateway echoes them.
 - checks: each E/W condition; no checks when Netcore is not the active backend
   - W003 lists only active SMS templates with an empty ID, runs only with
     `--database`, and plain `check` does not query the database
+  - W003 returns nothing, without raising, when the messaging tables do not
+    exist yet (as during `migrate` on a new database)
 - logging: the `urllib3` logger is at `WARNING` in `LOGGING`
 - fixtures: every case number, party name and mobile number is made up (no real
   litigant data, see References)
@@ -801,7 +850,10 @@ gateway echoes them.
 - no module under `apps.messaging` imports `addon.*`
 - non-test modules in the addon import only `apps.messaging.senders.sms` and
   `apps.messaging.services`, plus `apps.messaging.models` in `checks.py` only
-  (for W003), and never `addon.cdac_sms_gateway`
+  (for W003), and never `addon.cdac_sms_gateway`. The CDAC isolation test
+  allows one list for every file; the Netcore copy keeps a **per-file**
+  allow-list, so `apps.messaging.models` imported anywhere but `checks.py`
+  fails the test.
 
 **Checks**
 
@@ -847,7 +899,9 @@ Not modified: `apps.messaging` (models, tasks, services, senders, migrations),
 - [ ] Smart quotes, dashes and Unicode spaces are normalized to ASCII; a body still non-ASCII after that fails with `UNSUPPORTED_CONTENT_TYPE`.
 - [ ] TLS 1.2+ is enforced and verification is on by default. `NETCORE_SMS_CA_BUNDLE` is supported. Disabled verification and the default-number override are rejected in production.
 - [ ] The transport never retries on its own (`max_retries=0`) and never follows redirects; a `3xx` is `GATEWAY_ERROR`.
-- [ ] The timeout is a `(connect, read)` tuple; connect and read timeouts have separate codes, both transient.
+- [ ] The timeout is a `(connect, read)` tuple; connect and read timeouts have separate codes. A read timeout is retried, except for an `OTP`, where it is permanent.
+- [ ] A TLS failure is permanent `GATEWAY_TLS_ERROR`, logged at `ERROR`.
+- [ ] W003 does not break `migrate` on a new database.
 - [ ] The PIN, username and query string never appear in logs, exception messages, chained exceptions (`__cause__` / `__context__`) or `MessageLog.error_message`; the `urllib3` logger is at `WARNING`.
 - [ ] Permanent gateway rejections are logged at `ERROR`.
 - [ ] `manage.py check` reports invalid configuration when Netcore is active and nothing when it is inactive; `manage.py check --database default` warns (W003) about active SMS templates without a template ID.
@@ -873,7 +927,9 @@ Not modified: `apps.messaging` (models, tasks, services, senders, migrations),
 | Kill-switch before configuration | Switching SMS off with empty credentials must filter messages, not fail them; the checks already skip a disabled gateway. |
 | No transport retries, no redirects | A `GET` is retried by urllib3 and followed through redirects by `requests` unless told not to, which would duplicate SMS outside `apps.messaging` and could send the PIN to another host. |
 | No exception chaining | The `requests` exception text includes the URL and PIN; a chained exception is recorded by tracebacks and worker logs. |
-| Separate connect and read timeout codes | Only a read timeout can have sent the SMS. Keeping them apart now lets read timeouts be handled as "outcome unknown" later. |
+| Separate connect and read timeout codes | Only a read timeout can have sent the SMS. |
+| An OTP read timeout is not retried | The OTP templates retry once, so a retry after a read timeout could send the same code twice. The user can ask for a new code. |
+| A TLS failure is permanent | A certificate problem never clears on retry and breaks every SMS, so it fails at once and is logged at `ERROR` instead of being retried as a network error. |
 | Missing template IDs as a database warning | Found at deploy (`check --database`, `migrate`) instead of at first send, without blocking `migrate`, which runs before seeding. |
 | Permanent rejections at `ERROR` | A permanent code usually means the whole deployment is misconfigured, so it must reach alerting. |
 | No whitelist/blacklist | The default-number override covers staging. Patterns would mean copying CDAC's filtering module. |
@@ -910,3 +966,9 @@ Not modified: `apps.messaging` (models, tasks, services, senders, migrations),
 6. **Message length.** How does the gateway handle bodies over 160 characters
    (multi-part SMS): accepted and split, or rejected? Does it count in GSM-7,
    where `{ } [ ] ~ \ ^ |` each take two characters?
+7. **Links in messages.** Five seeded SMS templates send a `{{link}}` built from
+   `FRONTEND_URL` (registration approved and rejected, signature pending,
+   filing mobile verification OTP, scrutiny errors). Do URLs in SMS have to be whitelisted with DLT under the
+   entity, and is a message with an unlisted URL accepted (`API000`) and then
+   dropped? If so, each deployment's `FRONTEND_URL` domain must be whitelisted
+   before go-live, and this belongs in §12.
