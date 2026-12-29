@@ -8,6 +8,7 @@ import base64
 import io
 import uuid
 from io import StringIO
+from unittest.mock import patch
 
 import pytest
 from django.conf import settings
@@ -27,14 +28,17 @@ from apps.cases.models import (
     CaseParticipant,
     CaseStatus,
     ComplaintSigningPackage,
+    SigningOption,
     SigningPackageStatus,
 )
-from apps.cases.services import complaint_pdf
+from apps.cases.services import complaint_pdf, filing, physical_sign
 from apps.cases.services.richtext import to_paragraphs
-from apps.cases.services.signing import can_sign_case_filing
+from apps.cases.services.signing import can_sign_case_filing, lock_case_filing
+from apps.esign import permissions
 from apps.esign.constants import ESignStatus
 from apps.esign.models import ESignTransaction
 from apps.esign.providers import reset_provider_cache
+from apps.esign.services import initiation
 from apps.files.models import File
 from apps.files.services import get_file_content
 from apps.files.tests.factories import make_file
@@ -919,6 +923,77 @@ class TestSigning:
         assert ESignTransaction.objects.get(pk=started["transaction_id"]).status == (
             ESignStatus.SIGNING.value
         )
+
+    @staticmethod
+    def leaves_signing_while_preparing(step):
+        """Patch the e-sign document preparation to run ``step`` once it is done.
+
+        As a filer acting between the e-sign permission check and the
+        creation of the attempt.
+        """
+        prepare_document = initiation.prepare_document
+
+        def prepare_then_step(**kwargs):
+            prepared = prepare_document(**kwargs)
+            step()
+            return prepared
+
+        return patch.object(initiation, "prepare_document", side_effect=prepare_then_step)
+
+    def test_no_attempt_for_a_case_returned_to_draft_while_preparing(
+        self, client_for, draft, signers
+    ):
+        """Permission is asked again, with the case locked, before the attempt is created.
+
+        The case is no longer pending signature, so the signer is not
+        permitted, nothing is left behind and the stored copy is deleted. Once
+        the case is submitted again, the other signer is not kept waiting.
+        """
+        (first_user, _, first_box), (second_user, _, _) = signers
+        filer = client_for(first_user)
+        current = ComplaintSigningPackage.objects.get(case_id=draft).current_file_id
+        stored = set(File.objects.values_list("pk", flat=True))
+
+        with self.leaves_signing_while_preparing(
+            lambda: filing.return_to_draft(draft, first_user, "Correcting the cheque amount")
+        ):
+            started = self.initiate(filer, draft, current, first_box)
+
+        assert started.status_code == 403
+        assert error_codes(started) == {None: ["E03005"]}
+        assert Case.objects.get(pk=draft).status == CaseStatus.DRAFT_IN_PROGRESS
+        assert not ESignTransaction.objects.exists()
+        assert not set(File.objects.values_list("pk", flat=True)) - stored
+
+        assert submit(filer, draft, "signing").status_code == 200
+        package = prepare(filer, draft).json()
+        second_client = client_for(second_user)
+        box = next(
+            box
+            for box in package["signature_placeholders"]
+            if box["case_participant_id"] == signers[1][1]["case_participant_id"]
+        )
+        later = self.initiate(second_client, draft, package["current_file_id"], box)
+        assert later.status_code == 201, later.json()
+
+    def test_no_attempt_for_a_case_switched_to_paper_while_preparing(
+        self, client_for, draft, signers
+    ):
+        (first_user, _, first_box), _ = signers
+        current = ComplaintSigningPackage.objects.get(case_id=draft).current_file_id
+
+        with self.leaves_signing_while_preparing(
+            lambda: physical_sign.switch_to_physical(draft, first_user)
+        ):
+            started = self.initiate(client_for(first_user), draft, current, first_box)
+
+        assert started.status_code == 403
+        assert error_codes(started) == {None: ["E03005"]}
+        assert Case.objects.get(pk=draft).signing_option == SigningOption.PHYSICAL
+        assert not ESignTransaction.objects.exists()
+
+    def test_the_case_is_locked_for_e_sign(self):
+        assert permissions.resolve_lock("CASE_FILING") is lock_case_filing
 
     def test_a_signature_on_an_older_copy_is_refused(self, client_for, signing_esp, draft, signers):
         esp = signing_esp

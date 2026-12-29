@@ -6,9 +6,11 @@ once the row exists, a failure is recorded on it as ``FAILURE`` and the prepared
 document is kept for a retry.
 """
 
+import logging
 import math
 import re
 from dataclasses import dataclass
+from functools import partial
 
 from django.db import IntegrityError
 from django.db import transaction as db_transaction
@@ -99,7 +101,11 @@ def initiate_esign(
 
     The entity's authorizer is asked first (spec 0015 Access): the file is
     looked up, the document prepared and anything stored only for a caller it
-    allows, so file errors never reach anyone else (ES-11).
+    allows, so file errors never reach anyone else (ES-11). It is asked again
+    in the transaction that creates the attempt, with the entity locked
+    (``permissions.lock_entity``): the entity may have left signing while the
+    document was prepared (a case returned to draft), and no attempt is then
+    created for a superseded file. A refusal there deletes the stored copy.
 
     A signer who abandoned their own ``PENDING`` attempt (closed the ESP window)
     may start again once it is ``ESIGN_RESTART_COOLDOWN_SECONDS`` old: that
@@ -127,9 +133,8 @@ def initiate_esign(
         file_id=file_id,
     )
 
-    abandoned = reject_if_in_progress(
-        file_id=file_id, entity_type=entity_type, entity_id=entity_id, user=user
-    )
+    # Before any PDF work, so a duplicate call stores nothing; asked again below.
+    reject_if_in_progress(file_id=file_id, entity_type=entity_type, entity_id=entity_id, user=user)
 
     prepared = prepare_document(file_id=file_id, sign_placeholder=placeholder)
     placeholder_file_id = store_placeholder(
@@ -144,25 +149,41 @@ def initiate_esign(
     # The abandoned attempt is replaced only now, once the new document is
     # ready: a preparation or storage failure above leaves it untouched, and
     # failing it and creating its successor commit together.
-    with db_transaction.atomic():
-        superseded = _supersede(abandoned, user)
-        transaction = ESignTransaction.objects.create(
-            organization_id=organization_id,
-            module=module,
-            entity_type=entity_type,
-            entity_id=entity_id,
-            signer=user if _is_persisted_user(user) else None,
-            provider=provider.name,
-            source_file_id=str(file_id),
-            placeholder_file_id=placeholder_file_id,
-            sign_placeholder=placeholder,
-            document_hash=prepared.document_hash,
-            signature_field_name=prepared.field_name,
-            status=ESignStatus.PENDING.value,
-            expires_at=timezone.now() + conf.transaction_ttl(),
-            created_by=user if _is_persisted_user(user) else None,
-            updated_by=user if _is_persisted_user(user) else None,
-        )
+    try:
+        with db_transaction.atomic():
+            permissions.lock_entity(entity_type=entity_type, entity_id=entity_id)
+            permissions.check_can_sign(
+                user=user,
+                entity_type=entity_type,
+                entity_id=entity_id,
+                organization_id=organization_id,
+                file_id=file_id,
+            )
+            abandoned = reject_if_in_progress(
+                file_id=file_id, entity_type=entity_type, entity_id=entity_id, user=user
+            )
+            superseded = _supersede(abandoned, user)
+            transaction = ESignTransaction.objects.create(
+                organization_id=organization_id,
+                module=module,
+                entity_type=entity_type,
+                entity_id=entity_id,
+                signer=user if _is_persisted_user(user) else None,
+                provider=provider.name,
+                source_file_id=str(file_id),
+                placeholder_file_id=placeholder_file_id,
+                sign_placeholder=placeholder,
+                document_hash=prepared.document_hash,
+                signature_field_name=prepared.field_name,
+                status=ESignStatus.PENDING.value,
+                expires_at=timezone.now() + conf.transaction_ttl(),
+                created_by=user if _is_persisted_user(user) else None,
+                updated_by=user if _is_persisted_user(user) else None,
+            )
+    except Exception:
+        # Nothing refers to the stored copy once the attempt is not created.
+        _discard_placeholder(placeholder_file_id)
+        raise
     for old in superseded:
         log_event(
             EVENT_ESIGN_FAILED,
@@ -207,9 +228,11 @@ def reject_if_in_progress(
     Checked before any PDF work so a duplicate call stores nothing. A retry of
     a failed/expired attempt goes through ``_retry`` instead, which reuses the
     prepared document; this guard only blocks a *new* attempt stacking on top of
-    a live one. It is an application-level check, so the narrow window between
-    two simultaneous initiations is not closed here — the common case it targets
-    is a client calling ``_esign`` repeatedly.
+    a live one. It is an application-level check: initiation asks again with
+    the entity locked (``permissions.lock_entity``), which closes the window
+    between two simultaneous initiations only for an entity type that
+    registered a lock — the common case it targets is a client calling
+    ``_esign`` repeatedly.
 
     With ``user`` (initiation only), live attempts that are all ``PENDING`` and
     all that user's own do not block once the newest is older than
@@ -243,6 +266,23 @@ def reject_if_in_progress(
             f"You can start again in {wait} seconds."
         )
     return [pk for pk, *_ in live]
+
+
+def _discard_placeholder(placeholder_file_id: str) -> None:
+    """Delete a stored copy no attempt refers to; a storage failure is only logged."""
+
+    try:
+        get_file_client().delete(placeholder_file_id)
+    except Exception as exc:
+        # Never hides the refusal being raised; the sweep cannot find it, so say so.
+        log_event(
+            EVENT_ESIGN_FAILED,
+            None,
+            level=logging.WARNING,
+            failure_code=getattr(exc, "code", type(exc).__name__),
+            detail="initiation refused; the stored placeholder could not be deleted",
+            orphaned_placeholder_file_id=placeholder_file_id,
+        )
 
 
 def restart_wait(started_at, now=None) -> int:
@@ -285,12 +325,14 @@ def abandon_pending(*, entity_type: str, entity_id: str) -> list[ESignTransactio
     """Abandon every ``PENDING`` attempt of an entity that is leaving signing.
 
     For the owning module, when the document will not be signed any more (a
-    case returned to draft): each attempt is failed as ``ESIGN_ABANDONED``, so
-    a late callback for it is refused and can never produce a signature. An
-    attempt already ``SIGNING`` (the ESP has answered and the signature is
-    being embedded) is not touched: it is returned for the caller to refuse,
-    rather than throwing away a signature in flight. Runs inside the caller's
-    transaction, under row locks.
+    case returned to draft, switched to paper or deleted): each attempt is
+    failed as ``ESIGN_ABANDONED``, so a late callback for it is refused and can
+    never produce a signature. An attempt already ``SIGNING`` (the ESP has
+    answered and the signature is being embedded) is not touched: it is
+    returned for the caller to refuse, rather than throwing away a signature in
+    flight. Runs inside the caller's transaction, under row locks; each
+    abandonment is logged once that transaction commits, so a step the caller
+    then rolls back logs none.
     """
 
     in_flight = []
@@ -304,7 +346,9 @@ def abandon_pending(*, entity_type: str, entity_id: str) -> list[ESignTransactio
             continue
         error = ESignAbandoned()
         row.mark_failed(error.code, error.message)
-        log_event(EVENT_ESIGN_FAILED, row, failure_code=error.code)
+        db_transaction.on_commit(
+            partial(log_event, EVENT_ESIGN_FAILED, row, failure_code=error.code)
+        )
     return in_flight
 
 

@@ -225,26 +225,62 @@ class TestSwitchToPhysical:
         assert response.status_code == 409
         assert error_codes(response) == {None: ["E07044"]}
 
-    def test_refused_while_a_digital_signature_is_in_progress(self, client, user, draft, pdf):
-        make_complete_case(client, draft, pdf)
-        submit(client, draft)
-        package = prepare(client, draft).json()
-        ESignTransaction.objects.create(
+    @staticmethod
+    def _attempt(draft, user, package, status):
+        """An e-sign attempt of the case's copy to sign, in ``status``."""
+        return ESignTransaction.objects.create(
             module="cases",
             entity_type="CASE_FILING",
             entity_id=str(draft),
             signer=user,
             provider="mock",
             source_file_id=package["current_file_id"],
-            status=ESignStatus.PENDING.value,
+            placeholder_file_id="placeholder" if status == ESignStatus.SIGNING.value else "",
+            status=status,
             expires_at=Case.objects.get(pk=draft).updated_at,
         )
+
+    def test_a_pending_e_sign_is_abandoned_and_the_case_switches(self, client, user, draft, pdf):
+        """The OTP never came and the signer closed the ESP window: switch to paper at once.
+
+        The attempt is failed as ``ESIGN_ABANDONED``, so a late callback for
+        it can never put an e-signature on a case signed on paper.
+        """
+        make_complete_case(client, draft, pdf)
+        submit(client, draft)
+        package = prepare(client, draft).json()
+        attempt = self._attempt(draft, user, package, ESignStatus.PENDING.value)
+
+        response = self.switch(client, draft)
+
+        assert response.status_code == 200, response.json()
+        assert Case.objects.get(pk=draft).signing_option == SigningOption.PHYSICAL
+        attempt.refresh_from_db()
+        assert (attempt.status, attempt.failure_code) == (
+            ESignStatus.FAILURE.value,
+            "ESIGN_ABANDONED",
+        )
+
+    def test_refused_while_a_signature_is_being_written(self, client, user, draft, pdf):
+        """The ESP has answered (``SIGNING``): let that signature finish first."""
+        make_complete_case(client, draft, pdf)
+        submit(client, draft)
+        package = prepare(client, draft).json()
+        writing = self._attempt(draft, user, package, ESignStatus.SIGNING.value)
+        pending = self._attempt(draft, user, package, ESignStatus.PENDING.value)
 
         response = self.switch(client, draft)
 
         assert response.status_code == 409
         assert error_codes(response) == {None: ["E07039"]}
         assert Case.objects.get(pk=draft).signing_option == SigningOption.DIGITAL
+        # The step rolled back: nothing was abandoned either.
+        writing.refresh_from_db()
+        pending.refresh_from_db()
+        assert (writing.status, pending.status) == (
+            ESignStatus.SIGNING.value,
+            ESignStatus.PENDING.value,
+        )
 
     def test_refused_outside_signing(self, client, draft, pdf):
         make_complete_case(client, draft, pdf)

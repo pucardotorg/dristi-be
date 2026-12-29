@@ -138,24 +138,55 @@ def test_a_case_back_in_signing_after_correction_is_not_deleted(client, draft, p
     assert Case.objects.get(pk=draft).status == CaseStatus.PENDING_SIGN
 
 
-def test_not_while_a_signature_is_being_made(client, user, draft, pdf):
-    make_complete_case(client, draft, pdf)
-    submit(client, draft, "signing")
-    ESignTransaction.objects.create(
+def _attempt(user, draft, status):
+    """An e-sign attempt of the case's filing, in ``status``."""
+    return ESignTransaction.objects.create(
         module="cases",
         entity_type="CASE_FILING",
         entity_id=str(draft),
         signer=user,
         provider="mock",
         source_file_id="00000000-0000-0000-0000-000000000000",
-        status=ESignStatus.PENDING.value,
+        placeholder_file_id="placeholder" if status == ESignStatus.SIGNING.value else "",
+        status=status,
         expires_at=Case.objects.get(pk=draft).updated_at,
     )
+
+
+def test_a_pending_e_sign_is_abandoned(client, user, draft, pdf):
+    """A signer left the ESP window: the filing can still be deleted, as return-to-draft."""
+    make_complete_case(client, draft, pdf)
+    submit(client, draft, "signing")
+    attempt = _attempt(user, draft, ESignStatus.PENDING.value)
+
+    response = delete(client, draft)
+
+    assert response.status_code == 204
+    assert Case.objects.get(pk=draft).status == CaseStatus.DELETED
+    attempt.refresh_from_db()
+    assert (attempt.status, attempt.failure_code) == (
+        ESignStatus.FAILURE.value,
+        "ESIGN_ABANDONED",
+    )
+
+
+def test_not_while_a_signature_is_being_written(client, user, draft, pdf):
+    make_complete_case(client, draft, pdf)
+    submit(client, draft, "signing")
+    writing = _attempt(user, draft, ESignStatus.SIGNING.value)
+    pending = _attempt(user, draft, ESignStatus.PENDING.value)
 
     response = delete(client, draft)
 
     assert error_codes(response) == {None: ["E07039"]}
     assert Case.objects.get(pk=draft).status == CaseStatus.PENDING_SIGN
+    # The step rolled back: nothing was abandoned either.
+    writing.refresh_from_db()
+    pending.refresh_from_db()
+    assert (writing.status, pending.status) == (
+        ESignStatus.SIGNING.value,
+        ESignStatus.PENDING.value,
+    )
 
 
 def test_the_deletion_is_kept_in_the_case_history(client, draft, pdf):

@@ -41,8 +41,8 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.api.errors import BusinessError
-from apps.esign.constants import ACTIVE_STATUSES, EntityType
-from apps.esign.models import ESignTransaction
+from apps.esign.constants import EntityType
+from apps.esign.services.initiation import abandon_pending
 from apps.pdf.services.documents import delete_documents, store_document, tags_for
 from apps.users.models import AdvocateProfile
 from apps.users.services.otp import (
@@ -148,6 +148,11 @@ def switch_to_physical(case_id, user):
     so it is allowed only while nobody has signed digitally: every party signs
     the same way (``SIG-04``). Once someone has, the case returns to draft and
     is submitted again.
+
+    As ``return_to_draft``: an e-sign still ``PENDING`` (the OTP never came and
+    the signer closed the ESP window) is abandoned, so its late callback is
+    refused and no e-signature lands on a case signed on paper. Refused only
+    while a signature is being written (``SIGNING``: the ESP has answered).
     """
     with transaction.atomic():
         case = lock_case(require_case_editor(case_id, user, editable=False))
@@ -159,13 +164,6 @@ def switch_to_physical(case_id, user):
             )
         if case.signing_option == SigningOption.PHYSICAL:
             return case
-        # As return-to-draft: a digital signature under way would be orphaned.
-        if ESignTransaction.objects.filter(
-            entity_type=EntityType.CASE_FILING.value,
-            entity_id=str(case.pk),
-            status__in=ACTIVE_STATUSES,
-        ).exists():
-            raise BusinessError(errors.SIGNING_IN_PROGRESS)
         if (
             CaseParticipant.objects.filter(case=case, has_signed=True).exists()
             or Representation.objects.filter(case=case, has_signed=True).exists()
@@ -174,6 +172,10 @@ def switch_to_physical(case_id, user):
                 errors.WRONG_SIGNING_OPTION,
                 "Someone has already signed digitally; return the case to draft to switch.",
             )
+        if abandon_pending(entity_type=EntityType.CASE_FILING.value, entity_id=case.pk):
+            # A signature is being written right now: let it finish first. The
+            # whole step rolls back, so no attempt is abandoned either.
+            raise BusinessError(errors.SIGNING_IN_PROGRESS)
         case.signing_option = SigningOption.PHYSICAL
         case.updated_by = user
         case.save(update_fields=["signing_option", "updated_by", "updated_at"])

@@ -38,7 +38,7 @@ from django.utils import timezone
 from rest_framework.exceptions import NotFound, ValidationError
 
 from apps.api.errors import BusinessError
-from apps.esign.constants import ACTIVE_STATUSES, EntityType, ESignStatus
+from apps.esign.constants import EntityType, ESignStatus
 from apps.esign.models import ESignTransaction
 from apps.esign.services.initiation import abandon_pending
 from apps.files import services as files
@@ -1173,9 +1173,10 @@ def return_to_draft(case_id, user, reason):
     back yet) is abandoned, so its late callback is refused and no signature
     completes against a draft; the frontend warns that returning to draft
     discards every signature. Refused only while a signature is being written
-    (``SIGNING``: the ESP has answered). The superseded package's files -- the complaint, the copy with
-    documents and every signed version -- are deleted once this commits (§16,
-    "no retention of superseded versions"); the e-sign transactions are kept.
+    (``SIGNING``: the ESP has answered). The superseded package's files -- the
+    complaint, the copy with documents and every signed version -- are deleted
+    once this commits (§16, "no retention of superseded versions"); the e-sign
+    transactions are kept.
     A plain ``save()``, so the step is kept in the case's history with
     ``reason``.
     """
@@ -1218,8 +1219,9 @@ def delete_draft(case_id, user):
     Only the user who created it (not the rest of the filing side), and only
     while it is a draft, pending signature or pending payment, and has never
     been to scrutiny: a case back in signing after a correction has been
-    paid for and filed. Refused while a signature is being made, as
-    ``return_to_draft`` is. The case's open filing bill is cancelled first,
+    paid for and filed. As ``return_to_draft``, an e-sign still ``PENDING`` is
+    abandoned and one being written (``SIGNING``) refuses the deletion. The
+    case's open filing bill is cancelled first,
     so it can no longer be paid (``fees.cancel_open_bill``); a bill with
     money paid on it is not cancelled, and the case is then not deleted.
 
@@ -1236,11 +1238,7 @@ def delete_draft(case_id, user):
                 errors.INVALID_STATUS_TRANSITION,
                 f"A filing can be deleted only until it is paid for; this one is {case.status}.",
             )
-        if ESignTransaction.objects.filter(
-            entity_type=EntityType.CASE_FILING.value,
-            entity_id=str(case.pk),
-            status__in=ACTIVE_STATUSES,
-        ).exists():
+        if abandon_pending(entity_type=EntityType.CASE_FILING.value, entity_id=case.pk):
             raise BusinessError(errors.SIGNING_IN_PROGRESS)
         fees.cancel_open_bill(case, user)
         sign_tasks.expire_sign_tasks(case, ClosedReason.NO_LONGER_RELEVANT)

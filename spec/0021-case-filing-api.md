@@ -2025,9 +2025,12 @@ The digital steps refuse a physical case, and the physical steps a digital one
 `DIGITAL` to `PHYSICAL` with `POST /cases/{id}/signing-option/physical/`, only
 while nobody has signed digitally: upload is the fallback when digital signing has
 not worked (`SIG-01/02`), and every party signs the same way. Once anyone has
-signed, or while a digital signature is in progress (`409 E07039`, as
-`return-to-draft`), the case returns to draft (`return-to-draft`) and is
-submitted again with the new option. `return-to-draft` and a correction's return to signing clear
+signed (`409 E07044`), the case returns to draft (`return-to-draft`) and is
+submitted again with the new option. As for `return-to-draft`, an e-sign still
+`PENDING` (the OTP never came and the signer closed the ESP window) does not
+block the switch: it is abandoned (`ESIGN_ABANDONED`, `E03034`), so its late
+callback is refused; only a signature being written (`SIGNING`) refuses it,
+`409 E07039`. `return-to-draft` and a correction's return to signing clear
 the option, so each round chooses again (`SIG-07`).
 
 | Code | Status | When |
@@ -2170,7 +2173,9 @@ access.
 creator (`403 E07049` for the rest of the filing side), and only while it is
 `DRAFT_IN_PROGRESS`, `PENDING_SIGN` or `PENDING_PAYMENT` and has never been
 filed (`409 E07004`): a case back in signing after a correction was paid for
-already. Refused while a signature is being made (`409 E07039`). A case pending
+already. As for `return-to-draft`, an e-sign still `PENDING` is abandoned
+(`ESIGN_ABANDONED`) and only one being written (`SIGNING`) refuses the deletion
+(`409 E07039`). A case pending
 payment has its open bill cancelled first (§8.1). The case becomes `DELETED`:
 the row is kept for its bills, payments and history, but no one finds it again
 (`404`), and it is not listed.

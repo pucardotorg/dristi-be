@@ -50,17 +50,20 @@ def registered_user(mobile_number="+919876543210", **extra):
     return get_user_model().objects.create_user(mobile_number=mobile_number, **fields)
 
 
-def allow_entity_type(test, entity_type, authorizer=None):
-    """Register ``authorizer`` (default: allow everyone) for the test's duration."""
+def allow_entity_type(test, entity_type, authorizer=None, *, lock=None):
+    """Register ``authorizer`` (default: allow everyone) and ``lock`` for the test's duration."""
 
     previous = permissions.resolve_authorizer(entity_type)
+    previous_lock = permissions.resolve_lock(entity_type)
     permissions.register_entity_authorizer(
-        entity_type, authorizer or (lambda *, file_id=None, **kwargs: True)
+        entity_type, authorizer or (lambda *, file_id=None, **kwargs: True), lock=lock
     )
     if previous is None:
         test.addCleanup(permissions.unregister_entity_authorizer, entity_type)
     else:
-        test.addCleanup(permissions.register_entity_authorizer, entity_type, previous)
+        test.addCleanup(
+            permissions.register_entity_authorizer, entity_type, previous, lock=previous_lock
+        )
 
 
 class ESignTestCase(APITestCase):

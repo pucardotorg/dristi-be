@@ -458,6 +458,13 @@ The service then runs, in this order:
    on `file_id`. Page and coordinates are checked against the document when
    the PDF Service prepares it (`E03004`).
 
+3. Once the document is prepared and stored, the authorizer is asked again,
+   in the transaction that creates the row, with the entity locked by the
+   owning module's registered `lock` (Access, the authorizer contract): the
+   entity may have left signing meanwhile (a case returned to draft, switched
+   to paper or deleted). A refusal there creates no row, deletes the stored
+   copy, and is the same `403 E03005` or `404 E00105`.
+
 A caller who may not sign the entity therefore gets `404 E00105` or
 `403 E03005` for every `file_id`. They cannot learn whether a file exists, its
 type or its page count (Access, ES-11). `organization_id` is a label stored on
@@ -521,7 +528,8 @@ Creates a new transaction from a `FAILURE`/`EXPIRED` one, reusing
 the existing placeholder PDF (re-prepared if it is gone, #9), and returns the same body as #6.1. Rejects retry
 of `PENDING`/`SIGNING`/`SUCCESS` rows and enforces `ESIGN_MAX_ATTEMPTS`. The
 entity type's authorizer is asked again, for the signer and the original
-`source_file_id`, before the new row is created: a signer who has since lost
+`source_file_id`, in the transaction that creates the new row and with the
+entity locked, as #6.1 step 3: a signer who has since lost
 the right (relationship ended, A-4; action withdrawn; the entity moved on) is
 refused with `403 E03005`, or `404 E00105` if they can no longer see the entity.
 
@@ -925,14 +933,14 @@ One endpoint opts out of the default gates: the ESP callback (0040 #2,
 - **Lists:** none. There is no list endpoint. A transaction is reached only by id, through a queryset filtered to `signer = user` (status, retry, complete). Support reads every transaction in the read-only Django admin (0040 #9).
 - **Hidden from the entity's other users:** another signer of the same case, another judge of the courtroom and the owning module's other users never see a transaction that is not theirs (`404 E00105`). Owning modules read transactions in-process, by id, when they record a signature.
 - **Hidden fields:** the status body carries `source_file_id` and `signed_file_id`, but only to the signer. Who may download a file is decided by the module that owns the entity. `apps.files` has no access model (0014).
-- **The authorizer contract** (ES-3): it is called with `user`, `entity_type`, `entity_id`, `organization_id` and `file_id`. It returns `True` to allow and `False` for `403 E03005`, or raises `NotFound` (`404 E00105`) when the caller cannot see the entity (A-1). It refuses every `file_id` but the one the entity is about to sign, comparing ids only: it never reads the file from storage, so its answer does not depend on whether the file exists (ES-11). It finds the case or court from the entity, never from the client-supplied `organization_id`.
+- **The authorizer contract** (ES-3): it is called with `user`, `entity_type`, `entity_id`, `organization_id` and `file_id`. It returns `True` to allow and `False` for `403 E03005`, or raises `NotFound` (`404 E00105`) when the caller cannot see the entity (A-1). It refuses every `file_id` but the one the entity is about to sign, comparing ids only: it never reads the file from storage, so its answer does not depend on whether the file exists (ES-11). It finds the case or court from the entity, never from the client-supplied `organization_id`. It is asked once before any PDF work and again just before the attempt is created. An owning module whose entity can leave signing in between also registers a `lock` (`register_entity_authorizer(..., lock=...)`), called with `entity_id` in that transaction to lock the entity's row, so its own writes, which take the same lock, cannot run between the second answer and the new row. `apps.cases` locks the case (`lock_case_filing`), as every write on it does.
 - **Owners check again at record** (ES-6): the endpoint that records a signature (`orders/{id}/sign/confirm/`, the case filing's record-signature endpoint, `applications/{id}/sign/confirm/`, `processes/{id}/sign/confirm/`) checks that:
   - the transaction is `SUCCESS` and is for this entity type and id;
   - its signer is the person whose signature is recorded;
   - its `source_file_id` is the entity's current file;
   - that person may still sign under the live rule.
 - **No holder:** an entity type whose owning app is installed but registered no authorizer is reported by `esign.E009` (ES-5).
-- **States:** a live attempt on the same document is `409 E03011`, unless every live attempt on it is the caller's own and `PENDING` and the newest is at least `ESIGN_RESTART_COOLDOWN_SECONDS` old (default 30; `0` = at once; before then `409 E03011` says how many seconds are left): then `POST esign/_esign/` starts a new one and fails those as `ESIGN_SUPERSEDED` (`E03033`, recorded on the row, never raised), once the new document is prepared, so a late callback for them is refused (`409`). A `SIGNING` attempt always blocks, its signer included. The owning module may withdraw a document from signing (a case returned to draft, 0021 §7): its `PENDING` attempts are failed as `ESIGN_ABANDONED` (`E03034`, recorded on the row, never raised), so a late callback for them is refused (`409`); a `SIGNING` one is left to finish and the withdrawal is refused. `_retry` never supersedes; a terminal or wrong-provider transaction is `409 E03016`; a retry of a live, already retried or exhausted attempt is `400 E03023` or `E03024`. A retry whose placeholder is missing re-prepares it (#9). It is `400 E03025` only when the document cannot be rebuilt: the attempt has no `source_file_id`, or the source is gone from storage. The kill switch (`503 E03026`) is not an access rule.
+- **States:** a live attempt on the same document is `409 E03011`, unless every live attempt on it is the caller's own and `PENDING` and the newest is at least `ESIGN_RESTART_COOLDOWN_SECONDS` old (default 30; `0` = at once; before then `409 E03011` says how many seconds are left): then `POST esign/_esign/` starts a new one and fails those as `ESIGN_SUPERSEDED` (`E03033`, recorded on the row, never raised), once the new document is prepared, so a late callback for them is refused (`409`). A `SIGNING` attempt always blocks, its signer included. The owning module may withdraw a document from signing (a case returned to draft, switched to paper or deleted, 0021 §7): its `PENDING` attempts are failed as `ESIGN_ABANDONED` (`E03034`, recorded on the row, never raised), so a late callback for them is refused (`409`); a `SIGNING` one is left to finish and the withdrawal is refused. `_retry` never supersedes; a terminal or wrong-provider transaction is `409 E03016`; a retry of a live, already retried or exhausted attempt is `400 E03023` or `E03024`. A retry whose placeholder is missing re-prepares it (#9). It is `400 E03025` only when the document cannot be rebuilt: the attempt has no `source_file_id`, or the source is gone from storage. The kill switch (`503 E03026`) is not an access rule.
 - **No staff bypass:** nothing in `apps.esign` reads `is_staff`, `is_superuser` or groups (A-10). System admins read transactions in Django admin only.
 - **Open questions:** 7, 8, 9, 10.
 

@@ -479,6 +479,20 @@ def can_sign_case_filing(*, user, entity_type, entity_id, organization_id=None, 
     return True
 
 
+def lock_case_filing(*, entity_id):
+    """Lock case ``entity_id``'s row until the transaction ends (``apps.esign`` entity lock).
+
+    E-sign initiation takes it before it asks ``can_sign_case_filing`` again and
+    creates the attempt, as ``lock_case`` does for every write on the case: a
+    return to draft, a switch to paper or a deletion made while the document
+    was being prepared is then seen, and no attempt is left for a superseded
+    file. An unknown case is left to ``can_sign_case_filing``.
+    """
+    case_id = _uuid_or_none(entity_id)
+    if case_id is not None:
+        list(Case.objects.select_for_update().filter(pk=case_id).values_list("pk", flat=True))
+
+
 def advocate_user_ids(slots):
     """``{advocate slot key: user id}`` of the advocates of ``slots`` who can still sign.
 
