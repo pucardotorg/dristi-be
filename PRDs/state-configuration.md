@@ -1,6 +1,6 @@
 # State configuration
 
-**Status:** v1.10 — 2026-12-28; §2.2 is now Courtroom details: address, magistrate, slots. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v1.11 — 2026-12-29; the links to CIS now point to the state CIS mappings in cis-mapping/. What changed in each version is in the [change log](#change-log) at the end.
 
 DRISTI is one national core, configured for each state. This document lists every way the
 product differs between states. Where another PRD owns a difference, this document names
@@ -95,7 +95,7 @@ values are in the linked section.
 
 | What differs | Set in |
 |---|---|
-| What goes to and from CIS, and how the CIS scripts fill it in, for example whether names and addresses are sent in the local language | [`cis-integration-punjab-haryana.md`](cis-integration-punjab-haryana.md); [`cis-integration-gujarat.md`](cis-integration-gujarat.md) |
+| What goes to and from CIS, and how the CIS scripts fill it in, for example whether names and addresses are sent in the local language | [`cis-mapping/punjab-haryana.md`](cis-mapping/punjab-haryana.md); [`cis-mapping/gujarat.md`](cis-mapping/gujarat.md) |
 
 ### 1.10 Differences no PRD sets yet
 
@@ -105,7 +105,7 @@ These differ by state, but no PRD sets them:
 - The deployment's name in messages and links (SARAS, OnCourts).
 - e-Post rates ([`e-post.md`](e-post.md) `Q-9`).
 - Which states offer bulk filing.
-- The court establishments and courtrooms in each state, by name, and each establishment's CIS codes for its state, district and taluka ([`cis-integration-punjab-haryana.md`](cis-integration-punjab-haryana.md) `CIF-56`).
+- The court establishments and courtrooms in each state, by name, and each establishment's CIS codes for its state, district and taluka ([`cis-mapping/punjab-haryana.md`](cis-mapping/punjab-haryana.md) `CIF-56`).
 
 ---
 
@@ -232,6 +232,7 @@ filter: PRDs.Contains("state-configuration")
 
 ## Change log
 
+- v1.11 — 2026-12-29; the links to CIS now point to the state CIS mappings in cis-mapping/: the CIS PRDs were split into cis-integration.md (how the integration works) and one mapping per state.
 - v1.10 — 2026-12-28; §2.2 Court address becomes Courtroom details: each courtroom has an address, a magistrate with a name and a designation, and slots (one at launch, hours per courtroom); how they are kept is for the developers. The per-state address table and `Q-5` are removed.
 - v1.9 — 2026-12-25; new §2.2 Court address: each courtroom's address, printed as `{court_address}` on the process templates and the cause list download, kept as data and changed without a change to the system; new `Q-5` asks for each courtroom's address.
 - v1.8 — 2026-12-25; new §4 Courtroom working days: each courtroom's non-working days are kept as data and changed by hand whenever needed. A hearing can still be listed on a non-working day; anything that uses the list must allow for it. Open questions renumbered §5. §1 no longer lists the courtroom in a citizen's lists of cases and filings: it is shown wherever an establishment has more than one courtroom (navigation `CSL-22`, `FLS-13`).

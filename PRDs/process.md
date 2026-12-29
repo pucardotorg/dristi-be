@@ -1,6 +1,6 @@
 # Process — Notice, Summons, Warrant, Proclamation, Attachment
 
-**Status:** v14.22 — 2026-12-23; a Police (NSTEP) process is Errored when the court rejects its service report in CIS. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v14.23 — 2026-12-29; the links to CIS now point to cis-integration.md and the state CIS mappings. What changed in each version is in the [change log](#change-log) at the end.
 
 **Referenced by ID, from outside this document — do not renumber these sections:**
 `PRC-03` (`order-generation.md`), `SGN-01` at §9, `DSP-02` at §10, `EXP-01`/`EXP-02` at
@@ -116,7 +116,7 @@ and when, is in §13.1.
   reporter steps as RPAD; the outcome is the station's service or execution report.
 - **Police (NSTEP)** — to the entered police station through NSTEP. The document goes out
   via CIS in an end-of-day batch, and the result comes back from CIS the same way
-  ([`cis-integration-punjab-haryana.md`](cis-integration-punjab-haryana.md) §1.1).
+  ([`cis-integration.md`](cis-integration.md) §2).
 - **Police (iCOPS)** — Kerala's equivalent, in place of Police (NSTEP): the police system
   is called directly, and calls back with the result.
 - **By hand** — to the recipient's postal address, like RPAD but without the envelope: the
@@ -452,7 +452,7 @@ Pending task attributes — name, users, visibility, triggers — are owned by
 | `DSP-08` | Setting a process to a terminal outcome status carries the status itself (§10.1), an optional free-text comment, and an optional supporting file upload. This applies whether the status arrives through a person's manual entry or through an automatic webhook/poll report. |
 | `DSP-09` | Where the status set is negative — Not delivered or Not executed — an additional **reason** field is required, chosen from a dropdown. The reasons are master data, which may differ by state, process type and channel (§13.2). |
 | `DSP-10` | A proclamation By hand is signed, then sent, then Executed — three stages, each recorded separately. Since all that happens physically is that the signed copy is printed and affixed, a Process dispatcher records Sent and Executed together in one action, Mark as published (§6.2). However a proclamation is published — affixed, or in a newspaper — it is recorded Executed; publication in a newspaper is not tracked separately. |
-| `DSP-11` | A process is **Errored** when the system tries to send it and the send fails — for example, a technical issue on our side or the receiving system's, the receiving system rejecting it, or an invalid mobile number. This arises only on a channel whose send is by the system (§6.2); where a person sends, a failure at the destination is Not delivered. A process sent by Police (NSTEP) is also Errored when the court rejects its service report in CIS ([`cis-integration-punjab-haryana.md`](cis-integration-punjab-haryana.md) `CIS-03a`). An Errored process may be resent by a **Process dispatcher**, as the same process — not a new one, and with no new order. It goes back to Sent. |
+| `DSP-11` | A process is **Errored** when the system tries to send it and the send fails — for example, a technical issue on our side or the receiving system's, the receiving system rejecting it, or an invalid mobile number. This arises only on a channel whose send is by the system (§6.2); where a person sends, a failure at the destination is Not delivered. A process sent by Police (NSTEP) is also Errored when the court rejects its service report in CIS ([`cis-mapping/punjab-haryana.md`](cis-mapping/punjab-haryana.md) `CIS-03a`). An Errored process may be resent by a **Process dispatcher**, as the same process — not a new one, and with no new order. It goes back to Sent. |
 
 ### 10.1 Process status vocabulary
 
@@ -524,7 +524,7 @@ The reasons offered when a process is recorded Not delivered or Not executed (`D
 The list may differ by state, process type and channel. This master is held here until it has a
 document of its own.
 
-`[OWNER]` Every state uses the same lists, on every channel. They are Kerala's lists from today's system, with the reasons NSTEP reports added so that none is lost when a result comes back from CIS ([`cis-integration-punjab-haryana.md`](cis-integration-punjab-haryana.md) `CIS-03a`):
+`[OWNER]` Every state uses the same lists, on every channel. They are Kerala's lists from today's system, with the reasons NSTEP reports added so that none is lost when a result comes back from CIS ([`cis-mapping/punjab-haryana.md`](cis-mapping/punjab-haryana.md) `CIS-03a`):
 
 | Process type | Kerala | Gujarat | Punjab & Haryana |
 |---|---|---|---|
@@ -607,6 +607,7 @@ Not at launch. Recorded so they are designed for, not built.
 
 ## Change log
 
+- v14.23 — 2026-12-29; the links to CIS now point to cis-integration.md and the state CIS mappings: the CIS PRDs were split into cis-integration.md (how the integration works) and one mapping per state.
 - v14.22 — 2026-12-23; `DSP-11` and §10.1: `[OWNER]` a process sent by Police (NSTEP) is also Errored when the court rejects its service report in CIS, and may then be resent ([`cis-integration-punjab-haryana.md`](cis-integration-punjab-haryana.md) `CIS-03a`).
 - v14.21 — 2026-12-23; §6.3: `[OWNER]` a proclamation may also go by Police (NSTEP), as in Panchkula, where proclamations go to the police through NSTEP; §A2 and §2 say that on a police channel the police publish it ([`cis-integration-punjab-haryana.md`](cis-integration-punjab-haryana.md) §3.7).
 - v14.20 — 2026-12-23; §13.2: `[OWNER]` the reasons for non-delivery are the same in every state and add the reasons NSTEP reports, so none is lost when a result comes back from CIS ([`cis-integration-punjab-haryana.md`](cis-integration-punjab-haryana.md) `CIS-03a`). A warrant gains Address not found, Door locked, Person not present and Delivery refused; every other process type gains Absconding; Accused absconding is renamed Absconding.

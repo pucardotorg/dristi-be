@@ -1,6 +1,6 @@
 # Adjournment Reason
 
-**Status:** v4 — 2026-12-24; the links to CIS now point to the two state CIS PRDs. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v5 — 2026-12-29; the links to CIS now point to the state CIS mappings in cis-mapping/. What changed in each version is in the [change log](#change-log) at the end.
 
 **Type:** Enhancement · **Owner PRD:** [`order-generation.md`](../order-generation.md) (§6, the order data)
 
@@ -52,11 +52,11 @@ None.
 
 ## Related
 
-- [`cis-integration-gujarat.md`](../cis-integration-gujarat.md) `CIF-78`: Gujarat's CIS will not
+- [`cis-mapping/gujarat.md`](../cis-mapping/gujarat.md) `CIF-78`: Gujarat's CIS will not
   save a hearing without saying whether it had business, and takes the answer from `ADJ-01`.
 - The adjournment reasons themselves are not sent to CIS in either state
-  ([`cis-integration-gujarat.md`](../cis-integration-gujarat.md) `CIF-78a`,
-  [`cis-integration-punjab-haryana.md`](../cis-integration-punjab-haryana.md) `CIF-78`).
+  ([`cis-mapping/gujarat.md`](../cis-mapping/gujarat.md) `CIF-78a`,
+  [`cis-mapping/punjab-haryana.md`](../cis-mapping/punjab-haryana.md) `CIF-78`).
 
 ---
 
@@ -125,6 +125,7 @@ Two rules ran through the decisions:
 
 ## Change log
 
+- v5 — 2026-12-29; the links to CIS now point to the state CIS mappings in cis-mapping/: the CIS PRDs were split into cis-integration.md (how the integration works) and one mapping per state.
 - v4 — 2026-12-24; Related now links to the Gujarat and Punjab & Haryana CIS PRDs, which replace `cis-integration.md`: Gujarat's CIS takes whether the hearing had business from `ADJ-01`, and the reasons are not sent to CIS in either state.
 - v3 — 2026-12-21; the question now reads "Was the hearing adjourned without any business being done?" (`ADJ-01`); `Q-1` answered and removed; §1 now says how the question relates to a substantive hearing.
 - v2 — 2026-12-21; written as requirements (`ADJ-01` to `ADJ-08`, §1). New: the answer is mandatory like an order item's mandatory fields (`ADJ-03`); pre-selected reasons may be marked as added by the system (`ADJ-07`); auto-fill does not have to be built in version 1 (`ADJ-08`). The open question is now `Q-1` (§4).
