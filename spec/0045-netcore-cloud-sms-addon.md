@@ -45,8 +45,8 @@ This gateway is much simpler than CDAC:
 The messaging module already provides everything else: `MessageTemplate.provider_template_id`,
 `MessageLog.provider` / `provider_metadata` / `correlation_id`, the
 `MessagePermanentError` / `MessageSendError` / `RecipientFilteredError`
-vocabulary, and log-driven retries. **This spec makes no change to
-`apps.messaging`.**
+vocabulary, and log-driven retries. **The only change to `apps.messaging` is
+the SMS variable-length cut in the renderer (§5.7).**
 
 ## Goals
 
@@ -63,7 +63,8 @@ vocabulary, and log-driven retries. **This spec makes no change to
 
 ## Non-goals
 
-- Changes to `apps.messaging` models, tasks, services or migrations.
+- Changes to `apps.messaging` models, tasks or migrations. The only change to
+  its services is the SMS variable-length cut (§5.7).
 - Delivery reports (DLR) and status polling.
 - Bulk or multi-recipient sends. The gateway accepts comma-separated `Mnumber`,
   but 0009 sends one `MessageLog` per recipient.
@@ -151,6 +152,7 @@ enqueue_sms(message_key, recipient, context)               [apps.messaging]
 send_message(log_id)                                        [apps.messaging]
   |
   +-- MessageTemplateRenderer --> RenderedMessage
+  |      (SMS: non-link variables cut to 30 characters first, §5.7)
   |      (body, category, recipient, provider_template_id  <-- MessageTemplate row)
   |
   +-- get_backend("sms") --> MESSAGING_BACKENDS["sms"] (string, from env)
@@ -181,6 +183,7 @@ policy.
 | Concern | Owner |
 | --- | --- |
 | Template resolution, rendering, context validation | `apps.messaging.services` |
+| Cutting SMS variables to the DLT length limit (§5.7) | `apps.messaging.services` (renderer) |
 | `MessageLog` lifecycle, statuses, attempts, `provider_metadata` | `apps.messaging.tasks` |
 | Enqueue, backoff, retry eligibility | `apps.messaging.tasks` |
 | Backend lookup | `apps.messaging.senders` (`MESSAGING_BACKENDS`) |
@@ -506,6 +509,56 @@ deployment.
 > that is safe there only because its credentials travel in a POST body, not
 > the URL.)
 
+### 5.7 Variable length (in `apps.messaging`)
+
+DLT limits each `{#var#}` in a registered template to about 30 characters (open
+question 5). A longer value can be accepted with `API000` and then dropped, so
+the message shows `sent` but never arrives. Case titles, party names and
+application types often run past 30 characters.
+
+The variables are filled into the body before the backend is called, and the
+backend gets the finished body without the template text, so it cannot shorten
+one variable on its own. The cut therefore happens in
+`apps.messaging.services.MessageTemplateRenderer.render()`:
+
+1. It applies only when the template's `message_type` is `SMS`. Email is not
+   affected.
+2. It runs after `_validate_context` (the schema still checks the values as
+   given) and before the subject and body are rendered.
+3. It uses a shallow copy of `context`. Every top-level value that is a `str`,
+   except the variable named `link`, is cut to `MESSAGING_SMS_VARIABLE_MAX_LENGTH`
+   characters (default `30`). Values that are not strings (numbers, dates,
+   dicts such as `recipient`) are left as they are.
+4. **Cut at a word.** Leading and trailing whitespace is stripped first. A value
+   of at most the limit is kept whole. A longer value is cut at the last space
+   within the first `limit + 1` characters (so a word that ends exactly at the
+   limit is kept), and trailing whitespace is removed. If there is no space in
+   that range (one long word), the value is cut hard at the limit. Nothing is
+   added (no `...`).
+5. `RenderedMessage.context` keeps the original values. `RenderedMessage.body`,
+   and so `MessageLog.rendered_content`, holds the cut text, which is what is
+   sent.
+
+Example, limit 30:
+
+```text
+"Sample Party Name Vs State of Punjab"    ->  "Sample Party Name Vs State of"
+"Application for Exemption"               ->  unchanged (25 characters)
+"Abcdefghijklmnopqrstuvwxyz0123456789"    ->  "Abcdefghijklmnopqrstuvwxyz0123"
+```
+
+The cut is in the renderer, not in this addon, so it applies to every SMS
+backend (CDAC also sends DLT templates) and the addon is unchanged by it. The
+addon's ASCII normalization (§5.5) runs after the cut. NFKC can make a value a
+character or two longer (for example the ligature `ﬁ` becomes `fi`); this is
+rare and accepted.
+
+**Links are not cut.** The `{{link}}` variable is always longer than 30
+characters (it is built from `FRONTEND_URL`), and cutting it would break the
+URL. How link variables meet the DLT limit (a URL variable type, a whitelisted
+short link or a shorter path) is decided later (§17, open question 7). Until
+then a `{{link}}` value is sent whole.
+
 ---
 
 ## 6. Configuration
@@ -603,8 +656,16 @@ if not NETCORE_SMS_VERIFY_SSL:
 
 ### 6.4 Documentation
 
-Following `AGENTS.md`: add every variable (plus `MESSAGING_SMS_BACKEND`) to
-`.env.example`. In `.env.prod.example`, add `MESSAGING_SMS_BACKEND` and the
+`MESSAGING_SMS_VARIABLE_MAX_LENGTH` (§5.7) belongs to `apps.messaging`, not
+the addon, so it goes with the other `MESSAGING_*` settings in `base.py`, not
+in the `NETCORE_SMS_*` block:
+
+```python
+MESSAGING_SMS_VARIABLE_MAX_LENGTH = env.int("MESSAGING_SMS_VARIABLE_MAX_LENGTH", default=30)
+```
+
+Following `AGENTS.md`: add every variable (plus `MESSAGING_SMS_BACKEND` and
+`MESSAGING_SMS_VARIABLE_MAX_LENGTH`) to `.env.example`. In `.env.prod.example`, add `MESSAGING_SMS_BACKEND` and the
 required Netcore settings as a commented-out block headed "Only when
 `MESSAGING_SMS_BACKEND` is the Netcore backend", since CDAC stays the default
 and a CDAC deployment needs none of them. Document every variable in the
@@ -834,6 +895,22 @@ gateway echoes them.
 - fixtures: every case number, party name and mobile number is made up (no real
   litigant data, see References)
 
+**Renderer (`apps/messaging/tests/test_services.py`, §5.7)**
+
+- an SMS string variable over the limit is cut at the last word boundary, with
+  no trailing space and no `...`
+- a variable exactly at the limit is kept whole, including when its last word
+  ends exactly at the limit
+- a single word over the limit is cut hard at the limit
+- `{{link}}` is never cut, whatever its length
+- non-string values (numbers, dates, dicts) are not changed
+- an `EMAIL` template is not affected
+- `RenderedMessage.context` keeps the original values; `body` has the cut ones
+- `MESSAGING_SMS_VARIABLE_MAX_LENGTH` set through `override_settings` changes
+  the limit
+- the seeded SMS templates render with every non-link variable at most 30
+  characters
+
 **Integration (stub broker, mocked gateway)**
 
 - `enqueue_sms` → worker → addon → `MessageLog.status=sent`, `provider="netcore"`,
@@ -874,12 +951,16 @@ New:
 
 Modified:
 
-- `src/config/settings/base.py`: `INSTALLED_APPS`, `MESSAGING_SMS_BACKEND`, the
-  `NETCORE_SMS_*` block, and `LOGGING` entries for the addon and `urllib3`
+- `src/config/settings/base.py`: `INSTALLED_APPS`, `MESSAGING_SMS_BACKEND`,
+  `MESSAGING_SMS_VARIABLE_MAX_LENGTH`, the `NETCORE_SMS_*` block, and `LOGGING`
+  entries for the addon and `urllib3`
 - `src/config/settings/production.py`: guards (§6.3)
+- `src/apps/messaging/services.py`: SMS variable-length cut in
+  `MessageTemplateRenderer.render()` (§5.7)
+- `src/apps/messaging/tests/test_services.py`: renderer tests (§13)
 - `.env.example`, `.env.prod.example`, `README.md`
 
-Not modified: `apps.messaging` (models, tasks, services, senders, migrations),
+Not modified: `apps.messaging` models, tasks, senders and migrations,
 `addon.cdac_sms_gateway`, and the seed data.
 
 ---
@@ -897,6 +978,7 @@ Not modified: `apps.messaging` (models, tasks, services, senders, migrations),
 - [ ] Responses are parsed per §5.4. `API000` sets `provider_message_id` from `Request ID=`; codes in `NETCORE_SMS_PERMANENT_CODES` (default `API-2`) fail without retry; other codes and unparseable bodies are retried. The gateway code is recorded in `provider_metadata` and `info` in `error_message`.
 - [ ] The kill-switch is checked before the configuration: with `NETCORE_SMS_ENABLED=False` and empty credentials, messages are `filtered`, not `failed`.
 - [ ] Smart quotes, dashes and Unicode spaces are normalized to ASCII; a body still non-ASCII after that fails with `UNSUPPORTED_CONTENT_TYPE`.
+- [ ] For SMS templates, every string variable except `{{link}}` is cut at a word boundary to `MESSAGING_SMS_VARIABLE_MAX_LENGTH` (default 30) before rendering; `{{link}}` is sent whole; email is unaffected; `MessageLog.rendered_content` shows the cut text.
 - [ ] TLS 1.2+ is enforced and verification is on by default. `NETCORE_SMS_CA_BUNDLE` is supported. Disabled verification and the default-number override are rejected in production.
 - [ ] The transport never retries on its own (`max_retries=0`) and never follows redirects; a `3xx` is `GATEWAY_ERROR`.
 - [ ] The timeout is a `(connect, read)` tuple; connect and read timeouts have separate codes. A read timeout is retried, except for an `OTP`, where it is permanent.
@@ -924,6 +1006,10 @@ Not modified: `apps.messaging` (models, tasks, services, senders, migrations),
 | Success is decided by `code=API000`, not the `Accepted` wording | The code is the machine-readable field; the leading text is prose. |
 | Known codes permanent, unknown codes transient | `API-2` (authentication failure) can never succeed on retry. Unknown codes follow 0013 and are retried within `max_retries`; the setting lets operators promote codes without a release. |
 | Plain text only, after normalization | It covers every current template and avoids guessing at an unconfirmed Unicode encoding. Normalizing look-alike punctuation and spaces first keeps user-entered names and titles from failing permanently; accented letters are not altered. |
+| Non-link SMS variables cut to 30 characters in the renderer | The backend gets a finished body and cannot find one variable in it. Cutting in `apps.messaging` keeps `MessageLog.rendered_content` equal to what is sent and covers CDAC too, since both send DLT templates. |
+| Cut at a word, no `...` | A cut word reads as a typo; `...` would use 3 of the 30 characters. A single word longer than the limit is still cut hard. |
+| The limit is a setting | The 30-character figure is not yet confirmed by the operator (open question 5); a setting changes it without a release. |
+| `{{link}}` is not cut | Cutting a URL breaks it. Link length is handled separately, later (§17). |
 | Kill-switch before configuration | Switching SMS off with empty credentials must filter messages, not fail them; the checks already skip a disabled gateway. |
 | No transport retries, no redirects | A `GET` is retried by urllib3 and followed through redirects by `requests` unless told not to, which would duplicate SMS outside `apps.messaging` and could send the PIN to another host. |
 | No exception chaining | The `requests` exception text includes the URL and PIN; a chained exception is recorded by tracebacks and worker logs. |
@@ -941,6 +1027,9 @@ Not modified: `apps.messaging` (models, tasks, services, senders, migrations),
 - Multi-recipient (comma-separated `Mnumber`) sends.
 - Gateway failover between CDAC and Netcore.
 - Managing DLT template IDs in seed data or through an API.
+- Fitting `{{link}}` variables to the DLT variable limit (URL variable type,
+  short links or shorter paths). Links are sent whole for now (§5.7); this is
+  handled in a later change.
 
 ## 18. Open questions
 
@@ -958,11 +1047,11 @@ Not modified: `apps.messaging` (models, tasks, services, senders, migrations),
    kill-switch and default-number override move into `apps.messaging` (0013 open
    question 3)?
 5. **Variable length.** DLT is understood to limit each `{#var#}` to about 30
-   characters. Ask the operator to confirm the limit, and whether URL variables
-   (`{{link}}`, always longer than 30) have a different one. Values over the
-   limit may be dropped silently after `API000`, showing `sent` but never
-   arriving. Case titles and party names can easily exceed 30 characters. Until
-   this is answered the addon does not check variable lengths.
+   characters. Non-link variables are cut to `MESSAGING_SMS_VARIABLE_MAX_LENGTH`
+   (default 30) in the renderer (§5.7). Ask the operator to confirm the limit,
+   so the default can be corrected if needed, and whether URL variables
+   (`{{link}}`, always longer than 30) have a different one; the answer feeds
+   the later link change (§17).
 6. **Message length.** How does the gateway handle bodies over 160 characters
    (multi-part SMS): accepted and split, or rejected? Does it count in GSM-7,
    where `{ } [ ] ~ \ ^ |` each take two characters?
@@ -971,4 +1060,5 @@ Not modified: `apps.messaging` (models, tasks, services, senders, migrations),
    filing mobile verification OTP, scrutiny errors). Do URLs in SMS have to be whitelisted with DLT under the
    entity, and is a message with an unlisted URL accepted (`API000`) and then
    dropped? If so, each deployment's `FRONTEND_URL` domain must be whitelisted
-   before go-live, and this belongs in §12.
+   before go-live, and this belongs in §12. Links are not cut to the variable
+   limit (§5.7); how they fit it is decided in a later change (§17).
