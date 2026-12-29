@@ -1816,47 +1816,47 @@
     "cis-integration-punjab-haryana.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-eBrQVdOTYN",
       "title": "CIS Integration — Punjab & Haryana",
-      "contentHash": "f44490c3a69a",
-      "pageUpdatedAt": 1798037986.408,
+      "contentHash": "75475e33a4ed",
+      "pageUpdatedAt": 1798521787.153,
       "calloutElementId": "cl-Qcco2ObXrW",
       "sections": [
         {
           "key": "# CIS Integration — Punjab & Haryana",
           "elementId": "cl-38KcQg9JIT",
-          "hash": "patched-2026-12-23"
+          "hash": "f9fd01ef0d68"
         },
         {
           "key": "## 1. Context",
           "elementId": "cl-fgKnsfR2a0",
-          "hash": "patched-2026-12-23"
+          "hash": "849ac75b9bdc"
         },
         {
           "key": "## 2. Touchpoints at a glance",
           "elementId": "cl-Gi82FD_k-e",
-          "hash": "patched-2026-12-23"
+          "hash": "680bc3df2300"
         },
         {
           "key": "## 3. Touchpoints",
           "elementId": "cl-ldav0ZZd2Z",
-          "hash": "patched-2026-12-23"
+          "hash": "d5eeb1b4e2ab"
         },
         {
           "key": "## 4. Open questions",
           "elementId": "cl-cyVRLtrtvZ",
-          "hash": "patched-2026-12-23"
+          "hash": "3ee20dbee337"
         },
         {
           "key": "## Linked records",
           "elementId": "cl-s48FrCTiOa",
-          "hash": "patched-2026-12-23"
+          "hash": "464b126fe002"
         },
         {
           "key": "## Change log",
           "elementId": "cl-7L-pA9J8Vt",
-          "hash": "patched-2026-12-23"
+          "hash": "3f6b30ecccce"
         }
       ],
-      "note": "2026-12-23 patch sync; section hashes not recomputed; appended grid rows sit at the end of their tables; §2–§4 replaced as a block"
+      "note": "2026-12-29: synced v0.25 by diff and patch; section hashes recomputed (chunk text stripped); the file's four superhuman-view directives and the chunks between them have no entries in sections."
     },
     "case-file.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-WBYZ9C_w-f",
@@ -2410,19 +2410,19 @@
     "cis-integration-gujarat.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-lyhiKfPIph",
       "title": "CIS Integration — Gujarat",
-      "contentHash": "216edce2cdc0",
-      "pageUpdatedAt": 1798109962.122,
+      "contentHash": "e8445da7a28e",
+      "pageUpdatedAt": 1798521737.091,
       "calloutElementId": "cl-idhm1U-CAq",
       "sections": [
         {
           "key": "# CIS Integration — Gujarat",
           "elementId": "cl-cCBKP3-0Uf",
-          "hash": "962530631687"
+          "hash": "d0aba758146a"
         },
         {
           "key": "## 1. Context",
           "elementId": "cl-yuHCY_398s",
-          "hash": "cc3f1decb55a"
+          "hash": "46e2118a7a8d"
         },
         {
           "key": "## 2. Touchpoints at a glance",
@@ -2487,10 +2487,10 @@
         {
           "key": "## Change log",
           "elementId": "cl-EuAHoawwn-",
-          "hash": "9a0989d4e30d"
+          "hash": "2c37e6bb43ce"
         }
       ],
-      "note": "2026-12-23: created 2026-12-24: synced v0.6; everything between the callout and the live views replaced, change log re-inserted after the views; views kept."
+      "note": "2026-12-29: synced v0.7 by diff and patch; §1.4 list items replaced in place (4 deleted), change log entry inserted; views kept."
     },
     "dashboards-direction.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-Gpulsr-DoH",
