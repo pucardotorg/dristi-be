@@ -95,7 +95,7 @@ def filing_case(case_id, user):
 
 
 def filing_case_for_action(case_id, user):
-    """Return the case for its filing side to act on; viewing staff are told it does not exist."""
+    """Return the case for its filing side to act on; its readers get ``403 E07053``, others ``404``."""
     return ports.filing_side_case_for_action(case_id, user)
 
 

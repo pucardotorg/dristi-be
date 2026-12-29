@@ -71,16 +71,22 @@ POST /cases
 
 **GET /cases (List User's Filings):**
 
-Lists every case the caller is involved in on the complainant's side, not only
-the ones they created:
+Lists every case the caller may read as its filing side or as a party
+(`access.visible_case_ids(user, courts=False)`, §13.3), not only the ones they
+created:
 - the cases they filed;
-- the cases they are an active complainant or POA holder on, by their account
-  (`person.user`), or, while their person has no account yet, by the mobile
-  number the filer entered for them (`signing.signer_q`, efiling §18);
-- the cases they actively represent a complainant on, as an advocate.
+- the cases they are a live complainant on, or a PoA holder acting for a
+  complainant on, by their account (`person.user`), or, while their person has
+  no account yet, by the mobile number the filer entered for them
+  (`access.signer_q`, efiling §18);
+- the cases they represent a complainant on, as a live advocate;
+- once registered, the cases they are a party on, on either side, or a live
+  advocate of a party on (`JOIN-28`).
 
-Each is a case they can open (§9.6). A case is listed once however the caller
-is on it; `DELETED` cases are never listed.
+A relationship counts only while it is live (§9.6). Each is a case they can
+open (§9.6). A case is listed once however the caller is on it; `DELETED`
+cases are never listed. Court staff's cases are not listed here: they work
+from the scrutiny, registration and hearing lists (§13.3).
 
 Query Parameters:
 - `status` (comma-separated): Filter by case status
@@ -147,11 +153,11 @@ each row and offers its actions without opening every case
 (`services.listing.list_rows`, read for the whole page at once, again in a
 fixed number of queries):
 - `my_role`: the caller's part on the case, the first of `FILER` (they
-  created it), `ADVOCATE` (they represent a complainant), `POA_HOLDER`,
-  `COMPLAINANT`.
-- `filing_side`: whether they may change the filing and move it on (§9.6),
-  `true` for every caller listed here; `false` only for a case the caller
-  reads without being on its filing side.
+  created it), `ADVOCATE` (they represent a party), `POA_HOLDER`,
+  `COMPLAINANT`, `ACCUSED`.
+- `filing_side`: whether they may change the filing and move it on (§9.6):
+  `true` for the filing side; `false` for a registered case the caller reads
+  as the accused side or the accused's advocate.
 - `signatures_done` / `signatures_total`: signatures made and needed this
   round, by the same rule as the fully-signed check (§8): every active
   complainant and POA holder; on paper, each one's confirmation. `null` while
@@ -1518,7 +1524,7 @@ POST /cases/{case_id}/validate
      - the filer's account number (`Case.created_by.mobile_number`), unless the participant's person is the filer's own (`person.user = created_by`, added with `"self": true`): "Complainant #1's mobile number is the filer's. Enter the complainant's own number, or add the filer as this complainant.";
      - the number of an active account whose role is `CLERK`, since a clerk never signs: "POA holder #1's mobile number cannot be used to sign for this party.". The message does not say whose number it is.
 
-     Numbers are compared by digits, as above. The e-sign authorizer and `record_signature` refuse both again at signing (`signing.signer_q`), because an account's number or role can change after this check.
+     Numbers are compared by digits, as above. The e-sign authorizer and `record_signature` refuse both again at signing (`access.signer_q`), because an account's number or role can change after this check.
    - Every person acting for an institution, a complainant's authorised representative or a person responsible for an accused institution, has an address of their own besides the institution's ("Accused #2 acts for an institution but has no address of their own.").
    - Every accused institution names at least one person responsible for it ("Accused #1's institution names no person responsible.").
    - Every accused person, an individual or a person responsible for an accused institution, has a mobile number or an email of their own, or `contact_details_unknown_declared` ("Accused #1 has no mobile number or email, and their contact details are not declared unknown."). The institution's contacts do not count for them.
@@ -1683,6 +1689,8 @@ Anything else is refused with `409 Conflict` and `E07029`, on the request field 
 | `E07041` | 409 | Upfront process payment is not offered in this state (payment-logic.md `PMT-06`). |
 | `E07042` | 400 | An upfront process choice cannot be billed: rounds outside the state's range, a process type not offered, an address that is not the accused's, or none selected (`PAY-10`, `PAY-12`). On the request field (`processes[0].rounds`), or as `E07005` on `upfront_processes.<case_participant_id>.<PROCESS_TYPE>` in the completeness check. |
 | `E07043` | 409 | Submit for scrutiny: the filing bill is not paid yet (§8.1). |
+| `E07052` | 403 | `POST /cases` from an employee account: it may not start a filing (§13.3, §13.4 CS-6). An employee files their own case from a citizen account. |
+| `E07053` | 403 | The caller may read the case but is not on its filing side: a write, a filing step, signing, deleting the filing, or the corrections and scrutiny timeline (§9.6, spec 0040 A-2). Anyone who may not read the case gets `404 E00105`. |
 
 A details section or `evidence_info` that breaks its schema is reported with common codes (`E00004` blank text, `E00012` wrong type, `E00005` value not allowed, `E00001` otherwise), each on the path to the offending value, such as `evidence_info.cheque_number`. A missing key is not an error on save (§6.4); the completeness check reports it.
 
@@ -2052,15 +2060,18 @@ Who can call `GET /cases/{case_id}`, and the filing's other reads (details,
 documents, evidence, affidavit, participants, representations, POA mandates,
 complaint PDF)?
 - The creator (`created_by`)
-- Active participants on the filing side, complainants and POA holders (`case_participant.person_id → person.user_id`)
-- Active advocates of a complainant (`representation.advocate → advocate_profile.user_id`)
-- An active complainant or POA holder whose person has no account yet, from
-  the account whose mobile number is their primary mobile on the case
-  (`signing.signer_q`, efiling §18: each party logs in with the number entered
-  for them), from the first draft. They are on the filing side (below).
-- Once the case is `REGISTERED`: every party on either side, an active
-  complainant, accused or POA holder who is the user, and an active advocate
-  of any party (`cases.selectors.case_ids_visible_to`, as hearings use).
+- Live participants on the filing side: complainants, and PoA holders with a
+  live mandate for a complainant (`case_participant.person_id → person.user_id`)
+- Live advocates of a complainant (`representation.advocate → advocate_profile.user_id`)
+- A live complainant, or a PoA holder acting for one, whose person has no
+  account yet, from the account whose mobile number is their primary mobile
+  on the case (`access.signer_q`, efiling §18: each party logs in with the
+  number entered for them), from the first draft. They are on the filing side
+  (below).
+- Once the case is `REGISTERED`: every party on either side, a live
+  complainant or accused who is the user, a PoA holder acting for one of them,
+  and a live advocate of any party (`access.case_ids_visible_to`, which
+  `cases.selectors` re-exports for hearings and orders).
   Registration is the cut-off for joining (`JOIN-08a`) and case viewing
   starts there (View Case §1); an accused who joins then has immediate access
   (`JOIN-28`), and the case and its documents are open to every associated
@@ -2074,20 +2085,35 @@ complaint PDF)?
   A case not yet submitted for scrutiny has no court reader. The Django
   permission `cases.view_case` grants nothing here (`RLE-08`).
 
+**Live relationships** (spec 0040 A-4, efiling §3: "when someone is removed
+from a case, they lose access to it"). A participant counts while `is_active`
+and its `end_date` is empty or still to come. A representation counts while
+`is_active`, its `to_date` is empty or still to come, and its client is a live
+participant. A PoA holder counts only while a live mandate (`is_active`, not
+revoked, for a live party) gives them someone to act for, and is on that
+party's side (0040 #3, `ROLE-04`): a holder for the accused is on the accused
+side, and one acting for no one is on neither. Removal through the API ends
+all of these at once; the dates also cover rows changed in the admin or
+imported.
+
 **Who can change the filing.** Every write, and every step that moves the
 case on (validate, submit-for-signing, signing, submit-for-payment,
 submit-for-scrutiny, return to draft, correction), is open to the **filing
 side**, whoever created the case (efiling `ROLE-06`, `ROLE-07`): the creator,
-an active complainant or POA holder who is the user, and an active advocate of
-a complainant (`access.filing_side`). A complainant or POA holder whose person
-has no account yet is the user whose mobile number is their primary mobile on
-the case (`signing.signer_q`, efiling §18), until they claim their person
+a live complainant who is the user, a PoA holder acting for a complainant who
+is the user, and a live advocate of a complainant (`access.filing_side`). A
+complainant or PoA holder whose person has no account yet is the user whose
+mobile number is their primary mobile on the case (`access.signer_q`, efiling
+§18), until they claim their person
 record; an OTP login binds nothing (spec 0041 #7, D7). Writes also need the case to be editable (§7). The accused,
 their advocates, witnesses and court staff never change it: reading a case
 grants no write. A draft session, before its first save creates the case, is
 its creator's alone. A clerk acts through the advocate they work for
 (`ROLE-02`) once clerks are linked to advocates; until then a clerk has no
-access.
+access to anyone else's case, but may start a filing and is then its filer
+(efiling `ROLE-07`; a clerk's account is also their Litigant profile,
+navigation `NAV-10`). An employee account may not start a filing
+(`403 E07052`, §13.3).
 
 **Deleting a filing** (`LIFE-14`): `DELETE /cases/{id}/` returns `204`. Only its
 creator (`403 E07049` for the rest of the filing side), and only while it is
@@ -2105,30 +2131,26 @@ complainant's side: being drafted, under scrutiny, or sent back for
 correction, when the filer is changing it. Until registered, the filing is
 the filing side's and its court staff's alone. The corrections asked for and
 the scrutiny timeline (spec 0024 §8.4) stay the filing side's and the court's
-even after registration. Witnesses never read the filing here. Anyone not
-allowed gets `404`, so the case's existence is not disclosed.
+even after registration. Witnesses never read the filing here. Anyone who may
+not read the case gets `404 E00105`, so its existence is not disclosed. Someone
+who reads it but may not do what they asked (the accused side once registered,
+court staff) gets `403 E07053` (spec 0040 A-1, A-2).
 
-Implemented in `apps.cases.access`, which every case view and service uses:
-`require_case_editor` (the filing side below, plus `ensure_editable` for
-writes), `require_case_viewer` (the filing side; else, once registered,
+Implemented in `apps.cases.access`, the one place that decides who is on a
+case (0040 A-8): `require_case_editor` (the filing side, plus `ensure_editable`
+for writes), `require_case_viewer` (the filing side; else, once registered,
 `case_ids_visible_to`; else `is_court_reader` through
 `apps.organizations.selectors`) and `require_filing_reader` (the filing side
 or `is_court_reader`, never other parties; scrutiny's corrections and
-history). The filing side:
+history). The live filters (`live_participant_q`, `live_representation_q`,
+`live_mandate_q`), `filing_side_participant_q`, `signer_q`,
+`case_ids_visible_to`, `filing_side_case_ids`, `visible_case_ids`, `may_file`
+and the e-sign authorizer `can_sign_case_filing` live there too. The filing
+side:
 ```python
-viewable = (
-    Q(created_by=user)
-    | Q(
-        participants__person__user=user,
-        participants__is_active=True,
-        participants__role__in=FILING_SIDE_ROLES,
-    )
-    | Q(
-        representations__advocate__user=user,
-        representations__is_active=True,
-        representations__case_participant__role__in=FILING_SIDE_ROLES,
-    )
-)
+Q(created_by=user)
+| Q(pk__in=live complainants, and PoA holders acting for one, matched by signer_q(user))
+| Q(pk__in=live representations by the user of a live complainant)
 ```
 
 ## 10. Validation and Error Handling
@@ -2308,8 +2330,10 @@ CREATE INDEX ON representation (advocate_id, is_active);
 
 In the format of spec [`0040`](0040-access-control.md) #5. The rules behind
 it are §9.6; the checks are `apps.cases.access` (`require_case_viewer`,
-`require_case_editor`, `require_filing_reader`). Paths are under `/api/v1/`.
-Every endpoint runs the default gates (0040 #2); none opts out.
+`require_case_editor`, `require_filing_reader`, `visible_case_ids`,
+`require_may_file`). Paths are under `/api/v1/`. Every endpoint runs the
+default gates (0040 #2); none opts out. Every relationship counts only while
+it is live (§9.6). The matrix test is `apps/cases/tests/test_access.py`.
 
 ### 13.1 Court actions this module declares
 
@@ -2322,31 +2346,45 @@ their own actions (spec 0024, `scrutiny.*`, `registration.*`).
 | --- | --- | :-: | :-: | :-: | :-: | :-: | --- | --- | --- |
 | Look up | `GET case-types/`, `case-types/{case_type}/`, `advocates/?search=` | any user | any user | any user | any user | any user | any user | — | — |
 | Find a case to join | `GET cases/by-number/{case_number}/` (metadata only) | any user, registered cases only | any user | any user | any user | any user | any user | `404 E00105` before registration | `JOIN-08a`, `JOIN-10`, `JOIN-11` |
-| List my filings | `GET cases/` | ✓ the cases they filed or are a complainant or POA holder on; also those whose number the filer entered for them (`signing.signer_q`); `created_by=me` keeps the ones they filed | ✓ the cases they represent a complainant on | ✗ (empty list) | ✗ (empty list) | ✗ | ✗ | — | `LIFE-14`, efiling §18 |
-| Start a filing | `POST cases/` (draft session; the case is created on first save, §9.1) | any user | any user | any user | any user | ✗ (until office access, 0040 #3.1) | ✗ | — | `FIL-06` |
-| Read the filing | `GET cases/{id}/`, `details/`, `details/{section}/`, `case-documents/`, `case-documents/{id}/`, `case-documents/{id}/stream/`, `evidence/`, `affidavit/`, `participants/`, `representations/`, `poa-mandates/`, `complaint-pdf/` | ✓; also a complainant or POA holder with no account yet, matched by the number entered for them (`signing.signer_q`) | ✓ | ✓ once registered | ✓ once registered | ✗ (as advocate) | R | `404 E00105` | `ROLE-01`–`ROLE-07`, `JOIN-28`, `ASM-02`, `DET-12` |
-| Read the file being signed | `GET cases/{id}/complaint-pdf/` (spec 0041 §7) | as *Read the filing*; also, only while `PENDING_SIGN`, the signer of a slot of the round's open package (`signing.get_signer_case`) — the signing file only, never the rest of the filing | as *Read the filing* | ✗ (an accused matched by their own number is no signer) | ✗ | ✗ | R | `404 E00105` | `SIG-03`, 0040 A-1, A-4 |
-| Edit the filing | `POST cases/{id}/case-documents/`, `complainants/`, `accused/`, `witnesses/`, `advocates/`, `poa-holders/`, `evidence/`; `PUT details/{section}/`, `affidavit/`; `PATCH`/`DELETE case-participants/{id}/`, `case-documents/{id}/`, `case-evidence/{id}/`; `POST case-documents/{id}/replace/`; `DELETE representations/{id}/`, `poa-mandates/{id}/` | ✓ while editable | ✓ while editable | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E07001`; `409 E07029` outside the correction scope | `ROLE-06`, `ROLE-07`, `LIFE-13` |
-| Delete the filing | `DELETE cases/{id}/` | ✓ creator only, until paid | `403 E07049` | ✗ | ✗ | ✗ | ✗ | `404 E00105`; `403 E07049`; `409 E07004`, `E07039`, `E06021` | `LIFE-14` |
-| Check and move on | `POST cases/{id}/validate/`, `submit-for-signing/`, `submit-for-payment/`, `submit-for-scrutiny/`, `return-to-draft/` | ✓ (as for every write: also a complainant or POA holder matched by the number entered for them) | ✓ | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E07004`; `400 E07005`, `E07006`; `409 E07039` | `LIFE-13`, `SIG-07`, §4 |
-| Prepare the copy to sign | `POST cases/{id}/complaint-pdf/` | ✓ | ✓ | ✗ | ✗ | ✗ | ✗ | `404 E00105`; `409 E07004` | `SIG-03` |
-| Open the copy being signed | `GET cases/{id}/complaint-pdf/signing/` | ✓; also, while `PENDING_SIGN`, the signer of a slot of the round's open package, matched by the number entered for them (`signing.get_signer_case`, efiling §18) | ✓ | ✗ (an accused or witness matched by their own number is refused) | ✗ | ✗ (as advocate) | ✗ | `404 E00105` | `SIG-03` |
-| Sign on paper | `POST cases/{id}/signing-option/physical/`, `complaint-pdf/physical-upload/`, `physical-sign/resend/` | ✓ | ✓ | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E07004`, `E07044`, `E07045`, `E07047`, `E07050`; `400 E07046`; `429 E01005` | `SIG-01/02`, `SIG-05`, `SIG-10` |
+| List my filings | `GET cases/` | ✓ the cases they filed or are a complainant, or a PoA holder acting for one, on; also those whose number the filer entered for them (`access.signer_q`); `created_by=me` keeps the ones they filed | ✓ the cases they represent a complainant on | ✓ once registered (`my_role` `ACCUSED` or `POA_HOLDER`, `filing_side: false`) | ✓ once registered (`my_role` `ADVOCATE`, `filing_side: false`) | ✗ (empty list) | ✗ (their courts' cases are not listed here, §13.3) | — | `LIFE-14`, `JOIN-28`, efiling §18 |
+| Start a filing | `POST cases/` (draft session; the case is created on first save, §9.1) | any user | any user | any user | any user | any user (then the case's filer; office access to their advocate's cases waits, 0040 #3.1) | ✗ (an employee account; their own case is filed from a citizen account, §13.3) | `403 E07052` | `FIL-06`, `ROLE-07`, `NAV-10` |
+| Read the filing | `GET cases/{id}/`, `details/`, `details/{section}/`, `case-documents/`, `case-documents/{id}/`, `case-documents/{id}/stream/`, `evidence/`, `affidavit/`, `participants/`, `representations/`, `poa-mandates/`, `complaint-pdf/` | ✓; also a complainant or PoA holder with no account yet, matched by the number entered for them (`access.signer_q`) | ✓ | ✓ once registered | ✓ once registered | ✗ (as advocate) | R | `404 E00105` | `ROLE-01`–`ROLE-07`, `JOIN-28`, `ASM-02`, `DET-12` |
+| Read the file being signed | `GET cases/{id}/complaint-pdf/` (spec 0041 §7) | as *Read the filing*: every signer is on the filing side, one with no account yet by the number entered for them (`access.signer_q`) | as *Read the filing* | as *Read the filing* (an accused matched by their own number is no signer) | as *Read the filing* | ✗ | R | `404 E00105` | `SIG-03`, 0040 A-1, A-4 |
+| Edit the filing | `POST cases/{id}/case-documents/`, `complainants/`, `accused/`, `witnesses/`, `advocates/`, `poa-holders/`, `evidence/`; `PUT details/{section}/`, `affidavit/`; `PATCH`/`DELETE case-participants/{id}/`, `case-documents/{id}/`, `case-evidence/{id}/`; `POST case-documents/{id}/replace/`; `DELETE representations/{id}/`, `poa-mandates/{id}/` | ✓ while editable | ✓ while editable | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `403 E07053`; `409 E07001`; `409 E07029` outside the correction scope | `ROLE-06`, `ROLE-07`, `LIFE-13` |
+| Delete the filing | `DELETE cases/{id}/` | ✓ creator only, until paid | `403 E07049` | ✗ | ✗ | ✗ | ✗ | `404 E00105`; `403 E07053`; `403 E07049`; `409 E07004`, `E07039`, `E06021` | `LIFE-14` |
+| Read the bill | `GET cases/{id}/fees/`, `upfront-processes/` | ✓ | ✓ | ✓ once registered | ✓ once registered | ✗ (as advocate) | R | `404 E00105`; `503 E07040` | `PAY-13`, efiling §19.2 |
+| Choose upfront processes | `PUT cases/{id}/upfront-processes/` | ✓ while editable | ✓ while editable | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `403 E07053`; `409 E07001`, `E07029`, `E07041`; `400 E07042`; `503 E07040` | `PAY-10`, `PAY-12` |
+| Check and move on | `POST cases/{id}/validate/`, `submit-for-signing/`, `submit-for-payment/`, `submit-for-scrutiny/`, `return-to-draft/` | ✓ (as for every write: also a complainant or POA holder matched by the number entered for them) | ✓ | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `403 E07053`; `409 E07004`; `400 E07005`, `E07006`; `409 E07039` | `LIFE-13`, `SIG-07`, §4 |
+| Prepare the copy to sign | `POST cases/{id}/complaint-pdf/` | ✓ | ✓ | ✗ | ✗ | ✗ | ✗ | `404 E00105`; `403 E07053`; `409 E07004` | `SIG-03` |
+| Open the copy being signed | `GET cases/{id}/complaint-pdf/signing/` | ✓, every signer among them, one with no account yet matched by the number entered for them (`access.signer_q`, efiling §18) | ✓ | ✗ (an accused or witness matched by their own number is refused) | ✗ | ✗ (as advocate) | ✗ | `404 E00105` (also no package prepared yet); `403 E07053` | `SIG-03` |
+| Sign on paper | `POST cases/{id}/signing-option/physical/`, `complaint-pdf/physical-upload/`, `physical-sign/resend/` | ✓ | ✓ | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `403 E07053`; `409 E07004`, `E07044`, `E07045`, `E07047`, `E07050`; `400 E07046`; `429 E01005` | `SIG-01/02`, `SIG-05`, `SIG-10` |
 | Confirm a paper signature | `POST cases/{id}/physical-sign/send-otp/`, `physical-sign/confirm/` | open, no login: the signatory's link `token` and phone code (`SIG-05`) | — | — | — | — | — | `400 E07046`; `409 E07044`, `E07045`, `E07047`; `429 E01005` | `SIG-05` |
-| Record a signature | `POST cases/{id}/participants/{id}/sign/` | ✓ for a slot of the round (§8, spec 0041 #3), whose own e-sign made the signature (the e-sign authorizer lets only them sign); also the signer of a slot matched by the number entered for them (`signing.get_signer_case`) | ✓ records it; never signs for the client (§8) | ✗ (`404`, not `400`: the case is not disclosed) | ✗ | ✗ (never signs, `ROLE-08`) | ✗ | `404 E00105`; `409 E07004`; `400 E07008` (a participant with no slot), `E07027`; `409 E07007` | `SIG-03`, `ROLE-08` |
-| Read the corrections and timeline | `GET cases/{id}/corrections/`, `scrutiny-history/` (spec 0024 #7.5, #7.6) | ✓ | ✓ | ✗ | ✗ | ✗ (as advocate) | R | `404 E00105` | `SCR-*`, 0024 §8.4 |
-| Answer the corrections | `POST cases/{id}/corrections/flags/{flag_id}/explain/`, `corrections/submit/` | ✓ in `PENDING_CORRECTION` | ✓ in `PENDING_CORRECTION` | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E09001`; `409 E09012` | `SCR-*` |
+| Record a signature | `POST cases/{id}/participants/{id}/sign/` | ✓ for a slot of the round (§8, spec 0041 #3), whose own e-sign made the signature (the e-sign authorizer lets only them sign); also the signer of a slot matched by the number entered for them (`access.signer_q`) | ✓ records it; never signs for the client (§8) | ✗ (`404`, not `400`, before registration: the case is not disclosed) | ✗ | ✗ (never signs, `ROLE-08`) | ✗ | `404 E00105`; `403 E07053`; `409 E07004`; `400 E07008` (a participant with no slot), `E07027`; `409 E07007` | `SIG-03`, `ROLE-08` |
+| Read the corrections and timeline | `GET cases/{id}/corrections/`, `scrutiny-history/` (spec 0024 #7.5, #7.6) | ✓ | ✓ | ✗ (`403 E07053` once registered) | ✗ (`403 E07053` once registered) | ✗ (as advocate) | R | `404 E00105`; `403 E07053` | `SCR-*`, 0024 §8.4 |
+| Answer the corrections | `POST cases/{id}/corrections/flags/{flag_id}/explain/`, `corrections/flags/{flag_id}/rerecord/`, `corrections/submit/` | ✓ in `PENDING_CORRECTION` | ✓ in `PENDING_CORRECTION` | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `403 E07053`; `409 E09001`; `400 E09011`, `E09023`; `409 E09012` | `SCR-*` |
 
 Filing side, columns and marks: 0040 #3 and #5.2. Witnesses are `✗` on every
-row.
+row. A `✗` is `404 E00105` for a caller who may not read the case, and
+`403 E07053` for one who may: the accused side and the accused's advocate once
+registered, and court readers (0040 A-1, A-2). The refusal comes before the
+request body is read (§13.4 CS-8).
 
 ### 13.3 Visibility notes
 
-- **Lists:** `GET cases/` lists the cases the caller is involved in on the
-  complainant's side (`access.involved_case_ids`, §2.2); `created_by=me`
-  keeps the ones they created. Registered cases a caller reads only as a
-  party on the accused side are not listed here. Widening it to every case
-  the caller may read (`visible_case_ids`, 0040 #4) is open.
+- **Lists:** `GET cases/` lists `visible_case_ids(user, courts=False)` (§2.2):
+  the filing side's cases from the first draft and, once registered, the
+  cases the caller is a party or a party's advocate on; `created_by=me` keeps
+  the ones they created. A court reader's courts' cases are never listed here
+  (product, 2026-12): court staff work from the scrutiny, registration and
+  hearing lists, so `GET cases/` uses only the parties' part of
+  `visible_case_ids` (0040 #4), whose court part other modules' lists use.
+- **PoA holders:** a holder acts for the side of the parties their live
+  mandates represent (§9.6). One for a complainant is on the filing side; one
+  for the accused is on the accused side, so reads the case only once
+  registered and never changes it; one acting for no one reads nothing. The
+  contact list (`selectors.get_case_contacts`) puts a holder on the side they
+  act for, and the Pay task (spec 0041 #5.4) goes to the filing side's holders
+  only.
 - **Matched by mobile:** a complainant or POA holder the filer entered by
   name and number, with no account linked yet, is on the filing side from
   the account of that number, from the first draft (efiling §18): they read,
@@ -2356,22 +2394,202 @@ row.
   until the person claims their record.
 - **Before registration:** the case is the filing side's and its court
   staff's alone. An accused who claimed their record (spec 0020 scenario 2),
-  and any advocate of an accused, gets `404` on every endpoint above, as on
-  the case's payments (spec 0017 #13).
+  any advocate of an accused, and a PoA holder acting for an accused, gets
+  `404` on every endpoint above, as on the case's payments (spec 0017 #13).
 - **Court readers by stage:** from the first scrutiny round
   (`Case.establishment_id`) to registration, anyone holding an establishment
   action there; once `REGISTERED`, the staff of the case's courtroom
   (`Case.court_id`). Not before the case is submitted for scrutiny.
 - **Hidden from the accused side:** corrections and the scrutiny timeline,
   always. Identity proofs (`IDENTITY_PROOF`, `DCM-9`, `DCM-10`) are still
-  served to every reader, in `case-documents/` and inside `complaint-pdf/`; hiding
-  them from the accused side is open (0040 #4 C-2).
+  served to every reader, in `case-documents/` and inside `complaint-pdf/`.
+  Hiding them from the accused side (0040 #4 C-2) is on hold until product
+  decides (CS-4).
+- **The bill:** the accused side and the accused's advocate read `fees/` and
+  `upfront-processes/` once registered, like the rest of the filing (product,
+  2026-12: nothing on it is hidden from them). No screen shows it to them
+  today. Payment receipts, once the case file holds them, follow *Read the
+  filing*.
+- **Court employees:** an employee account (`User.is_employee`, spec 0042)
+  does not start a filing (`403 E07052`). A clerk's does: efiling `ROLE-07`
+  lets a clerk create a draft, and a clerk's account is also their Litigant
+  profile (navigation `NAV-10`). An employee who has a case of their own files it
+  from a citizen account registered to their personal mobile number. The two
+  accounts are not linked, and the system does not treat them as one person,
+  so no account holds both court and party access (product, 2026-12).
 - **States:** writes only in `DRAFT_IN_PROGRESS`, and in `PENDING_CORRECTION`
   inside the scope the court opened (§7). In `PENDING_SIGN` the filer calls
   `return-to-draft` first (back to `PENDING_CORRECTION` if it was filed
   before); from `PENDING_PAYMENT` on, writes are refused.
 - **Open:** a clerk's access waits for office access (`ROLE-02` vs `OFC-03`,
-  0040 Q-1).
+  0040 Q-1). Identity proofs and the accused side wait for product (CS-4).
+
+### 13.4 Changes to the code
+
+The table above is what the code does. Each change below landed with this
+section (0040 #8), except CS-4, on hold for product; each item says what the
+code did before and what changed. The probe that found them called every
+route above with `APIClient` as each profile, in `DRAFT_IN_PROGRESS`,
+`PENDING_SIGN`, `PENDING_PAYMENT`, `UNDER_SCRUTINY`, `PENDING_CORRECTION` and
+`REGISTERED`. CS-1 is relied on by orders (0039 Access OR-3, OR-4) and
+payments (0017 Access PY-5).
+
+- **CS-1, live relationships** (done; A-4, 0040 #4 C-1). `access.filing_side` and
+  `selectors.case_ids_visible_to` count a participant or a representation
+  through `.active()`, which checks only `is_active`. A complainant whose
+  `end_date` has passed, or an advocate whose `to_date` has passed, still
+  reads, edits, signs and lists the case. The same goes for an accused whose
+  `end_date` has passed, who still reads it once it is registered. Removal
+  through the API clears `is_active` (`services.deactivate`), so the gap shows
+  only when a date is set and `is_active` is left on: admin edits, an end date
+  set in the future, imported rows. The change:
+  - `access` gets the live filters: a participant counts while `is_active` and
+    `end_date` is empty or in the future; a representation counts while
+    `is_active`, `to_date` is empty or in the future, and its client
+    participant is live (`live_participant_q`, `live_representation_q`); a
+    PoA mandate counts while `is_active`, not revoked and for a live party
+    (`live_mandate_q`). `filing_side`, `case_ids_visible_to`,
+    `filing_side_case_ids`, `can_sign_case_filing`, `signing.signer_ids` and
+    `is_signer`, the signing slots (`signing.required_signatories`,
+    `signature_progress`), the list rows (`listing.list_rows`) and the Pay
+    task's users (`pay_tasks.pay_task_users`) use them;
+  - `ActivatableQuerySet.active()` stays as it is: other models use it.
+- **CS-2, a PoA holder's side** (done; 0040 #3). `FILING_SIDE_ROLES` includes
+  `POA_HOLDER` whoever the holder acts for, and `selectors.PARTY_SIDES` maps
+  every PoA holder to the complainant side. `PoaMandate.clean` accepts an
+  accused as the represented party, so a PoA holder for the accused is on the
+  filing side: they read the draft, edit it and read the corrections and the
+  scrutiny timeline, which §13.3 hides from the accused side always. The
+  change: a PoA holder is on the side of the parties their live mandates
+  represent. `filing_side` counts a `POA_HOLDER` only with a live mandate for
+  a complainant. `case_ids_visible_to` already counts every PoA holder as a
+  party, so one for an accused reads the case once registered as the accused
+  side; that does not change. `PARTY_SIDES` becomes a per-holder lookup, and
+  the contact list (`get_case_contacts`) and the advocates column
+  (`get_case_advocates`) follow.
+- **CS-3, a PoA holder with no live mandate** (done; 0040 #3: "with an active
+  `PoaMandate`"). `filing_side` never looks at mandates. Through the API a
+  holder is never left without one: `revoke_mandate` and `remove_participant`
+  remove a holder whose last mandate goes (`participants._remove`). A mandate
+  revoked any other way (admin, imported rows) leaves the holder active, and
+  they keep reading and editing the filing (`200`). The change lands with
+  CS-2: the mandate check is in the same filter.
+- **CS-4, identity proofs** (on hold; 0040 #4 C-2, `DCM-9`, `DCM-10`). **On hold**
+  until product decides which complaint PDF the accused side gets; nothing
+  here changes the code until then. An `IDENTITY_PROOF` document reaches the
+  accused, the accused's PoA holder and the accused's advocate once
+  registered. It reaches them in `case-documents/`, `case-documents/{id}/`
+  and `/stream/`, in the `documents` of `GET cases/{id}/`, and inside the
+  complaint PDF (`complaint_pdf.DOCUMENT_ORDER` appends them). The proposed
+  change: `access` gets `sees_identity_proofs(user, case)` (the filing side or a court reader).
+  `CaseDocumentListView` and `filing.get_preview` leave the documents out for
+  anyone else, and `filing.get_viewable_document` (so `open_document` too)
+  answers `404 E00105`. The filter goes in `get_preview`, after the cache is
+  read, not in `preview_data`: the cached preview is one per case and shared
+  by every reader. The open question is `complaint-pdf/`: once the case has
+  moved to signing it serves the stored signing file, whose identity proofs
+  are merged into the signed bytes, so the accused side can get either a
+  newly rendered, unsigned copy without them, or no complaint PDF. All of
+  CS-4 lands together, after the decision.
+- **CS-5, `visible_case_ids` and the list** (done; 0040 #4). It did not exist.
+  `GET cases/` filtered by `involved_case_ids` (the filing side), so a
+  registered case read by its accused side or its court readers was not
+  listed. The change: `access.visible_case_ids(user)`, a lazy queryset that
+  covers the filing side (including a match by number), `case_ids_visible_to`
+  for registered cases, and the cases of each court where the user is a court
+  reader, by stage (0040 #4), the same rule as `is_court_reader` (a
+  registered case with no courtroom falls back to its establishment). `GET cases/` filters by its parties' part only:
+  the filing side and, for registered cases, `case_ids_visible_to`. It never
+  lists a court reader's courts' cases (product, 2026-12; §13.3 Lists), so a
+  court reader's list stays as it is today. `created_by=me` keeps its
+  meaning. The *List my filings* row (Accused side and Accused's advocate:
+  the registered cases they are a party or advocate on) and the Lists note
+  change with it. `GET cases/` calls `visible_case_ids(user, courts=False)`.
+  In each row, `my_role` gains `ACCUSED`, and `ADVOCATE` now covers an
+  advocate of any party (§2.2).
+- **CS-6, who may start a filing** (done; *Start a filing* row, Court `✗`).
+  `POST cases/` had no check (`CaseListView.post`, `services.start_draft`).
+  An establishment action holder or a courtroom's staff got `201`, and their
+  first save made them the case's filer, with every filing-side right. The
+  change: `start_draft` refuses an employee account (`User.is_employee`) with
+  `403 E07052` (`access.require_may_file`). A clerk is not refused, although
+  the proposal did: efiling `ROLE-07` lets a clerk create a draft, and a
+  clerk's account is also their Litigant profile (navigation `NAV-10`), which
+  the API cannot tell apart from their clerk profile. A clerk who files is
+  the case's filer (0040 #3.1, spec 0024). The check runs before the body
+  is read, and again when the first save would create the case from a draft
+  session started before the account became an employee's. A draft session is its
+  creator's alone, so the first save needs no other check. Product
+  confirmed the employee rule (2026-12): an employee files their own case
+  from a separate citizen account, so nothing handles one account holding
+  both court and party access (§13.3 Court employees).
+- **CS-7, visible but not allowed is `403`** (done; A-2, 0040 #5.2 `✗`). Some
+  callers can read the case but may not act on it: the accused side and the
+  accused's advocate once registered, and court readers. They get
+  `404 E00105` from every write, transition, signing step, `DELETE cases/{id}/`
+  and the corrections routes, because `require_case_editor` and
+  `require_filing_reader` raised `NotFound` for anyone not on the filing side.
+  The change: when a caller is not on the filing side, both checks ask
+  whether they read the case (a party once registered, or a court reader).
+  A reader gets `403 E07053` ("Only the case's filing side can do this.").
+  Everyone else still gets `404 E00105`. The
+  *Refused with* column of the affected rows adds it. Scrutiny's
+  `filing_case_for_action` calls `require_case_editor` (through
+  `scrutiny.ports.filing_side_case_for_action`) and changes with it.
+- **CS-8, the access check before the body** (done; A-1). Seventeen write routes
+  in `views.py` validate the body before the service's access check: the
+  `POST`s on `case-documents/`, `case-documents/{id}/replace/`, `evidence/`,
+  `complainants/`, `accused/`, `witnesses/`, `poa-holders/`, `advocates/`,
+  `submit-for-signing/`, `participants/{id}/sign/`, `return-to-draft/`,
+  `complaint-pdf/physical-upload/` and `physical-sign/resend/`;
+  `PATCH case-documents/{id}/`; and `PUT affidavit/`, `details/{section}/`
+  and `upfront-processes/`. `PATCH case-participants/{id}/` and
+  `case-evidence/{id}/` already check first. The token-gated
+  `physical-sign/send-otp/` and `confirm/` read the token from the body, so
+  they stay as they are. An outsider who sends a bad body gets `400 E00002` (or `E00001`, `E00005`), not
+  `404 E00105`. Nothing is disclosed, because a case id that does not exist
+  answers the same, but the order differs from every other refusal. The
+  change: each view calls `services.check_write_access` before validating:
+  the filing side, whatever the status, or the creator of a live draft
+  session, passes; a reader gets `403 E07053` and anyone else `404 E00105`.
+  The write still checks the status (`409 E07001`) once the body is valid.
+- **CS-9, endpoints with no row** (done; A-11). `GET fees/` and
+  `GET upfront-processes/` (`require_case_viewer`), `PUT upfront-processes/`
+  (`require_case_editor`) and the scrutiny-served
+  `POST corrections/flags/{flag_id}/rerecord/` had no row. Done in this
+  section: *Read the bill* and *Choose upfront processes* are added, and
+  *Answer the corrections* lists `rerecord/`. Product confirmed (2026-12)
+  that the accused side reads the bill once registered (§13.3 The bill), so
+  no code changes. The payment demand itself stays with the paying side
+  (0017 #13).
+- **CS-10, one access module** (done; A-8). Access rules also live outside
+  `access.py`: `selectors.case_ids_visible_to` and `filing_side_case_ids`,
+  and `signing.signer_q`, `get_signer_case` and `can_sign_case_filing`. The
+  change: `access` owns them. `selectors` re-exports `case_ids_visible_to`
+  and `filing_side_case_ids` for other modules (spec 0023 #1.1), and the
+  services and `apps.payments` import from `access`. `get_signer_case`'s
+  second branch (the signer of a slot while `PENDING_SIGN`) admitted nobody
+  `filing_side` did not already admit, because slot participants are
+  `SIGNING_ROLES`, matched by the same `signer_q`. Without it the function was
+  `require_case_editor(case_id, user, editable=False)`, so it is gone and its
+  callers (`complaint-pdf/`, `complaint-pdf/signing/`, `record_signature`)
+  call that. `complaint-pdf/` reads through `require_case_viewer` alone.
+  `can_sign_case_filing` answers `404` to anyone who may not read the case
+  (`can_read`), so an accused matched by their own number before
+  registration now gets `404`, not `403 E03005` (0040 A-1).
+- **CS-11, the matrix and rule tests** (done; 0040 #10). `apps/cases/tests/test_access.py`
+  did not exist. The change: a matrix test generated from §13.2, with one
+  case per row, column and stage (draft, under scrutiny, registered), using
+  the `organizations` court factories (`make_role`, `assign`) for the Court
+  columns: the cases app may not import scrutiny, even in tests. Next to it, rule tests: not visible gives `404`;
+  visible without the right gives `403` (CS-7); an ended relationship gives
+  `404` (CS-1); a PoA holder of the accused or with no live mandate is not on
+  the filing side (CS-2, CS-3); `GET cases/` lists a registered case to its accused side and
+  never lists a court reader's courts' cases (CS-5); an employee cannot start
+  a filing, a clerk can (CS-6); a malformed body from an outsider gets
+  `404` (CS-8). The identity-proof tests come with CS-4. Scrutiny's matrix
+  (`apps/scrutiny/tests/test_access.py`) expects `403 E07053` where a reader
+  got `404`, and its SC-2 tests are no longer expected failures.
 
 ## 14. API Summary
 

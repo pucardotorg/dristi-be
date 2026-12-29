@@ -221,9 +221,10 @@ class TestAccess:
         reader = client_for(scrutiny_staff)
         url = reverse("case-document-detail", args=[draft, document["case_document_id"]])
 
+        # The reader knows the case exists, so is told they may not (spec 0040 A-2).
         assert reader.get(url).status_code == 200
-        assert reader.patch(url, {"display_name": "Cheque"}, format="json").status_code == 404
-        assert reader.delete(url).status_code == 404
+        assert reader.patch(url, {"display_name": "Cheque"}, format="json").status_code == 403
+        assert reader.delete(url).status_code == 403
         assert CaseDocument.objects.get(pk=document["case_document_id"]).is_active
 
 

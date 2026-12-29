@@ -53,7 +53,7 @@ def refresh_task_users(sender, user, mobile_number, **kwargs):
     person's ``user`` and ``verification_level`` are left as they are (D7). A
     number the filer typed may be an advocate's or a clerk's, entered for a
     client without a phone; binding it would turn that account into the
-    litigant for good. The mobile match (``signing.signer_q``, spec 0041 #5.3)
+    litigant for good. The mobile match (``access.signer_q``, spec 0041 #5.3)
     already lets the holder of the number see, sign and pay; claiming the
     person record is a separate, explicit step.
 

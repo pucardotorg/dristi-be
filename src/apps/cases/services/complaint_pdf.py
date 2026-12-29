@@ -25,7 +25,6 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen.canvas import Canvas
-from rest_framework.exceptions import NotFound
 
 from apps.api.errors import BusinessError
 from apps.files.services import FileNotFound, get_file, get_file_content
@@ -66,7 +65,7 @@ from .filing import (
     validation_errors,
 )
 from .services import lock_case
-from .signing import get_signer_case, required_signatories, slot_rows
+from .signing import required_signatories, slot_rows
 
 TEMPLATE_KEY = "case-complaint"
 APPENDIX_HEADING = "Documents uploaded by the Complainant."
@@ -253,11 +252,11 @@ def render_preview(case_id, user):
     what is shown is exactly what was, or is being, signed. A case pending
     signature whose package is not prepared yet is still rendered.
 
-    A signer who is not on the filing side may read the file they are asked to
-    sign, once the case is being signed (spec 0041 §7); the full case, its
-    documents and evidence stay filing-side only (spec 0040 A-1, A-4).
+    Whoever may read the case (``access.require_case_viewer``). Every signer
+    is on the filing side, a party with no account yet by the number entered
+    for them, so reads the file they are asked to sign (spec 0041 §7).
     """
-    case = _preview_case(case_id, user)
+    case = require_case_viewer(case_id, user)
     if case.status != CaseStatus.DRAFT_IN_PROGRESS:
         signed = current_signing_file(case)
         if signed is not None:
@@ -268,21 +267,6 @@ def render_preview(case_id, user):
         return pdf_jobs.render_sync(TEMPLATE_KEY, _tenant_id(), payload, user=user)
     except PDFError as exc:
         raise pdf_errors.api_error(exc) from exc
-
-
-def _preview_case(case_id, user):
-    """The case a preview may be shown for (spec 0041 §7).
-
-    Whoever may read the case (the filing side, a party once registered, court
-    staff). Otherwise, only the signer of a slot of the round's open package,
-    while the case is ``PENDING_SIGN`` (``signing.get_signer_case``), so a
-    co-signer can read the file they are asked to sign — never a draft, and
-    never the accused or a witness.
-    """
-    try:
-        return require_case_viewer(case_id, user)
-    except NotFound:
-        return get_signer_case(case_id, user)
 
 
 def current_signing_file(case):
@@ -310,13 +294,12 @@ def current_signing_file(case):
 def get_signing_package(case_id, user):
     """Return the round's signing package (open or complete), or ``None``.
 
-    Readable by the filing side and by anyone who signs as one of the case's
-    signatories (``signing.get_signer_case``): a complainant with no account yet
-    signs from their own device by the number entered for them (efiling §18),
-    and needs the package -- its file and their placeholder -- to start the
-    e-sign.
+    Readable by the filing side (``access.require_case_editor``), every signer
+    among them: a complainant with no account yet signs from their own device
+    by the number entered for them (efiling §18), and needs the package -- its
+    file and their placeholder -- to start the e-sign.
     """
-    case = get_signer_case(case_id, user)
+    case = require_case_editor(case_id, user, editable=False)
     return case, current_package(case)
 
 

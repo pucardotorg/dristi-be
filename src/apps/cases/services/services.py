@@ -33,7 +33,7 @@ from apps.api.errors import BusinessError
 from apps.files import documents
 
 from .. import errors
-from ..access import ensure_editable, require_case_editor, require_case_viewer
+from ..access import ensure_editable, require_case_editor, require_case_viewer, require_may_file
 from ..models import (
     Case,
     CaseDocument,
@@ -138,7 +138,12 @@ def start_draft(user, case_type, court_id=None):
     """Cache a new draft session for ``user`` and return it. Nothing is written to the DB.
 
     ``court_id``, when given, is applied to the case when the first save creates it.
+    An employee account may not start one (``403 E07052``, spec 0021 §13.4
+    CS-6); ``get_or_create_case`` checks again at the first save, for a session
+    started before the account became an employee's. The session is its
+    creator's alone, so the first save needs no other check.
     """
+    require_may_file(user)
     draft = {
         "draft_session_id": str(uuid.uuid4()),
         "case_type": case_type,
@@ -223,6 +228,21 @@ def _editable_case(case_or_draft_id, user):
         return None
 
 
+def check_write_access(case_or_draft_id, user):
+    """Refuse a write before its body is read (spec 0021 §13.4 CS-8, spec 0040 A-1).
+
+    Passes the case's filing side, whatever the case's status, and the creator
+    of a live draft session. Anyone who may read the case gets ``403 E07053``;
+    anyone else ``404``, as for an unknown id. The write still checks the
+    case's status, and its own rule, once the body is valid.
+    """
+    try:
+        require_case_editor(case_or_draft_id, user, editable=False)
+    except NotFound:
+        if _get_owned_draft(case_or_draft_id, user) is None:
+            raise NotFound("Case or draft session not found.") from None
+
+
 def get_case_type(case_or_draft_id, user):
     """Return the case type of a case ``user`` may edit, or of their live draft session.
 
@@ -260,6 +280,9 @@ def get_or_create_case(case_or_draft_id, user):
         # A concurrent first save may have created the case, and dropped the
         # draft, since the lookup above.
         return require_case_editor(case_or_draft_id, user)
+    # A session started before the account could no longer file (spec 0021
+    # §13.4 CS-6) creates no case.
+    require_may_file(user)
 
     case, created = Case.objects.get_or_create(
         pk=uuid.UUID(str(case_or_draft_id)),

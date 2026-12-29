@@ -27,7 +27,7 @@ from apps.pdf import errors as pdf_errors
 from apps.users import errors as user_errors
 
 from . import errors
-from .access import involved_case_ids, require_case_viewer
+from .access import require_case_viewer, require_may_file, visible_case_ids
 from .models import (
     EVIDENCE_ORDERING,
     JOINABLE_STATUSES,
@@ -184,11 +184,13 @@ class CaseListView(generics.ListAPIView):
     def get_queryset(self):
         """Return the caller's cases, optionally filtered by status, with their list fields.
 
-        The cases the caller is involved in on the complainant's side
-        (``access.involved_case_ids``): the ones they filed, the ones they are a
-        complainant or POA holder on (by account, or by the mobile number the
-        filer entered for them), and the ones they represent a
-        complainant on. ``created_by=me`` keeps only the ones they filed.
+        The cases the caller may read as their filing side or as a party
+        (``access.visible_case_ids`` without the court part, spec 0021 §13.3):
+        the ones they filed, the ones they are a complainant or PoA holder on
+        (by account, or by the mobile number the filer entered for them), the
+        ones they represent a complainant on, and, once registered, the ones
+        they are a party or a party's advocate on. ``created_by=me`` keeps only
+        the ones they filed.
         """
         params = self.request.query_params
         if params.get("created_by") not in (None, "me"):
@@ -200,7 +202,7 @@ class CaseListView(generics.ListAPIView):
         if params.get("created_by") == "me":
             queryset = Case.objects.filter(created_by=user)
         else:
-            queryset = Case.objects.filter(pk__in=involved_case_ids(user))
+            queryset = Case.objects.filter(pk__in=visible_case_ids(user, courts=False))
         queryset = queryset.exclude(status=CaseStatus.DELETED)
         if params.get("status"):
             statuses = params["status"].split(",")
@@ -229,12 +231,17 @@ class CaseListView(generics.ListAPIView):
         responses={
             201: DraftSessionSerializer,
             **error_responses(
-                api_errors.DOES_NOT_EXIST.example("No active court with this id.", field="court_id")
+                api_errors.DOES_NOT_EXIST.example(
+                    "No active court with this id.", field="court_id"
+                ),
+                errors.MAY_NOT_FILE,
             ),
         },
     )
     def post(self, request):
         """Start a draft session. No case is created until data is first saved."""
+        # Who may file is decided before the body is read (spec 0021 §13.4 CS-8).
+        require_may_file(request.user)
         serializer = DraftSessionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         draft = services.start_draft(request.user, **serializer.validated_data)
@@ -277,6 +284,7 @@ class CaseDocumentListView(generics.ListAPIView):
         responses={
             201: CaseDocumentSerializer,
             **error_responses(
+                errors.NOT_ON_FILING_SIDE,
                 errors.NOT_ACCEPTED_FOR_CASE_TYPE.example(field="document_type"),
                 *DOCUMENT_LINK_ERRORS,
                 errors.CASE_NOT_EDITABLE,
@@ -291,6 +299,7 @@ class CaseDocumentListView(generics.ListAPIView):
         document to its party; ``case_evidence_id`` links a document to the
         evidence item it supports, such as a demand notice's proof of delivery.
         """
+        services.check_write_access(case_id, request.user)
         serializer = CaseDocumentUploadSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = dict(serializer.validated_data)
@@ -353,6 +362,7 @@ class CaseDocumentDetailView(APIView):
         responses={
             200: CaseDocumentSerializer,
             **error_responses(
+                errors.NOT_ON_FILING_SIDE,
                 errors.FIELD_NOT_ACCEPTED.example(
                     "This field cannot be changed.", field="document_type"
                 ),
@@ -363,6 +373,7 @@ class CaseDocumentDetailView(APIView):
     )
     def patch(self, request, case_id, case_document_id):
         """Link a document to its party or evidence item, or change its details."""
+        services.check_write_access(case_id, request.user)
         serializer = CaseDocumentUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         document = services.update_document(
@@ -374,7 +385,11 @@ class CaseDocumentDetailView(APIView):
         tags=TAGS,
         responses={
             204: None,
-            **error_responses(errors.CASE_NOT_EDITABLE, errors.FIELD_NOT_OPEN_FOR_CORRECTION),
+            **error_responses(
+                errors.NOT_ON_FILING_SIDE,
+                errors.CASE_NOT_EDITABLE,
+                errors.FIELD_NOT_OPEN_FOR_CORRECTION,
+            ),
         },
     )
     def delete(self, request, case_id, case_document_id):
@@ -395,6 +410,7 @@ class CaseDocumentReplaceView(APIView):
         responses={
             201: CaseDocumentSerializer,
             **error_responses(
+                errors.NOT_ON_FILING_SIDE,
                 errors.CASE_NOT_EDITABLE,
                 errors.FIELD_NOT_OPEN_FOR_CORRECTION.example(
                     "Only a flagged document may be replaced."
@@ -404,6 +420,7 @@ class CaseDocumentReplaceView(APIView):
     )
     def post(self, request, case_id, case_document_id):
         """Replace a document, keeping its type; its evidence links move to the new one."""
+        services.check_write_access(case_id, request.user)
         serializer = CaseDocumentReplaceSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         document = services.replace_document(
@@ -452,6 +469,7 @@ class CaseDetailsSectionView(APIView):
         responses={
             200: DetailsSectionSerializer,
             **error_responses(
+                errors.NOT_ON_FILING_SIDE,
                 errors.NOT_ACCEPTED_FOR_CASE_TYPE.example(field="section"),
                 api_errors.INCORRECT_TYPE.example("Expected a JSON object.", field="data"),
                 errors.CASE_NOT_EDITABLE,
@@ -461,6 +479,7 @@ class CaseDetailsSectionView(APIView):
     )
     def put(self, request, case_id, section):
         """Replace a section; the first save on a draft creates the case."""
+        services.check_write_access(case_id, request.user)
         if not isinstance(request.data, dict):
             raise api_errors.INCORRECT_TYPE.validation_error({"data": ["Expected a JSON object."]})
         case = services.save_details_section(case_id, request.user, section, request.data)
@@ -483,6 +502,7 @@ class CaseAffidavitView(APIView):
         responses={
             200: CaseAffidavitSerializer,
             **error_responses(
+                errors.NOT_ON_FILING_SIDE,
                 errors.CASE_NOT_EDITABLE,
                 errors.FIELD_NOT_OPEN_FOR_CORRECTION.example(field="affidavit"),
             ),
@@ -490,6 +510,7 @@ class CaseAffidavitView(APIView):
     )
     def put(self, request, case_id):
         """Replace the affidavit; the first save on a draft creates the case."""
+        services.check_write_access(case_id, request.user)
         serializer = CaseAffidavitSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         case = services.save_affidavit(
@@ -546,6 +567,7 @@ class CaseEvidenceListView(generics.ListAPIView):
         responses={
             201: CaseEvidenceSerializer,
             **error_responses(
+                errors.NOT_ON_FILING_SIDE,
                 errors.NOT_ACCEPTED_FOR_CASE_TYPE.example(field="evidence_type"),
                 NATURE_OF_DEBT_OTHER_ERROR,
                 *SCAN_LINK_ERRORS,
@@ -557,6 +579,7 @@ class CaseEvidenceListView(generics.ListAPIView):
     )
     def post(self, request, case_id):
         """Add evidence; the first save on a draft creates the case."""
+        services.check_write_access(case_id, request.user)
         serializer = EvidenceCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         evidence = services.add_evidence(case_id, request.user, **serializer.validated_data)
@@ -575,6 +598,7 @@ class CaseEvidenceDetailView(APIView):
         responses={
             200: CaseEvidenceSerializer,
             **error_responses(
+                errors.NOT_ON_FILING_SIDE,
                 NATURE_OF_DEBT_OTHER_ERROR,
                 *SCAN_LINK_ERRORS,
                 errors.CASE_NOT_EDITABLE,
@@ -596,6 +620,7 @@ class CaseEvidenceDetailView(APIView):
         responses={
             204: None,
             **error_responses(
+                errors.NOT_ON_FILING_SIDE,
                 errors.CASE_NOT_EDITABLE,
                 errors.FIELD_NOT_OPEN_FOR_CORRECTION,
                 errors.DERIVED_DETAILS_CONFLICT.example(
@@ -624,6 +649,7 @@ class _ParticipantCreateView(APIView):
         responses={
             201: CaseParticipantSerializer,
             **error_responses(
+                errors.NOT_ON_FILING_SIDE,
                 errors.PERSON_AND_SELF.example(field="self"),
                 errors.SELF_AS_ACCUSED.example(field="self"),
                 errors.FIELD_NOT_APPLICABLE.example(
@@ -644,6 +670,7 @@ class _ParticipantCreateView(APIView):
     )
     def post(self, request, case_id):
         """Add the party; send ``person``, ``"self": true`` or ``institution``."""
+        services.check_write_access(case_id, request.user)
         serializer = ParticipantCreateSerializer(data=request.data, context={"role": self.role})
         serializer.is_valid(raise_exception=True)
         participant = participants.add_participant(
@@ -678,6 +705,7 @@ class WitnessCreateView(APIView):
         responses={
             201: CaseParticipantSerializer,
             **error_responses(
+                errors.NOT_ON_FILING_SIDE,
                 errors.WITNESS_ALREADY_ON_SIDE.example(field="side"),
                 errors.PERSON_AND_SELF.example(field="self"),
                 errors.FIELD_NOT_ACCEPTED.example(field="institution"),
@@ -688,6 +716,7 @@ class WitnessCreateView(APIView):
     )
     def post(self, request, case_id):
         """Add the witness; send ``person`` or ``"self": true``, and which side calls them."""
+        services.check_write_access(case_id, request.user)
         serializer = WitnessCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         participant = participants.add_witness(case_id, request.user, serializer.validated_data)
@@ -747,6 +776,7 @@ class CaseParticipantDetailView(APIView):
         responses={
             200: CaseParticipantSerializer,
             **error_responses(
+                errors.NOT_ON_FILING_SIDE,
                 errors.FIELD_NOT_ACCEPTED.example("This field cannot be changed.", field="role"),
                 errors.FIELD_NOT_APPLICABLE.example(
                     "Only for a witness.", field="what_will_witness_prove"
@@ -777,6 +807,7 @@ class CaseParticipantDetailView(APIView):
         responses={
             204: None,
             **error_responses(
+                errors.NOT_ON_FILING_SIDE,
                 errors.CALLS_ACTIVE_WITNESS,
                 errors.CASE_NOT_EDITABLE,
                 errors.FIELD_NOT_OPEN_FOR_CORRECTION,
@@ -802,6 +833,7 @@ class PoaHolderCreateView(APIView):
         responses={
             201: PoaHolderCreatedSerializer,
             **error_responses(
+                errors.NOT_ON_FILING_SIDE,
                 errors.DUPLICATE_PARTICIPANT.example(field="represented_participant_ids"),
                 errors.PARTICIPANT_NOT_ON_CASE.example(
                     "Must be active participants of the same case.",
@@ -821,6 +853,7 @@ class PoaHolderCreateView(APIView):
     )
     def post(self, request, case_id):
         """Add the holder; send ``person`` or ``"self": true``, and the parties they act for."""
+        services.check_write_access(case_id, request.user)
         serializer = PoaHolderCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         holder, mandates = participants.add_poa_holder(
@@ -865,7 +898,11 @@ class PoaMandateDetailView(APIView):
         tags=TAGS,
         responses={
             204: None,
-            **error_responses(errors.CASE_NOT_EDITABLE, errors.FIELD_NOT_OPEN_FOR_CORRECTION),
+            **error_responses(
+                errors.NOT_ON_FILING_SIDE,
+                errors.CASE_NOT_EDITABLE,
+                errors.FIELD_NOT_OPEN_FOR_CORRECTION,
+            ),
         },
     )
     def delete(self, request, case_id, poa_mandate_id):
@@ -887,6 +924,7 @@ class AdvocateCreateView(APIView):
         responses={
             201: AdvocateCreatedSerializer,
             **error_responses(
+                errors.NOT_ON_FILING_SIDE,
                 api_errors.DOES_NOT_EXIST.example("Advocate not found.", field="advocate_id"),
                 errors.DUPLICATE_PARTICIPANT.example(field="client_participant_ids"),
                 errors.PARTICIPANT_NOT_ON_CASE.example(
@@ -914,6 +952,7 @@ class AdvocateCreateView(APIView):
     )
     def post(self, request, case_id):
         """Create one representation per client, all for the same advocate."""
+        services.check_write_access(case_id, request.user)
         serializer = AdvocateCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         representations = participants.add_advocate(
@@ -956,7 +995,11 @@ class RepresentationDetailView(APIView):
         tags=TAGS,
         responses={
             204: None,
-            **error_responses(errors.CASE_NOT_EDITABLE, errors.FIELD_NOT_OPEN_FOR_CORRECTION),
+            **error_responses(
+                errors.NOT_ON_FILING_SIDE,
+                errors.CASE_NOT_EDITABLE,
+                errors.FIELD_NOT_OPEN_FOR_CORRECTION,
+            ),
         },
     )
     def delete(self, request, case_id, representation_id):
@@ -983,6 +1026,7 @@ class CasePreviewView(APIView):
         responses={
             204: None,
             **error_responses(
+                errors.NOT_ON_FILING_SIDE,
                 errors.NOT_THE_CREATOR,
                 errors.INVALID_STATUS_TRANSITION,
                 errors.SIGNING_IN_PROGRESS,
@@ -1004,7 +1048,11 @@ class CasePreviewView(APIView):
 class CaseValidateView(APIView):
     """POST /cases/{case_id}/validate — the completeness check."""
 
-    @extend_schema(tags=TAGS, request=None, responses={200: CaseValidationSerializer})
+    @extend_schema(
+        tags=TAGS,
+        request=None,
+        responses={200: CaseValidationSerializer, **error_responses(errors.NOT_ON_FILING_SIDE)},
+    )
     def post(self, request, case_id):
         """Return whether the filing is complete and, if not, everything that is missing."""
         is_valid, problems = filing.validate_case(case_id, request.user)
@@ -1019,7 +1067,9 @@ def _transition_schema(*step_errors):
             request=None,
             responses={
                 200: CaseSerializer,
-                **error_responses(errors.INVALID_STATUS_TRANSITION, *step_errors),
+                **error_responses(
+                    errors.NOT_ON_FILING_SIDE, errors.INVALID_STATUS_TRANSITION, *step_errors
+                ),
             },
         )
     )
@@ -1043,6 +1093,7 @@ class _CaseTransitionView(APIView):
         responses={
             200: CaseSerializer,
             **error_responses(
+                errors.NOT_ON_FILING_SIDE,
                 errors.INVALID_STATUS_TRANSITION,
                 errors.FILING_INCOMPLETE.example(
                     "At least one active accused is required.", field="participants.accused"
@@ -1062,6 +1113,7 @@ class SubmitForSigningView(_CaseTransitionView):
 
     def post(self, request, case_id):
         """Freeze the draft for signing with the chosen signing option."""
+        services.check_write_access(case_id, request.user)
         serializer = SubmitForSigningSerializer(data=request.data or {})
         serializer.is_valid(raise_exception=True)
         case = filing.submit_for_signing(
@@ -1152,6 +1204,7 @@ class CaseUpfrontProcessesView(APIView):
         responses={
             200: UpfrontProcessesSerializer,
             **error_responses(
+                errors.NOT_ON_FILING_SIDE,
                 errors.UPFRONT_SELECTION_INVALID.example(
                     "Choose between 1 and 4 rounds.", field="processes[0].rounds"
                 ),
@@ -1167,6 +1220,7 @@ class CaseUpfrontProcessesView(APIView):
 
         Only while the case is a draft, or in correction with the accused open.
         """
+        services.check_write_access(case_id, request.user)
         serializer = UpfrontProcessesInputSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = fees.set_upfront_processes(
@@ -1189,6 +1243,7 @@ class ParticipantSignView(APIView):
         responses={
             200: SignedSerializer,
             **error_responses(
+                errors.NOT_ON_FILING_SIDE,
                 errors.NOT_A_SIGNER.example(field="case_participant_id"),
                 errors.SIGNATURE_NOT_FOUND.example(field="signature_document_id"),
                 errors.SIGNATURE_ALREADY_USED.example(field="signature_document_id"),
@@ -1201,6 +1256,7 @@ class ParticipantSignView(APIView):
     )
     def post(self, request, case_id, case_participant_id):
         """Record the participant's e-signature on the filing."""
+        services.check_write_access(case_id, request.user)
         serializer = SignatureSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         participant = filing.record_signature(
@@ -1260,6 +1316,7 @@ class CaseComplaintPdfView(APIView):
             201: ComplaintSigningPackageSerializer,
             200: ComplaintSigningPackageSerializer,
             **error_responses(
+                errors.NOT_ON_FILING_SIDE,
                 errors.INVALID_STATUS_TRANSITION,
                 errors.FILING_INCOMPLETE,
                 errors.DOCUMENT_NOT_APPENDABLE.example(field="documents.<case_document_id>"),
@@ -1287,7 +1344,13 @@ class CaseComplaintPdfView(APIView):
 class CaseComplaintSigningView(APIView):
     """GET /cases/{case_id}/complaint-pdf/signing — the open signing package."""
 
-    @extend_schema(tags=TAGS, responses={200: ComplaintSigningPackageSerializer})
+    @extend_schema(
+        tags=TAGS,
+        responses={
+            200: ComplaintSigningPackageSerializer,
+            **error_responses(errors.NOT_ON_FILING_SIDE),
+        },
+    )
     def get(self, request, case_id):
         """Return the complaint PDF being signed: what the next signer signs, and where."""
         _, package = complaint_pdf.get_signing_package(case_id, request.user)
@@ -1309,7 +1372,11 @@ class ReturnToDraftView(APIView):
         request=ReturnToDraftSerializer,
         responses={
             200: CaseSerializer,
-            **error_responses(errors.INVALID_STATUS_TRANSITION, errors.SIGNING_IN_PROGRESS),
+            **error_responses(
+                errors.NOT_ON_FILING_SIDE,
+                errors.INVALID_STATUS_TRANSITION,
+                errors.SIGNING_IN_PROGRESS,
+            ),
         },
     )
     def post(self, request, case_id):
@@ -1318,6 +1385,7 @@ class ReturnToDraftView(APIView):
         A case filed before (re-signing after a correction) returns to
         ``PENDING_CORRECTION`` instead, with the same correction scope.
         """
+        services.check_write_access(case_id, request.user)
         serializer = ReturnToDraftSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         case = filing.return_to_draft(case_id, request.user, serializer.validated_data["reason"])
@@ -1349,7 +1417,11 @@ class SwitchToPhysicalView(APIView):
         request=None,
         responses={
             200: CaseSerializer,
-            **error_responses(errors.INVALID_STATUS_TRANSITION, errors.WRONG_SIGNING_OPTION),
+            **error_responses(
+                errors.NOT_ON_FILING_SIDE,
+                errors.INVALID_STATUS_TRANSITION,
+                errors.WRONG_SIGNING_OPTION,
+            ),
         },
     )
     def post(self, request, case_id):
@@ -1370,6 +1442,7 @@ class PhysicalUploadView(APIView):
         responses={
             200: ComplaintSigningPackageSerializer,
             **error_responses(
+                errors.NOT_ON_FILING_SIDE,
                 errors.INVALID_STATUS_TRANSITION,
                 errors.WRONG_SIGNING_OPTION,
                 pdf_errors.STORAGE_UNAVAILABLE,
@@ -1386,6 +1459,7 @@ class PhysicalUploadView(APIView):
         With it on, every signatory is sent a confirmation code by SMS, and
         uploading again replaces the copy and every confirmation starts over.
         """
+        services.check_write_access(case_id, request.user)
         serializer = PhysicalUploadRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
@@ -1459,6 +1533,7 @@ class PhysicalSignResendView(APIView):
         responses={
             202: None,
             **error_responses(
+                errors.NOT_ON_FILING_SIDE,
                 errors.SIGN_CONFIRMATION_INVALID.example(field="case_participant_id"),
                 errors.SIGNED_COPY_NOT_UPLOADED,
                 errors.ALREADY_CONFIRMED,
@@ -1474,6 +1549,7 @@ class PhysicalSignResendView(APIView):
         from apps.users.services.otp import ResendTooSoonError
         from apps.users.views import OTPResendThrottled
 
+        services.check_write_access(case_id, request.user)
         serializer = PhysicalSignResendSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:

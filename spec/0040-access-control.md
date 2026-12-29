@@ -169,8 +169,8 @@ copy of "who is on the case". The filing PR adds the first two.
 | Function | Rule | Refusal |
 | --- | --- | --- |
 | `require_case_viewer(case_id, user)` | The filing side from the first draft. Every party on either side and any party's advocate **once filed** (`filed_at` set; `case_ids_visible_to`). Court readers (#6.3). | 404 `E00105` |
-| `require_case_editor(case_id, user, *, editable=True)` | The filing side, whoever created the case (`ROLE-06`, `ROLE-07`). With `editable`, also `ensure_editable` (0021 §7). Transitions, signing and return-to-draft pass `editable=False`. | 404, then 409 `E07001` |
-| **New** `visible_case_ids(user)` | Lazy queryset: the user's own cases (`case_ids_visible_to`, including drafts where they are on the filing side), the cases of every court where they are a court reader, nothing more. Every list endpoint that lists case-owned rows filters by it. | — |
+| `require_case_editor(case_id, user, *, editable=True)` | The filing side, whoever created the case (`ROLE-06`, `ROLE-07`). With `editable`, also `ensure_editable` (0021 §7). Transitions, signing and return-to-draft pass `editable=False`. | 404 `E00105`, or 403 `E07053` for a caller who reads the case (A-2); then 409 `E07001` |
+| **New** `visible_case_ids(user)` | Lazy queryset: the user's own cases (`case_ids_visible_to`, including drafts where they are on the filing side), the cases of every court where they are a court reader, nothing more. Every list endpoint that lists case-owned rows filters by it, except `GET cases/`, which passes `courts=False`: court staff work from their own lists (0021 §13.3, product 2026-12). | — |
 
 Changes:
 - **C-1:** `case_ids_visible_to` applies A-4 (end and to dates), and so does `filing_side` (and through it `require_case_editor`): today neither does. Any module that needs "the user is on this case" calls them instead of its own query (payments: 0017 Access PY-5).
@@ -251,7 +251,7 @@ source of truth.
 | Edit the filing | writes to details, affidavit, parties, contacts, documents, evidence, advocates, PoA | ✓ while editable | ✓ while editable | ✗ | ✗ | ✗ (as advocate) | ✗ | `404 E00105`; `409 E07001`, `E07039`, `E07040` | `ROLE-06`, `ROLE-07` |
 | Sign the complaint | `POST cases/{id}/complaint-pdf/signing/`, `participants/{id}/sign/` | ✓ signatory only | ✓ own signature | ✗ | ✗ | ✗ (never, `ROLE-08`) | ✗ | `404 E00105`; `403` | `SIG-03` |
 
-- **Lists:** `GET cases/` filters by `visible_case_ids`.
+- **Lists:** `GET cases/` filters by the parties' part of `visible_case_ids` (`courts=False`).
 - **Hidden:** identity proofs never reach the accused side (C-2).
 
 ### 6. Court side

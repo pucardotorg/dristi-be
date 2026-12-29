@@ -90,10 +90,11 @@ def workflow_version(case):
 
 
 def filing_side_case(case_id, user):
-    """Return the case if ``user`` may read it as its filing side, or raise NotFound.
+    """Return the case if ``user`` may read it as its filing side.
 
     The case's court staff may read it too (``RLE-06``, ``apps.cases.access``);
-    the accused side never does (#8.4).
+    the accused side never does (#8.4): once the case is registered they get
+    ``403 E07053`` (0040 A-2), anyone else who cannot read the case ``404``.
     """
     return require_filing_reader(case_id, user)
 
@@ -104,7 +105,11 @@ def court_reader(user, case):
 
 
 def filing_side_case_for_action(case_id, user):
-    """Return the case if ``user`` is on its filing side (``ROLE-01``–``ROLE-05``), or raise NotFound."""
+    """Return the case if ``user`` is on its filing side (``ROLE-01``–``ROLE-05``).
+
+    A reader of the case (court staff, the accused side once registered) gets
+    ``403 E07053``; anyone else ``404`` (0040 A-1, A-2).
+    """
     return require_case_editor(case_id, user, editable=False)
 
 
@@ -116,6 +121,9 @@ def move_case(case, status):
 
 # Refused by ``send_to_signing`` while the corrected filing is incomplete (spec 0021 §6.3).
 FILING_INCOMPLETE = case_errors.FILING_INCOMPLETE
+
+# A reader of the case refused a filer's route (spec 0021 §13.4 CS-7).
+NOT_ON_FILING_SIDE = case_errors.NOT_ON_FILING_SIDE
 
 
 def send_to_signing(case, oaths_to_record=()):

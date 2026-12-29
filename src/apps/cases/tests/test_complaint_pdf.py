@@ -21,6 +21,7 @@ from pyhanko_certvalidator import ValidationContext
 from pypdf import PdfReader
 from rest_framework.exceptions import NotFound
 
+from apps.cases.access import can_sign_case_filing
 from apps.cases.models import (
     Case,
     CaseDocument,
@@ -31,7 +32,6 @@ from apps.cases.models import (
 )
 from apps.cases.services import complaint_pdf
 from apps.cases.services.richtext import to_paragraphs
-from apps.cases.services.signing import can_sign_case_filing
 from apps.esign.constants import ESignStatus
 from apps.esign.models import ESignTransaction
 from apps.esign.providers import reset_provider_cache

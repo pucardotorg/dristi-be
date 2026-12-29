@@ -2,7 +2,7 @@
 
 ``apps.cases`` opens, completes and expires its own Sign tasks in the
 transaction of the filing action that caused them; no task ever moves a case
-(§20.1). Users are resolved from a slot the way ``signing.signer_q`` matches a
+(§20.1). Users are resolved from a slot the way ``access.signer_q`` matches a
 signer: the participant's own account when linked, else every active account
 whose mobile is the participant's number on the case (spec 0041 #5.3).
 """
