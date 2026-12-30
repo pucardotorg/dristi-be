@@ -146,12 +146,12 @@ seeded instead of shipped as data migrations:
   and add the `ALC-38` question fields to `APPLICATION_ACTION`'s `field_schema`
   from this file.
 - `core/scrutiny/` — the national `SCRUTINY_CHECKS_DEFAULT` rule and its
-  binding. Its input lists each demand notice on its own (`notices`, spec 0024
-  #2.4). Seeding is insert-only, so on an environment seeded before that, copy
-  this file's `rule_expression` and `rule_input_schema` into the rule in admin.
-  Saving needs a sample input for its dry run: give the input example in spec
-  0024 #2.4. Until then the scrutiny detail shows one `CHECKS_UNAVAILABLE`
-  alert in place of the checks.
+  binding.
+- `core/workflows/task_definitions.toml` — the pending-task definitions the
+  filing opens (spec 0041): `sign_complaint` and `pay_case_filing`. Without
+  them no Sign or payment task appears (the filing still works);
+  `manage.py check --database default` warns with `workflows.W001` until they
+  are seeded.
 
 This data used to be inserted by data migrations (spec 0036). Add new
 reference data here, not in a migration.
@@ -243,7 +243,7 @@ insert-only: change a value in admin afterwards.
 ## Filing fees, one state per deployment
 
 Each state is its own deployment, and each seeds **only its own** filing fee
-rules (payment-logic.md v2.7, efiling.md §19):
+rules (payment-logic.md v2.13, efiling.md §19):
 
 ```sh
 python manage.py seed data/seed/kerala/payments/          # Kerala
@@ -255,8 +255,10 @@ Each directory holds the same two business rules (spec 0019), read by
 `apps.cases.services.fee_rules`:
 
 - `FILING_UPFRONT_PROCESSES` — whether upfront process payment is offered at
-  filing (on in Kerala only), and each process type's rounds payable upfront
-  and default (`PMT-05`–`PMT-14`, `PAY-10`, `PAY-11`).
+  filing, and each process type's rounds payable upfront and default
+  (`PMT-05`–`PMT-14`, `PAY-10`, `PAY-11`). On in Kerala only: off in Gujarat
+  (`PMT-14`) and in Punjab & Haryana (`PMT-09`, where the flat Process Fees
+  (Talwana) covers every process).
 - `FILING_FEES` — the bill's lines from the facts of the case: fee heads,
   amounts, conditions, caps, the complaint-fee slab and remittance accounts
   where known.

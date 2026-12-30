@@ -497,7 +497,7 @@ Every pending task of a case. One table, one list query.
 | `status` | `CharField(16, choices=TaskStatus)` | `OPEN`, `COMPLETED`, `EXPIRED`, `ARCHIVED`, `FAILED` (automatic tasks only) |
 | `court_id` | `UUIDField(null=True, db_index=True)` | court-side tasks: the court establishment or courtroom whose role holders may act |
 | `side` | `CharField(16, blank=True)` | citizen-side tasks: `COMPLAINANT`, `ACCUSED` |
-| `users` | `ArrayField(UUIDField, default=list)` | users who can act (attribute 5), resolved at open (#7.3) |
+| `users` | `ArrayField(UUIDField, default=list)` | users who can act (attribute 5), resolved at open (#7.3). *Built by spec 0041 as a `CaseTaskUser` through table instead (0041 D5); its open-task constraint adds `case` and covers archived tasks, and `reference_type` gains `CASE_PARTICIPANT`, `ADVOCATE`, `FILING_DEMAND` (0041 #2.2). The task store ships ahead of this engine.* |
 | `claimed_by` | `FK(User, null=True, on_delete=SET_NULL)` | court-side only (#7.4), e.g. the scrutiny officer working the file |
 | `claimed_at` | `DateTimeField(null=True, blank=True)` | |
 | `due_date` | `DateField(null=True, blank=True)` | attribute 2, e.g. entry date + `due_in_days`, or the decision date for *Decide application* |
@@ -1004,7 +1004,7 @@ CHEQUE_BOUNCE`, version 1, `initial_state = draft`.
 | `state_key` | Stage | `case_status` | Sticky | Tasks opened on entry |
 | --- | --- | --- | --- | --- |
 | `draft` | Filing | `DRAFT_IN_PROGRESS` | | — |
-| `pending_signature` | Filing | `PENDING_SIGN` | | `sign_case` (citizen, `SIGN`) — one task whose `users` are the required signatories who have not yet signed; `apps.cases` removes a signatory from `users` when they sign, and the task completes when the last one does |
+| `pending_signature` | Filing | `PENDING_SIGN` | | `sign_case` (citizen, `SIGN`) — one task whose `users` are the required signatories who have not yet signed; `apps.cases` removes a signatory from `users` when they sign, and the task completes when the last one does. *Superseded by spec 0041 D1: one `sign_complaint` per signatory slot.* |
 | `pending_payment` | Filing | `PENDING_PAYMENT` | | `pay_filing_fee` (citizen, `PAY`, filer's side) |
 | `scrutiny` | Scrutiny | `UNDER_SCRUTINY` | | `scrutinise_case` (court, `SCRUTINY_OFFICER` at the establishment, +0) |
 | `pending_correction` | Defect Correction | `PENDING_CORRECTION` | | `correct_defects` (citizen, `FILE_SUBMIT`, filer's side) |

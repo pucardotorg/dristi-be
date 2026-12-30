@@ -3,8 +3,9 @@
 A case goes to the establishment the ROUTING business rule names (0024 #2.5,
 ``RLE-00``), whatever court it names. Each step is a court
 action checked at the round's establishment, lists cover every establishment
-where the caller holds the stage's actions, and reading follows any scrutiny
-or registration action at the latest round's establishment.
+where the caller holds the stage's actions, and reading follows
+``is_court_reader``: once registered, the courtroom's staff only (0024
+"Access", SC-1; spec 0040 Q-5).
 """
 
 import pytest
@@ -18,7 +19,7 @@ from apps.cases.services import filing
 from apps.organizations.models import Organization, OrganizationType
 from apps.organizations.tests.court_factories import make_employee
 from apps.scrutiny import court_actions as actions
-from apps.scrutiny import permissions, selectors
+from apps.scrutiny import permissions
 from apps.scrutiny.enums import RoundDecision, RoundStage
 from apps.scrutiny.models import ScrutinyRound, ScrutinyRuleBinding
 from apps.scrutiny.services import rounds
@@ -49,10 +50,7 @@ def submit(case, user):
 
 
 def offered(case, user):
-    round_ = open_round(case)
-    return selectors.allowed_actions(
-        round_, permissions.actions_held(user, round_.establishment_id)
-    )
+    return permissions.allowed_actions(user, open_round(case))
 
 
 @pytest.fixture
@@ -351,7 +349,7 @@ def test_a_registerer_is_not_given_the_scrutiny_list(case, registerer, officer):
     assert (response.status_code, error_codes(response)) == (403, {None: ["E09008"]})
 
 
-# Reading: any scrutiny or registration action at the latest round's establishment
+# Reading: a court reader, or any scrutiny or registration action there (SC-1)
 
 
 def test_officer_still_reads_a_forwarded_case_on_the_closed_tab(case, officer):

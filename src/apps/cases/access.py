@@ -24,8 +24,9 @@ side**, whoever created the case (efiling ``ROLE-06``, ``ROLE-07``). That is
 the filer, an active complainant or POA holder who is the user, and an active
 advocate of a complainant. A complainant or POA holder whose person has no
 account yet is the user whose mobile number is their primary mobile on the
-case (``signing.signer_q``, efiling §18), until logging in with an OTP links
-the account. Reading a case gives no right to change it.
+case (``signing.signer_q``, efiling §18), until they claim their person
+record; an OTP login binds nothing (spec 0041 #7, D7). Reading a case gives no
+right to change it.
 
 Anyone not allowed is told the case does not exist (``404``), so its
 existence is not disclosed.

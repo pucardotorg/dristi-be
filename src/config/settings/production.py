@@ -79,6 +79,7 @@ PAYMENT_DEFAULT_PROVIDER = env("PAYMENT_DEFAULT_PROVIDER", default="")
 _AVAILABLE_PAYMENT_PROVIDERS = {
     "egras": "addon.egras_payment_gateway.provider.EGRASPaymentProvider",
     "offline": "addon.offline_payment.provider.OfflinePaymentProvider",
+    "sbiepay": "addon.sbiepay_payment_gateway.provider.SBIePayPaymentProvider",
 }
 _unknown_providers = {*PAYMENT_REGISTERED_PROVIDERS, *PAYMENT_SELECTABLE_PROVIDERS} - set(
     _AVAILABLE_PAYMENT_PROVIDERS

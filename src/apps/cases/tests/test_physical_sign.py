@@ -844,3 +844,33 @@ class TestWithoutConfirmation:
         assert not verify_and_consume_otp(
             MOBILE, old_code, Purpose.CASE_SIGN_CONFIRM, scope=f"{draft}:{old_file}"
         )
+
+
+class TestPhysicalSignTasks:
+    """Paper signing carries no digital Sign tasks (spec 0041 #5.1, SIG-11)."""
+
+    def _open_sign_tasks(self, draft):
+        from apps.workflows.models import CaseTask
+
+        return CaseTask.objects.filter(
+            case_id=draft, task__task_key="sign_complaint", status="OPEN"
+        )
+
+    def test_physical_submit_opens_no_sign_tasks(self, client, draft, pdf):
+        make_complete_case(client, draft, pdf)
+        assert submit(client, draft, "PHYSICAL").status_code == 200
+        assert prepare(client, draft).status_code == 201
+
+        from apps.workflows.models import CaseTask
+
+        assert not CaseTask.objects.filter(case_id=draft, task__task_key="sign_complaint").exists()
+
+    def test_switching_to_physical_expires_sign_tasks(self, client, draft, pdf):
+        make_complete_case(client, draft, pdf)
+        assert submit(client, draft).status_code == 200
+        assert self._open_sign_tasks(draft).exists()
+
+        response = client.post(reverse("case-signing-option-physical", args=[draft]))
+
+        assert response.status_code == 200
+        assert not self._open_sign_tasks(draft).exists()
