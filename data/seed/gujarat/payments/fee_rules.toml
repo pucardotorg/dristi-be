@@ -1,4 +1,4 @@
-# Gujarat filing fees (payment-logic.md v2.7, §2-§4; efiling.md §19).
+# Gujarat filing fees (payment-logic.md v2.13, §2-§4; efiling.md §19).
 #
 # One deployment per state: seed this directory into the Gujarat deployment only.
 # Both rules are read by apps.cases.services.fee_rules under the same codes in

@@ -713,6 +713,107 @@ class ProviderCallbackView(APIView):
         return HttpResponse(body, content_type="text/html; charset=utf-8")
 
 
+class PaymentPushThrottle(AnonRateThrottle):
+    """Throttle for the public server-push endpoint (spec 0043 #10).
+
+    Its own, higher rate: pushes come from a few gateway IPs, so the per-IP
+    browser-callback rate would throttle a busy morning.
+    """
+
+    scope = "payments_push"
+
+    def get_rate(self):
+        """The configured rate, or ``None`` to disable throttling."""
+
+        return conf.push_throttle_rate() or None
+
+
+@method_decorator(csrf_exempt, name="dispatch")
+class ProviderPushView(APIView):
+    """``POST /payments/providers/{provider}/_push`` — a provider's server push.
+
+    Generic, added by spec 0043 #10 and usable by any provider with a
+    server-to-server notification. Unlike ``_callback`` it names no gateway. It
+    runs the same ``parse_callback`` -> ``fetch_status`` -> ``apply_provider_status``
+    path as the browser callback, under the same locks, but answers a server
+    rather than a browser: always ``200 text/plain "OK"`` once the request is
+    accepted — including when nothing matched, the payload was malformed or
+    verification failed transiently, since retries cannot help those and the
+    poller resolves them anyway. Only an unknown provider (``404``) and the
+    body-size limit (``413``) differ. It trusts nothing it receives.
+    """
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    parser_classes = [FormParser, MultiPartParser, JSONParser]
+    throttle_classes = [PaymentPushThrottle]
+
+    @extend_schema(
+        operation_id="payments_provider_push",
+        request={"application/x-www-form-urlencoded": {"type": "object"}},
+        parameters=[OpenApiParameter("provider", OpenApiTypes.STR, OpenApiParameter.PATH)],
+        responses={
+            200: OpenApiResponse(
+                description=(
+                    "`text/plain` body `OK`. Returned once the push is accepted for "
+                    "processing, whatever the outcome; not a JSON API, so no `meta` envelope."
+                )
+            ),
+            413: OpenApiResponse(description="The push body exceeded the configured size limit."),
+        },
+    )
+    def post(self, request, provider):
+        """Verify the outcome with the provider, apply it, answer the server ``200``."""
+
+        if provider not in registry.names():
+            raise NotFound()
+
+        if ProviderCallbackView._too_large(request):
+            return HttpResponse(status=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE)
+
+        try:
+            adapter = registry.get(provider)
+            callback = adapter.parse_callback(ProviderCallbackView._payload(request))
+        except (ProviderError, ProviderNotConfigured, ParseError, ValueError) as exc:
+            logger.warning("Rejected %s payment push: %s", provider, exc)
+            return self._ok()
+        except Exception:  # noqa: BLE001 - the poller finishes the job (#9.7)
+            logger.exception("The %s provider failed to parse a push.", provider)
+            return self._ok()
+
+        provider_payment_id = callback.status.provider_payment_id
+        payments = []
+        if provider_payment_id:
+            payments = list(
+                Payment.objects.filter(
+                    provider=provider, provider_payment_id=provider_payment_id
+                ).order_by("pk")
+            )
+        if not payments:
+            return self._ok()
+
+        status_ = callback.status
+        if not callback.trusted:
+            try:
+                status_ = adapter.fetch_status(provider_payment_id=provider_payment_id)
+            except Exception as exc:  # noqa: BLE001 - the poller finishes the job (#9.7)
+                if isinstance(exc, ProviderError):
+                    logger.warning("Could not verify %s push: %s", provider, exc.code)
+                else:
+                    logger.exception("The %s provider failed to verify a push.", provider)
+                return self._ok()
+
+        try:
+            PaymentService.apply_provider_status(payments, status_)
+        except Exception:  # noqa: BLE001 - always 200 (#10); the poller retries (#9.7)
+            logger.exception("Could not apply the %s push outcome.", provider)
+        return self._ok()
+
+    @staticmethod
+    def _ok():
+        return HttpResponse("OK", content_type="text/plain; charset=utf-8")
+
+
 # ---------------------------------------------------------------------------
 # Collection desk (spec 0032 #9.2, #9.3)
 # ---------------------------------------------------------------------------

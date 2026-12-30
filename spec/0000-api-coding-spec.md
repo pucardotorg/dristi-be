@@ -244,7 +244,7 @@ example `E01001`.
 | `05` | `apps.address` | address (spec 0020) |
 | `06` | `apps.payments` | demands and payments (spec 0017) |
 | `07` | `apps.cases` | case filing (spec 0021) |
-| `08` | `apps.workflows` | case workflows and pending tasks (spec 0011); only `E08005`, defined by the `apps.scrutiny` stand-in until the app exists |
+| `08` | `apps.workflows` | case workflows and pending tasks (spec 0011); `E08010`, `E08011` in `apps.workflows` (spec 0041); `E08005` still defined by the `apps.scrutiny` stand-in until the engine lands |
 | `09` | `apps.scrutiny` | scrutiny and registration (spec 0024) |
 | `10` | `apps.hearings` | hearings, court calendar and bulk rescheduling (spec 0023) |
 | `11` | `apps.core` | shared reference data: languages (spec 0030) |
