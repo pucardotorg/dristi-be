@@ -725,6 +725,13 @@ class CorrectionsSerializer(serializers.Serializer):
             "their advocates and vakalatnama may be added."
         ),
     )
+    open_poa = serializers.ListField(
+        child=serializers.UUIDField(),
+        help_text=(
+            "Complainants who gave a power of attorney in this correction: their POA "
+            "holder, the holder's ID card and the POA document may be added."
+        ),
+    )
     flags = CorrectionItemSerializer(many=True)
     document_issues = CorrectionItemSerializer(many=True)
 

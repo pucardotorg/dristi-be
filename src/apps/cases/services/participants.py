@@ -10,7 +10,8 @@ A party's details have no field the court flags on its own, so in correction
 editing a party needs a flag on one of its values or on its section, and adding
 or removing one needs its whole section open (``correction.check_write``).
 Changing a party's type needs a flag on the type itself (``switch_participant``),
-and so does whether a complainant appears in person (``_change_in_person``).
+and so do whether a complainant appears in person (``_change_in_person``) and
+whether they gave a power of attorney (``_change_poa_given``).
 """
 
 from django.db.models import Q
@@ -45,6 +46,7 @@ from ..models import (
     CaseParticipant,
     CaseStatus,
     ContactType,
+    LitigantType,
     ParticipantRole,
     PoaMandate,
     Representation,
@@ -192,7 +194,13 @@ def add_poa_holder(case_or_draft_id, user, data):
     """
     get_case_type(case_or_draft_id, user)
     with editing_or_creating(case_or_draft_id, user) as case:
-        correction.check_write(case, user, ParticipantRole.POA_HOLDER, whole=True)
+        correction.check_client_write(
+            case,
+            user,
+            ParticipantRole.POA_HOLDER,
+            correction.POA_FOR,
+            data["represented_participant_ids"],
+        )
         represented = _get_represented(case, data, "represented_participant_ids")
         holder = _create_participant(
             case, user, ParticipantRole.POA_HOLDER, {**data, "is_party_in_person": False}
@@ -235,7 +243,13 @@ def revoke_mandate(mandate, user):
     """Revoke a mandate (soft delete); a holder left acting for no one is removed too."""
     ensure_editable(mandate.case)
     with editing(mandate.case, user) as case:
-        correction.check_write(case, user, ParticipantRole.POA_HOLDER, whole=True)
+        correction.check_client_write(
+            case,
+            user,
+            ParticipantRole.POA_HOLDER,
+            correction.POA_FOR,
+            [mandate.represented_participant_id],
+        )
         now = timezone.now()
         deactivate(mandate, user, revoked_at=now)
         holder = mandate.poa_participant
@@ -254,7 +268,9 @@ def add_advocate(case_or_draft_id, user, data):
     if advocate is None:
         raise api_errors.DOES_NOT_EXIST.validation_error({"advocate_id": ["Advocate not found."]})
     with editing_or_creating(case_or_draft_id, user) as case:
-        correction.check_client_write(case, user, ADVOCATES_PART, data["client_participant_ids"])
+        correction.check_client_write(
+            case, user, ADVOCATES_PART, correction.ADVOCATES_FOR, data["client_participant_ids"]
+        )
         clients = _get_represented(case, data, "client_participant_ids")
         representations = []
         for client in clients:
@@ -280,7 +296,11 @@ def end_representation(representation, user):
     ensure_editable(representation.case)
     with editing(representation.case, user) as case:
         correction.check_client_write(
-            case, user, ADVOCATES_PART, [representation.case_participant_id]
+            case,
+            user,
+            ADVOCATES_PART,
+            correction.ADVOCATES_FOR,
+            [representation.case_participant_id],
         )
         deactivate(representation, user, to_date=timezone.now())
 
@@ -737,6 +757,7 @@ def update_participant(participant, user, data):
         # Read again under the case lock: a concurrent removal is not undone.
         participant = get_participant(participant.pk, user)
         _change_in_person(case, participant, user, data)
+        _change_poa_given(case, participant, user, data)
         correction.check_write(
             case, user, participant.role, whole=True, records=_court_records(participant)
         )
@@ -830,9 +851,10 @@ def switch_participant(participant, user, data):
     (``LIT-2``, ``ACC-1``) or opened its section. The participant keeps its id
     and ordinal, so its advocates and documents, and the court's refs to it,
     still hold. What belonged to the old type goes: the details, the contacts,
-    the power of attorney it gave, and the addresses chosen for its processes,
-    which are the state's defaults again. The person and institution rows are
-    left as they are, as other cases may share them.
+    the power of attorney it gave, with its document, and the addresses chosen
+    for its processes, which are the state's defaults again. A complainant who
+    is now an individual may answer whether they gave one. The person and
+    institution rows are left as they are, as other cases may share them.
     """
     ensure_editable(participant.case)
     data = dict(data)
@@ -845,11 +867,15 @@ def switch_participant(participant, user, data):
         correction.check_write(
             case, user, participant.role, whole=True, records=_court_records(participant)
         )
-        _end_mandates(
-            PoaMandate.objects.active().filter(represented_participant=participant),
-            user,
-            timezone.now(),
-        )
+        _end_power_of_attorney(participant, user)
+        if participant.role == ParticipantRole.COMPLAINANT:
+            correction.set_open_for(
+                case, correction.POA_FOR, participant.pk, bool(data.get("poa_given"))
+            )
+            if litigant_type == LitigantType.INDIVIDUAL:
+                correction.require_field(
+                    case, participant.role, "poa_given", participant.ordinal - 1
+                )
         old_rows = list(owner_rows(case, participant=participant))
         if participant.institution_id:
             old_rows += owner_rows(case, institution=participant.institution)
@@ -883,7 +909,7 @@ def _change_in_person(case, participant, user, data):
     correction.check_field_open(
         case, participant.role, "is_party_in_person", participant.ordinal - 1
     )
-    correction.set_advocates_open(case, participant.pk, not in_person)
+    correction.set_open_for(case, correction.ADVOCATES_FOR, participant.pk, not in_person)
     if not in_person:
         data["party_in_person_affidavit"] = None
         return
@@ -901,6 +927,48 @@ def _change_in_person(case, participant, user, data):
     for representation in representations:
         deactivate(representation, user, to_date=now)
     for document in participant.documents.active().filter(document_type=DocumentType.VAKALATNAMA):
+        deactivate(document, user)
+
+
+def _change_poa_given(case, participant, user, data):
+    """Carry out what a complainant's new ``poa_given`` answer means, in a correction (#561).
+
+    Only a flag on the answer itself (``LIT-10``), or its section, opens it.
+    One who now gave a power of attorney may be given a holder, with the
+    holder's ID card and the POA document. For one who no longer did, it ends.
+    Not answered counts as no. A no sent again where the answer is open also
+    ends one left from a draft that was filed with a no and a holder. Outside
+    correction the filer makes each change separately.
+    """
+    if (
+        case.status != CaseStatus.PENDING_CORRECTION
+        or participant.role != ParticipantRole.COMPLAINANT
+    ):
+        return
+    given = bool(data.get("poa_given", participant.poa_given))
+    if given == bool(participant.poa_given):
+        if data.get("poa_given") is False and correction.field_open(
+            case, participant.role, "poa_given", participant.ordinal - 1
+        ):
+            _end_power_of_attorney(participant, user)
+        return
+    correction.check_field_open(case, participant.role, "poa_given", participant.ordinal - 1)
+    correction.set_open_for(case, correction.POA_FOR, participant.pk, given)
+    if not given:
+        _end_power_of_attorney(participant, user)
+
+
+def _end_power_of_attorney(participant, user):
+    """Revoke the mandates ``participant`` gave and remove its POA document.
+
+    A holder left acting for no one goes too (``_end_mandates``).
+    """
+    _end_mandates(
+        PoaMandate.objects.active().filter(represented_participant=participant),
+        user,
+        timezone.now(),
+    )
+    for document in participant.documents.active().filter(document_type=DocumentType.POA_DOCUMENT):
         deactivate(document, user)
 
 
@@ -1112,7 +1180,15 @@ def remove_participant(participant, user):
     """
     ensure_editable(participant.case)
     with editing(participant.case, user) as case:
-        correction.check_write(case, user, participant.role, whole=True)
+        if participant.role == ParticipantRole.POA_HOLDER:
+            represented = participant.poa_mandates_held.active().values_list(
+                "represented_participant", flat=True
+            )
+            correction.check_client_write(
+                case, user, participant.role, correction.POA_FOR, represented
+            )
+        else:
+            correction.check_write(case, user, participant.role, whole=True)
         # Read again under the case lock, so a second removal finds nothing.
         _remove(get_participant(participant.pk, user), user, timezone.now())
 
@@ -1140,10 +1216,19 @@ def _remove(participant, user, now):
     """Remove ``participant`` and end what depended on them, within the caller's transaction.
 
     Documents linked to them (an identity proof, a vakalatnama) stay on the
-    case, unlinked, as when a document's evidence is removed.
+    case, unlinked, as when a document's evidence is removed. A POA holder's ID
+    card goes with them in a correction, where the filer could not remove it.
     """
     deactivate(participant, user, end_date=now)
     _renumber(participant.case_id, participant.role, user)
+    if (
+        participant.role == ParticipantRole.POA_HOLDER
+        and participant.case.status == CaseStatus.PENDING_CORRECTION
+    ):
+        for document in participant.documents.active().filter(
+            document_type=DocumentType.IDENTITY_PROOF
+        ):
+            deactivate(document, user)
     unlink(participant.documents.active(), "case_participant", user)
 
     for representation in participant.representations.active():

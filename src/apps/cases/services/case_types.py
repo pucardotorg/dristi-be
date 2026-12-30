@@ -839,6 +839,7 @@ CASE_TYPES = {
             # A party's other values are written whole, under its record.
             ("COMPLAINANT", "is_party_in_person"): "LIT-1",
             ("COMPLAINANT", "litigant_type"): "LIT-2",
+            ("COMPLAINANT", "poa_given"): "LIT-10",
             ("ACCUSED", "litigant_type"): "ACC-1",
             (EvidenceType.CHEQUE, "cheque_date"): "CHQ-1",
             (EvidenceType.CHEQUE, "amount"): "CHQ-2",

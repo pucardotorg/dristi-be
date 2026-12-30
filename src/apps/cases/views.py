@@ -785,6 +785,9 @@ class CaseParticipantDetailView(APIView):
         In a correction that flagged ``is_party_in_person``, a complainant who
         now appears in person loses their advocates and vakalatnama, and one
         who no longer does loses the affidavit and may be given an advocate.
+        Likewise in one that flagged ``poa_given``: a complainant who now says
+        yes may be given a POA holder, the holder's ID card and the POA
+        document; for one who now says no, all of these are removed.
         """
         participant = participants.get_participant(case_participant_id, request.user, case_id)
         serializer_class, save = ParticipantUpdateSerializer, participants.update_participant

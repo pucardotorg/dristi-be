@@ -392,7 +392,9 @@ the evidence linked to the old one is linked to the new one, in one
 transaction. The upload is checked as in §3.1. This is how a filer re-uploads a
 document the court flagged (spec 0024 #5.2); in correction only a flagged
 document may be replaced, unless the documents section is open (`E07029`) or it
-is the vakalatnama of a complainant who stopped appearing in person (§7).
+is the vakalatnama of a complainant who stopped appearing in person, or the POA
+document or POA holder's ID card of one who gave a power of attorney, in this
+correction (§7).
 
 ### 3.4 Document Type Enum
 
@@ -615,8 +617,8 @@ Updates only the participant's own data. The `person` and `institution` rows are
 - `role` and `person` cannot be changed, and `institution` alone never turns an individual into an institution (`E07023` on `institution`). In a draft, remove the participant and add it again.
 - **`litigant_type`** (`INDIVIDUAL` or `INSTITUTION`) changes a complainant's or an accused's type (PRD `LIT-2`, `ACC-1`), **only in a correction** (`E07023` on `litigant_type` in a draft or for another role). It needs a flag on that party's type, its section open, or everything open (`E07029` on `litigant_type` otherwise, even when another of the party's values is flagged). The party's own type is an ordinary edit, and alone changes nothing (`E00002`).
   - The rest of the body is then the party as in POST (§4.1, §4.2), not the PATCH fields above (`E07024`), under the same rules. An institution needs `institution` (or `institution_id`, for an accused) and the `person` or `self` acting for it, who cannot be added later; an individual takes neither institution field.
-  - The participant keeps its id and ordinal, so its advocates and documents stay, and so do `is_party_in_person`, `party_in_person_affidavit`, `resides_within_jurisdiction` and `additional_details` unless sent. Everything else of the old type goes: its details, contacts, declarations and `poa_given`. The power of attorney it gave ends, and a holder left acting for no one is removed. Its upfront process choices are dropped, as their addresses are gone, so the state's defaults apply. The person and institution rows are not changed.
-  - A new power of attorney still needs the section open, so a flag on the type alone cannot add its holder.
+  - The participant keeps its id and ordinal, so its advocates and documents stay, and so do `is_party_in_person`, `party_in_person_affidavit`, `resides_within_jurisdiction` and `additional_details` unless sent. Everything else of the old type goes: its details, contacts, declarations and `poa_given`. The power of attorney it gave ends, its POA document is removed, and so is a holder left acting for no one. Its upfront process choices are dropped, as their addresses are gone, so the state's defaults apply. The person and institution rows are not changed.
+  - A complainant who becomes an individual may answer `poa_given` (PRD `LIT-10`) too, in the same request or later in the correction, though only the type was flagged; `true` lets the filer add the holder, as below.
   - One of several participants accused for the same institution cannot become an individual (`E07023` on `litigant_type`).
   - An advocate of the party cannot be its new person (`E07018` on `self`).
 - Setting `is_party_in_person` to true is refused while the participant has an active advocate (`E07022`), except for a complainant in a correction, below.
@@ -624,6 +626,9 @@ Updates only the participant's own data. The `person` and `institution` rows are
   - **To true:** needs the affidavit (PRD `LIT-27`), sent in the same request or already stored (`E00002` on `party_in_person_affidavit`). In the same transaction the complainant's active representations end and their vakalatnama is soft-deleted; another complainant's, by the same advocate or not, are untouched.
   - **To false:** the affidavit is cleared, and the filer may then add and remove that complainant's advocates (§4.4) and upload, replace and remove their vakalatnama (§3), with no flag on those sections (§7). An advocate added for several clients needs every one of them open.
 - `poa_given` (boolean or `null`) is the answer to "Has this litigant transferred Power of Attorney to somebody else?" (PRD LIT-10). Accepted on create and on PATCH for an individual complainant only (`E07023` for another role, or a complainant institution, unless `null`); `null`, or left out, is not answered. It is returned on every participant. It does not add a holder: POA holders are added under §4.5.
+- **`poa_given` in a correction** changes between yes and no only under a flag on that field, its section open, or everything open (`E07029` on `poa_given` otherwise, even when another of the party's values is flagged). Not answered counts as no, so `null` to `false` is no change.
+  - **To true:** the filer may then add, change and remove that complainant's POA holder (§4.5) and upload, replace and remove the holder's ID card and the complainant's POA document (§3), with no flag on those sections (§7). A holder added for several complainants needs every one of them open.
+  - **To false:** in the same transaction the mandates the complainant gave are revoked and their POA document is soft-deleted. A holder left acting for no one is removed, with their ID card; one who also acts for another complainant stays. Sending `false` again where the field is open does the same for a holder left from a draft filed with `false`.
 - `designation_at_filing` is accepted only for a person acting for an institution, or a witness.
 - `disability_status` is accepted only for a participant with a person (`E07023` otherwise, and for a person another user has claimed, unless the filer is that user, an advocate actively representing the participant on this case, or an active complainant on this case) and is set on the person; `null` means not answered. On create it is `person.disability_status`, null when left out.
 - `contact_details_unknown_declared` is accepted only for an accused with a person (`E07023` otherwise; an institution's is sent inside `institution` or `institution_contacts`, §4.2), and only while that person has no phone number or email of their own (`E00001`).
@@ -634,7 +639,7 @@ Updates only the participant's own data. The `person` and `institution` rows are
 Soft delete: sets `is_active = false`, `end_date = now()`. Then, in the same transaction:
 - the remaining active participants of that role are **renumbered** 1…n, so ordinals stay gap-free (spec 0020 §4.4);
 - the participant's active representations end (`is_active = false`, `to_date = now()`), and so do the mandates in which they are the represented party; removing a POA holder revokes all their mandates;
-- a POA holder left with no active mandate is removed too;
+- a POA holder left with no active mandate is removed too; in a correction a removed holder's ID card is soft-deleted, not left on the case unlinked;
 - documents linked to the participant (an identity proof, a vakalatnama) are unlinked, and stay on the case.
 
 Witnesses are not tied to a party (§4.3), so removing a party leaves them in place.
@@ -1664,7 +1669,8 @@ Draft creation sets `status = 'DRAFT_IN_PROGRESS'`. Moving through the lifecycle
 - adding or removing an item, changing a party, or changing a value with no field id needs its whole section in `sections`; an item may also be added when one of its own values is in `fields` (a return memo the court flagged as missing, `CHQ-8[0]`);
 - an accused's upfront process choices (§8.1) may change when that accused's record is in `records`, or that of another representative of the same institution, as they share its addresses; choosing them answers no flag;
 - a document may be replaced (§3.3a) when it is in `documents` or the documents section is open;
-- the advocates and vakalatnama of a complainant in `advocates_for` may be added, replaced and removed. The cases module adds a complainant there when a correction changes their `is_party_in_person` to false (§4.1), and takes them out when it goes back to true. These writes answer no flag: the change of answer did.
+- the advocates and vakalatnama of a complainant in `advocates_for` may be added, replaced and removed. The cases module adds a complainant there when a correction changes their `is_party_in_person` to false (§4.1), and takes them out when it goes back to true. These writes answer no flag: the change of answer did;
+- likewise the POA holder, the holder's ID card and the POA document of a complainant in `poa_for`, whose `poa_given` a correction changed to true (§4.1); it is taken out when the answer goes back to no. A complainant changed to an individual gets `LIT-10` in `required`.
 
 Anything else is refused with `409 Conflict` and `E07029`, on the request field outside the scope (`evidence_info.cheque_number`, `data.other_complaints_pending`). A write that changes nothing passes. A value the filer's answer clears (§5.2) is a change like any other, on its own ref; one stored before such values were cleared, which already did not apply, is not a change when it goes. Each accepted write marks the scope `changed` and, in the write's transaction, sends `signals.case_field_changed(case_id, field_ref, section, old, new, actor)` once per changed value (`field_ref` is null for a change with no field id) or `signals.case_document_replaced(case_id, old_document_id, new_document_id, actor)`; scrutiny records the filer's answers from them. Once the case returns to `PENDING_SIGN` it is read-only again. Every successful write also sets the case's `updated_at` (and `updated_by`), which listings show and the concurrent-modification check (§10.4) relies on.
 

@@ -46,8 +46,6 @@ from . import correction
 from .case_types import (
     AFFIDAVIT_PART,
     CASE_TYPES,
-    DOCUMENTS_PART,
-    DocumentType,
     evidence_errors,
     get_config,
     section_errors,
@@ -433,7 +431,7 @@ def add_document(
     file_id = _store_file(upload, user, case_type)
     try:
         with editing_or_creating(case_or_draft_id, user) as case:
-            _check_document_write(
+            correction.check_document_write(
                 case, user, document_type, case_participant_id, field="document_type"
             )
             document = CaseDocument(
@@ -451,12 +449,6 @@ def add_document(
     except Exception:
         documents.discard_documents([file_id])
         raise
-
-
-def _check_document_write(case, user, document_type, case_participant_id, *, field=None):
-    """Refuse adding or removing a document outside the correction scope; see ``check_client_write``."""
-    clients = [case_participant_id] if document_type == DocumentType.VAKALATNAMA else []
-    correction.check_client_write(case, user, DOCUMENTS_PART, clients, field=field)
 
 
 def update_document(case_document_id, user, changes, *, case_id=None):
@@ -516,7 +508,9 @@ def remove_document(case_document_id, user, *, case_id=None):
     with editing(case, user) as case:
         # Re-read under the lock: a concurrent write may have removed it.
         document = get_active_case_item(CaseDocument, case_document_id, user, case_id)
-        _check_document_write(case, user, document.document_type, document.case_participant_id)
+        correction.check_document_write(
+            case, user, document.document_type, document.case_participant_id
+        )
         deactivate(document, user)
         _relink_evidence(document, None, user)
 
