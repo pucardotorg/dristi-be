@@ -4,7 +4,7 @@ from django.test import SimpleTestCase
 from rest_framework import status
 
 from apps.api import errors as api_errors
-from apps.pdf import errors, exceptions
+from apps.pdf import access, errors, exceptions
 from apps.pdf.services import jobs
 
 
@@ -16,7 +16,7 @@ def _api_failure_codes():
     """
     classes = [
         value
-        for value in [*vars(exceptions).values(), *vars(jobs).values()]
+        for value in [*vars(exceptions).values(), *vars(jobs).values(), *vars(access).values()]
         if isinstance(value, type)
         and issubclass(value, exceptions.PDFError)
         and value is not exceptions.PDFError

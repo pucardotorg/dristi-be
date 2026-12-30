@@ -3,10 +3,12 @@
 Views validate input, call ``apps.pdf.services.jobs`` and serialize the
 result. Mapping, rendering and storage happen in services and workers.
 
-A job belongs to the user who requested it. Every job endpoint -- search,
-retrieve, cancel, download and delete -- operates only on the caller's own
-jobs; there is no staff override. Another user's job id answers ``404``, the
-same as an unknown id, so ids cannot be probed.
+Access is decided in ``apps.pdf.access`` (spec 0016 "Access"). A job belongs
+to the user who requested it. Every job endpoint -- search, retrieve, cancel,
+download and delete -- operates only on the caller's own jobs; there is no
+staff override. Another user's job id answers ``404``, the same as an unknown
+id, so ids cannot be probed. Render and create accept only templates opened
+to the API (``403 E04012`` otherwise). Every endpoint runs the default gates.
 """
 
 from django.http import FileResponse, HttpResponse
@@ -14,7 +16,6 @@ from django.utils.text import get_valid_filename
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import status
-from rest_framework.authentication import SessionAuthentication, TokenAuthentication
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -24,7 +25,7 @@ from apps.api.errors import BusinessError
 from apps.api.schema import error_responses
 from apps.api.viewsets import APIModelReadOnlyViewSet
 
-from . import errors
+from . import access, errors
 from .exceptions import PDFError
 from .models import PDFJob
 from .serializers import (
@@ -46,6 +47,7 @@ RENDER_ERRORS = (
         "Request data is invalid: (root): 'case' is a required property", field="data"
     ),
     errors.INVALID_CONFIG,
+    errors.TEMPLATE_NOT_ON_API,
 )
 
 
@@ -126,7 +128,6 @@ def _pdf_filename(job: PDFJob, suffix: str = "") -> str:
 class PDFJobViewSet(APIModelReadOnlyViewSet):
     """Create, search, retrieve, cancel, download and delete PDF jobs."""
 
-    authentication_classes = [SessionAuthentication, TokenAuthentication]
     serializer_class = PDFJobSerializer
     lookup_field = "id"
 
@@ -140,7 +141,9 @@ class PDFJobViewSet(APIModelReadOnlyViewSet):
         if getattr(self, "swagger_fake_view", False):
             # Schema generation has no real user; the model is all it needs.
             return PDFJob.objects.none()
-        queryset = PDFJob.objects.owned_by(self.request.user).select_related("template_version")
+        queryset = access.with_document_flag(
+            access.visible_jobs(self.request.user).select_related("template_version")
+        )
         if self.action == "list":
             filters = PDFJobFilterSerializer(data=self.request.query_params)
             filters.is_valid(raise_exception=True)
@@ -162,15 +165,14 @@ class PDFJobViewSet(APIModelReadOnlyViewSet):
         serializer = PDFJobCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         params = serializer.validated_data
-        organization = params.get("organization_id")
         try:
+            access.require_api_template(params["key"])
             job, reused = jobs.create_job(
                 jobs.JobRequest(
                     key=params["key"],
                     tenant_id=params["tenant_id"],
                     data=params["data"],
                     entity_id=params["entity_id"],
-                    organization_id=organization.pk if organization else None,
                     locale=params["locale"],
                     force_regenerate=params["force_regenerate"],
                     **_request_meta(request),
@@ -243,8 +245,6 @@ class PDFJobViewSet(APIModelReadOnlyViewSet):
 class PDFRenderView(APIView):
     """Synchronous render: returns PDF bytes, stores nothing, creates no job."""
 
-    authentication_classes = [SessionAuthentication, TokenAuthentication]
-
     @extend_schema(
         request=PDFRenderRequestSerializer,
         responses={
@@ -268,6 +268,7 @@ class PDFRenderView(APIView):
         serializer.is_valid(raise_exception=True)
         params = serializer.validated_data
         try:
+            access.require_api_template(params["key"])
             content = jobs.render_sync(
                 params["key"],
                 params["tenant_id"],

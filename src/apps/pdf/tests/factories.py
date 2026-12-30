@@ -97,13 +97,13 @@ def make_template(
     )
 
 
-def make_bulk_template(key="bulk-notice", **data_overrides):
+def make_bulk_template(key="bulk-notice", *, api_enabled=False, **data_overrides):
     """Create a bulk template (2 records per chunk, merge on)."""
     data_config = {
         **BULK_DATA_CONFIG,
         "bulk": {**BULK_DATA_CONFIG["bulk"], **data_overrides},
     }
-    return make_template(key, BULK_FORMAT_CONFIG, data_config)
+    return make_template(key, BULK_FORMAT_CONFIG, data_config, api_enabled=api_enabled)
 
 
 def bulk_request(count: int) -> dict:

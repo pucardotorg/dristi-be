@@ -27,13 +27,27 @@ class PDFTemplateVersionInline(admin.TabularInline):
         """Versions are added from their own form, where both configs are edited."""
         return False
 
+    def has_change_permission(self, request, obj=None):
+        """View-only, so saving the template does not re-validate every version.
+
+        Version validation reports on ``data_config``, which this summary has no
+        field for; versions are validated when saved from their own form.
+        """
+        return False
+
 
 @admin.register(PDFTemplate)
 class PDFTemplateAdmin(AuditUserAdminMixin, admin.ModelAdmin):
-    """Admin configuration for PDF templates."""
+    """Admin configuration for PDF templates.
 
-    list_display = ("key", "name", "is_active", "updated_at")
-    list_filter = ("is_active",)
+    ``api_enabled`` opens a template to ``POST pdf/render/`` and
+    ``POST pdf/jobs/`` for any signed-in user (spec 0016 "Access", PD-3).
+    Saving refuses it when the active version reads files using request data
+    or calls services with credentials (PD-4).
+    """
+
+    list_display = ("key", "name", "is_active", "api_enabled", "updated_at")
+    list_filter = ("is_active", "api_enabled")
     search_fields = ("key", "name")
     readonly_fields = ("id", "created_at", "updated_at")
     inlines = [PDFTemplateVersionInline]

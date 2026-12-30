@@ -9,6 +9,10 @@
 #
 # A version a job has used is immutable: change the template by adding a
 # version 2 row with is_active = true.
+#
+# api_enabled is left false (the model default): apps.applications renders this
+# template in-process after its own access checks, so POST pdf/render/ and
+# POST pdf/jobs/ refuse it with 403 E04012 (spec 0016 "Access", PD-3).
 
 [seed]
 model = "pdf.PDFTemplate"
