@@ -28,8 +28,8 @@ class PDFTemplate(BaseModel, BaseActivatableModel):
 
     ``api_enabled`` opens the template to ``POST pdf/render/`` and
     ``POST pdf/jobs/`` (spec 0016 "Access", PD-3). Without it only in-process
-    callers render it. A template on the API may not read files or call
-    services with credentials using a reference taken from request data (PD-4).
+    callers render it. A template on the API may not read files using a
+    reference taken from request data, nor call services with credentials (PD-4).
     """
 
     key = models.CharField(max_length=100, unique=True, validators=[template_key_validator])

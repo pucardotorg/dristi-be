@@ -9,6 +9,8 @@ template/expression and JSONPath, catching syntax errors the schema cannot.
 
 from __future__ import annotations
 
+from functools import lru_cache
+
 import jsonschema
 from django.core.exceptions import ValidationError
 from jinja2 import TemplateError
@@ -544,15 +546,31 @@ def validate_data_config(config) -> None:
 # ---------------------------------------------------------------------------
 
 
-def _referenced_names(source: str, *, expression: bool) -> set[str] | None:
-    """Top-level variable names ``source`` reads, or ``None`` if it cannot be parsed."""
-    from jinja2 import meta
+@lru_cache(maxsize=1)
+def _analysis_environment():
+    """The rendering environment without globals, so names like ``dict`` are reported.
 
+    ``find_undeclared_variables`` leaves out the environment's globals, but a
+    mapping target of the same name overrides the global at render time.
+    """
     from .templating import get_environment
+
+    env = get_environment(False).overlay()
+    env.globals = {}
+    return env
+
+
+def _referenced_names(source: str, *, expression: bool) -> set[str] | None:
+    """Top-level variable names ``source`` reads, or ``None`` if it cannot be parsed.
+
+    Jinja globals (``range``, ``dict``, ...) are included; the caller decides
+    whether one is the global or a mapping target shadowing it.
+    """
+    from jinja2 import meta
 
     text = f"{{{{ {source} }}}}" if expression else source
     try:
-        return set(meta.find_undeclared_variables(get_environment(False).parse(text)))
+        return set(meta.find_undeclared_variables(_analysis_environment().parse(text)))
     except TemplateError:
         return None
 
@@ -588,23 +606,34 @@ def validate_api_data_config(config) -> None:
 
     Mappings run with the service's rights, not the caller's. On a template
     opened to the API, an ``image`` mapping with ``source_type: file`` must not
-    take its ``apps.files`` id, and an ``external_api`` mapping with
-    ``credentials`` must not take its URL or parameters, from request data.
+    take its ``apps.files`` id from request data. An ``external_api`` mapping
+    may not use ``credentials`` at all: even with a fixed URL and parameters,
+    the call sends the request's ``tenant_id`` as ``X-Tenant-Id``, which the
+    caller chooses.
 
     "From request data" is followed through the mappings and fails closed: a
     value is from data when it reads ``data``, ``meta``, ``request``,
     ``record`` or ``records``, any ``direct`` mapping, an earlier target that is
-    itself from data, or anything that is not an earlier target. Only values
-    built from constants and such constant-only targets pass.
+    itself from data, or anything that is not an earlier target. A target
+    named like a Jinja global (``dict``, ``range``, ...) replaces the global at
+    render time, so a later read of that name is a read of the target. Only
+    values built from constants and such constant-only targets pass.
     """
+    from .templating import get_environment
+
     if not isinstance(config, dict):
         return
+    jinja_globals = get_environment(False).globals.keys()
+    targets: set[str] = set()
     fixed: set[str] = set()
     errors = []
     for index, spec in enumerate(config.get("mappings", [])):
         if not isinstance(spec, dict) or "type" not in spec or "target" not in spec:
             continue
         names, direct = _mapping_inputs(spec)
+        if names is not None:
+            # A global is a constant unless an earlier target shadows it.
+            names = {n for n in names if n not in jinja_globals or n in targets}
         from_data = direct or names is None or not names <= fixed
         here = f"mappings/{index}"
         if from_data and spec["type"] == "image" and spec.get("source_type") == "file":
@@ -612,11 +641,14 @@ def validate_api_data_config(config) -> None:
                 f"{here}/source: a template on the API cannot read a stored file "
                 "whose id is taken from request data."
             )
-        if from_data and spec["type"] == "external_api" and spec.get("credentials"):
+        if spec["type"] == "external_api" and spec.get("credentials"):
+            # Every call sends the request's tenant_id as X-Tenant-Id
+            # (http.context_headers), so no configuration makes it constant.
             errors.append(
-                f"{here}/url: a template on the API cannot call a service with credentials "
-                "using a URL or parameters taken from request data."
+                f"{here}/credentials: a template on the API cannot call a service with "
+                "credentials, because the call carries the request's tenant_id."
             )
+        targets.add(spec["target"])
         if from_data:
             fixed.discard(spec["target"])
         else:

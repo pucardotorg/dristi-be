@@ -135,6 +135,8 @@ class TestApiTemplates:
         [
             [FILE_FROM_DATA],
             [API_WITH_CREDENTIALS_FROM_DATA],
+            # A fixed URL still sends the caller's tenant_id as X-Tenant-Id.
+            [{**API_WITH_CREDENTIALS_FROM_DATA, "url": "https://hrms.internal/court"}],
             # Parameters count as much as the URL.
             [
                 {
@@ -154,8 +156,21 @@ class TestApiTemplates:
                 {"type": "derived", "target": "pid", "expression": "meta.tenant_id ~ '-x'"},
                 {**FILE_FROM_DATA, "source": "pid"},
             ],
+            # A target named like a Jinja global replaces the global at render time.
+            [
+                {"type": "direct", "target": "dict", "path": "$.photo_id"},
+                {**FILE_FROM_DATA, "source": "dict"},
+            ],
         ],
-        ids=["file_id", "credentials_url", "credentials_params", "via_direct", "via_meta"],
+        ids=[
+            "file_id",
+            "credentials_url",
+            "credentials_fixed_url",
+            "credentials_params",
+            "via_direct",
+            "via_meta",
+            "via_shadowed_global",
+        ],
     )
     def test_version_reading_with_a_reference_from_data_is_refused(self, mappings):
         make_template("on-api", FORMAT, _config(), api_enabled=True)
@@ -168,8 +183,6 @@ class TestApiTemplates:
         "mappings",
         [
             [FILE_CONSTANT],
-            # A credentialed call whose URL is fixed configuration.
-            [{**API_WITH_CREDENTIALS_FROM_DATA, "url": "https://hrms.internal/court"}],
             # Without credentials the call carries nothing the caller lacks.
             [{key: v for key, v in API_WITH_CREDENTIALS_FROM_DATA.items() if key != "credentials"}],
             # A URL image is the outbound-fetch concern of pdf.W001, not this rule.
@@ -178,8 +191,16 @@ class TestApiTemplates:
                 {"type": "derived", "target": "sid", "expression": "'seal-' ~ 'id'"},
                 {**FILE_CONSTANT, "source": "sid"},
             ],
+            # A Jinja global no target shadows is a constant.
+            [{**FILE_CONSTANT, "source": "'seal-' ~ (range(2) | list | length)"}],
         ],
-        ids=["constant_file", "fixed_url", "no_credentials", "url_image", "constant_target"],
+        ids=[
+            "constant_file",
+            "no_credentials",
+            "url_image",
+            "constant_target",
+            "unshadowed_global",
+        ],
     )
     def test_version_reading_only_configuration_is_allowed(self, mappings):
         make_template("on-api", FORMAT, _config(), api_enabled=True)
