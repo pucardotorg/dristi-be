@@ -10,6 +10,23 @@ Proposed
 > order that a hearing produces, and the applications that ask for a hearing
 > to move, are owned by their own modules and call into this one.
 
+## References
+
+- [0000 — API Coding Spec](0000-api-coding-spec.md) #6, #7, #9, #10: gates,
+  routing, error codes and Swagger.
+- [0003 — Case Relationships](0003-case-relationships.md): who has a
+  relationship with a case.
+- [0029 — Court Actions, Roles and Assignments](0029-court-roles.md) #3, #5, #6: court actions,
+  courtroom lists and role assignments, and the selectors that read them.
+- [0039 — Court Orders](0039-court-order.md) #6.4, #10.5: setting the next
+  hearing from an order and from the cause list, which checks
+  `hearings.set_next`.
+- [0040 — Access Control](0040-access-control.md): the rules (A-1 to A-11),
+  the default gates (#2), case access (#4), court reading (#6.3), system
+  admins (#9) and the format of the Access section (#5).
+- [0042 — Employee Login](0042-employee-login.md): `User.is_employee` and the
+  court-collection gate.
+
 ## Context
 
 Once the case is registered, every step
@@ -130,6 +147,7 @@ apps/hearings/
 │   ├── reschedule.py       # single and bulk reschedule (#8)
 │   └── calendar.py         # sitting days, capacity, business date (#9)
 ├── selectors.py            # read-only queries; the contract other modules use
+├── court_actions.py        # the court actions hearings declares (#1.2, spec 0029 #3)
 ├── permissions.py          # court staff and case visibility (#10.5)
 ├── serializers.py
 ├── views.py
@@ -172,7 +190,7 @@ instance.
 | `get_case_contacts(case_id) -> list[Contact]` | parties and advocates with phone and email, and their side | notifications (#11.1) |
 | `get_listability(case_id) -> Listability` | `listable: bool`, `reason` (`NOT_REGISTERED`, `DISPOSED`, `LONG_PENDING_REGISTER`, `TRANSFERRED`), `court_id` | every date-fixing service (#7) |
 | `cases_awaiting_hearing(court_id) -> QuerySet[UUID]` | registered, live cases of that court | scheduling queue (#10.4.8) |
-| `case_ids_visible_to(user) -> QuerySet[UUID]` | cases where the user has an active relationship ([`0003`](0003-case-relationships.md)) | party-side visibility (#10.5) |
+| `case_ids_visible_to(user) -> QuerySet[UUID]` | cases where the user is the filer, an `is_active` complainant, accused or PoA holder whose person is theirs, or an advocate with an `is_active` representation ([`0003`](0003-case-relationships.md)); end dates are not applied yet (0040 C-1) | party-side visibility (#10.5); replaced by `apps.cases.access` for access (Access, HR-1) |
 | `search_case_ids(text, court_id) -> QuerySet[UUID]` | ids matching case number, title, party or advocate name | `search` filter |
 | `services.record_hearing_scheduled(case_id, purpose_code, hearing_date)` | — | case stage trigger (#7.5) |
 
@@ -182,29 +200,23 @@ this spec needs from the cases module.
 #### 1.2 Court staff and roles
 
 A hearing is acted on by the courtroom that lists it. Court-side permissions are
-**roles**, not staff titles (`court-roles.md` `RLE-01`, `RLE-08`): a staff
-account holds any set of roles **per courtroom** (`RLE-02a`), and each court
-decides which of its staff hold which. `users.Role` has no court-side roles
-today, so this module needs a courtroom membership carrying roles:
+**court actions**, never staff titles (`court-roles.md` `RLE-01`, `RLE-08`;
+spec [0029](0029-court-roles.md) #3). A court employee is put on a
+courtroom's list and assigned court roles there (`RLE-02a`, 0029 #5); each
+role bundles actions, and each court decides which of its staff hold which.
+Being on a courtroom's list makes the user **court staff** of it, with or
+without actions. Hearings declares its actions in `court_actions.py` and reads
+them through `apps.organizations.selectors` (`is_court_reader`, `actions_of`)
+at the hearing's courtroom only. The actions this module checks:
 
-```text
-apps.organizations.CourtMember(user, organization, roles, is_active)
-roles ⊆ {HEARING_CONTROLLER, NEXT_HEARING_SETTER, ...}   # court-roles.md §2
-```
-
-Hearings read it through `apps.organizations.selectors.court_roles(user, court_id) -> set[str]`;
-an active membership with any roles makes the user **court staff** of that
-courtroom. Where it lives is open (#12, question 4); hearings only depend on that
-selector. The roles this module checks:
-
-| Role | Hearing actions |
-| --- | --- |
-| **Hearing controller** | start, end and pass over hearings, singly or in bulk (`HRG-00`, `HRG-07`); reorder the board |
-| **Next hearing setter** | court-side moves, single and bulk (#8); cancel `LISTED_IN_ERROR`; calendar entries (#9.2). Proposed: court-roles.md names no role for these yet (#12, question 11) |
-| **Order data filler** | mark attendance (#6.5): attendance is order data (`ROL-02`, `court-roles.md` §2) |
+| PRD role | Actions | Hearing actions |
+| --- | --- | --- |
+| **Hearing controller** | `hearings.start`, `hearings.pass_over`, `hearings.end`, `hearings.reorder` *(reorder proposed, question 11)* | start, end and pass over hearings, singly or in bulk (`HRG-00`, `HRG-07`); reorder the board |
+| **Next hearing setter** | `hearings.set_next` | court-side moves, single and bulk (#8); cancel `LISTED_IN_ERROR`; calendar entries (#9.2). Proposed: court-roles.md names no role for these yet (question 11). Orders checks the same action when the next date is set (0039 #6.4, #10.5) |
+| **Order data filler** | `hearings.mark_attendance` | mark attendance (#6.5): attendance is order data (`ROL-02`, `court-roles.md` §2) |
 
 Reading is not a role: any court staff of the courtroom sees its hearings
-(`RLE-06`).
+(`RLE-06`). The Access section states who may call each endpoint.
 
 ### 2. Data model
 
@@ -1072,7 +1084,7 @@ orders (#7) and court-side moves (#8); nothing else writes a hearing.
 ```
 
 * `case` and `advocates` are built from **one** batched call each to `get_case_summaries` and `get_case_advocates` for the page's case ids. No per-row call crosses the module boundary.
-* `allowed_actions` is computed from status, date and the caller's roles in the hearing's court, so clients never duplicate the transition table and the cause list offers only what the caller may do (`CLS-06`, `CLS-08`).
+* `allowed_actions` is computed from status, date and the caller's court actions in the hearing's court, so clients never duplicate the transition table and the cause list offers only what the caller may do (`CLS-06`, `CLS-08`).
 * `adjournments` counts the case's adjournments by side (#11.3); `beyond_trial_target` compares `days_since_filing` with config `hearings.trial_target_days` (§143(3) NI Act; default 180).
 * The detail endpoint adds `attendance` (the marks, and the rendered line for `HRG-08`), `date_changes`, `previous_hearing` and `next_hearing` (`{id, hearing_date, purpose, status}` of the confirmed hearing whose `previous_hearing` is this one, for `HRG-09`, `HRG-10`). The hearing summary is the text of `order_id`, read from the orders module by the client (`HRG-11`).
 * Party-side callers never receive `PROVISIONAL` or `RELEASED` rows or `allowed_actions`.
@@ -1115,15 +1127,16 @@ sent to the server with the parameters above.
 
 #### 10.5 Permissions
 
-Baseline from [`0000`](0000-api-coding-spec.md) #6: `IsAuthenticated`,
-`IsAuthenticatedAndRegistered`. On top of that, in `permissions.py`:
+Baseline: the default gates of [0040](0040-access-control.md) #2 (signed in,
+registration finished, not awaiting approval, current terms accepted). On top
+of that, in `permissions.py` (the Access section is the per-endpoint statement):
 
-* **Court staff** — a user with an active `CourtMember` row for the hearing's court. They see every hearing of their court in every status (`RLE-06`). Each action needs the role in #10.1 for that court (#1.2), enforced server-side (`ROL-06`, `RLE-04`); without it the action is `403 E10025`.
-* **Parties** — a user whose `case_ids_visible_to(user)` includes the hearing's case. Read-only. They never see `PROVISIONAL` or `RELEASED` rows: a date is not announced before the order is triggered (`PUB-07`).
+* **Court staff** — a user on the hearing's courtroom list (`organizations.selectors.is_court_reader`, spec 0029 #5.3). They see every hearing of their court in every status (`RLE-06`). Each action needs the court action in #1.2 at that court, enforced server-side (`ROL-06`, `RLE-04`); without it the action is `403 E10025`.
+* **Parties** — a user whose `case_ids_visible_to(user)` includes the hearing's case (today; the Access section's HR-1 moves this to `apps.cases.access`). Read-only. They never see `PROVISIONAL` or `RELEASED` rows: a date is not announced before the order is triggered (`PUB-07`).
 * **Everyone else** — a hearing on a case or court they are not involved in is `404 E00105`, never `403`, so the API does not reveal that it exists.
-* Court staff acting on another court's hearing get `404 E00105` for the same reason; a court-staff-only endpoint called by a non-staff user is `403 E10018`.
-* **Employees only on court collections.** The board, counts, current hearing, scheduling queue, bulk action, reorder, bulk reschedule preview and a court's calendar and calendar entries refuse an account that is not an employee's (`User.is_employee`, spec 0042) with `403 E01016` before any court lookup (spec 0040 #2). One hearing's routes, a bulk move's routes, the business date and a case's hearings are not gated that way, so a hearing still answers `404 E00105` to an outsider, citizen or employee.
-* Roles are read for the hearing's court only (`RLE-02b`); a role held in another courtroom grants nothing here.
+* Court staff acting on another court's hearing get `404 E00105` for the same reason; a party acting on a hearing it can see, or an employee not on the list calling a court collection, gets `403 E10018`.
+* **Employees only on court collections.** The board, counts, current hearing, scheduling queue, bulk action, reorder, bulk reschedule preview and a court's calendar and calendar entries refuse an account that is not an employee's (`User.is_employee`, spec 0042) with `403 E01016` before any court lookup (spec 0040 #2). One hearing's routes, a bulk move's confirm and status routes, the hearing purposes, the business date and a case's hearings are not gated that way, so a hearing still answers `404 E00105` to an outsider, citizen or employee.
+* Actions are read for the hearing's court only (`RLE-02b`); an action held in another courtroom grants nothing here.
 
 Signing is not a hearing action and is not granted here.
 
@@ -1160,7 +1173,7 @@ before the first code is defined.
 | `E10022` | `ATTENDANCE_LOCKED` | 409 | attendance on a hearing not yet started, or after its order was triggered |
 | `E10023` | `HOLD_INVALID` | 409 | in-process: held date no longer valid when the order is triggered |
 | `E10024` | `BULK_TOO_LARGE` | 400 | more hearings than `bulk_max_hearings` |
-| `E10025` | `ROLE_REQUIRED` | 403 | court staff without the role the action needs in this court (#1.2) |
+| `E10025` | `ROLE_REQUIRED` | 403 | court staff without the court action the action needs in this court (#1.2) |
 
 Rules:
 
@@ -1342,8 +1355,8 @@ No new environment variables. Nothing here is a secret.
 * **Cancel:** case closure cancels `SCHEDULED`/`PASSED_OVER`/`ABANDONED`, releases other drafts' holds, leaves the `IN_PROGRESS` hearing and the triggering order's own hold; `LISTED_IN_ERROR` is the only direct cancel.
 * **Business date:** IST boundary around midnight UTC; override honoured outside production and refused by the system check in production.
 * **Adjournments and trial target:** counts by side from ends and moves; warning at the threshold, never a block; `beyond_trial_target` flips at `trial_target_days`.
-* **Visibility:** court staff see their court only; parties see their cases only and never `PROVISIONAL`/`RELEASED`; others get `404 E00105`; court-staff endpoints return `403 E10018` to parties, and court collections `403 E01016` to any citizen.
-* **Roles:** each action allowed with its role (#10.1) in the hearing's court and refused with `403 E10025` without it, including for a role held only in another courtroom; `allowed_actions` follows the caller's roles.
+* **Visibility:** court staff see their court only; parties see their cases only and never `PROVISIONAL`/`RELEASED`; others get `404 E00105`; one hearing's action routes return `403 E10018` to its parties, and court collections `403 E01016` to any citizen.
+* **Court actions:** each action allowed with its court action (#1.2) in the hearing's court and refused with `403 E10025` without it; an action held only in another courtroom is `404 E00105` on one hearing's routes and `403 E10018` on a court collection; `allowed_actions` follows the caller's actions. The matrix test of the Access section (HR-4) covers every row.
 * **Concurrency:** two holds racing for a day's last place in `block` mode leave one; two starts of one hearing leave one; constraints asserted directly.
 * **Midnight sweep:** `SCHEDULED`, `IN_PROGRESS` and `PASSED_OVER` hearings of the day become `ABANDONED` with `abandoned_at`; an open `IN_PROGRESS` period is added to `heard_duration`; heard hearings untouched.
 * **Selectors and signals:** batched case calls (assert query and call counts for a page of 50); every signal sent once, on commit, never on rollback.
@@ -1357,6 +1370,265 @@ cd src && DJANGO_SETTINGS_MODULE=config.settings.test pytest
 cd src && ruff check . && ruff format .
 cd src && python manage.py check
 ```
+
+---
+
+## Access
+
+In the format of [0040](0040-access-control.md) #5. The rules there (A-1 to
+A-11) apply; this section says only what is particular to hearings. It covers
+every endpoint `apps/hearings/urls.py` serves, under `hearings/`,
+`hearing-purposes/`, `courts/{court_id}/` and `cases/{case_id}/hearings/`.
+
+`PUT hearings/{hearing_id}/next-hearing/` sits under the same path but is
+served by `apps.orders` (`apps/orders/urls.py`) and specified in
+[0039](0039-court-order.md) #10.5; its row belongs to 0039, not to this
+section. 0039 has no Access section yet. It checks `hearings.set_next` (this
+module's action) at the hearing's courtroom, but answers a caller who cannot
+see the hearing, a citizen or staff of another courtroom, with
+`403 E14019` rather than `404 E00105` (A-1). That is recorded as a follow-up
+for 0039's own section (Follow-ups).
+
+A hearing is always a hearing of a **registered** case: a date can be held only
+for a listable case (#7.1, `get_listability`). So the party columns need no
+"once filed" condition: by the time a hearing exists, every party on either
+side reads the case (0040 #4, `cases.access.PARTY_READABLE_STATUSES`).
+
+### Court actions
+
+Declared in `apps/hearings/court_actions.py` (spec 0029 #3.3). All are held at
+a courtroom, never at the establishment (`RLE-02b`).
+
+| Action | Level | Scope | PRD role(s) | Allows |
+| --- | :-: | --- | --- | --- |
+| `hearings.start` | C | — | Hearing controller | Start a scheduled or passed-over hearing on its day (#6.1). |
+| `hearings.pass_over` | C | — | Hearing controller | Pass over a hearing, singly or in bulk (#6.2, #6.6). |
+| `hearings.end` | C | — | Hearing controller | End a hearing, singly or in bulk; a bulk end of a scheduled hearing starts it too (#6.3, #6.6). |
+| `hearings.reorder` | C | — | Hearing controller *(proposed, question 11)* | Put the day's waiting hearings in a new order (#5). |
+| `hearings.set_next` | C | — | Next hearing setter | Move a hearing for a court-side reason, singly or in bulk; cancel one listed in error; add or remove calendar entries (#7.6, #8, #9.2). Orders checks it to set the next date (0039 #6.4, #10.5). The moves and the calendar are proposed for this role (question 11). |
+| `hearings.mark_attendance` | C | — | Order data filler | Replace a hearing's attendance roll (#6.5, `ROL-02`). |
+
+- `court-roles.md` §2 names Hearing controller with start, end and pass over
+  only, and names no role for reorder, court-side moves or the calendar
+  (question 11). The code groups them as above; 0040 #6.2 lists the same
+  grouping, `hearings.reorder` and `hearings.mark_attendance` included.
+- Which staff title holds each PRD role is per-state seed data (0040 #6.5).
+
+### Access table
+
+No endpoint opts out of the default gates (0040 #2). The court collections add
+`IsCourtEmployee` through `EmployeeOnlyMixin`: the board, current, counts,
+scheduling queue, bulk action, reorder and bulk-move preview (the viewsets'
+`detail=False` routes), and a court's calendar and calendar entries
+(`CourtHearingsViewSet.employee_actions`). A citizen, a system admin's account
+included, gets `403 E01016` there before any court lookup. One hearing's
+routes, a bulk move's confirm and status routes, the business date, the
+hearing purposes and a case's hearings do not add it, so an outsider is told a hearing does not exist
+(A-1), citizen or employee alike.
+
+In the Court column, `R` is a court reader of the courtroom concerned (0040
+#6.3): on its list, `is_court_reader(user, None, courtroom)`. The courtroom is
+the hearing's (`Hearing.court_id`) on one hearing's routes, the `court` in the
+query or body on a collection, the job's on a bulk move, the path's on a
+court's routes, and the case's (`Case.court_id`) on a case's hearings.
+
+| Part | Endpoints | Filing side | Complainant's advocate | Accused side | Accused's advocate | Clerk | Court | Refused with | PRD |
+| --- | --- | :-: | :-: | :-: | :-: | :-: | --- | --- | --- |
+| Read the board and court lists | `GET hearings/?court=`, `hearings/current/?court=`, `hearings/counts/?court=`, `hearings/scheduling-queue/?court=` | ✗ | ✗ | ✗ | ✗ | ✗ | R | `403 E01016` (not an employee); `400 E00002` (no `court`); `403 E10018` (not on the courtroom's list, or an unknown `court`) | `CLS-06`, `CLS-07`, `CLS-13`, `HRG-10`, `RLE-06` |
+| Read a court's calendar | `GET courts/{court_id}/calendar/` | ✗ | ✗ | ✗ | ✗ | ✗ | R | `403 E01016`; `404 E00105` (unknown organization); `403 E10018` | `NXT-11`, `NXT-12` |
+| Read one hearing | `GET hearings/{id}/` | ✓ announced only | ✓ announced only | ✓ announced only | ✓ announced only | ✗ (as advocate) | R | `404 E00105` | `HRG-09`, `HRG-10`, `HRG-11`, `PUB-07` |
+| Read a case's hearings | `GET cases/{case_id}/hearings/`, `cases/{case_id}/hearings/next/` | ✓ announced only | ✓ announced only | ✓ announced only | ✓ announced only | ✗ (as advocate) | R | `404 E00105` | `HRG-01`, `HRG-02`, `OVW-01`–`OVW-04`, `PUB-07` |
+| Run the courtroom | `POST hearings/{id}/start/`, `pass-over/`, `end/` | ✗ | ✗ | ✗ | ✗ | ✗ | R + `hearings.start`, `hearings.pass_over`, `hearings.end` respectively | `404 E00105`; `403 E10018` (a party); `403 E10025`; `412 E10002`; `409 E10001`, `E10010` | `HRG-00`, `HRG-02`–`HRG-08`, `RLE-04` |
+| End or pass over in bulk | `POST hearings/bulk-action/` | ✗ | ✗ | ✗ | ✗ | ✗ | R + `hearings.end` (`END`) or `hearings.pass_over` (`PASS_OVER`) | `403 E01016`; `403 E10018`; `403 E10025`; a hearing of another court, or one that cannot take the action, is returned under `skipped` (`E00105`, `E10001`, `E10010`) | `HRG-07` |
+| Reorder the board | `POST hearings/board/reorder/` | ✗ | ✗ | ✗ | ✗ | ✗ | R + `hearings.reorder` | `403 E01016`; `403 E10018`; `403 E10025`; `400 E10019` | — (question 11) |
+| Mark attendance | `PUT hearings/{id}/attendance/` | ✗ | ✗ | ✗ | ✗ | ✗ | R + `hearings.mark_attendance` | `404 E00105`; `403 E10018` (a party); `403 E10025`; `409 E10022`; `400 E10011` | `ATT-01`–`ATT-04`, `ROL-02` |
+| Move or cancel one hearing | `POST hearings/{id}/reschedule/`, `hearings/{id}/cancel/` | ✗ | ✗ | ✗ | ✗ | ✗ | R + `hearings.set_next` | `404 E00105`; `403 E10018` (a party); `403 E10025`; `400 E10013` (reschedule); `412 E10002`; `409 E10001`, `E10004`, `E10009`; `400 E10005`, `E10006`, `E10007`, `E10012`, `E10014` | `PUB-07`; — (court-side moves: question 11) |
+| Preview a bulk move | `POST hearings/bulk-reschedule/preview/` | ✗ | ✗ | ✗ | ✗ | ✗ | R + `hearings.set_next` | `403 E01016`; `403 E10018`; `403 E10025`; `404 E00105` (field `hearing_ids`: a hearing of another court); `400 E10013`, `E10024`, `E10005`, `E10006`, `E10007`, `E10012`; `409 E10001`, `E10009` | — (#8.3; PRD to be written) |
+| Confirm a bulk move | `POST hearings/bulk-reschedule/{job_id}/confirm/` | ✗ | ✗ | ✗ | ✗ | ✗ | R + `hearings.set_next` | `404 E00105`; `403 E10025`; `409 E10015`, `E10016` | — (#8.3) |
+| Follow a bulk move | `GET hearings/bulk-reschedule/{job_id}/` | ✗ | ✗ | ✗ | ✗ | ✗ | R | `404 E00105` | — (#8.3) |
+| Change the court calendar | `POST courts/{court_id}/calendar/entries/`, `DELETE courts/{court_id}/calendar/entries/{entry_id}/` | ✗ | ✗ | ✗ | ✗ | ✗ | R + `hearings.set_next` | `403 E01016`; `404 E00105` (unknown organization or entry); `403 E10018`; `403 E10025`; `400 E10005`; `409 E10017` | — (question 11) |
+| Read hearing purposes | `GET hearing-purposes/` | any user | any user | any user | any user | any user | any user | — | — |
+| Read a court's business date | `GET courts/{court_id}/business-date/` | any user | any user | any user | any user | any user | any user | `404 E00105` (unknown organization) | — (join-a-case "Next hearing date — date, day, time") |
+
+- **Announced only:** a party never sees a `PROVISIONAL` or `RELEASED` hearing
+  (`PUB-07`): its detail is `404 E00105`, the case's list leaves it out, and
+  neither `next/` nor the detail's `next_hearing` returns it.
+- **Party columns today** are `permissions.is_party`, which is
+  `cases.selectors.case_ids_visible_to`: the filer, an `is_active` complainant,
+  accused or PoA holder whose person is the user, and an `is_active` advocate
+  of any party. The table is the target; HR-1 and HR-2 below bring the code to
+  it.
+- **Parties who can see the hearing** get `403 E10018` on every act on it (A-2);
+  anyone who cannot gets `404 E00105` (A-1). On a court collection, which
+  hides no entity, an employee not on the courtroom's list gets `403 E10018`,
+  and a citizen `403 E01016` before that.
+- **Order of refusals on court routes:** not visible (`404 E00105`), then a
+  party (`403 E10018`), then court staff without the action (`403 E10025`),
+  then a stale write (`412 E10002`), then state and date (`409`, `400`);
+  reschedule refuses an order-only reason (`400 E10013`) first. The query or
+  body is validated before the access check on the board, current, counts,
+  scheduling queue, end, the bulk action, reorder and the bulk preview, and
+  after it on reschedule, attendance, the calendar and the calendar entries.
+  So a caller who cannot see a hearing and sends `end/` an invalid
+  `adjournment_sought_by` gets `400 E00005` before `404 E00105`, and an
+  employee not on the list who sends a malformed request to one of the first
+  group gets `400` before `403 E10018`. Neither discloses a hearing.
+- **Clerks:** no case access until office access exists (0040 #3.1). Nothing a
+  clerk would do here is signing (`ROLE-08`), so an office member will read as
+  their advocate does.
+- **Court column on the party rows:** being on the case's courtroom list is
+  enough to read; no action is needed (`RLE-06`). Establishment action holders
+  (Scrutiny officer, Case registerer) read no hearing: a hearing's case is
+  registered, so only its courtroom's staff read it (0040 R-3). Staff of
+  another courtroom, holding every hearing action there, get `404 E00105` on
+  one hearing's routes and a case's hearings, and `403 E10018` on this
+  courtroom's collections (A-5).
+
+### Visibility notes
+
+- **Lists:** the board, current, counts, scheduling queue and calendar list
+  one courtroom, the `court` asked for or in the path, and only for its staff.
+  No hearings list spans courtrooms, so none filters by `courtrooms_of` or
+  `visible_case_ids`. A case's hearings list one case, for its parties and its
+  courtroom's staff. The bulk action and the bulk preview act only on hearings
+  of the `court` given (others are skipped or refused, as in the table).
+- **Hidden rows:** `PROVISIONAL` and `RELEASED` hearings, from parties
+  (Announced only, above). Court staff see every status, except through
+  `next/` and the detail's `next_hearing`, which never return an unannounced
+  hearing to anyone.
+- **Hidden fields:** a party's response has no `allowed_actions` key; court
+  staff get it filtered by the actions they hold at the hearing's courtroom
+  (an empty list for staff holding none). Every other field, attendance and
+  date changes with their reasons included, is the same for parties and court
+  staff.
+- **The hearing's court and the case's court** are both read: one hearing's
+  routes check `Hearing.court_id`, a case's hearings check `Case.court_id`
+  (`get_listability`). They are the same while a case stays in its courtroom.
+  Transfer between courts is out of scope.
+- **Business date for any organization:** `GET courts/{court_id}/business-date/`
+  accepts any organization id, not only a courtroom, and returns the
+  deployment's default sitting time for one with no override (#9.3). It
+  reveals nothing about any case.
+- **Gate refusals:** an anonymous caller gets `403 E00102`, not `401`: the
+  API uses session authentication only, which sends no
+  `WWW-Authenticate` header. An unfinished registration gets `403 E01006`, an
+  advocate or clerk awaiting approval `403 E00104` (gate 3 has no code of its
+  own, 0040 #2), and a citizen who owes the current terms `403 E01007`.
+- **States:** start needs the hearing's day (`409 E10010`); every transition
+  is checked against the status (`409 E10001`); attendance needs a started
+  hearing whose order is not triggered (`409 E10022`); a bulk preview can be
+  confirmed once and before it expires (`409 E10015`, `E10016`); a
+  non-sitting entry needs a date with no live or held hearings
+  (`409 E10017`).
+- **System admins** (0040 #9): no API view or service in `apps.hearings`
+  branches on `is_staff`, `is_superuser` or groups (A-10). A superuser or
+  `is_staff` account that is not an employee's is a citizen here: `403 E01016`
+  on the collections, `404 E00105` on one hearing's, a bulk move's and a
+  case's routes, and what any user gets on the hearing purposes and the
+  business date. The admin is read-only for `Hearing`, `HearingDateChange`
+  and `BulkRescheduleJob` (#11.10). `CourtAccess.is_staff` in `permissions.py` means "on the
+  courtroom's list", not Django's flag (HR-5).
+- **Open questions:** 11.
+
+### Changes to the code
+
+The table above is the target. Today's code differs as follows. 0040 #8 has a
+module fix its code with its access section; here the section lands first, so
+the target is agreed before the code, and the changes below follow in later
+code changes. Each was observed by calling the endpoints with `APIClient`
+against the test database, unless it says it was read from the code.
+
+- **HR-1, one rule for "on the case"** (0040 #4, A-8). `permissions.is_party`
+  and `case_access` keep their own copy of who is on a case: they call
+  `cases.selectors.case_ids_visible_to` directly, with no case status and no
+  filing-side rule. `apps.cases.access` is the one place for it. The change:
+  - `visible_hearing` and `case_access` decide a party through
+    `apps.cases.access` (`require_case_viewer`, or a non-raising
+    `is_case_viewer` added beside it for the hearing check). On one hearing's
+    routes and the court collections, court access stays
+    `court_access(user, court_id)`, as now; on a case's hearings it follows the
+    case module (below).
+  - A party of a case that is **not registered** is told it does not exist.
+    Today an accused, or an accused's advocate, linked to a draft or a case
+    awaiting registration gets `200` with an empty list from
+    `GET cases/{case_id}/hearings/`, and `{"hearing": null}` from `next/`,
+    where the case module answers `404 E00105` (A-1;
+    `cases.access.PARTY_READABLE_STATUSES`: the accused side reads from
+    registration). The filing side keeps reading its own draft's (empty)
+    list, as it reads the draft.
+  - Establishment action holders read a case not yet registered through
+    `cases.access` (0040 #6.3), so after HR-1 they get `200` with an empty
+    list on its hearings, as the courtroom's staff do today. They still read
+    no hearing.
+  - On a case's hearings, court reading follows the case module's
+    courtroom rule (`cases.access.is_court_reader`): the courtroom's staff once
+    the case is `REGISTERED`. Today `case_access` uses `Case.court_id` whatever
+    the status, so a courtroom's staff read the (empty) hearings list of a case
+    forwarded to them but not yet registered, which the case module hides from
+    them.
+  - A complainant or PoA holder matched by mobile number before their account
+    is linked (`signing.signer_q`, `cases.access.filing_side`) reads hearings
+    as they read the case. Today they get `404 E00105` (read from the code:
+    `case_ids_visible_to` matches only `person.user`).
+- **HR-2, live relationships** (A-4). A participant whose `end_date` is past,
+  and an advocate whose representation's `to_date` is past, still read every
+  hearing of the case today (`200` on `GET hearings/{id}/`,
+  `cases/{case_id}/hearings/` and `next/`), because `case_ids_visible_to` and
+  `filing_side` check only `is_active`. The fix is 0040 C-1 in `apps.cases`;
+  HR-1 picks it up with no change here beyond the tests.
+- **HR-3, the catalogue** (0040 #6.2, #5.1): `hearings.reorder` and
+  `hearings.mark_attendance` are declared in code but were missing from 0040
+  #6.2. Added there in this change; no code change. 0040 #7 also listed
+  `hearings.W001` as an existing check; `checks.py` retired it (never reused)
+  and the check today is `hearings.E001` (#4). Corrected there too. 0029
+  #3.3's catalogue does not list the two actions either; it is not updated
+  here (Follow-ups).
+- **HR-4, tests** (0040 #10). `apps/hearings/tests/test_access.py`, the matrix
+  test generated from the table: one case per row × column, with the scrutiny
+  test factories' `make_user(*duties, at=…)` (or `make_staff`) for the Court
+  column. Each `✓` passes; each `✗` gets its row's status and code. It adds
+  the rule tests `test_api.py` does not have today:
+  - an ended participant and an ended representation are `404 E00105` (HR-2);
+  - an accused linked to an unregistered case is `404 E00105` on both case
+    routes (HR-1);
+  - an establishment action holder (for example `scrutiny.forward`) reads no
+    hearing of a registered case (`404 E00105`; `403 E10018` on the
+    collections);
+  - a superuser and an `is_staff` account get `403 E01016` on the collections
+    and `404 E00105` on one hearing's, a bulk move's and a case's routes
+    (A-10);
+  - a witness linked to the case, and a clerk, get `404 E00105`;
+  - the gates `E00104` and `E01007`, and `E01016` on every court collection.
+  `test_api.py` already covers staff of another courtroom (`404 E00105`), a
+  party acting (`403 E10018`), each action without its grant (`403 E10025`)
+  and the gates `E00102` and `E01006` (on `hearing-purposes/`).
+  `users/tests/test_employees.py` covers the employee gate on the board and
+  the calendar only.
+- **HR-5, naming:** rename `CourtAccess.is_staff` to `on_list` (and the
+  `require_staff` family to match, for example `require_on_list`). It is not
+  Django's `is_staff`, but 0040 #10's isolation test (no module outside
+  `organizations` reads `is_staff` for authorization) would otherwise need an
+  exception for it.
+
+Files:
+- `src/apps/hearings/permissions.py`, `views.py` (HR-1, HR-5)
+- `src/apps/cases/access.py` (`is_case_viewer`, HR-1; `filing_side`, C-1), `selectors.py` (`case_ids_visible_to`, C-1, HR-2)
+- `src/apps/hearings/tests/test_access.py` (HR-4)
+- `src/apps/hearings/tests/factories.py` (`make_case` sets `Case.establishment_id`, which `cases.access.is_court_reader` needs; HR-1)
+- `spec/0040-access-control.md` #6.2, #7 (HR-3, in this change)
+
+### Follow-ups
+
+- **0039:** its Access section gives `PUT hearings/{hearing_id}/next-hearing/`
+  and `PUT orders/{id}/next-hearing/` their rows. Today the first answers a
+  caller who cannot see the hearing with `403 E14019`, not `404 E00105` (A-1).
+- **0029 #3.3:** its catalogue gains `hearings.reorder` and
+  `hearings.mark_attendance`.
+- **0040 #4:** it words the party rule as "once filed", while
+  `cases.access.PARTY_READABLE_STATUSES` reads from registration (0017 Access
+  notes the same). One of them should change.
+- **court-roles.md:** question 11 (which PRD role holds reorder, court-side
+  moves, `LISTED_IN_ERROR` cancellation and calendar entries).
 
 ---
 
@@ -1383,7 +1655,7 @@ cd src && python manage.py check
 | 17 | Locking | Row locks on hearings / court row lock | Court row lock — serialises sequence and capacity per court |
 | 18 | Hearing state machine | 0011 workflow engine / service transition table | Service transition table — one workflow per case in 0011, many hearings per case here |
 | 19 | Live *Next case* button | WebSocket / polling with `ETag` | Polling with `ETag`; push later (`HRG-10`) |
-| 21 | Permissions | Staff titles / roles per courtroom | Roles per courtroom (`court-roles.md`); titles are never checked |
+| 21 | Permissions | Staff titles / roles per courtroom | Court actions per courtroom, granted through roles (0029); titles are never checked |
 | 22 | Hearings in progress per court | One / several | Several (`HRG-06`); no per-court constraint |
 | 20 | Time of hearing | Slot per hearing / court sitting time | Court sitting time for parties; date-only board |
 
@@ -1394,7 +1666,7 @@ cd src && python manage.py check
 1. Is a session (forenoon / afternoon) or a time slot needed on a hearing, or is the court's sitting time enough?
 2. Must a confirm fail when the case already has a scheduled hearing (current behaviour), or should a second scheduling order replace it as a move?
 3. Can one hearing cover several connected cases of the same accused (the §138 practice of trying cheques of one transaction together)? This spec assumes one case per hearing.
-4. Where does court membership and its roles live — `apps.organizations` (proposed) or `apps.users`? (A staff account may hold roles in several courtrooms, `RLE-02a`.)
+4. ~~Where does court membership and its roles live — `apps.organizations` (proposed) or `apps.users`?~~ **Answered** by spec 0029: courtroom lists and court roles live in `apps.organizations`, and hearings checks court actions (#1.2).
 5. Should a court-side bulk move above some size need the magistrate's confirmation, or is a next hearing setter's action with audit enough?
 6. Which scheduler triggers periodic actors in production: cron calling a management command, or `periodiq`?
 7. What does a warrant's QR code open, and can it show the hearing's current date without a login (`process.md` `Q-14`)? If so, this module needs a public, signed read of one hearing's date.
