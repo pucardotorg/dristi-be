@@ -356,6 +356,7 @@ SPECTACULAR_SETTINGS = {
         "HearingSideEnum": "apps.hearings.enums.Side",
         # A witness's side and the side of a hearing's party share these two values.
         "PartySideEnum": "apps.cases.models.WitnessSide",
+        "FilingWitnessSideEnum": "apps.cases.models.FILING_WITNESS_SIDES",
         "ReasonCodeEnum": "apps.scrutiny.enums.DocumentIssue",
         # A signing slot's kind (spec 0044 #8.1); other serializers have a `kind` too.
         "SigningSlotKindEnum": "apps.cases.services.signing.SLOT_KINDS",
@@ -363,6 +364,13 @@ SPECTACULAR_SETTINGS = {
         "FlagResponseKindEnum": "apps.scrutiny.enums.ResponseKind",
         "ModeEnum": [("MARKED", "MARKED"), ("ALL", "ALL")],
         "PaymentStatusEnum": "apps.payments.enums.PaymentStatus",
+        # A physical upload's `reason` and scrutiny's paper upload `reason` share these
+        # choices; pinned to the name the enum already had, so it does not change.
+        "PhysicalUploadRequestReasonEnum": "apps.cases.models.PhysicalSignReason",
+        # The registration summary's party type and notice mode, named for what they are
+        # rather than after the generic `type` and `mode` fields.
+        "PartyTypeEnum": [("INDIVIDUAL", "INDIVIDUAL"), ("INSTITUTION", "INSTITUTION")],
+        "ModeOfServiceEnum": "apps.cases.services.case_types.ModeOfService",
         # Hearings and payments each have an `allowed_actions` choice list; the
         # hearing's existing name is pinned so it does not change.
         "AllowedActionsEnum": "apps.hearings.serializers.ACTIONS",

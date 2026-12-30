@@ -391,7 +391,10 @@ Files a new upload in place of the document: a new `CaseDocument` of the same
 the evidence linked to the old one is linked to the new one, in one
 transaction. The upload is checked as in §3.1. This is how a filer re-uploads a
 document the court flagged (spec 0024 #5.2); in correction only a flagged
-document may be replaced, unless the documents section is open (`E07029`).
+document may be replaced, unless the documents section is open (`E07029`) or it
+is the vakalatnama of a complainant who stopped appearing in person, or the POA
+document or POA holder's ID card of one who gave a power of attorney, in this
+correction (§7).
 
 ### 3.4 Document Type Enum
 
@@ -599,7 +602,7 @@ Updates only the participant's own data. The `person` and `institution` rows are
   "is_party_in_person": true,
   "party_in_person_affidavit": "<p>I request permission to appear and argue in person ...</p>",
   "additional_details": {},
-  "side": "ACCUSED",
+  "side": "COMPLAINANT",
   "what_will_witness_prove": "...",
   "institution": { "entity_type": "PRIVATE_LIMITED_COMPANY", "entity_name": "ABC Pvt Ltd", "pan": "AAACA1234A", "cin": null, "mobile_numbers": ["080-22334455"] },
   "institution_contacts": { "mobile_numbers": ["080-22334455"], "email_addresses": [], "addresses": [{ ... }] }
@@ -611,20 +614,32 @@ Updates only the participant's own data. The `person` and `institution` rows are
 - A contact list sent **replaces** that whole list, written in order. Until the case is first filed, the case's rows are a working copy changed in place: a row keeps its id while it holds the same number, email or address, takes a new value when the list changes, and is deleted when the list gets shorter (every change is in the history table). Once filed, only a correction writes, and the old rows are deactivated (kept as the record of what was filed) and new ones written. An `address` row itself is never changed: an edited address is another row (spec 0020 §7), which the contact then points at. A list left out is unchanged, and a list sent unchanged writes nothing. Inside `institution`, the lists replace the institution's own in this case. The rules on create apply: nothing twice, and a list may be emptied (`addresses: []`) or hold an address with no police station while drafting; the completeness check (§6.3) asks for them. An accused person may keep `contact_details_unknown_declared` only while no mobile number or email of their own is left, and an accused institution its declaration (§4.2) only while none of its own is left on the case; the institution's contacts do not count for the person, nor theirs for it.
 - `side` and `what_will_witness_prove` apply only to witnesses (§4.3) and update the `witness` row.
 - `institution` **re-links** a participant that already has an institution, for example after a mistyped PAN or CIN. It is resolved exactly as on create (step 4): an existing institution with the `pan` or `cin` is linked, otherwise a new one is created. Neither institution row, nor the person acting for it, is changed. The participant keeps its id and ordinal, so its representations, mandates and linked documents stay in place, and the case's contacts of the old institution move to the new one. If the new institution already has contacts on the case, those moved are added after them, leaving out any it already holds; a list sent in the same request replaces the new institution's list and the old institution's contacts of that type are not moved. `entity_name_at_filing` is taken from the `entity_name` sent, and for an institution with no person so is `name_at_filing`, as on create, unless the same request sets them; an `entity_name` that is `null` or blank gives the name stored for the institution linked, if it has one; with no `entity_name` sent, both are kept. A person acting for the institution keeps their own name and contacts. The role checks apply to the new institution (`E07013`, `E07014` on `institution`).
-- `role` and `person` cannot be changed, and an individual cannot become an institution or the reverse (`E07023` on `institution`); remove the participant and add it again instead.
-- Setting `is_party_in_person` to true is refused while the participant has an active advocate.
+- `role` and `person` cannot be changed, and `institution` alone never turns an individual into an institution (`E07023` on `institution`). In a draft, remove the participant and add it again.
+- **`litigant_type`** (`INDIVIDUAL` or `INSTITUTION`) changes a complainant's or an accused's type (PRD `LIT-2`, `ACC-1`), **only in a correction** (`E07023` on `litigant_type` in a draft or for another role). It needs a flag on that party's type, its section open, or everything open (`E07029` on `litigant_type` otherwise, even when another of the party's values is flagged). The party's own type is an ordinary edit, and alone changes nothing (`E00002`).
+  - The rest of the body is then the party as in POST (§4.1, §4.2), not the PATCH fields above (`E07024`), under the same rules. An institution needs `institution` (or `institution_id`, for an accused) and the `person` or `self` acting for it, who cannot be added later; an individual takes neither institution field.
+  - The participant keeps its id and ordinal, so its advocates and documents stay, and so do `is_party_in_person`, `party_in_person_affidavit`, `resides_within_jurisdiction` and `additional_details` unless sent. Everything else of the old type goes: its details, contacts, declarations and `poa_given`. The power of attorney it gave ends, its POA document is removed, and so is a holder left acting for no one. Its upfront process choices are dropped, as their addresses are gone, so the state's defaults apply. The person and institution rows are not changed.
+  - A complainant who becomes an individual may answer `poa_given` (PRD `LIT-10`) too, in the same request or later in the correction, though only the type was flagged; `true` lets the filer add the holder, as below.
+  - One of several participants accused for the same institution cannot become an individual (`E07023` on `litigant_type`).
+  - An advocate of the party cannot be its new person (`E07018` on `self`).
+- Setting `is_party_in_person` to true is refused while the participant has an active advocate (`E07022`), except for a complainant in a correction, below.
+- **`is_party_in_person` of a complainant in a correction** (PRD `LIT-1`) changes only under a flag on that field, its section open, or everything open (`E07029` on `is_party_in_person` otherwise, even when another of the party's values is flagged). The same holds when it is sent with `litigant_type`. Sending the answer already stored is no change.
+  - **To true:** needs the affidavit (PRD `LIT-27`), sent in the same request or already stored (`E00002` on `party_in_person_affidavit`). In the same transaction the complainant's active representations end and their vakalatnama is soft-deleted; another complainant's, by the same advocate or not, are untouched.
+  - **To false:** the affidavit is cleared, and the filer may then add and remove that complainant's advocates (§4.4) and upload, replace and remove their vakalatnama (§3), with no flag on those sections (§7). An advocate added for several clients needs every one of them open.
 - `poa_given` (boolean or `null`) is the answer to "Has this litigant transferred Power of Attorney to somebody else?" (PRD LIT-10). Accepted on create and on PATCH for an individual complainant only (`E07023` for another role, or a complainant institution, unless `null`); `null`, or left out, is not answered. It is returned on every participant. It does not add a holder: POA holders are added under §4.5.
+- **`poa_given` in a correction** changes between yes and no only under a flag on that field, its section open, or everything open (`E07029` on `poa_given` otherwise, even when another of the party's values is flagged). Not answered counts as no, so `null` to `false` is no change.
+  - **To true:** the filer may then add, change and remove that complainant's POA holder (§4.5) and upload, replace and remove the holder's ID card and the complainant's POA document (§3), with no flag on those sections (§7). A holder added for several complainants needs every one of them open.
+  - **To false:** in the same transaction the mandates the complainant gave are revoked and their POA document is soft-deleted. A holder left acting for no one is removed, with their ID card; one who also acts for another complainant stays. Sending `false` again where the field is open does the same for a holder left from a case filed with `false` before §6.3 refused it.
 - `designation_at_filing` is accepted only for a person acting for an institution, or a witness.
 - `disability_status` is accepted only for a participant with a person (`E07023` otherwise, and for a person another user has claimed, unless the filer is that user, an advocate actively representing the participant on this case, or an active complainant on this case) and is set on the person; `null` means not answered. On create it is `person.disability_status`, null when left out.
 - `contact_details_unknown_declared` is accepted only for an accused with a person (`E07023` otherwise; an institution's is sent inside `institution` or `institution_contacts`, §4.2), and only while that person has no phone number or email of their own (`E00001`).
 - `entity_name_at_filing` is accepted only when the participant has an institution (`E07023` otherwise); `null` or `""` clears it while drafting.
-- `party_in_person_affidavit` (rich text) is accepted only for a complainant (`E07023` otherwise), here and when the complainant is added; `null` clears it, and empty editor output is stored as sent. It is stored whether or not the complainant is party-in-person, and required by the completeness check (§6.3) only when they are. For an institution with no person acting for it, `name_at_filing` and `entity_name_at_filing` are the same value: changing one changes the other.
+- `party_in_person_affidavit` (rich text) is accepted only for a complainant (`E07023` otherwise), here and when the complainant is added; `null` clears it, and empty editor output is stored as sent. It is stored whether or not the complainant is party-in-person (a correction that changes the answer to no clears it), and required by the completeness check (§6.3) only when they are. For an institution with no person acting for it, `name_at_filing` and `entity_name_at_filing` are the same value: changing one changes the other.
 
 **DELETE `/cases/{case_id}/case-participants/{case_participant_id}`:**
 Soft delete: sets `is_active = false`, `end_date = now()`. Then, in the same transaction:
 - the remaining active participants of that role are **renumbered** 1…n, so ordinals stay gap-free (spec 0020 §4.4);
 - the participant's active representations end (`is_active = false`, `to_date = now()`), and so do the mandates in which they are the represented party; removing a POA holder revokes all their mandates;
-- a POA holder left with no active mandate is removed too;
+- a POA holder left with no active mandate is removed too; in a correction a removed holder's ID card is soft-deleted, not left on the case unlinked;
 - documents linked to the participant (an identity proof, a vakalatnama) are unlinked, and stay on the case.
 
 Witnesses are not tied to a party (§4.3), so removing a party leaves them in place.
@@ -670,7 +685,7 @@ POST /cases/{case_id_or_draft_session_id}/witnesses
 
 **Implementation:**
 - Same steps as §4.1, with `role = 'WITNESS'`, plus a `witness` row (spec 0020 §4.5) holding `side`, `what_will_witness_prove` and `additional_details`.
-- `side` is required: `COMPLAINANT` (the complainant's witness) or `ACCUSED` (the accused's witness).
+- `side` is optional and defaults to `COMPLAINANT`: every witness added at filing is the complainant's (efiling PRD §13). Any other value, `ACCUSED` included, is refused here and on PATCH (`E00005`). The `witness` table still allows `ACCUSED` (spec 0020 §4.5), for witnesses added after filing.
 - `designation` is optional (the witness's job title) and is kept as `designation_at_filing`. To be filed, a witness needs a `name` or a `designation`; either may be left out or cleared while drafting (§6.3 asks for one). `mobile_numbers` is optional and may be emptied.
 - `what_will_witness_prove` is optional; left out or blank, it is stored empty.
 - A witness is always an individual: `institution` is not accepted. `"self": true` is. `is_party_in_person` does not apply to a witness and is refused.
@@ -1063,14 +1078,27 @@ digits with no spaces or separators, sent as a string so leading zeros are kept.
 }
 ```
 `nature_of_debt_other` is the filer's own description of the debt, required
-when `nature_of_debt` is `OTHER_LIABILITY`. Sent with any other nature of debt
-it is refused on save (`E07023`), so no stale description is kept.
+when `nature_of_debt` is `OTHER_LIABILITY`.
 `delivery_date` is required when `is_delivered` is true; the 15-day payment
 window runs from it. When the notice was not delivered, `return_date` (when it
 came back to the delivery agency undelivered) and `non_delivery_reason` are
 required instead. `part_payment_amount` is required when `payment_status` is
-`PART_PAYMENT`. A field sent when its condition does not hold (a `return_date`
-on a delivered notice, an amount with `NO_PAYMENT_MADE`) is accepted and stored.
+`PART_PAYMENT`.
+
+**A value another answer rules out is cleared on save**, here and in the details
+sections (§5.3), whether it is still sent or not: a `return_date` on a delivered
+notice, an amount with `NO_PAYMENT_MADE`, a `nature_of_debt_other` with another
+nature. It is left out before the other checks run, so it never refuses the
+save, and the response shows what was stored. While the answer itself is not
+given, its values are kept, so a partly filled draft loses nothing
+(`CaseTypeConfig.applicable`).
+
+These `allOf` rules (`_required_when`) are the one place a value is declared to
+depend on another answer. `CaseTypeConfig.applies(part, data, key)` says
+whether a value applies to the stored values; scrutiny asks it which fields to
+show (spec 0024 §1.1), and a correction opens each answer with the values that
+depend on it (§7). A rule makes its values required when the answer holds, so
+a value shown only for an answer is also required for it.
 
 **Not yet enforced:**
 - Date ordering (presentation not before the cheque date, return not before
@@ -1208,6 +1236,10 @@ the payee deposited the cheque. Otherwise the police station of the drawer's
 `other_complaints` lists each other S.138 complaint pending between the same
 parties, with its `court` and `case_number` (PRD JUR-7/8), both required. It is
 required, with at least one entry, when `other_complaints_pending` is true.
+
+Changing `cheque_deposited_by_payee` or `other_complaints_pending` clears the
+values the new answer rules out (§5.2). `condonation_reason` depends on dates,
+not on an answer, so it is kept when the filing is no longer late, and not shown.
 
 `complaint_filing_date` is the date of filing the complaint as entered on the
 form. It is separate from the case's `filed_at`, which the server sets at
@@ -1540,8 +1572,8 @@ POST /cases/{case_id}/validate
 
 3. **POA Mandates:**
    - Each party represented by an active `poa_mandate` has an active `POA_DOCUMENT` linked to them.
-   - Each complainant with `poa_given = true` (PRD LIT-10) has an active `poa_mandate` held by an active POA holder ("Complainant #1 has given a power of attorney but has no POA holder.", on `participants.<id>`), and an active `POA_DOCUMENT` linked to them ("Complainant #1 has given a power of attorney but has no POA document.", on `documents.POA_DOCUMENT`). A complainant with `poa_given` false or not answered is asked for neither.
-   - Each active POA holder who holds at least one active `poa_mandate` has an active `IDENTITY_PROOF` linked to them (PRD DCM-10; "POA holder #1 has no identity proof.", once per holder, on `documents.IDENTITY_PROOF`), whatever the complainant's `poa_given` says: a holder added without it, or acting for a complainant institution (which has no `poa_given`), signs too. A holder whose every mandate is revoked acts for no one and is not asked.
+   - Each complainant with `poa_given = true` (PRD LIT-10) has an active `poa_mandate` held by an active POA holder ("Complainant #1 has given a power of attorney but has no POA holder.", on `participants.<id>`), and an active `POA_DOCUMENT` linked to them ("Complainant #1 has given a power of attorney but has no POA document.", on `documents.POA_DOCUMENT`). A complainant with `poa_given` false or not answered is asked for neither, but may not have a holder: an individual complainant with an active `poa_mandate` held by an active POA holder must have answered `true` ("Complainant #1 has a POA holder but has not answered that a power of attorney was given. Answer yes, or remove the POA holder.", on `participants.<id>`). This is checked only where the filer may change the answer: in a draft, or in a correction that opens `poa_given` (§4.1). A case filed before the check can thus still be resubmitted and signed when something else was flagged.
+   - Each active POA holder who holds at least one active `poa_mandate` has an active `IDENTITY_PROOF` linked to them (PRD DCM-10; "POA holder #1 has no identity proof.", once per holder, on `documents.IDENTITY_PROOF`), whatever the complainant's `poa_given` says: one acting for a complainant institution (which has no `poa_given`) signs too. A holder whose every mandate is revoked acts for no one and is not asked.
 
 4. **Evidence (cheque bounce specific):**
    - At least one `CHEQUE`, one `RETURN_MEMO` and one `LEGAL_DEMAND_NOTICE` evidence row
@@ -1593,8 +1625,7 @@ later sent as their permanent one too. Nothing about it is kept on the
 person, so no other case changes.
 
 What still has to be sent is what says what is being saved: `case_type`,
-`evidence_type`, a witness's `side`, a party's `person`, `self` or
-`institution`, the
+`evidence_type`, a party's `person`, `self` or `institution`, the
 represented and client participant ids, and at least one field of an address
 that is sent (`E00002` on `addresses[0]` for an address with nothing in it).
 An address may be partly filled in: its blank fields are stored as `""`
@@ -1618,9 +1649,9 @@ rather than refusing it as blank or malformed:
   that take blank text (an address field, an affidavit) keep it.
 - A `""` entry in `mobile_numbers` or `email_addresses` is left out of the
   list; errors on the others keep the positions as sent.
-- What has to be sent still refuses `""`: `evidence_type` is `E00005`, and
-  a witness's `side` on create is `E00005` (on PATCH, `""` leaves it
-  unchanged).
+- What has to be sent still refuses `""`: `evidence_type` is `E00005`.
+  A witness's `side` sent as `""` is read as left out: `COMPLAINANT` on
+  create, unchanged on PATCH.
 
 **When to call:**
 Client calls this before attempting to submit for signing. Invalid cases cannot advance to `PENDING_SIGN`.
@@ -1631,13 +1662,17 @@ Draft creation sets `status = 'DRAFT_IN_PROGRESS'`. Moving through the lifecycle
 
 **Only drafts can be changed.** Every write by the filing side (§9.6) (uploading, replacing or removing a document, adding, changing or removing evidence or a party, saving a details section) is refused with `409 Conflict` and code `E07001` once the case has left `DRAFT_IN_PROGRESS`, except inside the correction scope of a case sent back (below), so what is signed, paid for and reviewed cannot change underneath it. In `PENDING_SIGN` the filer changes the filing by calling `return-to-draft` first (efiling §4, §18; `LIFE-13`: every signature is cleared). An e-sign still `PENDING` (a signer left the ESP window) does not block it: the attempt is abandoned (`ESIGN_ABANDONED`, `E03034`, recorded on the row), so its late callback is refused and no signature lands on the draft; the frontend warns that every signature is discarded. Only a signature being written (`SIGNING`) refuses it, `409 E07039`; a case filed before (`filed_at` set, re-signing after a correction) returns to `PENDING_CORRECTION` instead and keeps its correction scope (spec 0011 §10.2, `edit_during_resigning`), and a filed case is never a draft again. In `PENDING_PAYMENT` the efiling PRD allows only Delete Draft or Pay. A write never moves the case back to draft by itself. Reads are unaffected.
 
-**Correction.** A case the court sent back (`PENDING_CORRECTION`, spec 0024 #5) also takes writes, but only inside the correction scope stored on it by `services.correction.open_for_correction`. The case type maps each part of the filing to the court's section code (`correction_sections`: evidence type, details section, participant role, documents, advocates, the affidavit) and each value the court flags on its own to its field id (`correction_fields`: `CHEQUE.amount` → `CHQ-3`, indexed by record as `CHQ-3[0]`; `adr_other_prayer.interim_relief` → `PRY-2`; the affidavit, `PUT /cases/{id}/affidavit`, → `PRY-4` in section `AFF`). With `mode = ALL` everything is open. With `mode = MARKED`:
+**Correction.** A case the court sent back (`PENDING_CORRECTION`, spec 0024 #5) also takes writes, but only inside the correction scope stored on it by `services.correction.open_for_correction`. The case type maps each part of the filing to the court's section code (`correction_sections`: evidence type, details section, participant role, documents, advocates, the affidavit) and each value the court flags on its own to its field id (`correction_fields`: `CHEQUE.amount` → `CHQ-2`, indexed by record as `CHQ-2[0]`; `adr_other_prayer.interim_relief` → `PRY-2`; the affidavit, `PUT /cases/{id}/affidavit`, → `PRY-4` in section `AFF`). With `mode = ALL` everything is open. With `mode = MARKED`:
 
 - a value may change when its ref is in `fields` or `required`, or its section is in `sections`; a derived value that makes the filing late adds the delay fields to `required` (§5.3);
+- a ref opens the rest of its group for the same record: an answer with the values that depend on it (`condition_groups`, from the schemas' `_required_when` rules: `LDN-6[0]` opens `LDN-5[0]`, `LDN-7[0]` and `LDN-8[0]`), and any group the case type lists in `correction_groups`;
 - adding or removing an item, changing a party, or changing a value with no field id needs its whole section in `sections`; an item may also be added when one of its own values is in `fields` (a return memo the court flagged as missing, `CHQ-8[0]`);
-- a document may be replaced (§3.3a) when it is in `documents` or the documents section is open.
+- an accused's upfront process choices (§8.1) may change when that accused's record is in `records`, or that of another representative of the same institution, as they share its addresses; choosing them answers no flag;
+- a document may be replaced (§3.3a) when it is in `documents` or the documents section is open;
+- the advocates and vakalatnama of a complainant in `advocates_for` may be added, replaced and removed. The cases module adds a complainant there when a correction changes their `is_party_in_person` to false (§4.1), and takes them out when it goes back to true. These writes answer no flag: the change of answer did;
+- likewise the POA holder, the holder's ID card and the POA document of a complainant in `poa_for`, whose `poa_given` a correction changed to true (§4.1); it is taken out when the answer goes back to no. A complainant changed to an individual gets `LIT-10` in `required`.
 
-Anything else is refused with `409 Conflict` and `E07029`, on the request field outside the scope (`evidence_info.cheque_number`, `data.other_complaints_pending`). A write that changes nothing passes. Each accepted write marks the scope `changed` and, in the write's transaction, sends `signals.case_field_changed(case_id, field_ref, section, old, new, actor)` once per changed value (`field_ref` is null for a change with no field id) or `signals.case_document_replaced(case_id, old_document_id, new_document_id, actor)`; scrutiny records the filer's answers from them. Once the case returns to `PENDING_SIGN` it is read-only again. Every successful write also sets the case's `updated_at` (and `updated_by`), which listings show and the concurrent-modification check (§10.4) relies on.
+Anything else is refused with `409 Conflict` and `E07029`, on the request field outside the scope (`evidence_info.cheque_number`, `data.other_complaints_pending`). A write that changes nothing passes. A value the filer's answer clears (§5.2) is a change like any other, on its own ref; one stored before such values were cleared, which already did not apply, is not a change when it goes. Each accepted write marks the scope `changed` and, in the write's transaction, sends `signals.case_field_changed(case_id, field_ref, section, old, new, actor)` once per changed value (`field_ref` is null for a change with no field id) or `signals.case_document_replaced(case_id, old_document_id, new_document_id, actor)`; scrutiny records the filer's answers from them. Once the case returns to `PENDING_SIGN` it is read-only again. Every successful write also sets the case's `updated_at` (and `updated_by`), which listings show and the concurrent-modification check (§10.4) relies on.
 
 **Error codes** (domain `07`, spec 0000 §9). Errors use the standard body; besides the common codes, the case filing endpoints return:
 

@@ -218,7 +218,8 @@ class CaseSummary:
     """What a hearing shows of its case.
 
     ``display_number`` is the case number, else the filing number. ``title``
-    is "first complainant v. first accused". ``stage`` is None until case
+    is "first complainant v. first accused", an institution by its own name
+    rather than the person acting for it. ``stage`` is None until case
     stages are modelled (``case-lifecycle.md``).
     """
 
@@ -265,7 +266,7 @@ def _title(first_party, case_id):
 def get_case_summaries(case_ids) -> dict[UUID, CaseSummary]:
     """Return ``{case_id: CaseSummary}`` for the cases. Two queries, however many cases."""
     case_ids = list(case_ids)
-    first_party = _first_parties(case_ids)
+    first_party = _first_parties(case_ids, institution_name=True)
     return {
         case.pk: CaseSummary(
             id=case.pk,
@@ -417,8 +418,9 @@ def search_case_ids(text, court_id=None):
     """Return the ids of cases matching ``text`` (spec 0023 #10.3, ``?search=``).
 
     Case-insensitive, anywhere in the case number, filing number, an active
-    party's name (which covers the "A v. B" title) or an active advocate's
-    name. ``court_id`` limits it to one court. A lazy ``QuerySet`` of ids.
+    party's name, an institution's own or the person acting for it (which
+    covers the "A v. B" title), or an active advocate's name. ``court_id``
+    limits it to one court. A lazy ``QuerySet`` of ids.
     """
     text = (text or "").strip()
     cases = Case.objects.all()
@@ -427,7 +429,9 @@ def search_case_ids(text, court_id=None):
     if not text:
         return cases.values_list("pk", flat=True)
     party = CaseParticipant.objects.active().filter(
-        case=OuterRef("pk"), role__in=PARTY_ROLES, name_at_filing__icontains=text
+        Q(name_at_filing__icontains=text) | Q(entity_name_at_filing__icontains=text),
+        case=OuterRef("pk"),
+        role__in=PARTY_ROLES,
     )
     advocate = Representation.objects.active().filter(
         Q(advocate__name__icontains=text) | Q(advocate__user__name__icontains=text),

@@ -19,7 +19,7 @@ code.
   - [0029 — Court Roles](0029-court-roles.md) #3, #6, #10.1: the court actions declared here and the selectors that read grants;
   - [0040 — Access Control](0040-access-control.md): the rules (A-1 to A-11, C-1, C-2), the default gates (#2) and the format of the Access section (#5);
   - [0042 — Employee Login](0042-employee-login.md): `User.is_employee`, the gate on the court lists.
-- PRDs: `scrutiny-registration.md` v3.13 (2026-12-04, on the `prds` branch at `47bd086`; the copy in `PRDs/` on `main` is still v3.5, named `scrutiny-registration-handover.md`) (`SCR-`, `REF-`, `LIFE-11`): the courtroom rule `SCR-16` (v3.8) answers `Q-1` and `Q-2` (questions 9 and 10); re-scrutiny `SCR-17` (#4.5), the filer answering every flag `SCR-18` (#5.2, #5.3) and no Forward or Register while a flag is marked `SCR-19` (#4.4) come from v3.12; a flagged oath kept as filed is not recorded again (`SCR-14`, `SCR-18`) from v3.13. `court-roles.md` (`RLE-`), `efiling.md` v50.59 (same commit; on `main` still v49, named `efiling-handover.md`) (§3 `ROLE-`, §4 `LIFE-`, §9 `CHQ-11`, §10 `LDN-2`, §11 `JUR-`, §14 `DCM-`, §16 `DOC-`, §18 `SIG-06`, `SIG-07`, `SIG-10`, §18.2 `OTH-`, §18.3 signing SMS, §19.4, `VAL-01/02`), `account-creation-handover.md` (`REG-31`, `REG-35`–`REG-37`), `case-numbers.md`, `cognizance-cheat-sheet.md`, `pending-tasks-handover.md`, `case-lifecycle-handover.md`
+- PRDs: `scrutiny-registration.md` v3.13 (2026-12-04, on the `prds` branch at `47bd086`; the copy in `PRDs/` on `main` is still v3.5, named `scrutiny-registration-handover.md`) (`SCR-`, `REF-`, `LIFE-11`): the courtroom rule `SCR-16` (v3.8) answers `Q-1` and `Q-2` (questions 9 and 10); re-scrutiny `SCR-17` (#4.5), the filer answering every flag `SCR-18` (#5.2, #5.3) and no Forward or Register while a flag is marked `SCR-19` (#4.4) come from v3.12; a flagged oath kept as filed is not recorded again (`SCR-14`, `SCR-18`) from v3.13. `court-roles.md` (`RLE-`), `efiling.md` v50.59 (same commit; on `main` still v49, named `efiling-handover.md`) (§3 `ROLE-`, §4 `LIFE-`, §9 `CHQ-11`, §10 `LDN-2`, §11 `JUR-`, §14 `DCM-`, §15 `SYN-`, §16 `DOC-`, §18 `SIG-06`, `SIG-07`, `SIG-10`, §18.2 `OTH-`, §18.3 signing SMS, §19.4, `VAL-01/02`), `account-creation-handover.md` (`REG-31`, `REG-35`–`REG-37`), `case-numbers.md`, `cognizance-cheat-sheet.md`, `pending-tasks-handover.md`, `case-lifecycle-handover.md`
 
 > **Scope note.** This module owns the court's review of a filed complaint:
 > rounds, flags, the filer's responses, and the three decisions — send back,
@@ -74,7 +74,7 @@ The court screens make the work concrete.
 | Element | What it shows |
 | --- | --- |
 | List | Case name · Filing number · Advocates · Days since submitted; sorted by waiting |
-| Detail summary | parties; cheque (amount, number, drawn on); dishonour (presented at, return reason); demand notice (mode, tracking number, reply); cause of action (jurisdiction under S.142(2), other complaints between the parties); prayer (compensation, interim compensation under S.143A) |
+| Detail summary | parties (every complainant and accused; an institution by its own name, an accused one with its persons responsible); cheque (amount, number, drawn on: bank, branch, account number); dishonour (presented at, return reason); demand notice (mode, tracking number, delivered, and for an undelivered notice its return date and reason, reply); cause of action (jurisdiction under S.142(2) and whose branch it is, other complaints between the parties with each one's court and case number); prayer (compensation, interim compensation under S.143A) |
 | Scrutiny block | cleared by · rounds · took N days · *Show rounds* |
 | Timeline | cheque dated → presented (*within 3 months of the cheque date*, or *beyond 3 months of the cheque date* in warning ink, `SCR-08a`) → returned unpaid → notice sent (*within 30 days of the return*) → notice served → cause of action → complaint filed (*beyond 1 month of the cause of action*) → scrutiny → *waiting to be registered · N days since scrutiny cleared it* |
 | Actions | **Register**, **Send back to scrutiny** |
@@ -184,14 +184,16 @@ Rules:
 | `selectors.get_bundle(case_id)` | numbered bundle: generated synopsis, complaint and affidavit, active documents, poor-scan marks. Until the synopsis is generated, the complaint and its affidavit are the latest non-superseded signing package's current file (spec 0021 §8) |
 | `selectors.get_registration_summary(case_id)` | the registration detail summary and timeline (#7.4) |
 | `plugin.field_ids()`, `plugin.section_ids()` | validating flag targets (#3.2) |
+| `CaseTypeConfig.applies(part, data, key)` | which of the values that depend on another answer the detail shows (#7.2); built: the case type's schema conditions (spec 0021 §5.2) |
 | `plugin.date_chain()` | the dependency graph for auto-marking (#3.3) |
 | `plugin.case_context(case)["delay_applicable"]` | delay alert (#3.4) |
 | `plugin.checklist()` | *What to check* items |
 | `plugin.check_facts(case)` | the `CHECKS` rule input (#2.4): dates, amounts, proof flags, complainant type — computed in code |
+| `case_types.service_date(notice)`, `case_types.notice_late(dispatched, returns)` | when a demand notice was served (`JUR-9`), and whether it was dispatched more than 30 days after the return of every cheque returned on or before it (`LDN-2`), for the `CHECKS` input (#2.4) and the timeline's qualifier (#7.4); built |
 | `selectors.establishment(case_id)` | the court establishment the case was filed in |
 | `selectors.registration_types(establishment_id)` | the state's registration types (`SCR-13`) |
 | `selectors.oath_required(case_id)`, `selectors.oaths(case_id)` | whether the state requires an oath; each oath with complainant, recorded by, recorded at, and the round it was recorded in (`SCR-14`, `OTH-2`) |
-| `selectors.paper_upload_reason(case_id)` | the reason given for not e-signing and when (`SCR-15`, `SIG-10`) |
+| `selectors.paper_upload_reason(case_id)` | the reason given for not signing digitally and when (`SCR-15`, `SIG-10`) |
 | `correction.open_for_correction(case, scope, round_id)` / `close_correction(case)` / `get_scope(case)` | correction scope (#5) |
 | `filing.return_to_signing(case, oaths_to_record)` | *Submit correction* (#5.3): moves the corrected case from `PENDING_CORRECTION` to `PENDING_SIGN` and clears every signature in one step (`LIFE-13`, `SIG-07`); asks again at signing for the oaths in `oaths_to_record` only, sends the *with oath* signing SMS only to those complainants (efiling §18.3), and does not let the case leave `PENDING_SIGN` until they are recorded (`OTH-5`, `SIG-06`); every other oath carries over. Scrutiny decides when and which oaths; cases owns how |
 | `services.register_case(case_id, registration_type, actor)` | records the final registration type, assigns the case number from that type's series and `registered_at`; dispatches `CASE_REGISTERED` |
@@ -321,8 +323,10 @@ rule's schemas by 0019 and again by this module.
     { "index": 0, "cheque_date": "2019-04-05", "presented_on": "2016-04-04", "valid_until": "2019-07-04",
       "returned_on": "2016-04-04", "amount": 5205000, "return_reason": "FUNDS_INSUFFICIENT" }
   ],
-  "notice": { "dispatched_on": "2016-04-12", "served_on": "2016-04-14", "delivered": true,
-              "postal_receipt_uploaded": false, "delivery_proof_uploaded": false },
+  "notices": [
+    { "index": 0, "dispatched_on": "2016-04-12", "served_on": "2016-04-14", "delivered": true,
+      "late": false, "postal_receipt_uploaded": false, "delivery_proof_uploaded": false }
+  ],
   "cause_of_action_on": "2016-04-28",
   "filed_on": "2026-07-04",
   "delay_applicable": true,
@@ -335,11 +339,24 @@ rule's schemas by 0019 and again by this module.
   "alerts": [
     { "code": "PRESENTED_BEFORE_CHEQUE_DATE", "severity": "WARNING", "field_refs": ["CHQ-1[0]", "CHQ-8[0]"],
       "message": "Presented before the date on the cheque." },
-    { "code": "NO_POSTAL_RECEIPT", "severity": "INFO", "field_refs": ["LDN-3"],
+    { "code": "NO_POSTAL_RECEIPT", "severity": "INFO", "field_refs": ["LDN-3[0]"],
       "message": "No postal receipt uploaded." }
   ]
 }
 ```
+
+`index` is a cheque's or a notice's number less one, as its field refs count
+it (`CHQ-9[0]`, `LDN-2[0]`), so the refs still match when a removed item left a
+gap in the numbers. The demand notices are listed on their own, not under the
+cheques: a notice is tied to no cheque, one notice may cover several cheques,
+and the counts may differ. `served_on` is when a notice was served: its delivery
+date, or its return date when it was not delivered (efiling `JUR-9`), the date
+the cause of action counts from. `late` is whether it was dispatched more than
+30 days after the return of every cheque returned on or before it
+(`case_types.notice_late`, efiling `LDN-2`), `null` when that cannot be told;
+the rule reads it and never counts the days itself. Its proofs are the
+documents linked to it (efiling `DCM-4`, `DCM-5`). `delay_prayer_present` is
+true when the filing gives a reason for condonation of delay (`JUR-12`).
 
 `severity` ∈ `INFO`, `WARNING`. An alert is shown as a warning line under its
 field and in the *What to check* panel; the officer decides whether to mark the
@@ -348,8 +365,9 @@ field (`SCR-02`, `SCR-05a`). No alert blocks an action.
 A cheque filed without its dishonour details (no return memo, or a memo
 missing its presentation date, return date or reason) cannot be checked, so it
 is left out of the input rather than breaking the contract for the whole case.
-Code adds a `DISHONOUR_DETAILS_MISSING` warning for it under `CHQ-8[i]` and
-`CHQ-9[i]`; those fields are shown empty and can be flagged as missing.
+Code adds a `DISHONOUR_DETAILS_MISSING` warning for it under `CHQ-8[i]`,
+`CHQ-9[i]` and `CHQ-10[i]`; those fields are shown empty, and each can be
+flagged as missing.
 
 The checks the national default ships with:
 
@@ -357,10 +375,10 @@ The checks the national default ships with:
 | --- | --- | --- |
 | `PRESENTED_AFTER_VALIDITY` | presented after the cheque's validity; message *"Presented after validity — valid until [last valid day]"* under `CHQ-8[i]` | `SCR-05a`, e-filing `CHQ-11` |
 | `PRESENTED_BEFORE_CHEQUE_DATE` | presented before the date on the cheque | e-filing `VAL-01/02` |
-| `NOTICE_AFTER_30_DAYS` | notice dispatched more than 30 days after the cheque's return | e-filing `LDN-2` |
+| `NOTICE_AFTER_30_DAYS` | a notice that is `late`: dispatched more than 30 days after the return of every cheque returned on or before it; under its `LDN-2[i]` | e-filing `LDN-2` |
 | `DELAY_WITHOUT_PRAYER` | `delay_applicable` and no condonation prayer | `SCR-05` |
 | `NON_FUNDS_RETURN_REASON` | return reason other than insufficiency of funds — check S.138 applies | e-filing §22 |
-| `NO_POSTAL_RECEIPT`, `NO_DELIVERY_PROOF` | proof of dispatch or service not uploaded | screens |
+| `NO_POSTAL_RECEIPT`, `NO_DELIVERY_PROOF` | a notice without its own proof of dispatch, under its `LDN-3[i]`; a notice without its own proof of delivery, under its `LDN-6[i]`, delivered or not (spec 0021: the proof is optional either way) | screens, e-filing `DCM-4`, `DCM-5` |
 | `INSTITUTION_WITHOUT_CIN_OR_PAN` | institutional complainant filed without CIN or PAN | e-filing `LIT-18a` |
 
 **Engine.** `SCRUTINY_CHECKS_DEFAULT` is a `gorules` decision table with a
@@ -547,7 +565,7 @@ Constraints: `UniqueConstraint(case, stage, number)`;
 Target validation, at draft time:
 
 * `FIELD` — the id is one the case type defines (`plugin.field_ids()`) and the record index exists on the case (there is a cheque 2, an accused 3). Section ids follow the filing form: `LIT`, `ADV`, `ACC`, `CHQ`, `LDN`, `JUR`, `PRY`, `WIT`, `AFF`, `DCM`. `AFF` is the complaint's affidavit, which the form shows on a screen of its own; its one field keeps its PRD id, `PRY-4`.
-* A party's record index is its place among the active parties of its role (complainant 2 is `[1]`); parties are renumbered when one is removed. A POA holder's fields (`LIT-11`–`LIT-16`) sit on the record of the complainant they act for; an advocate's (`ADV-2`–`ADV-4`) are numbered in the order of the parties they act for. A party-in-person complainant's affidavit is `LIT-27` on their record. The residential address is `LIT-9`, the first one entered, always present; `LIT-8` says whether the permanent address is the same; `LIT-7` is present only when it is not.
+* A party's record index is its place among the active parties of its role (complainant 2 is `[1]`); parties are renumbered when one is removed. A POA holder's fields (`LIT-11`–`LIT-16`) sit on the record of the complainant they act for; an advocate's (`ADV-2`–`ADV-4`) are numbered in the order of the parties they act for, and `ADV-2` names each of those parties once, an institution by its own name. A party-in-person complainant's affidavit is `LIT-27` on their record. Addresses follow the PRD's order (efiling #5): the permanent address `LIT-7`, always present; `LIT-8`, whether the current address is the same; then the current address `LIT-9`, present only when it is not. The case stores a permanent address only when it differs from the first address entered, so without one `LIT-7` shows that first address. A POA holder's are `LIT-14`, `LIT-15` and `LIT-16`, in the same order.
 * `SECTION` — the id is one of those sections.
 * `DOCUMENT` — an active `CaseDocument` of the case. Generated documents (synopsis, complaint) cannot be flagged; the fields that render into them are flagged instead (`DOC-01`).
 * `OATH` — an oath of the case, only where the state requires one (`oathRequired`, `OTH-2`); each oath is flagged on its own (`SCR-14`). The oath is not a section of the form, so `OTH` is not a section id.
@@ -572,18 +590,24 @@ CHQ-1 date on cheque
 Drafting a `FIELD` flag on a node drafts flags on every transitive downstream
 node that applies to the case (`LDN-6` or `LDN-7`, not both), with
 `auto_marked_by` set and the note "Marked because {source label} was flagged".
-Cheque dates follow their own cheque: flagging `CHQ-8[1]` marks `CHQ-9[1]`, then
-the notice dates that cheque's notice covers.
+Cheque dates follow their own cheque and notice dates their own notice: flagging
+`CHQ-8[1]` marks `CHQ-9[1]`, and flagging `LDN-2[1]` marks only that notice's
+dates. From a cheque's return the chain goes to **every** demand notice: a
+notice is tied to no cheque, and its 30 days are measured from all the cheques'
+returns (`LDN-2`), so any of them may move it. The notices are not narrowed by
+comparing dates, since the flagged date is the one in doubt.
 
 `JUR-9`, `JUR-10` and `JUR-11` are worked out from other dates and the filer
 cannot edit them (PRD: auto, uneditable). They are marked only through the
 chain: flagging one directly is refused (`400 E09024`), and so is raising one
-again. The officer flags the date it comes from instead. Withdrawing the source
-withdraws them even when the officer edited their note. The detail sends
+again. The officer flags the date it comes from instead. Withdrawing the last
+source that leads to them withdraws them even when the officer edited their note. The detail sends
 `flaggable: false` on them so the workbench offers no flag action.
 
 Withdrawing the source withdraws its auto-marked children, except any the
-officer edited (gave its own note). Auto-marked flags exist so that the filer
+officer edited (gave its own note) and any that another drafted flag also leads
+to: those stay, now marked by that flag (two cheques' returns lead to the same
+notice). A mark the officer removed is not brought back. Auto-marked flags exist so that the filer
 can edit the dependent dates without failing the ordering validations
 (`REF-03`); they count as one item in the send-back message. The filer need
 not answer them one by one: answering the source answers its children, and the
@@ -597,6 +621,10 @@ against **today**, never cached (`REF-04`), and passed to the `CHECKS` rule.
 When it is true and the filing carries no delay condonation prayer (`JUR-12`
 empty), the default checks rule returns `DELAY_WITHOUT_PRAYER` (#2.4). The rule only
 reports the fact; whether delay applies is the law, and stays in code.
+
+The delay (`JUR-11`) and the condonation prayer (`JUR-12`) are listed only while
+delay applies (efiling `JUR-12`: visible if delay exists). A reason stored while
+no delay applies is not shown, so it cannot be flagged.
 
 On send back the `JUR` delay fields are added to the scope as required
 (`REF-05`, `REF-06`), whether or not the officer flagged them. The added DCA fee
@@ -724,7 +752,8 @@ is registered and dismissed by order at cognizance.
 
 When the corrected case returns, round *N+1* opens (#4.1). The detail lists the
 flags sent back in the previous round, each with the filer's answer; a
-corrected field shows its value before and after. The officer may also flag
+corrected field shows its value before and after, and `field_changes` lists every
+field the correction changed, flagged or not (#7.2). The officer may also flag
 anything not flagged before, as in round 1, and the next send back raises the
 raised-again flags and the new ones (`SCR-17`). An oath
 that was not recorded again, including one the filer kept as filed, says so, with the date it was recorded, so the
@@ -798,7 +827,16 @@ need their whole section open. A party is written whole, so a field flag on a
 complainant, accused or witness opens that party's record: `records` holds
 `LIT[0]`, `ACC[1]`, `WIT[0]`, and the filer may edit that party but not
 another, nor add or remove one, which renumbers the rest and would move the
-flag onto someone else. A POA holder is open when the record of a complainant
+flag onto someone else. The party's type (`LIT-2`, `ACC-1`) is the exception:
+only a flag on that field, or its section, lets the filer change it, in place
+(0021 §4.1, `litigant_type`). So is whether a complainant appears in person
+(`LIT-1`): changing it to yes also ends their advocates and vakalatnama, and
+changing it to no lets the filer add them for that complainant only, kept in
+the scope as `advocates_for` (0021 §4.1, §7). And so is whether a complainant
+gave a power of attorney (`LIT-10`): changing it to yes lets the filer add the
+holder, the holder's ID card (`DCM-10`) and the POA document (`DCM-11`) for that
+complainant only, kept as `poa_for`, and changing it to no removes them, so
+`LIT-11`–`LIT-16` are no longer shown. A POA holder is open when the record of a complainant
 they act for is. An advocate is only added or removed, never edited, so a field
 flag in `ADV` puts `ADV` in `sections`. The prayer's values (`PRY-1`, `PRY-2`, `PRY-3`, `PRY-5`)
 and the affidavit (`PRY-4`, written through `PUT /cases/{id}/affidavit`) each
@@ -928,6 +966,12 @@ task's creation (registry), the send back (advocate) or the decision (closed).
 then filing number. Case columns come from one batched
 `get_case_summaries` call.
 
+`parties`: the first complainant and the first accused, with "and others" after a side
+that has more. An institution is named by its own name and counted once, however many
+people act for it. `search` matches the filing number, the case number or a party's name,
+an institution's own or that of the person acting for it; the registration list searches
+the same way.
+
 #### 7.2 Scrutiny detail
 
 `GET /api/v1/scrutiny/cases/{case_id}/`
@@ -941,7 +985,7 @@ then filing number. Case columns come from one batched
   "sections": [
     { "id": "CHQ", "title": "Cheque Details", "groups": [
       { "title": "Cheque 1", "fields": [
-        { "ref": "CHQ-3[0]", "label": "Amount", "value": "₹ 52,05,000",
+        { "ref": "CHQ-2[0]", "label": "Amount", "value": "₹ 52,05,000", "value_label": null, "declaration": null,
           "source_document_id": "…", "source_note": "Cheque (front)",
           "reading": { "status": "MISMATCH", "value": "₹ 50,25,000" },
           "flaggable": true, "flag_id": null }
@@ -957,7 +1001,7 @@ then filing number. Case columns come from one batched
     { "id": "…", "complainant": "Prateek Agrawal", "recorded_by": { "name": "Prateek Agrawal", "capacity": "COMPLAINANT" },
       "recorded_at": "2026-07-04T11:02:00+05:30", "carried_over": false, "flag_id": null }
   ],
-  "paper_upload": { "reason": "Complainant has no Aadhaar-linked mobile number", "given_at": "2026-07-03T18:40:00+05:30" },
+  "paper_upload": { "reason": "OTHER", "reason_note": "Complainant has no Aadhaar-linked mobile number", "given_at": "2026-07-03T18:40:00+05:30" },
   "checklist": ["Names match across cheque, ID and notice", "…"],
   "alerts": [
     { "code": "PRESENTED_AFTER_VALIDITY", "severity": "WARNING", "field_refs": ["CHQ-8[0]"],
@@ -967,22 +1011,30 @@ then filing number. Case columns come from one batched
   "courtrooms": [ { "id": "…", "name": "Courtroom 1" }, { "id": "…", "name": "Courtroom 2" } ],
   "registration_types": [ { "code": "ECC", "label": "eCC Criminal Case" } ],
   "flags": { "draft": [ ], "raised_last_round": [ ] },
+  "field_changes": [
+    { "ref": "LDN-5[0]", "label": "Whether delivered?", "section_id": "LDN", "before": true, "before_label": null, "after": false, "after_label": null },
+    { "ref": "LDN-6[0]", "label": "Delivery of demand notice", "section_id": "LDN", "before": "2026-02-05", "before_label": null, "after": null, "after_label": null }
+  ],
   "allowed_actions": ["start", "flag", "send_back", "forward"],
   "workflow_version": 9,
   "meta": { "...": "standard envelope" }
 }
 ```
 
-* `sections` follow the filing form — `LIT`, `ADV`, `ACC`, `CHQ`, `LDN`, `JUR`, `PRY`, `WIT`, `AFF` — and a section the case has nothing in is left out (no `ADV` when every complainant is a party-in-person). Values are what the filer entered, as printed in the complaint (`DOC-01`): a contact is the primary one, an address an object (`line1`, `city`, `district`, `state`, `pincode`, `police_station`), an accused's or witness's addresses a list, rich text as stored. Each record is a group: *Complainant 1*, *Advocate 1*, *Accused 2*, *Witness 1*, *Cheque 1*, *Notice 1*; a section without records is one group named after it. A party's name, age and address carry their identity proof as `source_document_id`; an advocate's fields, the vakalatnama.
-* `flaggable` is false for a computed date (`JUR-9…11`), marked only through the date chain (#3.3).
+* `sections` follow the filing form — `LIT`, `ADV`, `ACC`, `CHQ`, `LDN`, `JUR`, `PRY`, `WIT`, `AFF` — and a section the case has nothing in is left out (no `ADV` when every complainant is a party-in-person). Values are what the filer entered, as printed in the complaint (`DOC-01`): a complainant's or POA holder's contact is the primary one, an address an object (`line1`, `city`, `district`, `state`, `pincode`), an accused's, their representative's or a witness's mobile numbers, emails and addresses each a list, primary first and empty when none was given (`ACC-6`, `ACC-7`, `ACC-16`, `ACC-17`, `WIT-5`, `WIT-6`), and the police station of each of those addresses a field of its own (`ACC-13`, `ACC-23`, `WIT-8`: a list in the same order, `null` where none was given; efiling #5 keeps it out of the composite address), rich text as stored. Each record is a group: *Complainant 1*, *Advocate 1*, *Accused 2*, *Witness 1*, *Cheque 1*, *Notice 1*; a section without records is one group named after it. A party's name, age and address carry their identity proof as `source_document_id`; an advocate's fields, the vakalatnama.
+* Every value the filer files is shown, under its PRD field id ([`efiling.md`](efiling.md)), in the form's order within its record. A value deliberately left out is listed, with the reason, next to the test that enforces this (`test_every_filed_value_is_shown_to_scrutiny`). `CHQ-4` (bank details same as the previous cheque) is not stored, since the bank is copied onto each cheque, so it is not shown.
+* A drop-down value comes with its label next to its code, as the complaint prints it (`DOC-05`): `value_label` on a field, `value_at_flag_label` on a flag and a history item (#7.5), `value_after_label` on a response, `before_label` and `after_label` in `field_changes`. The drop-downs are `LIT-2`, `LIT-5a`, `LIT-17`, `LIT-24a`, `ACC-1`, `ACC-4`, `CHQ-10`, `LDN-1`, `LDN-3`, `LDN-8`, `LDN-10` and `PRY-5`; the label is `null` for every other field and for an empty value. It is worked out when read and never stored, so earlier flags have it too. A response to a section flag has no `value_after_label`, as it does not record which field changed; `field_changes` does.
+* `declaration` is what the filer declared instead of giving a value, as text to show beside the empty field: that they know neither a mobile number nor an email address of an accused (`ACC-6` and `ACC-7`; for the person responsible for an institution, declared separately, `ACC-16` and `ACC-17`), or that they give no CIN or PAN (`LIT-18a`). It is `null` for every other field and once the field has a value. It is not flagged on its own: the officer flags the empty field. It is shown on this screen only and is not printed in the complaint (efiling #8).
+* `flaggable` is false only for a computed date (`JUR-9…11`), marked only through the date chain (#3.3); every other field can be flagged on its own (`SCR-02`). Each cheque value is mapped in the case type's `correction_fields`, so a flag on it opens just that value for correction; a flag on the IFSC, bank name or branch (`CHQ-5…7`) opens all three, since the IFSC lookup fills in the other two.
 * The four Fields tabs group the sections: *Parties* `LIT`, `ADV`, `ACC`, `WIT`; *Case details* `JUR`, `PRY`; *Evidence* `CHQ`, `LDN`; *Affidavit* `AFF`.
 * `reading` is present only when a reading module has supplied one: `MATCH`, `MISMATCH`, `UNREADABLE`, `NOT_IN_DOCUMENT`. It is advisory and never gates an action.
 * Notes for missing proof (*No postal receipt uploaded*, *No delivery proof uploaded*) come from the plugin, from the filing's own data.
 * `bundle` is numbered in bundle order, generated documents first; `poor_scan` is the upload step's mark. A generated document has no `document_id` and cannot be flagged (`DOC-01`): it is a `page` of the signed complaint that `GET /cases/{case_id}/complaint-pdf/` serves — the complaint from page 1, the affidavit on the page its signatures are on. There are none before the case is first sent for signing, and no synopsis until one is generated.
 * `checklist` is display only; nothing is stored against it.
 * `flags.draft` are this round's drafts; a raised-again one has `carried_from`. `flags.raised_last_round` are the flags the previous round sent back, each with its responses and `raised_again_flag_id` — its draft here, or `null` (#4.5).
+* `field_changes` are the fields the last correction changed, in the form's order, each with its value when the case was sent back and now (`SCR-17`), flagged or not: when only `LDN-5` was flagged, the delivery date its new answer cleared is listed too, though `sections` no longer shows it. A value changed and put back is left out, and so is one that did not apply. It is read from the history `apps.cases` keeps of evidence, details sections and the affidavit (`correction.changes_since`), so nothing is stored for it, and that history must be kept while a case is open. A party is written whole, so its fields are not listed. Empty unless the round is open and the previous one sent the case back, so the filer's unsubmitted changes are never listed.
 * `oaths` is present only where the state requires an oath: one per complainant, with who recorded it and when; `carried_over` is true when it was not recorded again in a later round (`SCR-14`). Selecting one plays the video in the centre panel.
-* `paper_upload` is present only when the case was signed by uploading a physically signed copy (`SCR-15`).
+* `paper_upload` is present only when the case was signed by uploading a physically signed copy (`SCR-15`), read from its last completed signing: a case signed digitally after a correction no longer has it. `reason` is the code the filer picked (`SIG-10`: `OTP_NOT_RECEIVED`, `DSC_NOT_WORKING`, `OTHER_PARTY_CANNOT_SIGN`, `SERVICE_NOT_RESPONDING`, `OTHER`), `reason_note` their own words, and `given_at` when the copy was uploaded.
 * `alerts` are the `CHECKS` rule's output for today (#2.4), shown as a warning line under each field in `field_refs`; advisory only (`SCR-05a`).
 * `courtrooms` lists the establishment's active courtrooms for the Forward / Register choice; a single courtroom means no choice is shown (`SCR-16`). `courtroom` is the pre-filled one (#2.5): `null` at a first scrutiny, or when the earlier choice is no longer active. `registration_types` lists the state's types; one type means no choice is shown (`SCR-13`).
 * `allowed_actions` combine the workflow's available transitions and the roles the caller holds at the establishment: *Forward* for a Scrutiny officer only, *Register* for one who also holds Case registerer (`SCR-11`).
@@ -1003,9 +1055,9 @@ then filing number. Case columns come from one batched
 
 `GET /api/v1/registration/cases/{case_id}/` returns:
 
-* `summary` — from `apps.cases.selectors.get_registration_summary`: parties; cheque amount, number, drawee bank and branch; dishonour bank, branch and return reason; demand notice mode, tracking number and reply; jurisdiction under S.142(2); other complaints between the parties; prayer — compensation and interim compensation under S.143A;
+* `summary` — from `apps.cases.selectors.get_registration_summary`, the synopsis (efiling §15), each drop-down value with its label next to its code (`return_reason_label`, `mode_label`, `non_delivery_reason_label`): parties — each complainant and accused in filing order, a person by their own name and an institution by its name, listed once, an accused institution with the name and designation of each person responsible (`SYN-2a`); cheque date, amount, number, drawee bank, branch and account number (`CHQ-7a`); dishonour presentation date, return date and return reason; `demand_notices`, each demand notice once, listed on its own and not under a cheque, as a notice is tied to no cheque and the counts may differ (`SYN-14…21`, repeated per notice): its dispatch date, mode, tracking number and whether it was delivered (`LDN-5`), then only when it was, its delivery date and whether the accused replied (`LDN-6`, `LDN-9`), and only when it was not, its return date and reason for non-delivery (`LDN-7`, `LDN-8`); the date the cause of action arose (`JUR-9`); jurisdiction under S.142(2) as `JUR-1` answers it — the payee's bank branch and its police station when the payee deposited the cheque, otherwise the branch the first cheque is drawn on and the police station of the drawer's bank branch, with `branch_of` saying whose branch it is, so a value stored for the other basis is not shown; other complaints between the parties, with each one's court and case number when the filer says some are pending (`JUR-7`, `JUR-8`); prayer — compensation and interim compensation under S.143A;
 * `scrutiny` — cleared by, rounds (count of scrutiny-stage rounds), days taken from first entry into scrutiny to forward, and `rounds` for *Show rounds* (#7.5);
-* `timeline` — cheque dated, presented, returned, notice sent, notice served, cause of action, complaint filed, scrutiny, waiting, each with its date and a qualifier computed by the plugin: *within 3 months of the cheque date* (or *beyond 3 months of the cheque date* with `warning: true`, `SCR-08a`), *within 30 days of the return*, *beyond 1 month of the cause of action*. Multiple cheques give one line per cheque;
+* `timeline` — cheque dated, presented, returned, notice sent, notice served (on delivery, or on return when not delivered, as `notices[].served_on` in #2.4), cause of action, complaint filed, scrutiny, waiting, each with its date and a qualifier computed by the plugin: *within 3 months of the cheque date* (or *beyond 3 months of the cheque date* with `warning: true`, `SCR-08a`), *within 30 days of the return* (or *beyond 30 days of the return* with `warning: true`: more than 30 days after the return of every cheque returned on or before the dispatch, `LDN-2`), *beyond 1 month of the cause of action*. A cheque's steps come once per cheque, with `cheque_index` its place in `summary.cheques`; a notice's steps once per demand notice, after the cheques', with `notice_index` its place in `summary.demand_notices`; the other index is `null`;
 * `courtroom` (pre-filled with Forward's choice while it is active, else `null`; editable) and `courtrooms`, the establishment's active courtrooms (a single one means no choice is shown, `SCR-16`);
 * `registration_type` (pre-selected, editable) and `registration_types`;
 * `allowed_actions` — `register`, `send_back`;
@@ -1044,6 +1096,22 @@ state, and whether its field or document is open; an oath flag offers its two
 answers, *Record again at signing* and *Keep as filed* (#5.2); or, for `mode = ALL`, the
 Case registerer's comment. Visible to the filing side (`ROLE-01`, `ROLE-03`–`ROLE-05`) and the case's court readers, never to the accused side (see [Access](#access)).
 
+It also says what the filer may change, so the screen unlocks the same fields
+the filing endpoints accept (#5.1):
+
+* `open_refs` — the flagged fields, the fields their answers control
+  (`JUR-1` opens `JUR-2` to `JUR-6a`; 0021 §7) for the same record, and the
+  condonation reason a late filing needs (`JUR-12`). `JUR-9`, `JUR-10` and
+  `JUR-11` are left out even when the date chain marked them, since the filer
+  cannot edit them (#3.3); their flags are still listed;
+* `open_sections` — sections open as a whole;
+* `open_records` — parties open as a whole (`ACC[1]`);
+* `open_advocates` — ids of the complainants who stopped appearing in person in this correction, whose advocates and vakalatnama may be added (#5.1);
+* `open_poa` — ids of the complainants who gave a power of attorney in this correction, whose POA holder, the holder's ID card and the POA document may be added (#5.1).
+
+All five are empty when the case is not in correction, and when `mode = ALL`,
+which opens everything except the oath.
+
 ### 8. APIs
 
 Mounted under `/api/v1/`, tags `scrutiny` and `registration`, owned by
@@ -1069,7 +1137,7 @@ Mounted under `/api/v1/`, tags `scrutiny` and `registration`, owned by
 POST /api/v1/scrutiny/cases/{case_id}/flags/
 {
   "target_type": "FIELD",
-  "target_ref": "CHQ-3[0]",
+  "target_ref": "CHQ-2[0]",
   "note": "Amount on the cheque reads ₹50,25,000. Correct the figure or explain.",
   "document_issue": { "document_id": "…", "reason_code": "BLURRY_UNREADABLE", "note": "" }
 }
@@ -1209,7 +1277,7 @@ change.
 * **Routing:** a paid case goes to the establishment with no courtroom; *Scrutinise case* opens for every holder of the Scrutiny officer actions there; Forward and Register require a courtroom of the establishment with none pre-filled at a first scrutiny, and need none when it has one courtroom; Send back sets no courtroom and clears none.
 * **Courtroom (`SCR-16`):** Register at Registration with no `courtroom_id` keeps Forward's courtroom, and with another active one moves the case there, needing only `registration.register`; an inactive courtroom or one of another establishment is `E09017`, and so is Forward's choice deactivated since Forward when no other is sent. After a send back at Registration and resubmission, the scrutiny detail pre-fills Forward's choice, Forward or Register without `courtroom_id` uses it, and with another changes it; a further scrutiny send back keeps it pre-filled; a scrutiny send back before any Forward pre-fills nothing.
 * **Rounds:** opened on entry to scrutiny and registration, numbered by visit, idempotent on `visit_id`; one open round per case; no flag copied into a new round.
-* **Flags:** validation per target type, record index range, generated documents and computed dates refused; note rules; date-chain auto-marking per cheque and per delivered/undelivered branch; withdrawal of the source removes unedited children; linked field and document flags saved together and removed independently.
+* **Flags:** validation per target type, record index range, generated documents and computed dates refused; note rules; date-chain auto-marking per cheque, to every notice from a cheque's return, and per delivered/undelivered branch; withdrawal of the source removes unedited children no other flag leads to; linked field and document flags saved together and removed independently.
 * **Delay alert:** evaluated against today; absent when a condonation prayer exists; adds the delay fields to the scope on send back.
 * **Roles:** Scrutiny officer only → Forward and Send back, no Register; Scrutiny officer and Case registerer → Register and Send back, no Forward; Case registerer only → Registration actions only; no role → `403 E09008`; the wrong one of Forward / Register → `409 E09007`; a role change applies at once.
 * **Registration type:** one type → no choice, that type used; several → required at Forward with none pre-selected, shown pre-selected and changeable at Register, final there; Register at Scrutiny chooses it once; the case number comes from the chosen type's series.

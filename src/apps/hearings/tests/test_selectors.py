@@ -371,6 +371,20 @@ class TestCasesContract:
         assert list(cases.search_case_ids("advocate", courtroom.pk)) == [case.pk]
         assert case.pk in set(cases.cases_awaiting_hearing(courtroom.pk))
 
+    def test_an_institution_is_titled_and_found_by_its_own_name(self, courtroom, case):
+        """Not by the person acting for it, who still finds the case."""
+        complainant = CaseParticipant.objects.get(case=case, role=ParticipantRole.COMPLAINANT)
+        complainant.institution = make_institution(entity_name="Acme Traders Pvt Ltd")
+        complainant.entity_name_at_filing = "Acme Traders Pvt Ltd"
+        complainant.save()
+        accused = CaseParticipant.objects.get(case=case, role=ParticipantRole.ACCUSED)
+
+        summary = cases.get_case_summaries([case.pk])[case.pk]
+
+        assert summary.title == f"Acme Traders Pvt Ltd v. {accused.name_at_filing}"
+        for text in ("acme traders", complainant.name_at_filing):
+            assert list(cases.search_case_ids(text, courtroom.pk)) == [case.pk]
+
     def test_blank_search_does_not_filter(self, courtroom, case, other_case, foreign_court):
         make_case(foreign_court)
         assert set(cases.search_case_ids("   ", courtroom.pk)) == {case.pk, other_case.pk}

@@ -42,23 +42,34 @@ CHECKS_INPUT_SCHEMA = {
                 "additionalProperties": False,
             },
         },
-        "notice": {
-            "type": "object",
-            "properties": {
-                "dispatched_on": DATE,
-                "served_on": NULLABLE_DATE,
-                "delivered": {"type": "boolean"},
-                "postal_receipt_uploaded": {"type": "boolean"},
-                "delivery_proof_uploaded": {"type": "boolean"},
+        # Each demand notice on its own: a notice is tied to no cheque.
+        "notices": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "index": {"type": "integer", "minimum": 0},
+                    "dispatched_on": DATE,
+                    "served_on": NULLABLE_DATE,
+                    "delivered": {"type": "boolean"},
+                    # Dispatched more than 30 days after the return of every
+                    # cheque returned on or before it (efiling LDN-2); null
+                    # when that cannot be told.
+                    "late": {"type": ["boolean", "null"]},
+                    "postal_receipt_uploaded": {"type": "boolean"},
+                    "delivery_proof_uploaded": {"type": "boolean"},
+                },
+                "required": [
+                    "index",
+                    "dispatched_on",
+                    "served_on",
+                    "delivered",
+                    "late",
+                    "postal_receipt_uploaded",
+                    "delivery_proof_uploaded",
+                ],
+                "additionalProperties": False,
             },
-            "required": [
-                "dispatched_on",
-                "served_on",
-                "delivered",
-                "postal_receipt_uploaded",
-                "delivery_proof_uploaded",
-            ],
-            "additionalProperties": False,
         },
         "cause_of_action_on": NULLABLE_DATE,
         "filed_on": DATE,
@@ -71,7 +82,7 @@ CHECKS_INPUT_SCHEMA = {
         "case_type",
         "today",
         "cheques",
-        "notice",
+        "notices",
         "cause_of_action_on",
         "filed_on",
         "delay_applicable",
@@ -120,13 +131,17 @@ SAMPLE_INPUT = {
             "return_reason": "FUNDS_INSUFFICIENT",
         }
     ],
-    "notice": {
-        "dispatched_on": "2016-04-12",
-        "served_on": "2016-04-14",
-        "delivered": True,
-        "postal_receipt_uploaded": False,
-        "delivery_proof_uploaded": False,
-    },
+    "notices": [
+        {
+            "index": 0,
+            "dispatched_on": "2016-04-12",
+            "served_on": "2016-04-14",
+            "delivered": True,
+            "late": False,
+            "postal_receipt_uploaded": False,
+            "delivery_proof_uploaded": False,
+        }
+    ],
     "cause_of_action_on": "2016-04-28",
     "filed_on": "2026-07-04",
     "delay_applicable": True,

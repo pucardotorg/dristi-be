@@ -175,7 +175,8 @@ def withdraw(case_id, flag_id, actor):
 
     A date the officer edited stays as a flag of its own: it no longer points
     at the withdrawn source, so it counts as an item and needs its own answer.
-    A computed date never stays: it cannot be flagged on its own. A linked
+    A computed date never stays: it cannot be flagged on its own. A date that
+    another drafted flag also leads to stays marked, by that flag. A linked
     field flag or document issue stays (*"Flag removed. The document issue …
     stays."*).
     """
@@ -183,13 +184,39 @@ def withdraw(case_id, flag_id, actor):
         flag = _draft_for_update(case_id, flag_id, actor)
         flag.status = FlagStatus.WITHDRAWN
         flag.save()
-        for child in flag.auto_marked_flags.filter(status=FlagStatus.DRAFT):
-            if child.note == auto_note(flag) or not ports.flaggable(child.target_ref):
-                child.status = FlagStatus.WITHDRAWN
-            else:
+        children = list(flag.auto_marked_flags.filter(status=FlagStatus.DRAFT))
+        sources = _other_sources(flag) if children else {}
+        for child in children:
+            edited = child.note != auto_note(flag)
+            source = sources.get(child.target_ref)
+            if edited and ports.flaggable(child.target_ref):
                 child.auto_marked_by = None
+            elif source is not None:
+                child.auto_marked_by = source
+                if not edited:
+                    child.note = auto_note(source)
+            else:
+                child.status = FlagStatus.WITHDRAWN
             child.save()
     return flag
+
+
+def _other_sources(withdrawn):
+    """Return, by ref, the earliest other drafted flag that leads to each date (#3.3)."""
+    round_ = withdrawn.round
+    others = (
+        round_.flags.filter(
+            target_type=FlagTarget.FIELD, status=FlagStatus.DRAFT, auto_marked_by__isnull=True
+        )
+        .exclude(pk=withdrawn.pk)
+        .order_by("created_at")
+    )
+    catalogue = ports.fields(round_.case)
+    sources = {}
+    for other in others:
+        for ref in ports.downstream(round_.case, other.target_ref, catalogue):
+            sources.setdefault(ref, other)
+    return sources
 
 
 def _draft_for_update(case_id, flag_id, actor):

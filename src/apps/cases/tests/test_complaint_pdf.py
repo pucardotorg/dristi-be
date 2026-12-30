@@ -55,6 +55,7 @@ from .test_filing import (
     PIP_AFFIDAVIT,
     POA_MOBILE,
     SECOND_MOBILE,
+    answer_poa,
     make_complete_case,
     submit,
     upload_identity_proof,
@@ -359,6 +360,7 @@ class TestSigningPackageContents:
 
     def test_a_poa_holder_signs_for_their_complainant(self, client, draft, pdf):
         complainant = make_complete_case(client, draft, pdf)
+        answer_poa(client, complainant)
         holder = add_poa_holder(
             client, draft, [complainant["case_participant_id"]], mobile_numbers=[POA_MOBILE]
         )
@@ -1313,6 +1315,7 @@ class TestIsMe:
         """
         complainant = make_complete_case(client, draft, pdf)
         Person.objects.filter(pk=complainant["person_id"]).update(user=user)
+        answer_poa(client, complainant)
         holder = add_poa_holder(
             client, draft, [complainant["case_participant_id"]], mobile_numbers=[POA_MOBILE]
         ).json()

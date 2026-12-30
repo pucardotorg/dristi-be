@@ -73,6 +73,8 @@ def response_view(response):
         "kind": response.kind,
         "note": response.note,
         "value_after": response.value_after,
+        # Null under a section flag, which does not say which field changed.
+        "value_after_label": ports.value_label(response.flag.target_ref, response.value_after),
         "document_id": response.document_id,
         "responded_at": response.responded_at,
         # An explanation without a change is contested (#3.6).
@@ -121,6 +123,7 @@ def flag_view(flag):
         "reason_code": flag.reason_code,
         "note": flag.note,
         "value_at_flag": flag.value_at_flag,
+        "value_at_flag_label": ports.value_label(flag.target_ref, flag.value_at_flag),
         "status": flag.status,
         "auto_marked_by": flag.auto_marked_by_id,
         "linked_flag": flag.linked_flag_id,
@@ -219,8 +222,10 @@ def _latest_rounds():
 
 
 def _search(rounds, text):
+    # An institution's own name, which the list shows, or the person acting for it.
     names = CaseParticipant.objects.active().filter(
-        case=OuterRef("case"), name_at_filing__icontains=text
+        Q(name_at_filing__icontains=text) | Q(entity_name_at_filing__icontains=text),
+        case=OuterRef("case"),
     )
     return rounds.filter(
         Q(case__filing_number__icontains=text)
@@ -451,6 +456,11 @@ def scrutiny_detail(case, round_, user, today=None):
         for flag in flags
         if flag.status == FlagStatus.DRAFT and flag.carried_from_id is not None
     }
+    # Not while the filer is still correcting: the round on screen is then the
+    # one sent back, and what they changed so far is not submitted.
+    returned = (
+        round_.is_open and previous is not None and previous.decision == RoundDecision.SENT_BACK
+    )
     establishment = Organization.objects.filter(pk=round_.establishment_id).first()
     detail = {
         "case": {
@@ -481,11 +491,15 @@ def scrutiny_detail(case, round_, user, today=None):
                 if flag.status in SENT
             ],
         },
+        "field_changes": ports.field_changes(case, previous.decided_at) if returned else [],
         "allowed_actions": permissions.allowed_actions(user, round_),
         "workflow_version": ports.workflow_version(case),
     }
     if ports.oath_required(case):
         detail["oaths"] = ports.oaths(case)
+    paper_upload = case_selectors.paper_upload_reason(case)
+    if paper_upload is not None:
+        detail["paper_upload"] = paper_upload
     return detail
 
 
@@ -575,6 +589,7 @@ def _history_item(flag):
         "reason_code": flag.reason_code,
         "note": flag.note,
         "value_at_flag": flag.value_at_flag,
+        "value_at_flag_label": ports.value_label(flag.target_ref, flag.value_at_flag),
         "answer": {
             "kind": answer.kind if answer else None,
             "text": _answer_text(flag, answer),
@@ -720,7 +735,10 @@ def corrections(case):
     Grouped as the screen groups them: *Flags — advocate fixes* and *Document
     issues — advocate re-uploads*; for a registration send back, the Case
     registerer's comment instead. ``open`` says whether the case is still in
-    correction, and per item whether its target may be changed.
+    correction, and per item whether its target may be changed. ``open_refs``,
+    ``open_sections``, ``open_records``, ``open_advocates`` and ``open_poa`` are
+    everything a ``MARKED`` correction opens, flagged or not; all empty when
+    ``mode`` is ``ALL``.
     """
     round_ = ScrutinyRound.objects.filter(case=case).order_by("-created_at").first()
     empty = {
@@ -728,6 +746,11 @@ def corrections(case):
         "mode": None,
         "round": None,
         "comment": "",
+        "open_refs": [],
+        "open_sections": [],
+        "open_records": [],
+        "open_advocates": [],
+        "open_poa": [],
         "flags": [],
         "document_issues": [],
     }
@@ -745,6 +768,11 @@ def corrections(case):
         FlagTarget.OATH: set(scope.get("oaths", [])),
     }
     view["mode"] = "MARKED"
+    view["open_refs"] = sorted(ports.open_refs(case, scope))
+    view["open_sections"] = sorted(scope.get("sections", []))
+    view["open_records"] = sorted(scope.get("records", []))
+    view["open_advocates"] = sorted(scope.get("advocates_for", []))
+    view["open_poa"] = sorted(scope.get("poa_for", []))
     for flag in _round_flags(round_):
         if flag.status not in SENT:
             continue

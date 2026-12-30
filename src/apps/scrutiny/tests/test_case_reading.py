@@ -62,7 +62,7 @@ def test_establishment_staff_read_a_case_under_scrutiny(case, officer, registere
 
 
 def test_establishment_staff_read_a_case_sent_back_for_correction(case, officer):
-    draft_field(case, officer, "CHQ-3[0]")
+    draft_field(case, officer, "CHQ-2[0]")
     rounds.send_back(case.pk, officer)
     case.refresh_from_db()
     assert case.status == CaseStatus.PENDING_CORRECTION
@@ -160,7 +160,7 @@ def test_the_accused_reads_nothing_under_scrutiny_or_in_correction(case, officer
     assert none_found(accused, case)
     assert set(filer_reads(accused, case).values()) == {404}
 
-    draft_field(case, officer, "CHQ-3[0]")
+    draft_field(case, officer, "CHQ-2[0]")
     rounds.send_back(case.pk, officer)
 
     assert none_found(accused, case)

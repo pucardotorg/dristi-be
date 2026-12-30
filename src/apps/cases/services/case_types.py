@@ -149,6 +149,14 @@ class PaymentStatus(models.TextChoices):
     NO_PAYMENT_MADE = "NO_PAYMENT_MADE", "No Payment Made"
 
 
+class AdrPreference(models.TextChoices):
+    """Whether the complainant would settle through alternative dispute resolution."""
+
+    YES = "YES", "Yes"
+    NO = "NO", "No"
+    MAYBE = "MAYBE", "Maybe"
+
+
 # Parts of a filing that are neither an evidence type, a details section nor a
 # participant role, as ``CaseTypeConfig.correction_sections`` names them.
 DOCUMENTS_PART = "DOCUMENTS"
@@ -211,7 +219,8 @@ class CaseTypeConfig:
     # ``list.column`` names one value of each record in a list.
     correction_fields: dict[tuple[str, str], str] = field(default_factory=dict)
     # Field ids decided together: a scope opening one of them for a record
-    # opens the others for that record too.
+    # opens the others for that record too. Only those the schemas' conditions
+    # do not already make (``condition_groups``).
     correction_groups: tuple[tuple[str, ...], ...] = ()
     # (details section, key) -> how the case derives that value from its
     # evidence rather than the filer typing it: called with the case's active
@@ -229,6 +238,61 @@ class CaseTypeConfig:
     def sections(self):
         """Return the details section names."""
         return tuple(self.section_schemas)
+
+    def applies(self, part, data, key):
+        """Whether ``key`` of ``part`` applies to its values ``data``.
+
+        A key applies unless its schema requires it only for an answer to
+        another key (``_required_when``), and ``data`` gives a different one or
+        none. A list of records is one key (``other_complaints``).
+        """
+        schema = self.section_schemas.get(part) or self.evidence_schemas.get(part) or {}
+        answers = [(answer, value) for answer, value, keys in _dependencies(schema) if key in keys]
+        return not answers or any(data.get(answer) == value for answer, value in answers)
+
+    def applicable(self, part, data):
+        """Return ``data`` without the values of ``part`` that an answer in it rules out.
+
+        A delivered notice keeps no return date, for one. A value whose answer
+        is not given yet is kept, so a partly filled draft loses nothing;
+        ``applies`` says no to that one, as it is not to be shown.
+        """
+        if not isinstance(data, dict):
+            return data
+        schema = self.section_schemas.get(part) or self.evidence_schemas.get(part) or {}
+        answers = {}
+        for answer, value, keys in _dependencies(schema):
+            for key in keys:
+                answers.setdefault(key, []).append((answer, value))
+
+        def ruled_out(key):
+            rules = answers.get(key, ())
+            return bool(rules) and all(
+                answer in data and data[answer] != value for answer, value in rules
+            )
+
+        return {key: value for key, value in data.items() if not ruled_out(key)}
+
+    def condition_groups(self):
+        """Return each answer a condition turns on with the keys depending on it, as field ids.
+
+        Changing the answer changes which of them apply, so a correction scope
+        opens them together, as it does ``correction_groups``.
+        """
+        field_ids = {}
+        for (part, key), field_id in self.correction_fields.items():
+            # A list's columns (``other_complaints.court``) belong to the list.
+            field_ids.setdefault((part, key.split(".")[0]), []).append(field_id)
+        groups = []
+        for part, schema in (*self.section_schemas.items(), *self.evidence_schemas.items()):
+            keys_of = {}
+            for answer, _value, keys in _dependencies(schema):
+                keys_of.setdefault(answer, [answer]).extend(keys)
+            groups.extend(
+                tuple(field_id for key in keys for field_id in field_ids.get((part, key), ()))
+                for keys in keys_of.values()
+            )
+        return tuple(groups)
 
     def get_detail_model(self):
         """Return the type-specific detail model class."""
@@ -267,12 +331,30 @@ def _required_when(field, value, fields):
     """Require ``fields`` when ``field`` is ``value``.
 
     Several rules on one object go in an ``allOf`` list, since an object has
-    only one ``if``.
+    only one ``if``. This is where a value is declared to depend on another
+    answer: ``CaseTypeConfig.applies``, ``applicable`` and ``condition_groups``
+    read it.
     """
     return {
         "if": {"properties": {field: {"const": value}}, "required": [field]},
         "then": {"required": fields},
     }
+
+
+def _dependencies(schema):
+    """Return ``schema``'s ``_required_when`` rules as ``(answer key, value, keys)``.
+
+    Any other ``allOf`` rule declares no dependency and is skipped.
+    """
+    found = []
+    for rule in schema.get("allOf", ()):
+        properties = rule.get("if", {}).get("properties", {})
+        keys = rule.get("then", {}).get("required")
+        if len(properties) != 1 or not keys or "const" not in [*properties.values()][0]:
+            continue
+        ((answer, test),) = properties.items()
+        found.append((answer, test["const"], tuple(keys)))
+    return found
 
 
 def _object(required, properties, **extra):
@@ -387,30 +469,11 @@ def _return_memo_errors(info):
 
 
 def _demand_notice_errors(info):
-    """Refuse what contradicts the notice itself.
-
-    A delivery or return date before the dispatch date (LDN-6, LDN-7 >= LDN-2),
-    and a description of the nature of debt when another listed nature is
-    chosen (LDN-1), which would leave a stale one behind.
-    """
-    problems = []
-    nature = info.get("nature_of_debt")
-    if (
-        "nature_of_debt_other" in info
-        and nature is not None
-        and nature != NatureOfDebt.OTHER_LIABILITY
-    ):
-        problems.append(
-            SchemaError(
-                "nature_of_debt_other",
-                "Only when the nature of debt is Other liability.",
-                "not_applicable",
-            )
-        )
+    """Refuse a delivery or return date before the dispatch date (LDN-6, LDN-7 >= LDN-2)."""
     dispatched = _date_of(info, "dispatch_date")
     if dispatched is None:
-        return problems
-    return problems + [
+        return []
+    return [
         SchemaError(
             key,
             f"The {label} date cannot be before the dispatch date.",
@@ -477,7 +540,7 @@ def _evidence_set_errors(evidence):
 CAUSE_OF_ACTION_DAYS_AFTER_SERVICE = 16
 
 
-def _service_date(info):
+def service_date(info):
     """Return when a demand notice was served: its delivery date, or its return date if undelivered.
 
     ``None`` when undecided or the date is missing; the notice's own check reports that.
@@ -490,6 +553,26 @@ def _service_date(info):
     return None
 
 
+# A demand notice dispatched later than this after the cheque's return is
+# warned about, never refused (PRD LDN-2).
+NOTICE_DAYS_AFTER_RETURN = 30
+
+
+def notice_late(dispatched, returns):
+    """Whether a demand notice was dispatched late (PRD LDN-2).
+
+    Late is more than 30 days after the return of every cheque returned on or
+    before the dispatch date. A notice is tied to no cheque, so it is measured
+    from the latest of those returns. ``None`` when that cannot be told: no
+    dispatch date, or no cheque returned by then (``_evidence_set_errors``
+    refuses such a filing).
+    """
+    returned = [day for day in returns if dispatched and day and day <= dispatched]
+    if not returned:
+        return None
+    return dispatched > max(returned) + timedelta(days=NOTICE_DAYS_AFTER_RETURN)
+
+
 def _earliest_service(evidence):
     """Return ``(date, ordinal)`` of the earliest served demand notice, or ``None`` if none is.
 
@@ -499,7 +582,7 @@ def _earliest_service(evidence):
         (day, notice.ordinal)
         for notice in evidence
         if notice.evidence_type == EvidenceType.LEGAL_DEMAND_NOTICE
-        and (day := _service_date(notice.evidence_info))
+        and (day := service_date(notice.evidence_info))
     ]
     return min(served) if served else None
 
@@ -606,7 +689,7 @@ CASE_TYPES = {
             "adr_other_prayer": _object(
                 required=["adr_preference", "interim_relief", "final_relief"],
                 properties={
-                    "adr_preference": {"enum": ["YES", "NO", "MAYBE"]},
+                    "adr_preference": {"enum": AdrPreference.values},
                     "other_details": _rich_text(),
                     "interim_relief": _text(),
                     "final_relief": _text(),
@@ -753,10 +836,21 @@ CASE_TYPES = {
             DOCUMENTS_PART: "DCM",
         },
         correction_fields={
+            # A party's other values are written whole, under its record.
+            ("COMPLAINANT", "is_party_in_person"): "LIT-1",
+            ("COMPLAINANT", "litigant_type"): "LIT-2",
+            ("COMPLAINANT", "poa_given"): "LIT-10",
+            ("ACCUSED", "litigant_type"): "ACC-1",
             (EvidenceType.CHEQUE, "cheque_date"): "CHQ-1",
-            (EvidenceType.CHEQUE, "amount"): "CHQ-3",
+            (EvidenceType.CHEQUE, "amount"): "CHQ-2",
+            (EvidenceType.CHEQUE, "cheque_number"): "CHQ-3",
+            (EvidenceType.CHEQUE, "ifsc_code"): "CHQ-5",
+            (EvidenceType.CHEQUE, "bank_name"): "CHQ-6",
+            (EvidenceType.CHEQUE, "bank_branch"): "CHQ-7",
+            (EvidenceType.CHEQUE, "bank_account_number"): "CHQ-7a",
             (EvidenceType.RETURN_MEMO, "presentation_date"): "CHQ-8",
             (EvidenceType.RETURN_MEMO, "return_date"): "CHQ-9",
+            (EvidenceType.RETURN_MEMO, "return_reason"): "CHQ-10",
             (EvidenceType.LEGAL_DEMAND_NOTICE, "nature_of_debt"): "LDN-1",
             (EvidenceType.LEGAL_DEMAND_NOTICE, "nature_of_debt_other"): "LDN-1a",
             (EvidenceType.LEGAL_DEMAND_NOTICE, "dispatch_date"): "LDN-2",
@@ -788,21 +882,12 @@ CASE_TYPES = {
             ("adr_other_prayer", "final_relief"): "PRY-3",
             (AFFIDAVIT_PART, "affidavit"): "PRY-4",
         },
-        # Fields that are only filled, or only cleared, together: a flag on
-        # one opens the others of its record.
+        # The fields decided together are mostly the schemas' conditions
+        # (``condition_groups``); only those no condition makes are listed.
         correction_groups=(
-            # The nature of the debt, and what it is when "Other liability".
-            ("LDN-1", "LDN-1a"),
-            # How a notice was served: correcting its delivery or return date
-            # may mean it was in fact returned, or delivered, and why.
-            ("LDN-5", "LDN-6", "LDN-7", "LDN-8"),
-            # Whether the drawer paid, and how much when in part.
-            ("LDN-10", "LDN-11"),
-            # The s.142(2) basis: the payee's branch (from its IFSC) when the
-            # payee deposited the cheque, otherwise the drawer's police station.
-            ("JUR-1", "JUR-2", "JUR-3", "JUR-4", "JUR-5", "JUR-6a"),
-            # Whether another complaint is pending, and each one's court and number.
-            ("JUR-6b", "JUR-7", "JUR-8"),
+            # The drawer's bank: the IFSC lookup fills in the bank name and
+            # branch, so correcting one of them may change all three.
+            ("CHQ-5", "CHQ-6", "CHQ-7"),
         ),
     ),
 }

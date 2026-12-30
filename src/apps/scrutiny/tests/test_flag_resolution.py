@@ -4,15 +4,17 @@ import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 
 from apps.api.errors import BusinessError
-from apps.cases.models import CaseStatus
+from apps.cases.models import CaseEvidence, CaseStatus
 from apps.cases.services import services as case_services
+from apps.cases.services.case_types import EvidenceType
 from apps.cases.signals import case_oath_recorded
-from apps.scrutiny import ports
+from apps.scrutiny import ports, selectors
 from apps.scrutiny.enums import DocumentIssue, FlagStatus, FlagTarget, ResponseKind
 from apps.scrutiny.models import ScrutinyRound
+from apps.scrutiny.serializers import HistorySerializer, ScrutinyDetailSerializer
 from apps.scrutiny.services import flags, responses, rounds
 
-from .factories import code, correct_amount, draft_field, enter
+from .factories import code, correct_amount, draft_field, enter, open_round
 
 pytestmark = pytest.mark.django_db
 
@@ -57,7 +59,7 @@ def status_of(flag):
 
 
 def test_setting_the_flagged_value_back_unanswers_the_flag(case, officer, filer):
-    flag = draft_field(case, officer, "CHQ-3[0]")[0]
+    flag = draft_field(case, officer, "CHQ-2[0]")[0]
     assert flag.value_at_flag == FLAGGED_AMOUNT
     rounds.send_back(case.pk, officer)
     correct_amount(case, filer)
@@ -177,7 +179,7 @@ def test_record_again_at_signing_answers_an_oath(case, officer, filer, oaths):
 
 
 def test_only_an_oath_flag_is_recorded_again(case, officer, filer):
-    flag = draft_field(case, officer, "CHQ-3[0]")[0]
+    flag = draft_field(case, officer, "CHQ-2[0]")[0]
     rounds.send_back(case.pk, officer)
     with pytest.raises(BusinessError) as excinfo:
         responses.will_rerecord(case.pk, flag.pk, filer)
@@ -225,7 +227,7 @@ def test_a_first_recording_is_ignored(case, filer):
 
 
 def test_resubmission_lists_every_unanswered_flag(case, officer, filer):
-    amount = draft_field(case, officer, "CHQ-3[0]")[0]
+    amount = draft_field(case, officer, "CHQ-2[0]")[0]
     prayer = flags.draft(
         case.pk, officer, target_type=FlagTarget.SECTION, target_ref="PRY", note="x"
     )[0]
@@ -258,7 +260,7 @@ def open_or_last(case):
 # Raise again (#4.5)
 
 
-def answered_and_back(case, officer, filer, ref="CHQ-3[0]"):
+def answered_and_back(case, officer, filer, ref="CHQ-2[0]"):
     flag = draft_field(case, officer, ref)[0]
     rounds.send_back(case.pk, officer)
     responses.explain(case.pk, flag.pk, filer, "It is right.")
@@ -267,7 +269,7 @@ def answered_and_back(case, officer, filer, ref="CHQ-3[0]"):
 
 
 def test_raise_again_measures_from_the_value_now(case, officer, filer):
-    flag = draft_field(case, officer, "CHQ-3[0]")[0]
+    flag = draft_field(case, officer, "CHQ-2[0]")[0]
     rounds.send_back(case.pk, officer)
     correct_amount(case, filer)
     resubmit(case, filer)
@@ -287,7 +289,7 @@ def test_raise_again_takes_a_new_note_and_refuses_a_duplicate(case, officer, fil
         flags.raise_again(case.pk, flag.pk, officer)
     assert code(excinfo) == "E09009"
     flags.withdraw(case.pk, again.pk, officer)
-    draft_field(case, officer, "CHQ-3[0]")
+    draft_field(case, officer, "CHQ-2[0]")
     with pytest.raises(BusinessError) as excinfo:
         flags.raise_again(case.pk, flag.pk, officer)
     assert code(excinfo) == "E09009"
@@ -351,7 +353,7 @@ def test_a_linked_issue_is_relinked_only_when_raised_again_too(case, officer, fi
         case.pk,
         officer,
         target_type=FlagTarget.FIELD,
-        target_ref="CHQ-3[0]",
+        target_ref="CHQ-2[0]",
         note="Amount differs.",
         document_issue={"document_id": str(document.pk), "reason_code": DocumentIssue.OTHER},
     )
@@ -370,7 +372,7 @@ def test_a_linked_issue_is_relinked_only_when_raised_again_too(case, officer, fi
 
 
 def test_send_back_settles_the_previous_round(case, officer, filer):
-    kept = draft_field(case, officer, "CHQ-3[0]")[0]
+    kept = draft_field(case, officer, "CHQ-2[0]")[0]
     accepted = draft_field(case, officer, "CHQ-1[0]", note="Date differs.")[0]
     rounds.send_back(case.pk, officer)
     responses.explain(case.pk, kept.pk, filer, "It is right.")
@@ -386,7 +388,7 @@ def test_send_back_settles_the_previous_round(case, officer, filer):
     assert status_of(accepted) == FlagStatus.RESOLVED
     assert accepted.resolved_by == officer
     assert (status_of(again), status_of(new)) == (FlagStatus.RAISED, FlagStatus.RAISED)
-    assert set(ports.correction_scope(case)["fields"]) >= {"CHQ-3[0]", "LDN-2[0]"}
+    assert set(ports.correction_scope(case)["fields"]) >= {"CHQ-2[0]", "LDN-2[0]"}
     assert "CHQ-1[0]" not in ports.correction_scope(case)["fields"]
 
     responses.explain(case.pk, again.pk, filer, "Still right.")
@@ -400,10 +402,211 @@ def test_send_back_settles_the_previous_round(case, officer, filer):
 
 
 def test_register_at_scrutiny_settles_the_previous_round(case, officer, officer_registerer, filer):
-    flag = draft_field(case, officer_registerer, "CHQ-3[0]")[0]
+    flag = draft_field(case, officer_registerer, "CHQ-2[0]")[0]
     rounds.send_back(case.pk, officer_registerer)
     correct_amount(case, filer)
     resubmit(case, filer)
     rounds.register_at_scrutiny(case.pk, officer_registerer)
     flag.refresh_from_db()
     assert (flag.status, flag.resolved_by) == (FlagStatus.RESOLVED, officer_registerer)
+
+
+# What the correction changed (SCR-17)
+
+
+def notice_of(case):
+    return CaseEvidence.objects.active().get(
+        case=case, evidence_type=EvidenceType.LEGAL_DEMAND_NOTICE, ordinal=1
+    )
+
+
+def changed_fields(case, officer):
+    """Return the detail's ``field_changes`` as ``{ref: (before, after)}``, in their order."""
+    detail = selectors.scrutiny_detail(case, open_round(case), officer)
+    listed = ScrutinyDetailSerializer(detail).data["field_changes"]
+    return {item["ref"]: (item["before"], item["after"]) for item in listed}
+
+
+def answer_the_rest(case, filer):
+    for flag in responses.unanswered_flags(ScrutinyRound.objects.filter(case=case).last()):
+        responses.explain(case.pk, flag.pk, filer, "As filed.")
+
+
+def change_return_reason(case, filer, reason):
+    memo = CaseEvidence.objects.active().get(
+        case=case, evidence_type=EvidenceType.RETURN_MEMO, ordinal=1
+    )
+    info = {**memo.evidence_info, "return_reason": reason}
+    case_services.update_evidence(memo, filer, evidence_info=info)
+
+
+def test_a_drop_down_reads_as_its_label_before_and_after(case, officer, filer):
+    """The code stays next to it, wherever the flagged and corrected values are shown."""
+    draft_field(case, officer, "CHQ-10[0]")
+    rounds.send_back(case.pk, officer)
+    change_return_reason(case, filer, "ACCOUNT_CLOSED")
+    resubmit(case, filer)
+
+    detail = ScrutinyDetailSerializer(
+        selectors.scrutiny_detail(case, open_round(case), officer)
+    ).data
+    flag = detail["flags"]["raised_last_round"][0]
+    assert (flag["value_at_flag"], flag["value_at_flag_label"]) == (
+        "FUNDS_INSUFFICIENT",
+        "Funds insufficient",
+    )
+    response = flag["responses"][0]
+    assert (response["value_after"], response["value_after_label"]) == (
+        "ACCOUNT_CLOSED",
+        "Account closed",
+    )
+    change = detail["field_changes"][0]
+    assert (change["before"], change["before_label"]) == (
+        "FUNDS_INSUFFICIENT",
+        "Funds insufficient",
+    )
+    assert (change["after"], change["after_label"]) == ("ACCOUNT_CLOSED", "Account closed")
+
+    history = HistorySerializer(selectors.history(case)).data
+    sent_back = next(entry for entry in history["entries"] if entry["kind"] == "SENT_BACK")
+    assert sent_back["items"][0]["value_at_flag_label"] == "Funds insufficient"
+
+
+def test_a_correction_under_a_section_flag_has_no_label(case, officer, filer):
+    flag = flags.draft(
+        case.pk, officer, target_type=FlagTarget.SECTION, target_ref="CHQ", note="Check these."
+    )[0]
+    rounds.send_back(case.pk, officer)
+    change_return_reason(case, filer, "ACCOUNT_CLOSED")
+    response = selectors.response_view(flag.responses.get())
+    assert (response["value_after"], response["value_after_label"]) == ("ACCOUNT_CLOSED", None)
+
+
+def test_a_first_scrutiny_has_no_field_changes(case, officer):
+    assert changed_fields(case, officer) == {}
+
+
+def test_field_changes_show_the_values_an_answer_cleared_and_opened(case, officer, filer):
+    """Only "Delivered?" is flagged; the dates that went and came with it are shown too."""
+    served = notice_of(case).evidence_info["delivery_date"]
+    draft_field(case, officer, "LDN-5[0]")
+    rounds.send_back(case.pk, officer)
+    info = {**notice_of(case).evidence_info, "is_delivered": False}
+    info.update(return_date=served, non_delivery_reason="REFUSED")
+    case_services.update_evidence(notice_of(case), filer, evidence_info=info)
+    answer_the_rest(case, filer)
+    resubmit(case, filer)
+
+    changes = changed_fields(case, officer)
+
+    assert list(changes) == ["LDN-5[0]", "LDN-6[0]", "LDN-7[0]", "LDN-8[0]"]
+    assert changes == {
+        "LDN-5[0]": (True, False),
+        "LDN-6[0]": (served, None),
+        "LDN-7[0]": (None, served),
+        "LDN-8[0]": (None, "REFUSED"),
+    }
+    item = selectors.scrutiny_detail(case, open_round(case), officer)["field_changes"][1]
+    assert (item["label"], item["section_id"]) == ("Delivery of demand notice", "LDN")
+
+
+def test_field_changes_compare_the_first_value_with_the_last(case, officer, filer):
+    draft_field(case, officer, "CHQ-2[0]")
+    draft_field(case, officer, "CHQ-3[0]")
+    rounds.send_back(case.pk, officer)
+    correct_amount(case, filer, 1)
+    correct_amount(case, filer, 5025000)
+    cheque = CaseEvidence.objects.active().get(case=case, evidence_type=EvidenceType.CHEQUE)
+    for number in ("999999", "123456"):
+        # Changed, then put back.
+        case_services.update_evidence(
+            cheque, filer, evidence_info={**cheque.evidence_info, "cheque_number": number}
+        )
+        cheque.refresh_from_db()
+    answer_the_rest(case, filer)
+    resubmit(case, filer)
+
+    assert changed_fields(case, officer) == {"CHQ-2[0]": (FLAGGED_AMOUNT, 5025000)}
+
+
+def test_field_changes_cover_sections_and_the_affidavit_in_form_order(case, officer, filer):
+    row = ports.detail(case)
+    complaints = [{"court": "JMFC Kochi", "case_number": "CC/1/2024"}]
+    section = {
+        **row.jurisdiction_limitation,
+        "other_complaints_pending": True,
+        "other_complaints": complaints,
+    }
+    row.jurisdiction_limitation = section
+    row.save()
+    for ref in ("PRY-4", "PRY-3", "JUR-6b"):
+        draft_field(case, officer, ref)
+    rounds.send_back(case.pk, officer)
+    case_services.save_affidavit(case.pk, filer, "<p>Corrected.</p>")
+    prayer = {**row.adr_other_prayer, "final_relief": "Convict the accused."}
+    case_services.save_details_section(case.pk, filer, "adr_other_prayer", prayer)
+    case_services.save_details_section(
+        case.pk, filer, "jurisdiction_limitation", {**section, "other_complaints_pending": False}
+    )
+    case.refresh_from_db()
+    resubmit(case, filer)
+    case.refresh_from_db()
+
+    changes = changed_fields(case, officer)
+
+    assert list(changes) == ["JUR-6b", "JUR-7", "JUR-8", "PRY-3", "PRY-4"]
+    assert changes["JUR-8"] == (["CC/1/2024"], [])
+    assert changes["PRY-4"] == ("<p>The facts above are true.</p>", "<p>Corrected.</p>")
+
+
+def test_field_changes_leave_out_a_value_that_never_applied(case, officer, filer):
+    """A return date left on a delivered notice was never shown, so its going is not either."""
+    notice = notice_of(case)
+    notice.evidence_info = {**notice.evidence_info, "return_date": "2026-05-20"}
+    notice.save()
+    draft_field(case, officer, "LDN-4[0]")
+    rounds.send_back(case.pk, officer)
+    info = {**notice.evidence_info, "tracking_number": "RR000000000IN"}
+    case_services.update_evidence(notice, filer, evidence_info=info)
+    resubmit(case, filer)
+
+    assert "return_date" not in notice_of(case).evidence_info
+    assert changed_fields(case, officer) == {"LDN-4[0]": (None, "RR000000000IN")}
+
+
+def test_field_changes_are_measured_from_the_last_send_back(case, officer, filer):
+    draft_field(case, officer, "CHQ-2[0]")
+    rounds.send_back(case.pk, officer)
+    correct_amount(case, filer, 1)
+    resubmit(case, filer)
+    draft_field(case, officer, "CHQ-3[0]")
+    sent_back = rounds.send_back(case.pk, officer)
+    # With the filer again: nothing is listed until they resubmit.
+    case.refresh_from_db()
+    assert selectors.scrutiny_detail(case, sent_back, officer)["field_changes"] == []
+    cheque = CaseEvidence.objects.active().get(case=case, evidence_type=EvidenceType.CHEQUE)
+    info = {**cheque.evidence_info, "cheque_number": "999999"}
+    case_services.update_evidence(cheque, filer, evidence_info=info)
+    resubmit(case, filer)
+
+    assert changed_fields(case, officer) == {"CHQ-3[0]": ("123456", "999999")}
+
+
+def test_field_changes_list_each_value_of_an_added_and_a_removed_item(case, officer, filer):
+    flags.draft(
+        case.pk, officer, target_type=FlagTarget.SECTION, target_ref="LDN", note="Wrong notice."
+    )
+    rounds.send_back(case.pk, officer)
+    old = notice_of(case)
+    info = {**old.evidence_info, "tracking_number": "RR000000000IN"}
+    case_services.add_evidence(
+        case.pk, filer, evidence_type=EvidenceType.LEGAL_DEMAND_NOTICE, evidence_info=info
+    )
+    case_services.remove_evidence(old, filer)
+    enter(case, CaseStatus.UNDER_SCRUTINY)
+
+    changes = changed_fields(case, officer)
+
+    assert changes["LDN-2[0]"] == (info["dispatch_date"], None)
+    assert changes["LDN-2[1]"] == (None, info["dispatch_date"])
+    assert "LDN-7[0]" not in changes

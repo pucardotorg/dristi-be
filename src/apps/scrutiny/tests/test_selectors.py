@@ -7,6 +7,7 @@ from django.contrib.auth.models import AnonymousUser
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
+from rest_framework import serializers
 from rest_framework.exceptions import NotFound
 
 from apps.api.errors import BusinessError
@@ -15,22 +16,34 @@ from apps.cases.models import (
     CaseEvidence,
     CaseParticipant,
     CaseStatus,
+    ComplaintSigningPackage,
     ParticipantRole,
+    PhysicalSignReason,
     Representation,
+    SigningPackageStatus,
 )
-from apps.cases.services.case_types import EvidenceType
+from apps.cases.services.case_types import (
+    EvidenceType,
+    ModeOfService,
+    NonDeliveryReason,
+    ReturnReason,
+)
 from apps.cases.signals import case_oath_recorded
 from apps.parties.models import Person
+from apps.parties.tests.factories import make_institution
 from apps.scrutiny import case_selectors, permissions, ports, selectors
 from apps.scrutiny import court_actions as actions
 from apps.scrutiny.enums import FlagStatus, FlagTarget, ResponseKind, RoundStage, RoutingReason
 from apps.scrutiny.models import ScrutinyFlag, ScrutinyRound
+from apps.scrutiny.serializers import RegistrationSummarySerializer, ScrutinyDetailSerializer
 from apps.scrutiny.services import flags, responses, rounds
 from apps.users.models import AdvocateProfile, ApprovalStatus
 
 from .factories import (
     add_address,
+    add_cheque,
     add_courtroom,
+    add_notice,
     code,
     correct_amount,
     draft_field,
@@ -40,6 +53,7 @@ from .factories import (
     make_user,
     open_round,
     place_at,
+    set_cause_of_action,
 )
 
 pytestmark = pytest.mark.django_db
@@ -53,7 +67,7 @@ def list_rows(user, **kwargs):
 
 
 def send_back_and_resubmit(case, officer, filer, explain=True):
-    flag = draft_field(case, officer, "CHQ-3[0]", note="Amount reads ₹50,25,000.")[0]
+    flag = draft_field(case, officer, "CHQ-2[0]", note="Amount reads ₹50,25,000.")[0]
     rounds.send_back(case.pk, officer)
     if explain:
         responses.explain(case.pk, flag.pk, filer, "The amount is right.")
@@ -75,6 +89,21 @@ def add_party(case, role, name, ordinal):
     )
     add_address(participant)
     return participant
+
+
+def add_institution_party(case, role, ordinal, institution, person, designation=None):
+    """Add a row of ``institution``, held by ``person`` acting for it, as a party write does."""
+    return CaseParticipant.objects.create(
+        case=case,
+        person=Person.objects.create(name=person),
+        institution=institution,
+        role=role,
+        ordinal=ordinal,
+        name_at_filing=person,
+        entity_name_at_filing=institution.entity_name,
+        designation_at_filing=designation,
+        resides_within_jurisdiction=True if role == ParticipantRole.ACCUSED else None,
+    )
 
 
 # Access (#8.4)
@@ -170,11 +199,11 @@ def test_rows_take_a_fixed_number_of_queries(officer, filer, establishment):
 
 
 def test_detail_marks_flagged_fields_and_actions(case, officer, officer_registerer, document):
-    flag = draft_field(case, officer, "CHQ-3[0]")[0]
+    flag = draft_field(case, officer, "CHQ-2[0]")[0]
     round_ = open_round(case)
     detail = selectors.scrutiny_detail(case, round_, officer)
     cheque = next(section for section in detail["sections"] if section["id"] == "CHQ")
-    amount = next(field for field in cheque["groups"][0]["fields"] if field["ref"] == "CHQ-3[0]")
+    amount = next(field for field in cheque["groups"][0]["fields"] if field["ref"] == "CHQ-2[0]")
     assert (cheque["groups"][0]["title"], amount["value"], amount["flag_id"]) == (
         "Cheque 1",
         5205000,
@@ -182,7 +211,7 @@ def test_detail_marks_flagged_fields_and_actions(case, officer, officer_register
     )
     jurisdiction = next(section for section in detail["sections"] if section["id"] == "JUR")
     flaggable = {field["ref"]: field["flaggable"] for field in jurisdiction["groups"][0]["fields"]}
-    assert (amount["flaggable"], flaggable["JUR-9"], flaggable["JUR-12"]) == (True, False, True)
+    assert (amount["flaggable"], flaggable["JUR-9"], flaggable["JUR-1"]) == (True, False, True)
     assert document.pk in {item["document_id"] for item in detail["bundle"]}
     assert [item["id"] for item in detail["flags"]["draft"]] == [flag.pk]
     assert isinstance(detail["alerts"], list)
@@ -190,6 +219,66 @@ def test_detail_marks_flagged_fields_and_actions(case, officer, officer_register
     assert detail["allowed_actions"] == ["start", "flag", "send_back", "forward"]
     as_both = selectors.scrutiny_detail(case, round_, officer_registerer)["allowed_actions"]
     assert "register" in as_both and "forward" not in as_both
+
+
+def test_detail_shows_why_the_case_was_signed_on_paper(case, officer):
+    def paper_upload():
+        detail = selectors.scrutiny_detail(case, open_round(case), officer)
+        return ScrutinyDetailSerializer(detail).data.get("paper_upload")
+
+    assert paper_upload() is None
+    uploaded_at = timezone.now()
+    ComplaintSigningPackage.objects.create(
+        case=case,
+        signing_round=1,
+        status=SigningPackageStatus.COMPLETE,
+        physical_reason=PhysicalSignReason.OTHER,
+        physical_reason_note="Complainant has no Aadhaar-linked mobile number",
+        physical_uploaded_at=uploaded_at,
+    )
+    assert paper_upload() == {
+        "reason": "OTHER",
+        "reason_note": "Complainant has no Aadhaar-linked mobile number",
+        "given_at": serializers.DateTimeField().to_representation(uploaded_at),
+    }
+    # Signed digitally after a correction: the earlier paper upload no longer applies.
+    ComplaintSigningPackage.objects.create(
+        case=case, signing_round=2, status=SigningPackageStatus.COMPLETE
+    )
+    assert paper_upload() is None
+
+
+def test_detail_shows_every_cheque_value_in_the_forms_order(case, officer):
+    detail = selectors.scrutiny_detail(case, open_round(case), officer)
+    cheque = next(section for section in detail["sections"] if section["id"] == "CHQ")
+    (first,) = cheque["groups"]
+    scans = {
+        item.evidence_type: item.case_document_id
+        for item in CaseEvidence.objects.active().filter(case=case, ordinal=1)
+    }
+    on_cheque, on_memo = scans[EvidenceType.CHEQUE], scans[EvidenceType.RETURN_MEMO]
+    shown = [
+        (
+            field["ref"],
+            field["label"],
+            field["value"],
+            field["source_document_id"],
+            field["flaggable"],
+        )
+        for field in first["fields"]
+    ]
+    assert shown == [
+        ("CHQ-1[0]", "Date on cheque", "2026-05-01", on_cheque, True),
+        ("CHQ-2[0]", "Amount", 5205000, on_cheque, True),
+        ("CHQ-3[0]", "Cheque number", "123456", on_cheque, True),
+        ("CHQ-5[0]", "IFSC code", "SBIN0001234", on_cheque, True),
+        ("CHQ-6[0]", "Bank name", "SBI", on_cheque, True),
+        ("CHQ-7[0]", "Bank branch", "Kochi", on_cheque, True),
+        ("CHQ-7a[0]", "Bank account number", "30012345678", on_cheque, True),
+        ("CHQ-8[0]", "Date of presentation", "2026-05-02", on_memo, True),
+        ("CHQ-9[0]", "Date of return", "2026-05-05", on_memo, True),
+        ("CHQ-10[0]", "Return reason", "FUNDS_INSUFFICIENT", on_memo, True),
+    ]
 
 
 def test_detail_shows_last_rounds_answers_and_what_is_raised_again(case, officer, filer):
@@ -290,7 +379,7 @@ def test_history_tells_the_rounds(case, officer, filer):
     sent_back = next(entry for entry in found["entries"] if entry["kind"] == "SENT_BACK")
     [item] = sent_back["items"]
     # The workbench scrolls to the item by its ref, as on the flag.
-    assert item["target_ref"] == "CHQ-3[0]"
+    assert item["target_ref"] == "CHQ-2[0]"
     assert item["note"] == "Amount reads ₹50,25,000."
     assert item["value_at_flag"] == 5205000
     assert (item["answer"]["kind"], item["answer"]["note"]) == (
@@ -320,7 +409,7 @@ def _sent_back_answer(case):
 
 
 def test_history_items_read_their_answer_in_that_round(case, officer, filer):
-    flag = draft_field(case, officer, "CHQ-3[0]")[0]
+    flag = draft_field(case, officer, "CHQ-2[0]")[0]
     rounds.send_back(case.pk, officer)
     assert (_sent_back_answer(case)["kind"], _sent_back_answer(case)["text"]) == (
         None,
@@ -362,15 +451,68 @@ def test_corrections_group_items_and_say_what_is_open(case, officer, filer, docu
         target_ref=str(document.pk),
         reason_code="BLURRY_UNREADABLE",
     )
-    draft_field(case, officer, "JUR-12")
+    draft_field(case, officer, "PRY-2")
     assert selectors.corrections(case)["open"] is False
     rounds.send_back(case.pk, officer)
     case.refresh_from_db()
     view = selectors.corrections(case)
     assert (view["open"], view["mode"], view["round"]) == (True, "MARKED", 1)
-    assert [item["target_ref"] for item in view["flags"]] == ["JUR-12"]
+    assert [item["target_ref"] for item in view["flags"]] == ["PRY-2"]
     assert view["flags"][0]["open"] is True
     assert view["document_issues"][0]["target_ref"] == str(document.pk)
+
+
+@pytest.mark.parametrize(
+    ("ref", "opened"),
+    [
+        ("CHQ-2[0]", {"CHQ-2[0]"}),
+        ("CHQ-5[0]", {"CHQ-5[0]", "CHQ-6[0]", "CHQ-7[0]"}),
+        ("LDN-1[0]", {"LDN-1[0]", "LDN-1a[0]"}),
+        ("LDN-5[0]", {"LDN-5[0]", "LDN-6[0]", "LDN-7[0]", "LDN-8[0]"}),
+        ("LDN-10[0]", {"LDN-10[0]", "LDN-11[0]"}),
+        ("JUR-1", {"JUR-1", "JUR-2", "JUR-3", "JUR-4", "JUR-5", "JUR-6a"}),
+        ("JUR-6b", {"JUR-6b", "JUR-7", "JUR-8"}),
+    ],
+)
+def test_corrections_open_the_fields_a_flagged_answer_controls(case, officer, ref, opened):
+    draft_field(case, officer, ref)
+    rounds.send_back(case.pk, officer)
+    case.refresh_from_db()
+    view = selectors.corrections(case)
+    assert set(view["open_refs"]) - set(ports.correction_scope(case)["required"]) == opened
+    assert (view["open_sections"], view["open_records"]) == ([], [])
+
+
+def test_corrections_leave_out_what_the_filer_cannot_edit(case, officer):
+    # Filed late, so the delay is marked too and its reason is needed.
+    set_cause_of_action(case, "2026-01-01")
+    draft_field(case, officer, "LDN-6[0]")
+    rounds.send_back(case.pk, officer)
+    case.refresh_from_db()
+    view = selectors.corrections(case)
+    assert {"JUR-9", "JUR-10", "JUR-11"} <= {item["target_ref"] for item in view["flags"]}
+    assert set(view["open_refs"]) == {"LDN-5[0]", "LDN-6[0]", "LDN-7[0]", "LDN-8[0]", "JUR-12"}
+
+
+def test_corrections_open_whole_sections_and_parties(case, officer):
+    flags.draft(
+        case.pk, officer, target_type=FlagTarget.SECTION, target_ref="LDN", note="Check these."
+    )
+    draft_field(case, officer, "LIT-4[0]")
+    rounds.send_back(case.pk, officer)
+    case.refresh_from_db()
+    view = selectors.corrections(case)
+    assert (view["open_sections"], view["open_records"]) == (["LDN"], ["LIT[0]"])
+
+
+def test_corrections_open_nothing_once_resubmitted(case, officer, filer):
+    flag = draft_field(case, officer, "JUR-1")[0]
+    rounds.send_back(case.pk, officer)
+    responses.explain(case.pk, flag.pk, filer, "Correct as filed.")
+    responses.submit_correction(case.pk, filer)
+    case.refresh_from_db()
+    view = selectors.corrections(case)
+    assert (view["open"], view["open_refs"]) == (False, [])
 
 
 def test_corrections_after_registration_send_back(case, officer, registerer):
@@ -379,6 +521,7 @@ def test_corrections_after_registration_send_back(case, officer, registerer):
     case.refresh_from_db()
     view = selectors.corrections(case)
     assert (view["mode"], view["comment"]) == ("ALL", "Re-check the affidavit.")
+    assert (view["open_refs"], view["open_sections"], view["open_records"]) == ([], [], [])
 
 
 def test_cheque_without_its_return_memo_is_flaggable_not_a_broken_check(case, officer):
@@ -392,7 +535,7 @@ def test_cheque_without_its_return_memo_is_flaggable_not_a_broken_check(case, of
     missing = [alert for alert in detail["alerts"] if alert["code"] == "DISHONOUR_DETAILS_MISSING"]
     assert [(alert["field_refs"], alert["message"]) for alert in missing] == [
         (
-            ["CHQ-8[1]", "CHQ-9[1]"],
+            ["CHQ-8[1]", "CHQ-9[1]", "CHQ-10[1]"],
             "Cheque 2 is missing its date of presentation, date of return and return reason; "
             "the checks on its dishonour were skipped.",
         )
@@ -404,9 +547,16 @@ def test_cheque_without_its_return_memo_is_flaggable_not_a_broken_check(case, of
     second = next(group for group in cheque["groups"] if group["title"] == "Cheque 2")
     assert [(field["ref"], field["value"]) for field in second["fields"]] == [
         ("CHQ-1[1]", "2026-05-01"),
-        ("CHQ-3[1]", 100),
+        ("CHQ-2[1]", 100),
+        ("CHQ-3[1]", None),
+        ("CHQ-5[1]", None),
+        ("CHQ-6[1]", None),
+        ("CHQ-7[1]", None),
+        ("CHQ-7a[1]", None),
+        # The return memo's fields, empty: the cheque has none.
         ("CHQ-8[1]", None),
         ("CHQ-9[1]", None),
+        ("CHQ-10[1]", None),
     ]
     flag = draft_field(case, officer, "CHQ-8[1]", note="No return memo for cheque 2.")[0]
     assert (flag.target_label, flag.value_at_flag) == ("Date of presentation", None)
@@ -421,6 +571,324 @@ def test_timeline_has_no_qualifier_for_a_missing_date(officer, filer, establishm
     }
     assert (lines["PRESENTED"]["qualifier"], lines["NOTICE_SENT"]["qualifier"]) == (None, None)
     assert lines["COMPLAINT_FILED"]["qualifier"] == "within 1 month of the cause of action"
+
+
+@pytest.mark.parametrize("delivered", [True, False])
+def test_a_notice_is_served_when_delivered_or_returned(filer, establishment, delivered):
+    """The date of service is the delivery date, or the return date when undelivered (efiling JUR-9)."""
+    case = make_case(filer, establishment, delivered=delivered)
+    notice = CaseEvidence.objects.get(case=case, evidence_type=EvidenceType.LEGAL_DEMAND_NOTICE)
+    served = notice.evidence_info["delivery_date" if delivered else "return_date"]
+    if not delivered:
+        # Left from before the filer answered that the notice was not delivered.
+        notice.evidence_info["delivery_date"] = "2026-01-01"
+        notice.save()
+    today = timezone.localdate()
+
+    lines = {
+        line["step"]: line
+        for line in case_selectors.get_registration_timeline(case, None, None, today)
+    }
+    assert lines["NOTICE_SERVED"]["date"].isoformat() == served
+    assert case_selectors.check_facts(case, today)["notices"][0]["served_on"] == served
+
+
+def _evidence_steps(case, today):
+    """Return the timeline's cheque and notice lines as ``(step, cheque_index, notice_index)``."""
+    return [
+        (line["step"], line["cheque_index"], line["notice_index"])
+        for line in case_selectors.get_registration_timeline(case, None, None, today)
+        if line["cheque_index"] is not None or line["notice_index"] is not None
+    ]
+
+
+def _alerts(case, officer, *codes):
+    """Return the scrutiny detail's alerts of ``codes`` as ``(code, field_refs)``."""
+    detail = selectors.scrutiny_detail(case, open_round(case), officer)
+    return [
+        (alert["code"], alert["field_refs"]) for alert in detail["alerts"] if alert["code"] in codes
+    ]
+
+
+def test_one_notice_for_two_cheques_is_listed_once(case, officer):
+    """A notice is tied to no cheque: one may cover several (efiling SYN-14…21)."""
+    add_cheque(case, 2, notice=False)
+    today = timezone.localdate()
+
+    summary = case_selectors.get_registration_summary(case)
+    assert len(summary["cheques"]) == 2
+    assert all("demand_notice" not in cheque for cheque in summary["cheques"])
+    assert [notice["delivered"] for notice in summary["demand_notices"]] == [True]
+    assert _evidence_steps(case, today) == [
+        ("CHEQUE_DATED", 0, None),
+        ("PRESENTED", 0, None),
+        ("RETURNED", 0, None),
+        ("CHEQUE_DATED", 1, None),
+        ("PRESENTED", 1, None),
+        ("RETURNED", 1, None),
+        ("NOTICE_SENT", None, 0),
+        ("NOTICE_SERVED", None, 0),
+    ]
+    facts = case_selectors.check_facts(case, today)
+    assert [cheque["index"] for cheque in facts["cheques"]] == [0, 1]
+    assert [(notice["index"], notice["late"]) for notice in facts["notices"]] == [(0, False)]
+    assert case_selectors.missing_facts_alerts(case) == []
+    notice_checks = ("NOTICE_AFTER_30_DAYS", "NO_POSTAL_RECEIPT", "NO_DELIVERY_PROOF")
+    assert _alerts(case, officer, "CHECKS_UNAVAILABLE", *notice_checks) == []
+
+
+def test_two_notices_for_one_cheque_are_each_checked(case, officer):
+    """A second notice makes up no cheque, and each is measured on its own (efiling LDN-2)."""
+    # 36 days after the cheque's return on 5 May; notice 1 went on 10 May.
+    add_notice(case, 2, dispatched="2026-06-10")
+    today = timezone.localdate()
+
+    summary = case_selectors.get_registration_summary(case)
+    assert (len(summary["cheques"]), len(summary["demand_notices"])) == (1, 2)
+    assert _evidence_steps(case, today) == [
+        ("CHEQUE_DATED", 0, None),
+        ("PRESENTED", 0, None),
+        ("RETURNED", 0, None),
+        ("NOTICE_SENT", None, 0),
+        ("NOTICE_SERVED", None, 0),
+        ("NOTICE_SENT", None, 1),
+        ("NOTICE_SERVED", None, 1),
+    ]
+    sent = [
+        (line["qualifier"], line["warning"])
+        for line in case_selectors.get_registration_timeline(case, None, None, today)
+        if line["step"] == "NOTICE_SENT"
+    ]
+    assert sent == [("within 30 days of the return", False), ("beyond 30 days of the return", True)]
+    # No "Cheque 2 is missing its …" for a number that only has a notice.
+    assert case_selectors.missing_facts_alerts(case) == []
+    assert _alerts(case, officer, "NOTICE_AFTER_30_DAYS", "DISHONOUR_DETAILS_MISSING") == [
+        ("NOTICE_AFTER_30_DAYS", ["LDN-2[1]"])
+    ]
+
+
+def test_a_notice_is_measured_from_the_last_cheque_returned_before_it(case, officer):
+    """Late only when more than 30 days after every cheque returned by then (efiling LDN-2)."""
+    # Cheque 2 came back on 20 June and the one notice went 5 days later: more
+    # than 30 days after cheque 1's return on 5 May, but in time for cheque 2.
+    add_cheque(case, 2, presented="2026-06-15", returned="2026-06-20", notice=False)
+    notice = CaseEvidence.objects.get(case=case, evidence_type=EvidenceType.LEGAL_DEMAND_NOTICE)
+    notice.evidence_info["dispatch_date"] = "2026-06-25"
+    notice.save()
+    today = timezone.localdate()
+
+    assert [n["late"] for n in case_selectors.check_facts(case, today)["notices"]] == [False]
+    sent = next(
+        line
+        for line in case_selectors.get_registration_timeline(case, None, None, today)
+        if line["step"] == "NOTICE_SENT"
+    )
+    assert (sent["qualifier"], sent["warning"]) == ("within 30 days of the return", False)
+    assert _alerts(case, officer, "NOTICE_AFTER_30_DAYS") == []
+
+
+def test_each_notice_is_checked_for_its_own_proofs(case, officer):
+    """A proof counts only for the notice it is linked to, delivered or not."""
+    add_notice(case, 2, delivery_proof=False)
+    add_notice(case, 3, delivered=False, dispatch_proof=False)
+
+    notices = case_selectors.check_facts(case, timezone.localdate())["notices"]
+    assert [
+        (n["index"], n["delivered"], n["postal_receipt_uploaded"], n["delivery_proof_uploaded"])
+        for n in notices
+    ] == [(0, True, True, True), (1, True, True, False), (2, False, False, False)]
+    assert _alerts(case, officer, "NO_POSTAL_RECEIPT", "NO_DELIVERY_PROOF") == [
+        ("NO_POSTAL_RECEIPT", ["LDN-3[2]"]),
+        ("NO_DELIVERY_PROOF", ["LDN-6[1]"]),
+        ("NO_DELIVERY_PROOF", ["LDN-6[2]"]),
+    ]
+
+
+def test_refs_keep_the_number_of_a_removed_cheque(case):
+    """A removed cheque's number is not reused, so the checks' refs count by number, as fields do."""
+    CaseEvidence.objects.filter(case=case, ordinal=1).update(is_active=False)
+    add_cheque(case, 2)
+    CaseEvidence.objects.create(
+        case=case,
+        evidence_type=EvidenceType.CHEQUE,
+        ordinal=3,
+        evidence_info={"cheque_date": "2026-05-01", "amount": 100},
+    )
+
+    facts = case_selectors.check_facts(case, timezone.localdate())
+    assert [cheque["index"] for cheque in facts["cheques"]] == [1]
+    assert [notice["index"] for notice in facts["notices"]] == [1]
+    missing = case_selectors.missing_facts_alerts(case)
+    assert [alert["field_refs"] for alert in missing] == [["CHQ-8[2]", "CHQ-9[2]", "CHQ-10[2]"]]
+    assert missing[0]["message"].startswith("Cheque 3 is missing")
+    assert set(missing[0]["field_refs"]) <= set(ports.fields(case))
+
+
+@pytest.mark.parametrize(
+    ("deposited", "basis"),
+    [
+        (
+            True,
+            {"branch_of": "COMPLAINANT", "bank_branch": "MG Road", "police_station": "Kochi South"},
+        ),
+        (
+            False,
+            {"branch_of": "ACCUSED", "bank_branch": "Kochi", "police_station": "Ernakulam Central"},
+        ),
+        (None, {"branch_of": None, "bank_branch": None, "police_station": None}),
+    ],
+)
+def test_summary_jurisdiction_follows_who_deposited_the_cheque(
+    filer, establishment, deposited, basis
+):
+    """The complainant's branch when the payee deposited the cheque, else cheque 1's (JUR-1)."""
+    case = make_case(filer, establishment)
+    # The drawer's police station is asked once for the case, so a second cheque
+    # drawn on another branch does not change the branch shown (SYN-23).
+    add_cheque(case, 2)
+    second = CaseEvidence.objects.get(case=case, evidence_type=EvidenceType.CHEQUE, ordinal=2)
+    second.evidence_info = {**second.evidence_info, "bank_branch": "Aluva"}
+    second.save()
+    row = ports.detail(case)
+    # Both bases stored, as when the filer changed the answer: only the one that applies is shown.
+    row.jurisdiction_limitation = {
+        **row.jurisdiction_limitation,
+        "cheque_deposited_by_payee": deposited,
+        "payee_bank_branch": "MG Road",
+        "payee_bank_police_station": "Kochi South",
+        "drawer_bank_police_station": "Ernakulam Central",
+    }
+    row.save()
+
+    summary = case_selectors.get_registration_summary(case)
+    assert summary["cause_of_action"]["jurisdiction"] == basis
+
+
+def test_summary_lists_each_party_and_the_persons_responsible(case):
+    """Every complainant and accused in filing order; an institution once (SYN-1/2, SYN-2a)."""
+    CaseParticipant.objects.filter(case=case).delete()
+    beta = make_institution(entity_name="Beta Finance Ltd")
+    acme = make_institution(entity_name="Acme Traders Pvt Ltd")
+    add_party(case, ParticipantRole.COMPLAINANT, "Prateek", 1)
+    add_institution_party(case, ParticipantRole.COMPLAINANT, 2, acme, "Ravi Kumar", "Director")
+    add_institution_party(case, ParticipantRole.ACCUSED, 1, beta, "Anil Menon", "Managing Director")
+    add_party(case, ParticipantRole.ACCUSED, "Deepak", 2)
+    add_institution_party(case, ParticipantRole.ACCUSED, 3, beta, "Priya Nair")
+    # A PoA holder is not a party here.
+    add_party(case, ParticipantRole.POA_HOLDER, "Holder", 1)
+
+    assert case_selectors.get_registration_summary(case)["parties"] == {
+        "complainants": [
+            {"type": "INDIVIDUAL", "name": "Prateek"},
+            {"type": "INSTITUTION", "name": "Acme Traders Pvt Ltd"},
+        ],
+        "accused": [
+            {
+                "type": "INSTITUTION",
+                "name": "Beta Finance Ltd",
+                "persons_responsible": [
+                    {"name": "Anil Menon", "designation": "Managing Director"},
+                    {"name": "Priya Nair", "designation": None},
+                ],
+            },
+            {"type": "INDIVIDUAL", "name": "Deepak", "persons_responsible": []},
+        ],
+    }
+
+
+@pytest.mark.parametrize("delivered", [True, False])
+def test_summary_says_what_became_of_the_notice(filer, establishment, delivered):
+    """Its delivery date and reply when delivered, else its return date and reason (LDN-5)."""
+    case = make_case(filer, establishment, delivered=delivered)
+    notice = CaseEvidence.objects.get(case=case, evidence_type=EvidenceType.LEGAL_DEMAND_NOTICE)
+    # Both answers stored, as when the filer changed it: only the one that applies is shown.
+    notice.evidence_info.update(
+        dispatch_date="2025-12-20",
+        delivery_date="2025-12-24",
+        accused_replied=True,
+        return_date="2026-01-01",
+        non_delivery_reason="UNCLAIMED",
+    )
+    notice.save()
+
+    summary = case_selectors.get_registration_summary(case)
+    assert summary["demand_notices"] == [
+        {
+            "dispatched_on": "2025-12-20",
+            "mode": "REGISTERED_POST",
+            "mode_label": ModeOfService.REGISTERED_POST.label,
+            "tracking_number": None,
+            "delivered": delivered,
+            "delivered_on": "2025-12-24" if delivered else None,
+            "replied": True if delivered else None,
+            "returned_on": None if delivered else "2026-01-01",
+            "non_delivery_reason": None if delivered else "UNCLAIMED",
+            "non_delivery_reason_label": None if delivered else NonDeliveryReason.UNCLAIMED.label,
+        }
+    ]
+
+
+def test_summary_states_the_dates_of_the_cheque_and_of_the_cause_of_action(case):
+    """The cheque's dates and return reason (SYN-4, SYN-10…12), and JUR-9 (SYN-22)."""
+    cheque, memo = (
+        CaseEvidence.objects.get(case=case, evidence_type=kind).evidence_info
+        for kind in (EvidenceType.CHEQUE, EvidenceType.RETURN_MEMO)
+    )
+    row = ports.detail(case)
+    row.jurisdiction_limitation = {
+        **row.jurisdiction_limitation,
+        "cause_of_action_date": "2026-01-09",
+    }
+    row.save()
+
+    summary = case_selectors.get_registration_summary(case)
+    assert summary["cheques"][0]["cheque_date"] == cheque["cheque_date"]
+    assert summary["cheques"][0]["dishonour"] == {
+        "presented_on": memo["presentation_date"],
+        "returned_on": memo["return_date"],
+        "return_reason": "FUNDS_INSUFFICIENT",
+        "return_reason_label": ReturnReason.FUNDS_INSUFFICIENT.label,
+    }
+    assert summary["cause_of_action"]["arose_on"] == "2026-01-09"
+
+
+@pytest.mark.parametrize(
+    ("pending", "listed"),
+    [(True, [{"court": "JFCM-I, Ernakulam", "case_number": "CC 12/2025"}]), (False, [])],
+)
+def test_summary_lists_other_complaints_only_when_pending(case, pending, listed):
+    """Each one's court and case number (JUR-7, JUR-8); none once the filer answers No."""
+    row = ports.detail(case)
+    row.jurisdiction_limitation = {
+        **row.jurisdiction_limitation,
+        "other_complaints_pending": pending,
+        # Stored either way, as when the filer changed the answer to No.
+        "other_complaints": [{"court": "JFCM-I, Ernakulam", "case_number": "CC 12/2025"}],
+    }
+    row.save()
+
+    cause = case_selectors.get_registration_summary(case)["cause_of_action"]
+    assert (cause["other_complaints_pending"], cause["other_complaints"]) == (pending, listed)
+
+
+def test_summary_serializer_renders_the_summary_unchanged(case):
+    """The shape Swagger documents drops and changes nothing; a whole amount stays whole."""
+    beta = make_institution(entity_name="Beta Finance Ltd")
+    add_institution_party(case, ParticipantRole.ACCUSED, 2, beta, "Anil Menon", "Managing Director")
+    row = ports.detail(case)
+    row.jurisdiction_limitation = {
+        **row.jurisdiction_limitation,
+        "other_complaints_pending": True,
+        "other_complaints": [{"court": "JFCM-I, Ernakulam", "case_number": "CC 12/2025"}],
+    }
+    row.save()
+
+    summary = case_selectors.get_registration_summary(case)
+    rendered = RegistrationSummarySerializer(summary).data
+    assert rendered == summary
+    cheque = rendered["cheques"][0]
+    assert isinstance(cheque["amount"], int)
+    assert cheque["drawn_on"] == {"bank": "SBI", "branch": "Kochi", "account_number": "30012345678"}
 
 
 def test_rows_for_a_registration_send_back_and_a_registration(
@@ -523,6 +991,42 @@ def test_list_names_parties_and_advocate(case):
     )
 
 
+def test_list_names_an_institution_once_by_its_own_name(case):
+    """Not by the person acting for it, nor once per person responsible (SYN-1/2)."""
+    CaseParticipant.objects.filter(case=case).delete()
+    acme = make_institution(entity_name="Acme Traders Pvt Ltd")
+    beta = make_institution(entity_name="Beta Finance Ltd")
+    add_institution_party(case, ParticipantRole.COMPLAINANT, 1, acme, "Ravi Kumar", "Director")
+    add_institution_party(case, ParticipantRole.ACCUSED, 1, beta, "Anil Menon", "Managing Director")
+    add_institution_party(case, ParticipantRole.ACCUSED, 2, beta, "Priya Nair")
+
+    def parties():
+        return case_selectors.get_case_summaries([case.pk])[case.pk]["parties"]
+
+    assert parties() == "Acme Traders Pvt Ltd v. Beta Finance Ltd"
+    add_party(case, ParticipantRole.ACCUSED, "Deepak", 3)
+    assert parties() == "Acme Traders Pvt Ltd v. Beta Finance Ltd and others"
+
+
+def test_search_finds_an_institution_by_its_own_name(case, officer, registerer, establishment):
+    """The name the list shows, or the person acting for it (spec 0024 #7.1)."""
+    CaseParticipant.objects.filter(case=case).delete()
+    acme = make_institution(entity_name="Acme Traders Pvt Ltd")
+    add_institution_party(case, ParticipantRole.COMPLAINANT, 1, acme, "Ravi Kumar", "Director")
+    add_party(case, ParticipantRole.ACCUSED, "Deepak", 1)
+
+    for text in ("acme traders", "Ravi"):
+        counts, rows = list_rows(officer, search=text)
+        assert ([row["case_id"] for row in rows], counts["registry"]) == ([case.pk], 1)
+    assert list_rows(officer, search="Beta")[1] == []
+
+    rounds.forward(case.pk, officer)
+    found = selectors.registration_list(
+        registerer, establishment_ids=[establishment.pk], search="acme traders"
+    )
+    assert [round_.case_id for round_ in found] == [case.pk]
+
+
 def test_history_names_the_routing_reason(case):
     ScrutinyRound.objects.filter(case=case).delete()
     rounds.open_round(case, routing_reason=RoutingReason.RANDOM_CHECK)
@@ -557,9 +1061,9 @@ def test_history_through_registration(case, officer, registerer, filer, establis
 
 
 def test_corrections_show_only_items_sent_to_the_filer(case, officer):
-    withdrawn = draft_field(case, officer, "CHQ-3[0]")[0]
+    withdrawn = draft_field(case, officer, "CHQ-2[0]")[0]
     flags.withdraw(case.pk, withdrawn.pk, officer)
-    draft_field(case, officer, "JUR-12")
+    draft_field(case, officer, "PRY-2")
     round_ = rounds.send_back(case.pk, officer)
     # Send back raises every draft; one can only be added after it by hand, in the admin.
     ScrutinyFlag.objects.create(
@@ -572,7 +1076,7 @@ def test_corrections_show_only_items_sent_to_the_filer(case, officer):
         status=FlagStatus.DRAFT,
     )
     case.refresh_from_db()
-    assert [item["target_ref"] for item in selectors.corrections(case)["flags"]] == ["JUR-12"]
+    assert [item["target_ref"] for item in selectors.corrections(case)["flags"]] == ["PRY-2"]
 
 
 def test_anonymous_holds_no_court_action(case, establishment):

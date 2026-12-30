@@ -146,8 +146,20 @@ def _scan(case, evidence_type):
     )
 
 
-def add_cheque(case, ordinal, delivered=True, cheque_date="2026-05-01", presented="2026-05-02"):
-    """Add a cheque, its return memo and its demand notice, each filed with its own scan."""
+def add_cheque(
+    case,
+    ordinal,
+    delivered=True,
+    cheque_date="2026-05-01",
+    presented="2026-05-02",
+    returned="2026-05-05",
+    notice=True,
+):
+    """Add a cheque and its return memo, each filed with its own scan.
+
+    Also a demand notice of the same number unless ``notice`` is false: a
+    notice is tied to no cheque, so one filing may have fewer (``add_notice``).
+    """
     CaseEvidence.objects.create(
         case=case,
         case_document=_scan(case, EvidenceType.CHEQUE),
@@ -170,44 +182,56 @@ def add_cheque(case, ordinal, delivered=True, cheque_date="2026-05-01", presente
         ordinal=ordinal,
         evidence_info={
             "presentation_date": presented,
-            "return_date": "2026-05-05",
+            "return_date": returned,
             "return_reason": "FUNDS_INSUFFICIENT",
         },
     )
-    notice = {
+    if notice:
+        add_notice(case, ordinal, delivered)
+
+
+def add_notice(
+    case, ordinal, delivered=True, dispatched="2026-05-10", dispatch_proof=True, delivery_proof=True
+):
+    """Add demand notice ``ordinal``, filed with its scan and, unless told not to, its proofs.
+
+    The proof of dispatch and, for a delivered notice, the proof of delivery
+    are each linked to the notice. Return the notice.
+    """
+    info = {
         "nature_of_debt": "LOAN_OR_ADVANCE_REPAYMENT",
-        "dispatch_date": "2026-05-10",
+        "dispatch_date": dispatched,
         "mode_of_service": "REGISTERED_POST",
         "is_delivered": delivered,
         "accused_replied": False,
         "payment_status": "NO_PAYMENT_MADE",
     }
     if delivered:
-        notice["delivery_date"] = notice_served()
+        info["delivery_date"] = notice_served()
     else:
-        notice.update(return_date=notice_served(), non_delivery_reason="UNCLAIMED")
+        info.update(return_date=notice_served(), non_delivery_reason="UNCLAIMED")
     notice = CaseEvidence.objects.create(
         case=case,
         case_document=_scan(case, EvidenceType.LEGAL_DEMAND_NOTICE),
         evidence_type=EvidenceType.LEGAL_DEMAND_NOTICE,
         ordinal=ordinal,
-        evidence_info=notice,
+        evidence_info=info,
     )
-    # Each notice is filed with its proof of dispatch, linked to it.
-    CaseDocument.objects.create(
-        case=case,
-        document=make_file(user=case.created_by),
-        document_type=DocumentType.PROOF_OF_DISPATCH,
-        case_evidence=notice,
-    )
-    if delivered:
-        # A delivered notice may be filed with its proof of delivery, linked to it.
+    proofs = []
+    if dispatch_proof:
+        # Each notice is filed with its proof of dispatch (efiling DCM-4).
+        proofs.append(DocumentType.PROOF_OF_DISPATCH)
+    if delivered and delivery_proof:
+        # A delivered notice may be filed with its proof of delivery (DCM-5).
+        proofs.append(DocumentType.PROOF_OF_DELIVERY_OF_DEMAND_NOTICE)
+    for document_type in proofs:
         CaseDocument.objects.create(
             case=case,
             document=make_file(user=case.created_by),
-            document_type=DocumentType.PROOF_OF_DELIVERY_OF_DEMAND_NOTICE,
+            document_type=document_type,
             case_evidence=notice,
         )
+    return notice
 
 
 def cause_of_action():
