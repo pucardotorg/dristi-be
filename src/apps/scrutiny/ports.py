@@ -49,10 +49,21 @@ from apps.cases.models import (
     SigningPackageStatus,
 )
 from apps.cases.services import case_types, correction, fees, numbering
-from apps.cases.services.case_types import DocumentType, EvidenceType, get_config
-from apps.cases.services.contacts import contacts_of, load_contacts
+from apps.cases.services.case_types import (
+    AdrPreference,
+    DocumentType,
+    EvidenceType,
+    ModeOfService,
+    NatureOfDebt,
+    NonDeliveryReason,
+    PaymentStatus,
+    ReturnReason,
+    get_config,
+)
+from apps.cases.services.contacts import contacts_of, load_contacts, permanent_and_current
 from apps.cases.services.filing import return_to_signing
 from apps.organizations import selectors as court
+from apps.parties.models import EntityType, Gender
 
 from . import errors as scrutiny_errors
 from .enums import RoundStage
@@ -262,6 +273,8 @@ class Field:
     value: object = None
     # The case document the value was read from.
     document_id: object = None
+    # What the filer declared instead of giving the value.
+    declaration: str | None = None
 
 
 # PRD field id -> (label, the evidence type it is read from and its key), in
@@ -328,6 +341,13 @@ _JURISDICTION_FIELDS = {
         "Is there any other cheque dishonour complaint pending between the same parties?",
         "other_complaints_pending",
     ),
+}
+# The case's other correctable fields, each shown by its own rule in ``fields``.
+_OTHER_LABELS = {
+    "JUR-7": "Court",
+    "JUR-8": "Case Number",
+    "JUR-9": "Cause of action",
+    "JUR-12": "Delay condonation prayer",
 }
 DELAY_FIELDS = ("JUR-11", "JUR-12")
 
@@ -418,16 +438,19 @@ def fields(case, today=None):
         # Repeatable per pending complaint, and written as one list (JUR-7/8).
         complaints = jurisdiction.get("other_complaints") or []
         catalogue["JUR-7"] = Field(
-            "JUR-7", "Court", "JUR", [complaint.get("court") for complaint in complaints]
+            "JUR-7",
+            _OTHER_LABELS["JUR-7"],
+            "JUR",
+            [complaint.get("court") for complaint in complaints],
         )
         catalogue["JUR-8"] = Field(
             "JUR-8",
-            "Case Number",
+            _OTHER_LABELS["JUR-8"],
             "JUR",
             [complaint.get("case_number") for complaint in complaints],
         )
     catalogue["JUR-9"] = Field(
-        "JUR-9", "Cause of action", "JUR", jurisdiction.get("cause_of_action_date")
+        "JUR-9", _OTHER_LABELS["JUR-9"], "JUR", jurisdiction.get("cause_of_action_date")
     )
     filed_on = case.filed_at and timezone.localdate(case.filed_at).isoformat()
     catalogue["JUR-10"] = Field("JUR-10", "Filing date", "JUR", filed_on)
@@ -436,15 +459,55 @@ def fields(case, today=None):
         # Shown only while delay applies (efiling JUR-12): a reason stored
         # when it does not is left over from earlier dates.
         catalogue["JUR-12"] = Field(
-            "JUR-12", "Delay condonation prayer", "JUR", jurisdiction.get("condonation_reason")
+            "JUR-12", _OTHER_LABELS["JUR-12"], "JUR", jurisdiction.get("condonation_reason")
         )
     for field in _party_fields(case):
         catalogue[field.ref] = field
     prayer = getattr(row, "adr_other_prayer", {}) or {}
     for field_id, (label, key) in _PRAYER_FIELDS.items():
         catalogue[field_id] = Field(field_id, label, "PRY", prayer.get(key))
-    catalogue[AFFIDAVIT_FIELD] = Field(AFFIDAVIT_FIELD, "Affidavit", "AFF", case.affidavit)
+    catalogue[AFFIDAVIT_FIELD] = Field(AFFIDAVIT_FIELD, AFFIDAVIT_LABEL, "AFF", case.affidavit)
     return catalogue
+
+
+def field_changes(case, moment):
+    """Return what the filer's correction changed since ``moment``, in the form's order (``SCR-17``).
+
+    Each is a field's ref, label and section with its value before and after,
+    flagged or not: an answer changed also shows the values it cleared, which
+    ``fields`` no longer lists. A party is written whole, so its fields are not
+    compared.
+    """
+    labels = {
+        **{field_id: row[0] for field_id, row in _EVIDENCE_FIELDS.items()},
+        **{field_id: row[0] for field_id, row in _JURISDICTION_FIELDS.items()},
+        **_OTHER_LABELS,
+        **{field_id: row[0] for field_id, row in _PRAYER_FIELDS.items()},
+        AFFIDAVIT_FIELD: AFFIDAVIT_LABEL,
+    }
+    sections, order = list(SECTIONS), list(labels)
+
+    def position(change):
+        field_id, index = split_ref(change.ref)
+        return sections.index(_section_of(field_id)), index or 0, order.index(field_id)
+
+    return [
+        {
+            "ref": change.ref,
+            "label": labels[split_ref(change.ref)[0]],
+            "section_id": _section_of(split_ref(change.ref)[0]),
+            "before": change.old,
+            "before_label": value_label(change.ref, change.old),
+            "after": change.new,
+            "after_label": value_label(change.ref, change.new),
+        }
+        for change in sorted(correction.changes_since(case, moment), key=position)
+    ]
+
+
+def _section_of(field_id):
+    """Return the section of ``field_id``: its prefix, but for the affidavit's screen of its own."""
+    return "AFF" if field_id == AFFIDAVIT_FIELD else field_id[:3]
 
 
 # Parties, prayer and affidavit (#7.2). A party's ref carries its place among
@@ -458,14 +521,44 @@ _PRAYER_FIELDS = {
     "PRY-2": ("Interim relief", "interim_relief"),
     "PRY-3": ("Final relief", "final_relief"),
 }
-AFFIDAVIT_FIELD = "PRY-4"
+AFFIDAVIT_FIELD, AFFIDAVIT_LABEL = "PRY-4", "Affidavit"
 INDIVIDUAL, INSTITUTION = "INDIVIDUAL", "INSTITUTION"
+_PARTY_TYPES = {INDIVIDUAL: "Individual", INSTITUTION: "Institution"}
+# Each drop-down field's labels by code, as the complaint prints them (``DOC-05``).
+_VALUE_LABELS = {
+    "LIT-2": _PARTY_TYPES,
+    "LIT-5a": dict(Gender.choices),
+    "LIT-17": dict(EntityType.choices),
+    "LIT-24a": dict(Gender.choices),
+    "ACC-1": _PARTY_TYPES,
+    "ACC-4": dict(EntityType.choices),
+    "CHQ-10": dict(ReturnReason.choices),
+    "LDN-1": dict(NatureOfDebt.choices),
+    "LDN-3": dict(ModeOfService.choices),
+    "LDN-8": dict(NonDeliveryReason.choices),
+    "LDN-10": dict(PaymentStatus.choices),
+    "PRY-5": dict(AdrPreference.choices),
+}
+# What the officer reads beside a field the filer left empty by declaration.
+CONTACT_UNKNOWN = "The filer declared that they know neither a mobile number nor an email address."
+NO_CIN_OR_PAN = "The filer declared that they are not giving a CIN or PAN."
 MOBILE, EMAIL = ContactType.MOBILE_NUMBER, ContactType.EMAIL
-ADDRESS, PERMANENT = ContactType.ADDRESS, ContactType.PERMANENT_ADDRESS
+ADDRESS = ContactType.ADDRESS
 # The PRD's address composite (efiling §5). The police station is not part of
 # it: it is a field of its own, per address, for an accused (ACC-13), an
 # accused's representative (ACC-23) and a witness (WIT-8).
 _ADDRESS_KEYS = ("line1", "city", "district", "state", "pincode")
+
+
+def value_label(ref, value):
+    """Return the label of drop-down field ``ref``'s ``value``, as the filer saw it.
+
+    ``None`` for any other field or target, and for an empty or unknown value.
+    """
+    parts = split_ref(ref)
+    if parts is None or not isinstance(value, str):
+        return None
+    return _VALUE_LABELS.get(parts[0], {}).get(value)
 
 
 def party_name(participant):
@@ -504,20 +597,48 @@ def _party_fields(case):
         if participant.role == ParticipantRole.COMPLAINANT:
             holder = by_id.get(holders.get(participant.pk))
             rows = _complainant(participant, proofs) + _poa_holder(holder, proofs)
-            found += _records("LIT", index, rows)
+            found += _records("LIT", index, rows, _declarations(participant))
         elif participant.role == ParticipantRole.ACCUSED:
-            found += _records("ACC", index, _accused(participant))
+            found += _records("ACC", index, _accused(participant), _declarations(participant))
         elif participant.role == ParticipantRole.WITNESS:
             found += _records("WIT", index, _witness(participant))
     found += _advocate_fields(case, by_id, proofs)
     return found
 
 
-def _records(section, index, rows):
+def _records(section, index, rows, declarations=None):
+    """Return ``rows`` as fields of record ``index``, each empty one with its declaration."""
+    declarations = declarations or {}
     return [
-        Field(f"{field_id}[{index}]", label, section, value, document_id)
+        Field(
+            f"{field_id}[{index}]",
+            label,
+            section,
+            value,
+            document_id,
+            None if value else declarations.get(field_id),
+        )
         for field_id, label, value, document_id in rows
     ]
+
+
+def _declarations(participant):
+    """Return what the filer declared instead of giving a value, by the PRD id of its field.
+
+    An accused institution and the person responsible for it are declared
+    separately (efiling #8).
+    """
+    institution = participant.institution
+    if participant.role == ParticipantRole.COMPLAINANT:
+        declared = institution is not None and institution.pan_cin_skip_declared
+        return {"LIT-18a": NO_CIN_OR_PAN} if declared else {}
+    own = ("ACC-6", "ACC-7") if institution is None else ("ACC-16", "ACC-17")
+    found = {}
+    if participant.contact_details_unknown_declared:
+        found |= dict.fromkeys(own, CONTACT_UNKNOWN)
+    if participant.institution_contact_details_unknown_declared:
+        found |= dict.fromkeys(("ACC-6", "ACC-7"), CONTACT_UNKNOWN)
+    return found
 
 
 def _contact(rows, contact_type):
@@ -526,10 +647,15 @@ def _contact(rows, contact_type):
     return values[0] if values else None
 
 
+def _address(row):
+    """Return the address of the contact ``row`` as its parts, or None without one."""
+    return {key: getattr(row.address, key) for key in _ADDRESS_KEYS} if row else None
+
+
 def _contacts(rows, contact_type):
     """Return every value or address of ``contact_type`` in ``rows``, primary first."""
     return [
-        {key: getattr(row.address, key) for key in _ADDRESS_KEYS} if row.address_id else row.value
+        _address(row) if row.address_id else row.value
         for row in rows
         if row.contact_type == contact_type
     ]
@@ -568,9 +694,9 @@ def _complainant(participant, proofs):
                 "age": ("LIT-5", "Age"),
                 "gender": ("LIT-5a", "Gender"),
                 "disability": ("LIT-5b", "Differently abled?"),
-                "address": ("LIT-9", "Residential address"),
-                "same": ("LIT-8", "Permanent address same as residential?"),
                 "permanent": ("LIT-7", "Permanent address"),
+                "same": ("LIT-8", "Is the current address the same as the permanent address?"),
+                "current": ("LIT-9", "Current address"),
             },
         )
         poa_document = proofs.get((participant.pk, DocumentType.POA_DOCUMENT))
@@ -615,9 +741,12 @@ def _poa_holder(holder, proofs):
             "email": ("LIT-13a", "POA holder email address"),
             "name": ("LIT-12", "POA holder full name"),
             "age": ("LIT-13", "POA holder age"),
-            "address": ("LIT-16", "POA holder residential address"),
-            "same": ("LIT-15", "POA holder permanent address same as residential?"),
             "permanent": ("LIT-14", "POA holder permanent address"),
+            "same": (
+                "LIT-15",
+                "Is the POA holder's current address the same as the permanent address?",
+            ),
+            "current": ("LIT-16", "POA holder current address"),
         },
     )
 
@@ -625,10 +754,10 @@ def _poa_holder(holder, proofs):
 def _individual(participant, own, proof, ids):
     """Return an individual's fields, under the PRD ids of their role in ``ids``.
 
-    The residential address is the first one entered; a permanent address is
-    stored only when it differs (``ContactType.PERMANENT_ADDRESS``).
+    The permanent address comes first, and the current one only when it
+    differs (efiling #5, *Address order*).
     """
-    permanent = _contact(own, PERMANENT)
+    permanent, current = permanent_and_current(own)
     values = {
         "mobile": (_contact(own, MOBILE), None),
         "name": (participant.name_at_filing, proof),
@@ -636,13 +765,13 @@ def _individual(participant, own, proof, ids):
         "gender": (participant.gender_at_filing, None),
         "disability": (_disability(participant), None),
         "email": (_contact(own, EMAIL), None),
-        "address": (_contact(own, ADDRESS), proof),
-        "same": (permanent is None, None),
-        "permanent": (permanent, proof),
+        "permanent": (_address(permanent), proof),
+        "same": (current is None, None),
+        "current": (_address(current), proof),
     }
     rows = []
     for key, (value, document_id) in values.items():
-        if key not in ids or (key == "permanent" and permanent is None):
+        if key not in ids or (key == "current" and current is None):
             continue
         field_id, label = ids[key]
         rows.append((field_id, label, value, document_id))

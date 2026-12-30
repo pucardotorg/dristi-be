@@ -161,12 +161,19 @@ def upload_identity_proof(client, case_id, pdf, participant):
     assert response.status_code == 201, response.json()
 
 
+def answer_poa(client, complainant, given=True):
+    """Answer whether ``complainant`` gave a power of attorney (PRD LIT-10)."""
+    response = patch(client, complainant["case_participant_id"], {"poa_given": given})
+    assert response.status_code == 200, response.json()
+
+
 def add_complete_poa_holder(client, case_id, pdf, complainant, **body):
     """Add a POA holder for ``complainant`` with what filing needs; return the holder.
 
     The complainant's POA document and the holder's own ID card (DCM-10), so the
     case still passes the completeness check.
     """
+    answer_poa(client, complainant)
     response = add_poa_holder(client, case_id, [complainant["case_participant_id"]], **body)
     assert response.status_code == 201, response.json()
     holder = response.json()
@@ -956,6 +963,7 @@ class TestValidate:
 
     def test_a_poa_mandate_needs_a_poa_document(self, client, draft, pdf):
         complainant = make_complete_case(client, draft, pdf)
+        answer_poa(client, complainant)
         response = client.post(
             reverse("case-poa-holder-list", args=[draft]),
             {
@@ -1765,11 +1773,14 @@ class TestInstitutionsAndAccusedContacts:
 class TestPoaHoldersAndNumbers:
     """A POA holder's own details (PRD LIT-11, LIT-13), and a complainant's own number (LIT-3)."""
 
-    def add_poa_holder(self, client, draft, pdf, complainant, identity=True, **body):
+    def add_poa_holder(self, client, draft, pdf, complainant, identity=True, given=True, **body):
         """Add a POA holder for ``complainant``, with the POA document filed; return the holder.
 
-        With ``identity``, the holder's ID card is filed too.
+        With ``identity``, the holder's ID card is filed too. ``given`` answers
+        whether a power of attorney was given; ``None`` leaves it unanswered.
         """
+        if given is not None:
+            answer_poa(client, complainant, given)
         response = add_poa_holder(client, draft, [complainant["case_participant_id"]], **body)
         assert response.status_code == 201, response.json()
         document = upload(
@@ -1805,13 +1816,9 @@ class TestPoaHoldersAndNumbers:
 
         assert validate(client, draft)["is_valid"] is True
 
-    def answer_poa(self, client, complainant, given=True):
-        response = patch(client, complainant["case_participant_id"], {"poa_given": given})
-        assert response.status_code == 200, response.json()
-
     def test_a_poa_given_with_no_holder_is_incomplete(self, client, draft, pdf):
         complainant = make_complete_case(client, draft, pdf)
-        self.answer_poa(client, complainant)
+        answer_poa(client, complainant)
 
         assert validate(client, draft)["errors"] == [
             {
@@ -1828,13 +1835,13 @@ class TestPoaHoldersAndNumbers:
         complainant = make_complete_case(client, draft, pdf)
         assert validate(client, draft)["is_valid"] is True
 
-        self.answer_poa(client, complainant, given=False)
+        answer_poa(client, complainant, given=False)
 
         assert validate(client, draft)["is_valid"] is True
 
     def test_a_poa_given_needs_the_holders_id_card_and_the_poa_document(self, client, draft, pdf):
         complainant = make_complete_case(client, draft, pdf)
-        self.answer_poa(client, complainant)
+        answer_poa(client, complainant)
         response = add_poa_holder(
             client,
             draft,
@@ -1869,7 +1876,7 @@ class TestPoaHoldersAndNumbers:
 
     def test_an_id_card_of_another_party_is_not_the_holders(self, client, draft, pdf):
         complainant = make_complete_case(client, draft, pdf)
-        self.answer_poa(client, complainant)
+        answer_poa(client, complainant)
         self.add_poa_holder(
             client, draft, pdf, complainant, identity=False, mobile_numbers=[POA_MOBILE]
         )
@@ -1885,8 +1892,8 @@ class TestPoaHoldersAndNumbers:
     def test_a_holder_for_two_complainants_is_asked_for_one_id_card(self, client, draft, pdf):
         first = make_complete_case(client, draft, pdf)
         second = self.add_second_complainant(client, draft, pdf, SECOND_MOBILE)
-        self.answer_poa(client, first)
-        self.answer_poa(client, second)
+        answer_poa(client, first)
+        answer_poa(client, second)
         response = add_poa_holder(
             client,
             draft,
@@ -1913,23 +1920,53 @@ class TestPoaHoldersAndNumbers:
         ]
 
     @pytest.mark.parametrize("given", [None, False], ids=["not answered", "not given"])
-    def test_a_holder_is_asked_for_an_id_card_whatever_the_answer(self, client, draft, pdf, given):
+    def test_a_holder_needs_a_yes(self, client, draft, pdf, given):
         complainant = make_complete_case(client, draft, pdf)
-        if given is not None:
-            self.answer_poa(client, complainant, given=given)
-
-        holder = self.add_poa_holder(
-            client, draft, pdf, complainant, identity=False, mobile_numbers=[POA_MOBILE]
+        self.add_poa_holder(
+            client, draft, pdf, complainant, given=given, mobile_numbers=[POA_MOBILE]
         )
 
         assert validate(client, draft)["errors"] == [
             {
-                "field": "documents.IDENTITY_PROOF",
-                "message": "POA holder #1 has no identity proof.",
+                "field": f"participants.{complainant['case_participant_id']}",
+                "message": "Complainant #1 has a POA holder but has not answered that a power of "
+                "attorney was given. Answer yes, or remove the POA holder.",
             }
         ]
-        upload_identity_proof(client, draft, pdf, holder)
+        refused = submit(client, draft, "signing")
+        assert refused.status_code == 400, refused.json()
+        answer_poa(client, complainant)
         assert validate(client, draft)["is_valid"] is True
+        assert submit(client, draft, "signing").status_code == 200
+
+    def test_removing_the_holder_also_meets_a_no(self, client, draft, pdf):
+        complainant = make_complete_case(client, draft, pdf)
+        holder = self.add_poa_holder(
+            client, draft, pdf, complainant, given=False, mobile_numbers=[POA_MOBILE]
+        )
+        assert validate(client, draft)["is_valid"] is False
+
+        url = item_url("case-participant-detail", holder["case_participant_id"])
+        assert client.delete(url).status_code == 204
+
+        assert validate(client, draft)["is_valid"] is True
+
+    def test_each_complainant_of_a_shared_holder_needs_a_yes(self, client, draft, pdf):
+        first = make_complete_case(client, draft, pdf)
+        second = self.add_second_complainant(client, draft, pdf, SECOND_MOBILE)
+        answer_poa(client, first)
+        response = add_poa_holder(
+            client,
+            draft,
+            [first["case_participant_id"], second["case_participant_id"]],
+            mobile_numbers=[POA_MOBILE],
+        )
+        assert response.status_code == 201, response.json()
+
+        fields = fields_of(validate(client, draft))
+
+        assert f"participants.{second['case_participant_id']}" in fields
+        assert f"participants.{first['case_participant_id']}" not in fields
 
     def test_a_holder_who_acts_for_no_one_is_not_asked_for_an_id_card(self, client, draft, pdf):
         complainant = make_complete_case(client, draft, pdf)
@@ -1954,7 +1991,7 @@ class TestPoaHoldersAndNumbers:
 
     def test_a_revoked_poa_leaves_the_answer_unmet(self, client, draft, pdf):
         complainant = make_complete_case(client, draft, pdf)
-        self.answer_poa(client, complainant)
+        answer_poa(client, complainant)
         holder = self.add_poa_holder(client, draft, pdf, complainant, mobile_numbers=[POA_MOBILE])
         assert validate(client, draft)["is_valid"] is True
 
@@ -2108,6 +2145,7 @@ class TestPoaHoldersAndNumbers:
         assert second.status_code == 201, second.json()
         upload_identity_proof(client, draft, pdf, second.json())
 
+        answer_poa(client, first)
         # The module's helper: ``self`` is a field of the request here.
         holder = add_poa_holder(client, draft, [first["case_participant_id"]], person=None, **filer)
         assert holder.status_code == 201, holder.json()

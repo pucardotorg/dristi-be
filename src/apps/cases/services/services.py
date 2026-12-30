@@ -46,7 +46,6 @@ from . import correction
 from .case_types import (
     AFFIDAVIT_PART,
     CASE_TYPES,
-    DOCUMENTS_PART,
     DocumentType,
     evidence_errors,
     get_config,
@@ -82,8 +81,6 @@ SCHEMA_KEYWORD_ERRORS = {
     "const": api_errors.INVALID_CHOICE,
     # Only used for code lists with labels (``case_types._choice``).
     "oneOf": api_errors.INVALID_CHOICE,
-    # A value another answer rules out (``case_types._demand_notice_errors``).
-    "not_applicable": errors.FIELD_NOT_APPLICABLE,
 }
 
 
@@ -435,11 +432,11 @@ def add_document(
     file_id = _store_file(upload, user, case_type)
     try:
         with editing_or_creating(case_or_draft_id, user) as case:
-            correction.check_write(
+            correction.check_document_write(
                 case,
                 user,
-                DOCUMENTS_PART,
-                whole=True,
+                document_type,
+                case_participant_id,
                 field="document_type",
                 permitted=_vakalatnama_replacement(case, document_type, case_participant_id),
             )
@@ -517,11 +514,11 @@ def remove_document(case_document_id, user, *, case_id=None):
     with editing(case, user) as case:
         # Re-read under the lock: a concurrent write may have removed it.
         document = get_active_case_item(CaseDocument, case_document_id, user, case_id)
-        correction.check_write(
+        correction.check_document_write(
             case,
             user,
-            DOCUMENTS_PART,
-            whole=True,
+            document.document_type,
+            document.case_participant_id,
             permitted=_vakalatnama_replacement(
                 case, document.document_type, document.case_participant_id
             ),
@@ -607,11 +604,13 @@ def validate_evidence(case_type, evidence_type, evidence_info):
     """Raise a 400 unless ``case_type`` accepts ``evidence_type`` and the info is well-formed.
 
     Missing values are allowed: the completeness check reports them. Return
-    the info to store: a ``""`` value is not given (``without_blanks``).
+    the info to store: a ``""`` value is not given (``without_blanks``), and a
+    value another answer rules out is cleared (``CaseTypeConfig.applicable``).
     """
     config = get_config(case_type)
     _require_allowed(evidence_type, tuple(config.evidence_schemas), "evidence_type", case_type)
     evidence_info = without_blanks(evidence_info, config.evidence_schemas[evidence_type])
+    evidence_info = config.applicable(evidence_type, evidence_info)
     _raise_schema_errors(
         evidence_errors(config, evidence_type, evidence_info, complete=False), "evidence_info"
     )
@@ -695,10 +694,13 @@ def update_evidence(evidence, user, *, evidence_info=_UNSET, case_document_id=_U
         evidence = get_active_case_item(CaseEvidence, evidence.pk, user)
         fields, changed = ["updated_by", "updated_at"], []
         if evidence_info is not _UNSET:
+            config = get_config(case.case_type)
             changed += correction.changes(
                 case,
                 evidence.evidence_type,
-                evidence.evidence_info,
+                # One stored before such values were cleared is no change of
+                # the filer's when it goes.
+                config.applicable(evidence.evidence_type, evidence.evidence_info),
                 evidence_info,
                 index=evidence.ordinal - 1,
                 field="evidence_info",
@@ -786,7 +788,8 @@ def get_detail_sections(case):
 def save_details_section(case_or_draft_id, user, section, data):
     """Replace one details section, creating the case on first save.
 
-    A ``""`` value in ``data`` is not given (``without_blanks``).
+    A ``""`` value in ``data`` is not given (``without_blanks``), and a value
+    another answer rules out is cleared (``CaseTypeConfig.applicable``).
     """
     case_type = get_case_type(case_or_draft_id, user)
     config = get_config(case_type)
@@ -794,10 +797,12 @@ def save_details_section(case_or_draft_id, user, section, data):
     # A derived value the filer sends is replaced, so it is not checked either.
     derived_keys = {key for part, key in config.derived_details if part == section}
     data = _without(without_blanks(data, config.section_schemas[section]), derived_keys)
+    data = config.applicable(section, data)
     _raise_schema_errors(section_errors(config, section, data, complete=False), "data")
     with editing_or_creating(case_or_draft_id, user) as case:
         detail = _get_or_create_detail_row(case, user)
-        old = getattr(detail, section) or {}
+        # One stored before such values were cleared is no change of the filer's when it goes.
+        old = config.applicable(section, getattr(detail, section) or {})
         derived = _derived_details(case).get(section, {})
         if derived:
             data = _with_values(data, derived)

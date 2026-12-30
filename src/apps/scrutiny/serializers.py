@@ -155,6 +155,10 @@ class FlagResponseSerializer(serializers.Serializer):
     kind = serializers.ChoiceField(choices=ResponseKind.choices)
     note = serializers.CharField()
     value_after = serializers.JSONField(allow_null=True)
+    value_after_label = serializers.CharField(
+        allow_null=True,
+        help_text="A drop-down value's label; null otherwise, and under a section flag.",
+    )
     document_id = serializers.UUIDField(allow_null=True)
     responded_at = serializers.DateTimeField()
     contested = serializers.BooleanField(help_text="Explained without a change.")
@@ -182,6 +186,9 @@ class FlagSerializer(serializers.Serializer):
     reason_code = serializers.CharField()
     note = serializers.CharField()
     value_at_flag = serializers.JSONField(allow_null=True)
+    value_at_flag_label = serializers.CharField(
+        allow_null=True, help_text="A drop-down value's label; null otherwise."
+    )
     status = serializers.ChoiceField(choices=FlagStatus.choices)
     auto_marked_by = serializers.UUIDField(allow_null=True)
     linked_flag = serializers.UUIDField(allow_null=True)
@@ -278,6 +285,13 @@ class FieldSerializer(serializers.Serializer):
     ref = serializers.CharField()
     label = serializers.CharField()
     value = serializers.JSONField(allow_null=True)
+    value_label = serializers.CharField(
+        allow_null=True, help_text="A drop-down value's label; null otherwise."
+    )
+    declaration = serializers.CharField(
+        allow_null=True,
+        help_text="What the filer declared instead of giving the value; null otherwise.",
+    )
     source_document_id = serializers.UUIDField(allow_null=True)
     flaggable = serializers.BooleanField(
         help_text="False for a computed date, marked only through the date chain (#3.3)."
@@ -344,6 +358,26 @@ class DetailFlagsSerializer(serializers.Serializer):
     raised_last_round = RaisedLastRoundSerializer(many=True)
 
 
+class FieldChangeSerializer(serializers.Serializer):
+    """A field the last correction changed, with its value before and after (``SCR-17``)."""
+
+    ref = serializers.CharField()
+    label = serializers.CharField()
+    section_id = serializers.CharField()
+    before = serializers.JSONField(
+        allow_null=True, help_text="When the case was sent back; null when it had none."
+    )
+    before_label = serializers.CharField(
+        allow_null=True, help_text="A drop-down value's label; null otherwise."
+    )
+    after = serializers.JSONField(
+        allow_null=True, help_text="Now; null when cleared or no longer applicable."
+    )
+    after_label = serializers.CharField(
+        allow_null=True, help_text="A drop-down value's label; null otherwise."
+    )
+
+
 class PaperUploadSerializer(serializers.Serializer):
     """Why the case was signed on a physically signed copy, and when (``SCR-15``)."""
 
@@ -375,6 +409,11 @@ class ScrutinyDetailSerializer(serializers.Serializer):
     courtrooms = NamedSerializer(many=True)
     registration_types = RegistrationTypeSerializer(many=True)
     flags = DetailFlagsSerializer()
+    field_changes = FieldChangeSerializer(
+        many=True,
+        help_text="Every field changed since the previous round's send back, flagged or not, "
+        "except a party's. Empty unless this round is open and the previous one sent the case back.",
+    )
     allowed_actions = serializers.ListField(child=serializers.CharField())
     workflow_version = serializers.IntegerField()
 
@@ -612,6 +651,9 @@ class HistoryItemSerializer(serializers.Serializer):
     reason_code = serializers.CharField(allow_blank=True)
     note = serializers.CharField(allow_blank=True)
     value_at_flag = serializers.JSONField(allow_null=True)
+    value_at_flag_label = serializers.CharField(
+        allow_null=True, help_text="A drop-down value's label; null otherwise."
+    )
     answer = HistoryAnswerSerializer()
 
 
@@ -679,6 +721,20 @@ class CorrectionsSerializer(serializers.Serializer):
     open_records = serializers.ListField(
         child=serializers.CharField(),
         help_text="Parties open as a whole (ACC[1]): any of that party's values.",
+    )
+    open_advocates = serializers.ListField(
+        child=serializers.UUIDField(),
+        help_text=(
+            "Complainants who stopped appearing in person in this correction: "
+            "their advocates and vakalatnama may be added."
+        ),
+    )
+    open_poa = serializers.ListField(
+        child=serializers.UUIDField(),
+        help_text=(
+            "Complainants who gave a power of attorney in this correction: their POA "
+            "holder, the holder's ID card and the POA document may be added."
+        ),
     )
     flags = CorrectionItemSerializer(many=True)
     document_issues = CorrectionItemSerializer(many=True)

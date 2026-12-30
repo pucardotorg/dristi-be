@@ -12,12 +12,15 @@ from django.db import transaction
 from django.urls import reverse
 
 from apps.api.errors import BusinessError
+from apps.cases import signals
 from apps.cases.models import (
     Case,
+    CaseContact,
     CaseEvidence,
     CaseParticipant,
     CaseStatus,
     ComplaintSigningPackage,
+    ContactType,
     FilingDemand,
     FilingDemandStatus,
     ParticipantRole,
@@ -28,7 +31,7 @@ from apps.cases.models import (
 from apps.cases.services import correction, fee_rules, fees, filing
 from apps.core.models import BusinessRule
 from apps.parties.models import Person
-from apps.parties.tests.factories import ADDRESS_DEFAULTS
+from apps.parties.tests.factories import ADDRESS_DEFAULTS, make_address, make_institution
 from apps.payments.enums import ChargeType, DemandStatus
 from apps.payments.models import Demand, DemandItem
 from apps.payments.selectors import paid_total
@@ -1046,3 +1049,112 @@ def test_a_signing_package_is_completed_before_payment(client, user, draft, pdf)
     assert package.status == SigningPackageStatus.COMPLETE
     assert FilingDemand.objects.get(case_id=draft).signing_round == package.signing_round
     assert Demand.objects.get().status == DemandStatus.RAISED
+
+
+class TestChoosingProcessesInCorrection:
+    """A flag on an accused opens their process choices, as their addresses may change (§7)."""
+
+    @pytest.fixture
+    def answers(self):
+        """Collect what each correction write tells scrutiny."""
+        found = []
+
+        def receiver(sender, **kwargs):
+            found.append((kwargs["field_ref"], tuple(kwargs["records"])))
+
+        signals.case_field_changed.connect(receiver, weak=False)
+        yield found
+        signals.case_field_changed.disconnect(receiver)
+
+    def send_back(self, case_id, **scope):
+        Case.objects.filter(pk=case_id).update(status=CaseStatus.PENDING_CORRECTION)
+        scope = {"mode": "MARKED", "fields": [], "sections": [], "documents": [], **scope}
+        correction.open_for_correction(Case.objects.get(pk=case_id), scope, uuid.uuid4())
+
+    def summons(self, participant, address_id):
+        return {
+            "case_participant_id": str(participant.pk),
+            "process_type": "SUMMONS",
+            "rounds": 1,
+            "address_ids": [address_id],
+        }
+
+    def address_ids(self, client, case_id):
+        """Return each accused's address ids, in order."""
+        return [
+            [address["address_id"] for address in row["addresses"]]
+            for row in upfront(client, case_id)["accused"]
+        ]
+
+    def test_a_new_address_can_be_chosen_after_the_old_one_is_replaced(
+        self, client, draft, pdf, answers
+    ):
+        complete(client, draft, pdf)
+        accused = accused_of(draft)
+        [[old]] = self.address_ids(client, draft)
+        assert choose(client, draft, self.summons(accused, old)).status_code == 200
+        self.send_back(draft, fields=["ACC-2[0]"], records=["ACC[0]"])
+        response = client.patch(
+            item_url("case-participant-detail", accused.pk),
+            {"addresses": [SECOND_ADDRESS]},
+            format="json",
+        )
+        assert response.status_code == 200, response.json()
+        case = Case.objects.get(pk=draft)
+        assert fees.selection_problems(fees.upfront_selection(case))
+        answers.clear()
+        [[new]] = self.address_ids(client, draft)
+
+        response = choose(client, draft, self.summons(accused, new))
+
+        assert response.status_code == 200, response.json()
+        assert not fees.selection_problems(fees.upfront_selection(case))
+        # It says nothing about the flagged value, so must not answer its flag.
+        assert answers
+        assert all(records == () for _ref, records in answers)
+
+    @pytest.mark.parametrize(
+        "scope",
+        [
+            {"fields": ["LIT-4[0]"], "records": ["LIT[0]"]},
+            {"fields": ["ACC-2[1]"], "records": ["ACC[1]"]},
+            {"fields": ["CHQ-2[0]"]},
+        ],
+    )
+    def test_a_flag_elsewhere_does_not_open_them(self, client, draft, pdf, scope):
+        complete(client, draft, pdf)
+        [[address]] = self.address_ids(client, draft)
+        self.send_back(draft, **scope)
+
+        response = choose(client, draft, self.summons(accused_of(draft), address))
+
+        assert response.status_code == 409
+        assert not UpfrontProcessChoice.objects.filter(case_id=draft).exists()
+
+    def test_representatives_of_one_institution_open_together(self, client, draft, pdf):
+        complete(client, draft, pdf)
+        first = accused_of(draft)
+        institution = make_institution()
+        CaseParticipant.objects.filter(pk=first.pk).update(institution=institution)
+        second = CaseParticipant.objects.create(
+            case_id=draft,
+            person=Person.objects.create(name="Second director"),
+            institution=institution,
+            role=ParticipantRole.ACCUSED,
+            ordinal=2,
+            name_at_filing="Second director",
+            resides_within_jurisdiction=True,
+        )
+        address = make_address()
+        CaseContact.objects.create(
+            case_id=draft,
+            institution=institution,
+            contact_type=ContactType.ADDRESS,
+            address=address,
+            ordinal=1,
+        )
+        self.send_back(draft, fields=["ACC-2[0]"], records=["ACC[0]"])
+
+        response = choose(client, draft, self.summons(second, str(address.pk)))
+
+        assert response.status_code == 200, response.json()

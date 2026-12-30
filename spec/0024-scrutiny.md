@@ -565,7 +565,7 @@ Constraints: `UniqueConstraint(case, stage, number)`;
 Target validation, at draft time:
 
 * `FIELD` — the id is one the case type defines (`plugin.field_ids()`) and the record index exists on the case (there is a cheque 2, an accused 3). Section ids follow the filing form: `LIT`, `ADV`, `ACC`, `CHQ`, `LDN`, `JUR`, `PRY`, `WIT`, `AFF`, `DCM`. `AFF` is the complaint's affidavit, which the form shows on a screen of its own; its one field keeps its PRD id, `PRY-4`.
-* A party's record index is its place among the active parties of its role (complainant 2 is `[1]`); parties are renumbered when one is removed. A POA holder's fields (`LIT-11`–`LIT-16`) sit on the record of the complainant they act for; an advocate's (`ADV-2`–`ADV-4`) are numbered in the order of the parties they act for, and `ADV-2` names each of those parties once, an institution by its own name. A party-in-person complainant's affidavit is `LIT-27` on their record. The residential address is `LIT-9`, the first one entered, always present; `LIT-8` says whether the permanent address is the same; `LIT-7` is present only when it is not.
+* A party's record index is its place among the active parties of its role (complainant 2 is `[1]`); parties are renumbered when one is removed. A POA holder's fields (`LIT-11`–`LIT-16`) sit on the record of the complainant they act for; an advocate's (`ADV-2`–`ADV-4`) are numbered in the order of the parties they act for, and `ADV-2` names each of those parties once, an institution by its own name. A party-in-person complainant's affidavit is `LIT-27` on their record. Addresses follow the PRD's order (efiling #5): the permanent address `LIT-7`, always present; `LIT-8`, whether the current address is the same; then the current address `LIT-9`, present only when it is not. The case stores a permanent address only when it differs from the first address entered, so without one `LIT-7` shows that first address. A POA holder's are `LIT-14`, `LIT-15` and `LIT-16`, in the same order.
 * `SECTION` — the id is one of those sections.
 * `DOCUMENT` — an active `CaseDocument` of the case. Generated documents (synopsis, complaint) cannot be flagged; the fields that render into them are flagged instead (`DOC-01`).
 * `OATH` — an oath of the case, only where the state requires one (`oathRequired`, `OTH-2`); each oath is flagged on its own (`SCR-14`). The oath is not a section of the form, so `OTH` is not a section id.
@@ -752,7 +752,8 @@ is registered and dismissed by order at cognizance.
 
 When the corrected case returns, round *N+1* opens (#4.1). The detail lists the
 flags sent back in the previous round, each with the filer's answer; a
-corrected field shows its value before and after. The officer may also flag
+corrected field shows its value before and after, and `field_changes` lists every
+field the correction changed, flagged or not (#7.2). The officer may also flag
 anything not flagged before, as in round 1, and the next send back raises the
 raised-again flags and the new ones (`SCR-17`). An oath
 that was not recorded again, including one the filer kept as filed, says so, with the date it was recorded, so the
@@ -826,7 +827,16 @@ need their whole section open. A party is written whole, so a field flag on a
 complainant, accused or witness opens that party's record: `records` holds
 `LIT[0]`, `ACC[1]`, `WIT[0]`, and the filer may edit that party but not
 another, nor add or remove one, which renumbers the rest and would move the
-flag onto someone else. A POA holder is open when the record of a complainant
+flag onto someone else. The party's type (`LIT-2`, `ACC-1`) is the exception:
+only a flag on that field, or its section, lets the filer change it, in place
+(0021 §4.1, `litigant_type`). So is whether a complainant appears in person
+(`LIT-1`): changing it to yes also ends their advocates and vakalatnama, and
+changing it to no lets the filer add them for that complainant only, kept in
+the scope as `advocates_for` (0021 §4.1, §7). And so is whether a complainant
+gave a power of attorney (`LIT-10`): changing it to yes lets the filer add the
+holder, the holder's ID card (`DCM-10`) and the POA document (`DCM-11`) for that
+complainant only, kept as `poa_for`, and changing it to no removes them, so
+`LIT-11`–`LIT-16` are no longer shown. A POA holder is open when the record of a complainant
 they act for is. An advocate is only added or removed, never edited, so a field
 flag in `ADV` puts `ADV` in `sections`. The prayer's values (`PRY-1`, `PRY-2`, `PRY-3`, `PRY-5`)
 and the affidavit (`PRY-4`, written through `PUT /cases/{id}/affidavit`) each
@@ -975,7 +985,7 @@ the same way.
   "sections": [
     { "id": "CHQ", "title": "Cheque Details", "groups": [
       { "title": "Cheque 1", "fields": [
-        { "ref": "CHQ-2[0]", "label": "Amount", "value": "₹ 52,05,000",
+        { "ref": "CHQ-2[0]", "label": "Amount", "value": "₹ 52,05,000", "value_label": null, "declaration": null,
           "source_document_id": "…", "source_note": "Cheque (front)",
           "reading": { "status": "MISMATCH", "value": "₹ 50,25,000" },
           "flaggable": true, "flag_id": null }
@@ -1001,6 +1011,10 @@ the same way.
   "courtrooms": [ { "id": "…", "name": "Courtroom 1" }, { "id": "…", "name": "Courtroom 2" } ],
   "registration_types": [ { "code": "ECC", "label": "eCC Criminal Case" } ],
   "flags": { "draft": [ ], "raised_last_round": [ ] },
+  "field_changes": [
+    { "ref": "LDN-5[0]", "label": "Whether delivered?", "section_id": "LDN", "before": true, "before_label": null, "after": false, "after_label": null },
+    { "ref": "LDN-6[0]", "label": "Delivery of demand notice", "section_id": "LDN", "before": "2026-02-05", "before_label": null, "after": null, "after_label": null }
+  ],
   "allowed_actions": ["start", "flag", "send_back", "forward"],
   "workflow_version": 9,
   "meta": { "...": "standard envelope" }
@@ -1009,6 +1023,8 @@ the same way.
 
 * `sections` follow the filing form — `LIT`, `ADV`, `ACC`, `CHQ`, `LDN`, `JUR`, `PRY`, `WIT`, `AFF` — and a section the case has nothing in is left out (no `ADV` when every complainant is a party-in-person). Values are what the filer entered, as printed in the complaint (`DOC-01`): a complainant's or POA holder's contact is the primary one, an address an object (`line1`, `city`, `district`, `state`, `pincode`), an accused's, their representative's or a witness's mobile numbers, emails and addresses each a list, primary first and empty when none was given (`ACC-6`, `ACC-7`, `ACC-16`, `ACC-17`, `WIT-5`, `WIT-6`), and the police station of each of those addresses a field of its own (`ACC-13`, `ACC-23`, `WIT-8`: a list in the same order, `null` where none was given; efiling #5 keeps it out of the composite address), rich text as stored. Each record is a group: *Complainant 1*, *Advocate 1*, *Accused 2*, *Witness 1*, *Cheque 1*, *Notice 1*; a section without records is one group named after it. A party's name, age and address carry their identity proof as `source_document_id`; an advocate's fields, the vakalatnama.
 * Every value the filer files is shown, under its PRD field id ([`efiling.md`](efiling.md)), in the form's order within its record. A value deliberately left out is listed, with the reason, next to the test that enforces this (`test_every_filed_value_is_shown_to_scrutiny`). `CHQ-4` (bank details same as the previous cheque) is not stored, since the bank is copied onto each cheque, so it is not shown.
+* A drop-down value comes with its label next to its code, as the complaint prints it (`DOC-05`): `value_label` on a field, `value_at_flag_label` on a flag and a history item (#7.5), `value_after_label` on a response, `before_label` and `after_label` in `field_changes`. The drop-downs are `LIT-2`, `LIT-5a`, `LIT-17`, `LIT-24a`, `ACC-1`, `ACC-4`, `CHQ-10`, `LDN-1`, `LDN-3`, `LDN-8`, `LDN-10` and `PRY-5`; the label is `null` for every other field and for an empty value. It is worked out when read and never stored, so earlier flags have it too. A response to a section flag has no `value_after_label`, as it does not record which field changed; `field_changes` does.
+* `declaration` is what the filer declared instead of giving a value, as text to show beside the empty field: that they know neither a mobile number nor an email address of an accused (`ACC-6` and `ACC-7`; for the person responsible for an institution, declared separately, `ACC-16` and `ACC-17`), or that they give no CIN or PAN (`LIT-18a`). It is `null` for every other field and once the field has a value. It is not flagged on its own: the officer flags the empty field. It is shown on this screen only and is not printed in the complaint (efiling #8).
 * `flaggable` is false only for a computed date (`JUR-9…11`), marked only through the date chain (#3.3); every other field can be flagged on its own (`SCR-02`). Each cheque value is mapped in the case type's `correction_fields`, so a flag on it opens just that value for correction; a flag on the IFSC, bank name or branch (`CHQ-5…7`) opens all three, since the IFSC lookup fills in the other two.
 * The four Fields tabs group the sections: *Parties* `LIT`, `ADV`, `ACC`, `WIT`; *Case details* `JUR`, `PRY`; *Evidence* `CHQ`, `LDN`; *Affidavit* `AFF`.
 * `reading` is present only when a reading module has supplied one: `MATCH`, `MISMATCH`, `UNREADABLE`, `NOT_IN_DOCUMENT`. It is advisory and never gates an action.
@@ -1016,6 +1032,7 @@ the same way.
 * `bundle` is numbered in bundle order, generated documents first; `poor_scan` is the upload step's mark. A generated document has no `document_id` and cannot be flagged (`DOC-01`): it is a `page` of the signed complaint that `GET /cases/{case_id}/complaint-pdf/` serves — the complaint from page 1, the affidavit on the page its signatures are on. There are none before the case is first sent for signing, and no synopsis until one is generated.
 * `checklist` is display only; nothing is stored against it.
 * `flags.draft` are this round's drafts; a raised-again one has `carried_from`. `flags.raised_last_round` are the flags the previous round sent back, each with its responses and `raised_again_flag_id` — its draft here, or `null` (#4.5).
+* `field_changes` are the fields the last correction changed, in the form's order, each with its value when the case was sent back and now (`SCR-17`), flagged or not: when only `LDN-5` was flagged, the delivery date its new answer cleared is listed too, though `sections` no longer shows it. A value changed and put back is left out, and so is one that did not apply. It is read from the history `apps.cases` keeps of evidence, details sections and the affidavit (`correction.changes_since`), so nothing is stored for it, and that history must be kept while a case is open. A party is written whole, so its fields are not listed. Empty unless the round is open and the previous one sent the case back, so the filer's unsubmitted changes are never listed.
 * `oaths` is present only where the state requires an oath: one per complainant, with who recorded it and when; `carried_over` is true when it was not recorded again in a later round (`SCR-14`). Selecting one plays the video in the centre panel.
 * `paper_upload` is present only when the case was signed by uploading a physically signed copy (`SCR-15`), read from its last completed signing: a case signed digitally after a correction no longer has it. `reason` is the code the filer picked (`SIG-10`: `OTP_NOT_RECEIVED`, `DSC_NOT_WORKING`, `OTHER_PARTY_CANNOT_SIGN`, `SERVICE_NOT_RESPONDING`, `OTHER`), `reason_note` their own words, and `given_at` when the copy was uploaded.
 * `alerts` are the `CHECKS` rule's output for today (#2.4), shown as a warning line under each field in `field_refs`; advisory only (`SCR-05a`).
@@ -1088,9 +1105,11 @@ the filing endpoints accept (#5.1):
   `JUR-11` are left out even when the date chain marked them, since the filer
   cannot edit them (#3.3); their flags are still listed;
 * `open_sections` — sections open as a whole;
-* `open_records` — parties open as a whole (`ACC[1]`).
+* `open_records` — parties open as a whole (`ACC[1]`);
+* `open_advocates` — ids of the complainants who stopped appearing in person in this correction, whose advocates and vakalatnama may be added (#5.1);
+* `open_poa` — ids of the complainants who gave a power of attorney in this correction, whose POA holder, the holder's ID card and the POA document may be added (#5.1).
 
-All three are empty when the case is not in correction, and when `mode = ALL`,
+All five are empty when the case is not in correction, and when `mode = ALL`,
 which opens everything except the oath.
 
 ### 8. APIs

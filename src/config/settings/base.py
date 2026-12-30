@@ -356,6 +356,7 @@ SPECTACULAR_SETTINGS = {
         "HearingSideEnum": "apps.hearings.enums.Side",
         # A witness's side and the side of a hearing's party share these two values.
         "PartySideEnum": "apps.cases.models.WitnessSide",
+        "FilingWitnessSideEnum": "apps.cases.models.FILING_WITNESS_SIDES",
         "ReasonCodeEnum": "apps.scrutiny.enums.DocumentIssue",
         # A signing slot's kind (spec 0044 #8.1); other serializers have a `kind` too.
         "SigningSlotKindEnum": "apps.cases.services.signing.SLOT_KINDS",

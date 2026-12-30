@@ -149,6 +149,14 @@ class PaymentStatus(models.TextChoices):
     NO_PAYMENT_MADE = "NO_PAYMENT_MADE", "No Payment Made"
 
 
+class AdrPreference(models.TextChoices):
+    """Whether the complainant would settle through alternative dispute resolution."""
+
+    YES = "YES", "Yes"
+    NO = "NO", "No"
+    MAYBE = "MAYBE", "Maybe"
+
+
 # Parts of a filing that are neither an evidence type, a details section nor a
 # participant role, as ``CaseTypeConfig.correction_sections`` names them.
 DOCUMENTS_PART = "DOCUMENTS"
@@ -242,6 +250,29 @@ class CaseTypeConfig:
         answers = [(answer, value) for answer, value, keys in _dependencies(schema) if key in keys]
         return not answers or any(data.get(answer) == value for answer, value in answers)
 
+    def applicable(self, part, data):
+        """Return ``data`` without the values of ``part`` that an answer in it rules out.
+
+        A delivered notice keeps no return date, for one. A value whose answer
+        is not given yet is kept, so a partly filled draft loses nothing;
+        ``applies`` says no to that one, as it is not to be shown.
+        """
+        if not isinstance(data, dict):
+            return data
+        schema = self.section_schemas.get(part) or self.evidence_schemas.get(part) or {}
+        answers = {}
+        for answer, value, keys in _dependencies(schema):
+            for key in keys:
+                answers.setdefault(key, []).append((answer, value))
+
+        def ruled_out(key):
+            rules = answers.get(key, ())
+            return bool(rules) and all(
+                answer in data and data[answer] != value for answer, value in rules
+            )
+
+        return {key: value for key, value in data.items() if not ruled_out(key)}
+
     def condition_groups(self):
         """Return each answer a condition turns on with the keys depending on it, as field ids.
 
@@ -301,7 +332,8 @@ def _required_when(field, value, fields):
 
     Several rules on one object go in an ``allOf`` list, since an object has
     only one ``if``. This is where a value is declared to depend on another
-    answer: ``CaseTypeConfig.applies`` and ``condition_groups`` read it.
+    answer: ``CaseTypeConfig.applies``, ``applicable`` and ``condition_groups``
+    read it.
     """
     return {
         "if": {"properties": {field: {"const": value}}, "required": [field]},
@@ -437,30 +469,11 @@ def _return_memo_errors(info):
 
 
 def _demand_notice_errors(info):
-    """Refuse what contradicts the notice itself.
-
-    A delivery or return date before the dispatch date (LDN-6, LDN-7 >= LDN-2),
-    and a description of the nature of debt when another listed nature is
-    chosen (LDN-1), which would leave a stale one behind.
-    """
-    problems = []
-    nature = info.get("nature_of_debt")
-    if (
-        "nature_of_debt_other" in info
-        and nature is not None
-        and nature != NatureOfDebt.OTHER_LIABILITY
-    ):
-        problems.append(
-            SchemaError(
-                "nature_of_debt_other",
-                "Only when the nature of debt is Other liability.",
-                "not_applicable",
-            )
-        )
+    """Refuse a delivery or return date before the dispatch date (LDN-6, LDN-7 >= LDN-2)."""
     dispatched = _date_of(info, "dispatch_date")
     if dispatched is None:
-        return problems
-    return problems + [
+        return []
+    return [
         SchemaError(
             key,
             f"The {label} date cannot be before the dispatch date.",
@@ -676,7 +689,7 @@ CASE_TYPES = {
             "adr_other_prayer": _object(
                 required=["adr_preference", "interim_relief", "final_relief"],
                 properties={
-                    "adr_preference": {"enum": ["YES", "NO", "MAYBE"]},
+                    "adr_preference": {"enum": AdrPreference.values},
                     "other_details": _rich_text(),
                     "interim_relief": _text(),
                     "final_relief": _text(),
@@ -823,6 +836,11 @@ CASE_TYPES = {
             DOCUMENTS_PART: "DCM",
         },
         correction_fields={
+            # A party's other values are written whole, under its record.
+            ("COMPLAINANT", "is_party_in_person"): "LIT-1",
+            ("COMPLAINANT", "litigant_type"): "LIT-2",
+            ("COMPLAINANT", "poa_given"): "LIT-10",
+            ("ACCUSED", "litigant_type"): "ACC-1",
             (EvidenceType.CHEQUE, "cheque_date"): "CHQ-1",
             (EvidenceType.CHEQUE, "amount"): "CHQ-2",
             (EvidenceType.CHEQUE, "cheque_number"): "CHQ-3",

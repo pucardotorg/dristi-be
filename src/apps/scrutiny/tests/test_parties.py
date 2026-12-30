@@ -18,7 +18,7 @@ from apps.cases.models import (
     Witness,
     WitnessSide,
 )
-from apps.cases.services import participants
+from apps.cases.services import complaint_pdf, participants
 from apps.cases.services import services as case_services
 from apps.cases.services.case_types import DocumentType
 from apps.files.tests.factories import make_file
@@ -76,6 +76,26 @@ def add_individual(case, role, name, ordinal, **kwargs):
 # The detail's sections (#7.2)
 
 
+@pytest.mark.parametrize(
+    ("field_id", "printed"),
+    [
+        ("LIT-5a", "gender"),
+        ("LIT-17", "entity_type"),
+        ("LIT-24a", "gender"),
+        ("ACC-4", "entity_type"),
+        ("CHQ-10", "return_reason"),
+        ("LDN-1", "nature_of_debt"),
+        ("LDN-3", "mode_of_service"),
+        ("LDN-8", "non_delivery_reason"),
+        ("LDN-10", "payment_status"),
+        ("PRY-5", "adr"),
+    ],
+)
+def test_a_drop_down_reads_as_the_complaint_prints_it(field_id, printed):
+    for value, label in complaint_pdf._labels()[printed].items():
+        assert ports.value_label(f"{field_id}[0]", value) == label
+
+
 def test_detail_shows_parties_prayer_and_affidavit(case, officer):
     found = sections(case, officer)
     complainant = party(case, ParticipantRole.COMPLAINANT)
@@ -93,17 +113,17 @@ def test_detail_shows_parties_prayer_and_affidavit(case, officer):
         "LIT-5a[0]": None,
         "LIT-5b[0]": None,
         "LIT-6[0]": None,
-        "LIT-9[0]": litigant["LIT-9[0]"]["value"],
+        "LIT-7[0]": litigant["LIT-7[0]"]["value"],
         "LIT-8[0]": True,
         "LIT-10[0]": None,
         "LIT-27[0]": "<p>I ask to appear in person.</p>",
     }
-    assert litigant["LIT-9[0]"]["value"]["line1"]
+    assert litigant["LIT-7[0]"]["value"]["line1"]
     # Name, age and address are read from the complainant's ID card.
     assert {ref for ref, field in litigant.items() if field["source_document_id"]} == {
         "LIT-4[0]",
         "LIT-5[0]",
-        "LIT-9[0]",
+        "LIT-7[0]",
     }
     assert litigant["LIT-4[0]"]["source_document_id"] == proof.pk
     assert complainant.ordinal == 1
@@ -117,6 +137,11 @@ def test_detail_shows_parties_prayer_and_affidavit(case, officer):
 
     prayer = values(found["PRY"])["Prayer"]
     assert prayer["PRY-5"]["value"] == "NO"
+    # A drop-down value has its label next to its code; no other value has one.
+    assert prayer["PRY-5"]["value_label"] == "No"
+    assert litigant["LIT-2[0]"]["value_label"] == "Individual"
+    assert litigant["LIT-4[0]"]["value_label"] is None
+    assert litigant["LIT-5a[0]"]["value_label"] is None
     assert prayer["PRY-2"]["value"] == "Direct the accused to pay interim compensation."
     assert found["AFF"]["title"] == "Affidavit"
     affidavit = values(found["AFF"])["Affidavit"]
@@ -199,6 +224,131 @@ def test_detail_shows_institutions_poa_holders_advocates_and_witnesses(case, off
     assert values(found["ACC"])["Accused 2"]["ACC-2[1]"]["value"] == "Second accused"
     witness_fields = values(found["WIT"])["Witness 1"]
     assert witness_fields["WIT-3[0]"]["value"] == "The loan"
+
+
+@pytest.mark.parametrize("differs", [False, True])
+@pytest.mark.parametrize(
+    ("role", "refs"),
+    [
+        (ParticipantRole.COMPLAINANT, ["LIT-7[0]", "LIT-8[0]", "LIT-9[0]"]),
+        (ParticipantRole.POA_HOLDER, ["LIT-14[0]", "LIT-15[0]", "LIT-16[0]"]),
+    ],
+)
+def test_the_permanent_address_comes_first_and_the_current_only_when_it_differs(
+    case, officer, role, refs, differs
+):
+    """The PRD's address order (efiling #5), for a complainant and a POA holder."""
+    complainant = party(case, ParticipantRole.COMPLAINANT)
+    holder = add_individual(case, ParticipantRole.POA_HOLDER, "Holder", 1)
+    PoaMandate.objects.create(
+        case=case, poa_participant=holder, represented_participant=complainant
+    )
+    owner = complainant if role == ParticipantRole.COMPLAINANT else holder
+    first_address = CaseContact.objects.get(
+        case_participant=owner, contact_type=ContactType.ADDRESS
+    ).address.line1
+    if differs:
+        CaseContact.objects.create(
+            case=case,
+            case_participant=owner,
+            contact_type=ContactType.PERMANENT_ADDRESS,
+            address=make_address(line1="12 Home Street"),
+            ordinal=1,
+        )
+
+    litigant = values(sections(case, officer)["LIT"])["Complainant 1"]
+
+    shown = [
+        (ref, field["value"]["line1"] if isinstance(field["value"], dict) else field["value"])
+        for ref, field in litigant.items()
+        if ref in refs
+    ]
+    permanent, same, current = refs
+    if differs:
+        assert shown == [(permanent, "12 Home Street"), (same, False), (current, first_address)]
+    else:
+        assert shown == [(permanent, first_address), (same, True)]
+
+
+def declarations(section):
+    """Return ``{ref: declaration}`` of the fields of ``section`` that have one."""
+    return {
+        ref: field["declaration"]
+        for group in values(section).values()
+        for ref, field in group.items()
+        if field["declaration"] is not None
+    }
+
+
+def test_an_accused_persons_unknown_contacts_are_shown_as_declared(case, officer):
+    accused = add_individual(
+        case,
+        ParticipantRole.ACCUSED,
+        "Second accused",
+        2,
+        resides_within_jurisdiction=True,
+        contact_details_unknown_declared=True,
+    )
+
+    section = sections(case, officer)["ACC"]
+
+    # Only the accused it was declared for, on the empty fields it explains.
+    assert declarations(section) == dict.fromkeys(["ACC-6[1]", "ACC-7[1]"], ports.CONTACT_UNKNOWN)
+    # The officer flags the empty field itself.
+    assert values(section)["Accused 2"]["ACC-6[1]"]["flaggable"] is True
+
+    accused.contact_details_unknown_declared = False
+    accused.save()
+    assert declarations(sections(case, officer)["ACC"]) == {}
+
+
+@pytest.mark.parametrize(
+    ("of_institution", "of_person", "refs"),
+    [
+        (False, False, []),
+        (True, False, ["ACC-6[1]", "ACC-7[1]"]),
+        (False, True, ["ACC-16[1]", "ACC-17[1]"]),
+        (True, True, ["ACC-6[1]", "ACC-7[1]", "ACC-16[1]", "ACC-17[1]"]),
+    ],
+)
+def test_an_accused_institution_and_its_person_are_declared_separately(
+    case, officer, of_institution, of_person, refs
+):
+    CaseParticipant.objects.create(
+        case=case,
+        person=Person.objects.create(name="Anil Menon"),
+        institution=make_institution(entity_name="Beta Finance Ltd"),
+        role=ParticipantRole.ACCUSED,
+        ordinal=2,
+        name_at_filing="Anil Menon",
+        entity_name_at_filing="Beta Finance Ltd",
+        resides_within_jurisdiction=True,
+        contact_details_unknown_declared=of_person,
+        institution_contact_details_unknown_declared=of_institution,
+    )
+
+    assert declarations(sections(case, officer)["ACC"]) == dict.fromkeys(
+        refs, ports.CONTACT_UNKNOWN
+    )
+
+
+@pytest.mark.parametrize("cin", [None, "U12345KL2020PTC000001"])
+def test_a_complainant_institution_without_cin_or_pan_is_shown_as_declared(case, officer, cin):
+    CaseParticipant.objects.create(
+        case=case,
+        person=Person.objects.create(name="Ravi"),
+        institution=make_institution(
+            entity_name="Acme Pvt Ltd", pan=None, cin=cin, pan_cin_skip_declared=cin is None
+        ),
+        role=ParticipantRole.COMPLAINANT,
+        ordinal=2,
+        name_at_filing="Ravi",
+        entity_name_at_filing="Acme Pvt Ltd",
+        designation_at_filing="Director",
+    )
+
+    expected = {} if cin else {"LIT-18a[1]": ports.NO_CIN_OR_PAN}
+    assert declarations(sections(case, officer)["LIT"]) == expected
 
 
 def test_advocate_for_names_an_accused_institution_once(case, officer):
@@ -295,7 +445,7 @@ def test_police_stations_are_fields_of_their_own(case, officer):
         for section in found.values()
         for group in section["groups"]
         for field in group["fields"]
-        if field["ref"].split("[")[0] in ("LIT-9", "ACC-8", "ACC-18", "WIT-7")
+        if field["ref"].split("[")[0] in ("LIT-7", "ACC-8", "ACC-18", "WIT-7")
         for address in (field["value"] if isinstance(field["value"], list) else [field["value"]])
     ]
     assert addresses and not any("police_station" in address for address in addresses)

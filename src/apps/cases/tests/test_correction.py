@@ -376,6 +376,43 @@ class TestDemandNoticeService:
             "JUR-9",
         }
 
+    def test_a_delivery_date_still_sent_is_cleared_and_announced(self, client, filing, sent):
+        notice = add_notice(client, filing["case"])
+        send_back(filing["case"], fields=["LDN-5[0]"])
+        delivered_on = DEMAND_NOTICE_INFO["delivery_date"]
+
+        response = client.patch(
+            notice,
+            {"evidence_info": {**returned_notice_info(), "delivery_date": delivered_on}},
+            format="json",
+        )
+
+        assert response.status_code == 200, response.json()
+        assert response.json()["evidence_info"] == returned_notice_info()
+        announced = {kwargs["field_ref"]: (kwargs["old"], kwargs["new"]) for _, kwargs in sent}
+        assert announced["LDN-6[0]"] == (delivered_on, None)
+
+    @pytest.mark.parametrize("sends_stale", [True, False])
+    def test_a_stale_value_stored_before_is_no_change(self, client, filing, sent, sends_stale):
+        """A return date left on a delivered notice goes with any save, though it is not open."""
+        notice = add_notice(client, filing["case"])
+        stale = {"return_date": "2024-02-08", "non_delivery_reason": "REFUSED"}
+        stored = CaseEvidence.objects.get(
+            case_id=filing["case"], evidence_type="LEGAL_DEMAND_NOTICE"
+        )
+        stored.evidence_info = {**DEMAND_NOTICE_INFO, **stale}
+        stored.save()
+        send_back(filing["case"], fields=["LDN-4[0]"])
+        info = {**DEMAND_NOTICE_INFO, "tracking_number": "RR000000000IN"}
+
+        response = client.patch(
+            notice, {"evidence_info": {**info, **(stale if sends_stale else {})}}, format="json"
+        )
+
+        assert response.status_code == 200, response.json()
+        assert response.json()["evidence_info"] == info
+        assert [kwargs["field_ref"] for _, kwargs in sent] == ["LDN-4[0]"]
+
     def test_the_group_opens_nothing_else(self, client, filing):
         notice = add_notice(client, filing["case"])
         second = add_notice(client, filing["case"])
@@ -536,6 +573,39 @@ class TestJurisdictionValues:
         assert [(kwargs["field_ref"], kwargs["old"], kwargs["new"]) for _, kwargs in sent] == [
             announced
         ]
+
+    @pytest.mark.parametrize("sends_list", [True, False])
+    def test_answering_no_clears_the_pending_complaints(self, client, filing, sent, sends_list):
+        complaints = [{"court": "JMFC Kochi", "case_number": "CC/12/2024"}]
+        self.put(client, filing, other_complaints_pending=True, other_complaints=complaints)
+        send_back(filing["case"], fields=["JUR-8"])
+
+        response = self.put(
+            client,
+            filing,
+            other_complaints_pending=False,
+            **({"other_complaints": complaints} if sends_list else {}),
+        )
+
+        assert response.status_code == 200, response.json()
+        assert "other_complaints" not in response.json()["data"]
+        assert {kwargs["field_ref"]: kwargs["new"] for _, kwargs in sent} == {
+            "JUR-6b": False,
+            "JUR-7": [],
+            "JUR-8": [],
+        }
+
+    def test_a_stale_section_value_stored_before_is_no_change(self, client, filing, sent):
+        row = Case.objects.get(pk=filing["case"]).cheque_bounce
+        row.jurisdiction_limitation = {**row.jurisdiction_limitation, "payee_bank_branch": "Kochi"}
+        row.save()
+        send_back(filing["case"], fields=["JUR-6a"])
+
+        response = self.put(client, filing, drawer_bank_police_station="Kochi South")
+
+        assert response.status_code == 200, response.json()
+        assert "payee_bank_branch" not in response.json()["data"]
+        assert [kwargs["field_ref"] for _, kwargs in sent] == ["JUR-6a"]
 
     def test_another_value_stays_closed(self, client, filing):
         send_back(filing["case"], fields=["JUR-8"])

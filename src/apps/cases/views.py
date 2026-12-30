@@ -11,7 +11,12 @@ ever reach their own cases.
 
 from django.http import FileResponse, HttpResponse
 from drf_spectacular.types import OpenApiTypes
-from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
+from drf_spectacular.utils import (
+    OpenApiParameter,
+    PolymorphicProxySerializer,
+    extend_schema,
+    extend_schema_view,
+)
 from rest_framework import generics, status
 from rest_framework.exceptions import NotFound
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
@@ -40,6 +45,7 @@ from .models import (
     CaseEvidence,
     CaseParticipant,
     CaseStatus,
+    LitigantType,
     ParticipantRole,
     PoaMandate,
     Representation,
@@ -69,6 +75,7 @@ from .serializers import (
     EvidenceCreateSerializer,
     EvidenceUpdateSerializer,
     ParticipantCreateSerializer,
+    ParticipantSwitchSerializer,
     ParticipantUpdateSerializer,
     PhysicalSignCodeSerializer,
     PhysicalSignConfirmSerializer,
@@ -504,11 +511,6 @@ class CaseAffidavitView(APIView):
         )
 
 
-# A demand notice's own description of its nature of debt, sent with another nature.
-NATURE_OF_DEBT_OTHER_ERROR = errors.FIELD_NOT_APPLICABLE.example(
-    field="evidence_info.nature_of_debt_other",
-    message="Only when the nature of debt is Other liability.",
-)
 # A demand notice whose service date moves the derived cause of action past the
 # complaint filing date.
 DERIVED_DETAILS_ERROR = errors.DERIVED_DETAILS_CONFLICT.example(
@@ -551,7 +553,6 @@ class CaseEvidenceListView(generics.ListAPIView):
             201: CaseEvidenceSerializer,
             **error_responses(
                 errors.NOT_ACCEPTED_FOR_CASE_TYPE.example(field="evidence_type"),
-                NATURE_OF_DEBT_OTHER_ERROR,
                 *SCAN_LINK_ERRORS,
                 errors.CASE_NOT_EDITABLE,
                 errors.FIELD_NOT_OPEN_FOR_CORRECTION,
@@ -579,7 +580,6 @@ class CaseEvidenceDetailView(APIView):
         responses={
             200: CaseEvidenceSerializer,
             **error_responses(
-                NATURE_OF_DEBT_OTHER_ERROR,
                 *SCAN_LINK_ERRORS,
                 errors.CASE_NOT_EDITABLE,
                 errors.FIELD_NOT_OPEN_FOR_CORRECTION,
@@ -691,7 +691,7 @@ class WitnessCreateView(APIView):
         },
     )
     def post(self, request, case_id):
-        """Add the witness; send ``person`` or ``"self": true``, and which side calls them."""
+        """Add the witness; send ``person`` or ``"self": true``. They are the complainant's witness."""
         serializer = WitnessCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         participant = participants.add_witness(case_id, request.user, serializer.validated_data)
@@ -739,6 +739,12 @@ class CaseParticipantListView(generics.ListAPIView):
         return load_contacts(page) if page is not None else None
 
 
+def _switches_type(participant, body):
+    """Return whether a PATCH ``body`` asks for the party's other ``litigant_type``."""
+    wanted = body.get("litigant_type") if isinstance(body, dict) else None
+    return wanted in LitigantType.values and wanted != participant.litigant_type
+
+
 @extend_schema(tags=TAGS)
 class CaseParticipantDetailView(APIView):
     """PATCH or DELETE /cases/{case_id}/case-participants/{case_participant_id}."""
@@ -747,7 +753,11 @@ class CaseParticipantDetailView(APIView):
 
     @extend_schema(
         tags=TAGS,
-        request=ParticipantUpdateSerializer,
+        request=PolymorphicProxySerializer(
+            component_name="CaseParticipantPatch",
+            serializers=[ParticipantUpdateSerializer, ParticipantSwitchSerializer],
+            resource_type_field_name=None,
+        ),
         responses={
             200: CaseParticipantSerializer,
             **error_responses(
@@ -758,8 +768,13 @@ class CaseParticipantDetailView(APIView):
                 errors.PARTY_IN_PERSON.example(
                     "Remove this party's advocates first.", field="is_party_in_person"
                 ),
+                api_errors.REQUIRED.example(
+                    "Send the affidavit asking to appear in person.",
+                    field="party_in_person_affidavit",
+                ),
                 errors.ROLE_ALREADY_HELD.example(field="institution"),
                 errors.BOTH_SIDES.example(field="institution"),
+                errors.SELF_REPRESENTATION.example(field="self"),
                 errors.WITNESS_ALREADY_ON_SIDE.example(field="side"),
                 errors.CASE_NOT_EDITABLE,
                 errors.FIELD_NOT_OPEN_FOR_CORRECTION,
@@ -767,13 +782,24 @@ class CaseParticipantDetailView(APIView):
         },
     )
     def patch(self, request, case_id, case_participant_id):
-        """Change the case's copy of the party's details; never the person or institution rows."""
+        """Change the case's copy of the party's details; never the person or institution rows.
+
+        Sending the other ``litigant_type`` turns an individual into an
+        institution, or the reverse, in a correction that flagged the type.
+        In a correction that flagged ``is_party_in_person``, a complainant who
+        now appears in person loses their advocates and vakalatnama, and one
+        who no longer does loses the affidavit and may be given an advocate.
+        Likewise in one that flagged ``poa_given``: a complainant who now says
+        yes may be given a POA holder, the holder's ID card and the POA
+        document; for one who now says no, all of these are removed.
+        """
         participant = participants.get_participant(case_participant_id, request.user, case_id)
-        serializer = ParticipantUpdateSerializer(data=request.data)
+        serializer_class, save = ParticipantUpdateSerializer, participants.update_participant
+        if _switches_type(participant, request.data):
+            serializer_class, save = ParticipantSwitchSerializer, participants.switch_participant
+        serializer = serializer_class(data=request.data, context={"role": participant.role})
         serializer.is_valid(raise_exception=True)
-        participant = participants.update_participant(
-            participant, request.user, serializer.validated_data
-        )
+        participant = save(participant, request.user, serializer.validated_data)
         return Response(CaseParticipantSerializer(participant).data)
 
     @extend_schema(
