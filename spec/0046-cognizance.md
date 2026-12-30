@@ -71,7 +71,6 @@ changes nothing on the list.
 - Close it when an order taking cognizance or dismissing the case takes effect.
 - Serve the list for a courtroom, split by delay, with counts, search, filter and sorting.
 - Serve one case's facts, warnings, documents and available actions.
-- Give cases registered before this ships their task.
 - Reuse existing endpoints for everything else, and change no existing request or response.
 
 ## Non-goals
@@ -98,7 +97,6 @@ src/apps/cognizance/
   facts.py            the case facts and warnings (#5); pure functions
   serializers.py      views.py      urls.py
   services/tasks.py   open_task(case, registration_type)
-  management/commands/cognizance_open_tasks.py
   tests/
 ```
 
@@ -161,8 +159,8 @@ have to run in the database, and the one-calendar-month rule is Python
 The case screen always computes it afresh.
 
 **One live task per case.** The store's unique constraint covers only tasks
-with a reference. Here `TaskService.open` is idempotent and both callers
-(registration and the backfill) hold the case's row lock, so two cannot open.
+with a reference. Here `TaskService.open` is idempotent and its one caller,
+registration, holds the case's row lock, so two cannot open.
 
 ### 3. Task lifecycle
 
@@ -394,24 +392,13 @@ or `notices[0].dispatch_date`.
 - **Logs** ([`0027`](0027-structured-logging.md)): `COGNIZANCE_TASK_OPENED` (case, delay days); `CASE_TASK_COMPLETED` (existing). Ids only, no names.
 - **Notifications:** none. The PRD's list is a live master table with no text in the document (Q-6).
 
-### 7. Cases registered before this ships
+### 7. Deployment
 
-`manage.py cognizance_open_tasks [--dry-run]`, idempotent. There is no data
-migration (AGENTS.md). For each `REGISTERED` case, one at a time under its row lock:
+Run `manage.py seed` with the release, before anyone registers a case. A case
+registered while the `take_cognizance` definition is missing gets no task.
 
-| Case | Action |
-| --- | --- |
-| Has an open task | refresh its `context` (heals a value changed in the admin) |
-| Has a completed task | skip |
-| Has a triggered order with *Cognizance* or *Dismiss case* | skip: already decided |
-| Otherwise | open one, `due_date` = the day it was registered (IST) |
-
-It prints how many it opened, refreshed and skipped. It exits non-zero without
-changing anything when the `take_cognizance` definition is not seeded.
-
-**Deploy order:** release, `manage.py seed`, then this command. A case
-registered between the release and the seed has no task, and the command gives
-it one. Rolling back leaves unused rows and breaks nothing.
+Cases registered before this ships get no task and do not appear on the list.
+There is no backfill: the PRD assumes a fresh deployment (cheat sheet v2).
 
 ### 8. Dependencies on other modules
 
@@ -428,7 +415,7 @@ Not built here. The list and the task work without them.
 
 | Step | Content |
 | --- | --- |
-| 1 | Seed row, `filing_delay_days`, `open_task`, the call in `register_case`, `complete_case_task`, the backfill command |
+| 1 | Seed row, `filing_delay_days`, `open_task`, the call in `register_case`, `complete_case_task` |
 | 2 | List, case screen, permissions, errors, access tests |
 | 3 | Frontend: connect the screens; count from `due_count` |
 
@@ -443,7 +430,6 @@ Assert codes and fields, not messages.
 - **List:** tabs, counts unaffected by search, `due_count`, each filter and ordering, another courtroom's cases absent, fixed query count.
 - **Case:** one and several cheques and notices; delivered and undelivered; both bank branches; each warning on and off, with the 30th and 31st day; a completed task gives no actions; positive action from configuration, and an invalid value.
 - **Access:** the matrix test of the table below (0040 #10).
-- **Backfill:** each row of #7, twice in a row, and `--dry-run`.
 - **Isolation:** the directions of #1.
 - **Dates** come from one pinned anchor, never the wall clock.
 
@@ -520,7 +506,6 @@ In the format of [`0040`](0040-access-control.md) #5.
 - `src/apps/orders/ports.py` (`complete_case_task`), `services/triggering.py` (`_stage_step`), `tests/test_foundation.py`
 - `src/apps/cases/selectors.py` (`filing_delay_days`)
 - `src/apps/workflows/selectors.py` (`live_court_tasks(task_key, court_id)`)
-- `README.md` (the backfill command)
 
 ## Related specs
 
