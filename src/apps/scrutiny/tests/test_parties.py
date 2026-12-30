@@ -270,6 +270,87 @@ def test_the_permanent_address_comes_first_and_the_current_only_when_it_differs(
         assert shown == [(permanent, first_address), (same, True)]
 
 
+def declarations(section):
+    """Return ``{ref: declaration}`` of the fields of ``section`` that have one."""
+    return {
+        ref: field["declaration"]
+        for group in values(section).values()
+        for ref, field in group.items()
+        if field["declaration"] is not None
+    }
+
+
+def test_an_accused_persons_unknown_contacts_are_shown_as_declared(case, officer):
+    accused = add_individual(
+        case,
+        ParticipantRole.ACCUSED,
+        "Second accused",
+        2,
+        resides_within_jurisdiction=True,
+        contact_details_unknown_declared=True,
+    )
+
+    section = sections(case, officer)["ACC"]
+
+    # Only the accused it was declared for, on the empty fields it explains.
+    assert declarations(section) == dict.fromkeys(["ACC-6[1]", "ACC-7[1]"], ports.CONTACT_UNKNOWN)
+    # The officer flags the empty field itself.
+    assert values(section)["Accused 2"]["ACC-6[1]"]["flaggable"] is True
+
+    accused.contact_details_unknown_declared = False
+    accused.save()
+    assert declarations(sections(case, officer)["ACC"]) == {}
+
+
+@pytest.mark.parametrize(
+    ("of_institution", "of_person", "refs"),
+    [
+        (False, False, []),
+        (True, False, ["ACC-6[1]", "ACC-7[1]"]),
+        (False, True, ["ACC-16[1]", "ACC-17[1]"]),
+        (True, True, ["ACC-6[1]", "ACC-7[1]", "ACC-16[1]", "ACC-17[1]"]),
+    ],
+)
+def test_an_accused_institution_and_its_person_are_declared_separately(
+    case, officer, of_institution, of_person, refs
+):
+    CaseParticipant.objects.create(
+        case=case,
+        person=Person.objects.create(name="Anil Menon"),
+        institution=make_institution(entity_name="Beta Finance Ltd"),
+        role=ParticipantRole.ACCUSED,
+        ordinal=2,
+        name_at_filing="Anil Menon",
+        entity_name_at_filing="Beta Finance Ltd",
+        resides_within_jurisdiction=True,
+        contact_details_unknown_declared=of_person,
+        institution_contact_details_unknown_declared=of_institution,
+    )
+
+    assert declarations(sections(case, officer)["ACC"]) == dict.fromkeys(
+        refs, ports.CONTACT_UNKNOWN
+    )
+
+
+@pytest.mark.parametrize("cin", [None, "U12345KL2020PTC000001"])
+def test_a_complainant_institution_without_cin_or_pan_is_shown_as_declared(case, officer, cin):
+    CaseParticipant.objects.create(
+        case=case,
+        person=Person.objects.create(name="Ravi"),
+        institution=make_institution(
+            entity_name="Acme Pvt Ltd", pan=None, cin=cin, pan_cin_skip_declared=cin is None
+        ),
+        role=ParticipantRole.COMPLAINANT,
+        ordinal=2,
+        name_at_filing="Ravi",
+        entity_name_at_filing="Acme Pvt Ltd",
+        designation_at_filing="Director",
+    )
+
+    expected = {} if cin else {"LIT-18a[1]": ports.NO_CIN_OR_PAN}
+    assert declarations(sections(case, officer)["LIT"]) == expected
+
+
 def test_advocate_for_names_an_accused_institution_once(case, officer):
     """However many of its persons responsible the advocate acts for (ADV-2)."""
     beta = make_institution(entity_name="Beta Finance Ltd")

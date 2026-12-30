@@ -288,6 +288,10 @@ class FieldSerializer(serializers.Serializer):
     value_label = serializers.CharField(
         allow_null=True, help_text="A drop-down value's label; null otherwise."
     )
+    declaration = serializers.CharField(
+        allow_null=True,
+        help_text="What the filer declared instead of giving the value; null otherwise.",
+    )
     source_document_id = serializers.UUIDField(allow_null=True)
     flaggable = serializers.BooleanField(
         help_text="False for a computed date, marked only through the date chain (#3.3)."

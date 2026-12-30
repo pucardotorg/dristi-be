@@ -268,6 +268,8 @@ class Field:
     value: object = None
     # The case document the value was read from.
     document_id: object = None
+    # What the filer declared instead of giving the value.
+    declaration: str | None = None
 
 
 # PRD field id -> (label, the evidence type it is read from and its key), in
@@ -532,6 +534,9 @@ _VALUE_LABELS = {
     "LDN-10": dict(PaymentStatus.choices),
     "PRY-5": dict(AdrPreference.choices),
 }
+# What the officer reads beside a field the filer left empty by declaration.
+CONTACT_UNKNOWN = "The filer declared that they know neither a mobile number nor an email address."
+NO_CIN_OR_PAN = "The filer declared that they are not giving a CIN or PAN."
 MOBILE, EMAIL = ContactType.MOBILE_NUMBER, ContactType.EMAIL
 ADDRESS = ContactType.ADDRESS
 # The PRD's address composite (efiling §5). The police station is not part of
@@ -587,20 +592,48 @@ def _party_fields(case):
         if participant.role == ParticipantRole.COMPLAINANT:
             holder = by_id.get(holders.get(participant.pk))
             rows = _complainant(participant, proofs) + _poa_holder(holder, proofs)
-            found += _records("LIT", index, rows)
+            found += _records("LIT", index, rows, _declarations(participant))
         elif participant.role == ParticipantRole.ACCUSED:
-            found += _records("ACC", index, _accused(participant))
+            found += _records("ACC", index, _accused(participant), _declarations(participant))
         elif participant.role == ParticipantRole.WITNESS:
             found += _records("WIT", index, _witness(participant))
     found += _advocate_fields(case, by_id, proofs)
     return found
 
 
-def _records(section, index, rows):
+def _records(section, index, rows, declarations=None):
+    """Return ``rows`` as fields of record ``index``, each empty one with its declaration."""
+    declarations = declarations or {}
     return [
-        Field(f"{field_id}[{index}]", label, section, value, document_id)
+        Field(
+            f"{field_id}[{index}]",
+            label,
+            section,
+            value,
+            document_id,
+            None if value else declarations.get(field_id),
+        )
         for field_id, label, value, document_id in rows
     ]
+
+
+def _declarations(participant):
+    """Return what the filer declared instead of giving a value, by the PRD id of its field.
+
+    An accused institution and the person responsible for it are declared
+    separately (efiling #8).
+    """
+    institution = participant.institution
+    if participant.role == ParticipantRole.COMPLAINANT:
+        declared = institution is not None and institution.pan_cin_skip_declared
+        return {"LIT-18a": NO_CIN_OR_PAN} if declared else {}
+    own = ("ACC-6", "ACC-7") if institution is None else ("ACC-16", "ACC-17")
+    found = {}
+    if participant.contact_details_unknown_declared:
+        found |= dict.fromkeys(own, CONTACT_UNKNOWN)
+    if participant.institution_contact_details_unknown_declared:
+        found |= dict.fromkeys(("ACC-6", "ACC-7"), CONTACT_UNKNOWN)
+    return found
 
 
 def _contact(rows, contact_type):
