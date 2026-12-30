@@ -267,6 +267,50 @@ register(
     )
 )
 
+# Process masters (spec 0028 #3.1). A type's channels name both by code.
+for model_label, fields in (
+    (
+        "processes.ProcessType",
+        (
+            "code",
+            "label",
+            "order_item_code",
+            "positive_label",
+            "negative_label",
+            "allowed_recipient_types",
+            "stage_key",
+            "is_active",
+        ),
+    ),
+    (
+        "processes.Channel",
+        (
+            "code",
+            "label",
+            "destination_kind",
+            "send_mode",
+            "status_mode",
+            "needs_envelope",
+            "is_police",
+            "is_active",
+        ),
+    ),
+):
+    register(SeedSpec(model_label=model_label, key=("code",), fields=fields, order=30))
+
+register(
+    SeedSpec(
+        model_label="processes.ProcessTypeChannel",
+        key=("process_type", "channel"),
+        fields=("preselected", "is_active"),
+        fk_by_code={
+            "process_type": FkRef("processes.ProcessType", "code"),
+            "channel": FkRef("processes.Channel", "code"),
+        },
+        order=40,
+    )
+)
+
 # Court roles (spec 0029 #4, #11). A role is keyed by its code and its
 # establishment; an empty ``establishment`` is a deployment-wide role (matched
 # as NULL). Seeding is insert-only, so a role's actions are seeded once and
@@ -371,6 +415,17 @@ register(
             "is_active",
         ),
         m2m_by_code={"suggested_for_purposes": FkRef("hearings.HearingPurpose", "code")},
+        order=40,
+    )
+)
+
+register(
+    SeedSpec(
+        model_label="processes.NonDeliveryReason",
+        key=("state_code", "code"),
+        fields=("state_code", "code", "label", "sequence", "is_active"),
+        # The process types a reason is for, by code; none for every type.
+        m2m_by_code={"process_types": FkRef("processes.ProcessType", "code")},
         order=40,
     )
 )

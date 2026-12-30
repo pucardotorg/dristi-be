@@ -45,6 +45,7 @@ if settings.FF_ALPHA_RELEASE:
     urlpatterns.append(path("api/v1/", include("apps.hearings.urls")))
     urlpatterns.append(path("api/v1/", include("apps.applications.urls")))
     urlpatterns.append(path("api/v1/", include("apps.orders.urls")))
+    urlpatterns.append(path("api/v1/", include("apps.processes.urls")))
 
 urlpatterns += [
     path("api/v1/", include("apps.esign.urls")),
