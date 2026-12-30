@@ -225,6 +225,67 @@ class AuthorizerRuleTests(ESignTestCase):
         self.assertEqual(str(seen["organization_id"]), organization_id)
         self.assertEqual(seen["file_id"], self.source_file_id)
 
+    def test_a_lock_that_is_not_callable_is_rejected_at_registration(self):
+        with self.assertRaises(TypeError):
+            permissions.register_entity_authorizer("OTHER", refuse, lock="not callable")
+
+    def test_unregistering_drops_the_lock(self):
+        allow_entity_type(self, "OTHER", lock=lambda *, entity_id: None)
+        permissions.unregister_entity_authorizer("OTHER")
+
+        self.assertIsNone(permissions.resolve_lock("OTHER"))
+
+    def test_the_authorizer_is_asked_again_with_the_entity_locked(self):
+        """Once before any PDF work, and again just before the attempt is created."""
+        events = []
+
+        def authorizer(**kwargs):
+            events.append("authorize")
+            return True
+
+        def prepare(*args, **kwargs):
+            events.append("prepare")
+            return prepare_for_signing(*args, **kwargs)
+
+        prepare_for_signing = self.pdf.prepare_for_signing
+        self.pdf.prepare_for_signing = prepare
+        allow_entity_type(
+            self, "OTHER", authorizer, lock=lambda *, entity_id: events.append(f"lock {entity_id}")
+        )
+
+        response = self.initiate()
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(events, ["authorize", "prepare", "lock 9f2c0001", "authorize"])
+
+    def test_a_refusal_once_locked_creates_nothing_and_deletes_the_copy(self):
+        """The entity left signing while the document was prepared."""
+        answers = iter((True, False))
+        allow_entity_type(self, "OTHER", lambda **kwargs: next(answers))
+
+        self.assert_error(self.initiate(), errors.NOT_PERMITTED)
+
+        self.assertEqual(ESignTransaction.objects.count(), 0)
+        self.assertEqual(len(self.files.uploads), 1)
+        self.assertEqual(self.files.deleted, [self.files.uploads[0]["id"]])
+
+    def test_retry_asks_again_with_the_entity_locked(self):
+        transaction = self.create_transaction(status=ESignStatus.FAILURE.value)
+        events = []
+
+        def authorizer(**kwargs):
+            events.append("authorize")
+            return True
+
+        allow_entity_type(
+            self, "OTHER", authorizer, lock=lambda *, entity_id: events.append(f"lock {entity_id}")
+        )
+
+        response = self.client.post(reverse("esign-retry", args=[transaction.pk]))
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.json())
+        self.assertEqual(events, ["authorize", "lock 9f2c0001", "authorize"])
+
     def test_entity_type_and_entity_id_are_required(self):
         for overrides, field in (
             ({"entity_type": ""}, "entity_type"),

@@ -347,6 +347,7 @@ Copy `.env.example` to `.env` for local development. See `.env.prod.example` for
 | `ESIGN_ENABLED` | Kill switch; initiation returns 503 when disabled | `True` |
 | `ESIGN_TRANSACTION_TTL` | Seconds a transaction waits for the ESP callback | `900` |
 | `ESIGN_CALLBACK_GRACE_PERIOD` | Seconds a late callback is still accepted | `300` |
+| `ESIGN_RESTART_COOLDOWN_SECONDS` | Seconds a signer waits before starting again over their own abandoned `PENDING` attempt (closed the ESP window); `0` restarts at once. Others stay blocked until it ends | `30` |
 | `ESIGN_SIGNING_STUCK_TIMEOUT` | Seconds before a row stuck in `SIGNING` is reconciled | `300` |
 | `ESIGN_MAX_ATTEMPTS` | Maximum signing attempts per document | `3` |
 | `ESIGN_PLACEHOLDER_RETENTION` | Days a prepared (placeholder) PDF is kept after a transaction ends | `7` |

@@ -1629,7 +1629,7 @@ Client calls this before attempting to submit for signing. Invalid cases cannot 
 
 Draft creation sets `status = 'DRAFT_IN_PROGRESS'`. Moving through the lifecycle requires additional endpoints.
 
-**Only drafts can be changed.** Every write by the filing side (§9.6) (uploading, replacing or removing a document, adding, changing or removing evidence or a party, saving a details section) is refused with `409 Conflict` and code `E07001` once the case has left `DRAFT_IN_PROGRESS`, except inside the correction scope of a case sent back (below), so what is signed, paid for and reviewed cannot change underneath it. In `PENDING_SIGN` the filer changes the filing by calling `return-to-draft` first (efiling §4, §18; `LIFE-13`: every signature is cleared); a case filed before (`filed_at` set, re-signing after a correction) returns to `PENDING_CORRECTION` instead and keeps its correction scope (spec 0011 §10.2, `edit_during_resigning`), and a filed case is never a draft again. In `PENDING_PAYMENT` the efiling PRD allows only Delete Draft or Pay. A write never moves the case back to draft by itself. Reads are unaffected.
+**Only drafts can be changed.** Every write by the filing side (§9.6) (uploading, replacing or removing a document, adding, changing or removing evidence or a party, saving a details section) is refused with `409 Conflict` and code `E07001` once the case has left `DRAFT_IN_PROGRESS`, except inside the correction scope of a case sent back (below), so what is signed, paid for and reviewed cannot change underneath it. In `PENDING_SIGN` the filer changes the filing by calling `return-to-draft` first (efiling §4, §18; `LIFE-13`: every signature is cleared). An e-sign still `PENDING` (a signer left the ESP window) does not block it: the attempt is abandoned (`ESIGN_ABANDONED`, `E03034`, recorded on the row), so its late callback is refused and no signature lands on the draft; the frontend warns that every signature is discarded. Only a signature being written (`SIGNING`) refuses it, `409 E07039`; a case filed before (`filed_at` set, re-signing after a correction) returns to `PENDING_CORRECTION` instead and keeps its correction scope (spec 0011 §10.2, `edit_during_resigning`), and a filed case is never a draft again. In `PENDING_PAYMENT` the efiling PRD allows only Delete Draft or Pay. A write never moves the case back to draft by itself. Reads are unaffected.
 
 **Correction.** A case the court sent back (`PENDING_CORRECTION`, spec 0024 #5) also takes writes, but only inside the correction scope stored on it by `services.correction.open_for_correction`. The case type maps each part of the filing to the court's section code (`correction_sections`: evidence type, details section, participant role, documents, advocates, the affidavit) and each value the court flags on its own to its field id (`correction_fields`: `CHEQUE.amount` → `CHQ-3`, indexed by record as `CHQ-3[0]`; `adr_other_prayer.interim_relief` → `PRY-2`; the affidavit, `PUT /cases/{id}/affidavit`, → `PRY-4` in section `AFF`). With `mode = ALL` everything is open. With `mode = MARKED`:
 
@@ -2025,9 +2025,12 @@ The digital steps refuse a physical case, and the physical steps a digital one
 `DIGITAL` to `PHYSICAL` with `POST /cases/{id}/signing-option/physical/`, only
 while nobody has signed digitally: upload is the fallback when digital signing has
 not worked (`SIG-01/02`), and every party signs the same way. Once anyone has
-signed, or while a digital signature is in progress (`409 E07039`, as
-`return-to-draft`), the case returns to draft (`return-to-draft`) and is
-submitted again with the new option. `return-to-draft` and a correction's return to signing clear
+signed (`409 E07044`), the case returns to draft (`return-to-draft`) and is
+submitted again with the new option. As for `return-to-draft`, an e-sign still
+`PENDING` (the OTP never came and the signer closed the ESP window) does not
+block the switch: it is abandoned (`ESIGN_ABANDONED`, `E03034`), so its late
+callback is refused; only a signature being written (`SIGNING`) refuses it,
+`409 E07039`. `return-to-draft` and a correction's return to signing clear
 the option, so each round chooses again (`SIG-07`).
 
 | Code | Status | When |
@@ -2170,7 +2173,9 @@ access.
 creator (`403 E07049` for the rest of the filing side), and only while it is
 `DRAFT_IN_PROGRESS`, `PENDING_SIGN` or `PENDING_PAYMENT` and has never been
 filed (`409 E07004`): a case back in signing after a correction was paid for
-already. Refused while a signature is being made (`409 E07039`). A case pending
+already. As for `return-to-draft`, an e-sign still `PENDING` is abandoned
+(`ESIGN_ABANDONED`) and only one being written (`SIGNING`) refuses the deletion
+(`409 E07039`). A case pending
 payment has its open bill cancelled first (§8.1). The case becomes `DELETED`:
 the row is kept for its bills, payments and history, but no one finds it again
 (`404`), and it is not listed.

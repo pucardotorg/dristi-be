@@ -48,7 +48,9 @@ def retry_transaction(parent: ESignTransaction, *, user=None) -> InitiationResul
     repeatedly retrying the same dead row would mint sibling attempts that all
     claim the same number and never exhaust ``ESIGN_MAX_ATTEMPTS``. The check
     and the insert therefore happen together, under a row lock, so two
-    concurrent retries cannot both pass.
+    concurrent retries cannot both pass. The entity's authorizer is asked
+    again there, with the entity locked (``permissions.lock_entity``), as
+    initiation does: a retry never revives an entity that has left signing.
     """
 
     if not conf.is_enabled():
@@ -67,7 +69,7 @@ def retry_transaction(parent: ESignTransaction, *, user=None) -> InitiationResul
         file_id=parent.source_file_id,
     )
 
-    transaction = _claim_retry(parent, provider=provider)
+    transaction = _claim_retry(parent, provider=provider, actor=actor)
 
     # Re-preparing calls the PDF and File Storage services, so it happens after
     # the lock is released; the claimed row records a failure if it cannot be
@@ -85,10 +87,20 @@ def retry_transaction(parent: ESignTransaction, *, user=None) -> InitiationResul
     return InitiationResult(transaction=transaction, initiation=initiation)
 
 
-def _claim_retry(parent: ESignTransaction, *, provider) -> ESignTransaction:
+def _claim_retry(parent: ESignTransaction, *, provider, actor) -> ESignTransaction:
     """Validate eligibility and create the next attempt under a row lock."""
 
     with db_transaction.atomic():
+        # The entity first, as the owning module's own writes lock it before
+        # any e-sign row.
+        permissions.lock_entity(entity_type=parent.entity_type, entity_id=parent.entity_id)
+        permissions.check_can_sign(
+            user=actor,
+            entity_type=parent.entity_type,
+            entity_id=parent.entity_id,
+            organization_id=parent.organization_id,
+            file_id=parent.source_file_id,
+        )
         locked = _lock(parent.pk)
         if locked is None or not locked.is_retryable:
             raise ESignNotRetryable()
