@@ -89,13 +89,14 @@ changes nothing on the list.
 
 ```text
 src/apps/cognizance/
-  apps.py             name = "apps.cognizance"
+  apps.py             name = "apps.cognizance"; ready() loads receivers
   enums.py            Tab, Action, WarningCode
   errors.py           E16001
   permissions.py      who lists, reads and is offered actions (A-8)
   selectors.py        cognizance_list, cognizance_rows, cognizance_detail
   facts.py            the case facts and warnings (#5); pure functions
   serializers.py      views.py      urls.py
+  receivers.py        case_registered -> open_task
   services/tasks.py   open_task(case, registration_type)
   tests/
 ```
@@ -104,10 +105,10 @@ No `models.py` and no migrations.
 
 Dependency direction:
 
-- `apps.cognizance` imports `cases`, `workflows`, `organizations` and `orders` (selectors and court-action constants).
-- `apps.scrutiny.ports` imports `apps.cognizance.services.tasks` to open the task.
+- `apps.cognizance` imports `cases`, `workflows`, `organizations`, `orders` (selectors and court-action constants) and `scrutiny` (its signal).
+- `apps.scrutiny` sends `case_registered` and does not know who listens (#3.1).
 - `apps.orders.ports` completes the task through `TaskService`. `orders` never imports `cognizance` or `scrutiny`.
-- `cases`, `workflows` and `orders` never import `cognizance`. An isolation test checks it, as for scrutiny and orders.
+- `cases`, `workflows`, `orders` and `scrutiny` never import `cognizance`. An isolation test checks it, as for scrutiny and orders.
 
 `apps.cognizance.urls` is included in the `FF_ALPHA_RELEASE` block of
 `config/urls.py`, next to `apps.orders.urls`: the screen is of no use without
@@ -166,12 +167,27 @@ registration, holds the case's row lock, so two cannot open.
 
 #### 3.1 Open
 
-`scrutiny.ports.register_case` calls `cognizance.services.tasks.open_task(case, registration_type)`
-after saving the case.
+`scrutiny.ports.register_case` sends a new signal after saving the case, and
+`apps.cognizance` opens the task on it:
+
+```python
+# scrutiny/signals.py
+case_registered = Signal()  # case, registration_type, actor
+
+# scrutiny/ports.py, at the end of register_case
+case_registered.send(
+    sender=None, case=case, registration_type=registration_type, actor=actor
+)
+
+# cognizance/receivers.py
+@receiver(case_registered, dispatch_uid="cognizance_open_task")
+def open_cognizance_task(sender, case, registration_type, **kwargs):
+    open_task(case, registration_type)
+```
 
 - **One hook covers both paths:** Register at Scrutiny and Register at Registration.
-- **Same transaction** (0041 #4). If registration rolls back, there is no task.
-- **It never blocks registration.** With the definition not seeded, `TaskService.open` logs `TASK_DEFINITION_MISSING` and returns `None`. A case with missing or malformed dates gets `delay_days = 0`.
+- **Same transaction** (0041 #4). The signal is sent with `send`, not `send_robust` or `on_commit`: if registration rolls back there is no task, and an unexpected error in the receiver rolls registration back.
+- **Missing setup or dates do not block registration.** With the definition not seeded, `TaskService.open` logs `TASK_DEFINITION_MISSING` and returns `None`. A case with missing or malformed dates gets `delay_days = 0`.
 
 Today's responses, statuses and errors of the register endpoints do not change.
 
@@ -415,7 +431,7 @@ Not built here. The list and the task work without them.
 
 | Step | Content |
 | --- | --- |
-| 1 | Seed row, `filing_delay_days`, `open_task`, the call in `register_case`, `complete_case_task` |
+| 1 | Seed row, `filing_delay_days`, `open_task`, the `case_registered` signal and its receiver, `complete_case_task` |
 | 2 | List, case screen, permissions, errors, access tests |
 | 3 | Frontend: connect the screens; count from `due_count` |
 
@@ -476,7 +492,7 @@ In the format of [`0040`](0040-access-control.md) #5.
 | D5 | One composed case endpoint | The client joining `details/`, `evidence/` and `case-documents/` | The PRD's checks and the delay belong on the server; clients would each repeat them |
 | D6 | No endpoint for the decisions | `POST /cognizance/cases/{id}/take/` | Every court act is an order; the order API already has the preset |
 | D7 | Drafter or signer sees the list | The master table's *Magistrate* | `NAV-58` is the owner's rule, and `RLE-08` bars titles as permissions |
-| D8 | Opened by a direct call in `register_case` | A signal | One caller, same transaction, easy to follow |
+| D8 | Opened by a receiver of `case_registered` | A direct call from `scrutiny.ports` | Scrutiny ends at registration and need not know what follows; same transaction either way; the pattern of `payment_completed` and `mobile_verified` |
 
 ## Open questions
 
@@ -502,7 +518,7 @@ In the format of [`0040`](0040-access-control.md) #5.
 - `data/seed/core/workflows/task_definitions.toml`
 - `src/config/settings/base.py` (`INSTALLED_APPS`), `src/config/urls.py`
 - `src/apps/api/errors.py` (`DOMAINS`), `spec/0000-api-coding-spec.md` §9.2
-- `src/apps/scrutiny/ports.py` (`register_case`)
+- `src/apps/scrutiny/signals.py` (new, `case_registered`), `src/apps/scrutiny/ports.py` (`register_case`)
 - `src/apps/orders/ports.py` (`complete_case_task`), `services/triggering.py` (`_stage_step`), `tests/test_foundation.py`
 - `src/apps/cases/selectors.py` (`filing_delay_days`)
 - `src/apps/workflows/selectors.py` (`live_court_tasks(task_key, court_id)`)
