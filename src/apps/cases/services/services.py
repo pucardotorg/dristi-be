@@ -46,6 +46,7 @@ from . import correction
 from .case_types import (
     AFFIDAVIT_PART,
     CASE_TYPES,
+    DocumentType,
     evidence_errors,
     get_config,
     section_errors,
@@ -432,7 +433,12 @@ def add_document(
     try:
         with editing_or_creating(case_or_draft_id, user) as case:
             correction.check_document_write(
-                case, user, document_type, case_participant_id, field="document_type"
+                case,
+                user,
+                document_type,
+                case_participant_id,
+                field="document_type",
+                permitted=_vakalatnama_replacement(case, document_type, case_participant_id),
             )
             document = CaseDocument(
                 case=case,
@@ -509,7 +515,13 @@ def remove_document(case_document_id, user, *, case_id=None):
         # Re-read under the lock: a concurrent write may have removed it.
         document = get_active_case_item(CaseDocument, case_document_id, user, case_id)
         correction.check_document_write(
-            case, user, document.document_type, document.case_participant_id
+            case,
+            user,
+            document.document_type,
+            document.case_participant_id,
+            permitted=_vakalatnama_replacement(
+                case, document.document_type, document.case_participant_id
+            ),
         )
         deactivate(document, user)
         _relink_evidence(document, None, user)
@@ -521,7 +533,8 @@ def replace_document(case_document_id, user, upload, *, case_id=None):
     The old document is soft-deleted, its file kept, and the evidence linked
     to it is linked to the new one. In correction this is how a flagged
     document is re-uploaded (spec 0024 #5.2); an unflagged one may be replaced
-    only when the documents section is open.
+    only when the documents section is open, or when it is the vakalatnama of a
+    complainant whose advocate is being replaced (``_vakalatnama_replacement``).
     """
     old = get_active_case_item(CaseDocument, case_document_id, user, case_id)
     file_id = _store_file(upload, user, old.case.case_type)
@@ -529,6 +542,7 @@ def replace_document(case_document_id, user, upload, *, case_id=None):
         with editing(old.case, user) as case:
             # Re-read under the lock: a concurrent write may have removed it.
             old = get_active_case_item(CaseDocument, case_document_id, user, case_id)
+            permitted = _vakalatnama_replacement(case, old.document_type, old.case_participant_id)
             # The new file takes the old one's place, links and details included.
             document = CaseDocument(
                 case=case,
@@ -541,13 +555,25 @@ def replace_document(case_document_id, user, upload, *, case_id=None):
                 updated_by=user,
             )
             validated_save(document, renamed=DOCUMENT_FIELD_NAMES)
-            correction.check_replacement(case, user, old, document)
+            correction.check_replacement(case, user, old, document, permitted=permitted)
             deactivate(old, user)
             _relink_evidence(old, document, user)
         return document
     except Exception:
         documents.discard_documents([file_id])
         raise
+
+
+def _vakalatnama_replacement(case, document_type, case_participant_id):
+    """Whether a write to this document files a replaced advocate's vakalatnama.
+
+    In correction, a complainant's vakalatnama may be added, replaced or
+    removed whatever the scope while their advocate who can no longer sign is
+    being replaced (``correction.may_file_vakalatnama``).
+    """
+    return document_type == DocumentType.VAKALATNAMA and correction.may_file_vakalatnama(
+        case, case_participant_id
+    )
 
 
 def _relink_evidence(old, new, user):

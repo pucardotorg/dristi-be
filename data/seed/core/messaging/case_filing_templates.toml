@@ -37,6 +37,27 @@ otp = { type = "string" }
 case_number = { type = "string" }
 link = { type = "string" }
 
+# Paper signing, filer-entered code (issue #511, efiling SIG-05 v50.51): the
+# signer reads this code out and the filer types it on their own screen, so it
+# carries no link. Needs DLT registration before it is sent in production.
+[[rows]]
+message_key = "CASE_FILING_SIGN_CONFIRM_CODE_SMS"
+message_type = "sms"
+subject = ""
+content = "Use OTP {{otp}} to confirm your signature on case {{case_number}}. Share it only with the person filing your case. - On Courts"
+priority = "MEDIUM"
+category = "OTP"
+max_retries = 1
+
+[rows.data_schema]
+type = "object"
+required = ["otp", "case_number"]
+additionalProperties = false
+
+[rows.data_schema.properties]
+otp = { type = "string" }
+case_number = { type = "string" }
+
 [[rows]]
 message_key = "CASE_FILING_SCRUTINY_ERRORS_SMS"
 message_type = "sms"

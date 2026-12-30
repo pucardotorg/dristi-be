@@ -261,15 +261,22 @@ def add_advocate(case_or_draft_id, user, data):
     """Add an advocate for one or more clients, one representation each (spec 0021 §4.4).
 
     ``data`` is a validated ``AdvocateCreateSerializer`` body. Returns the new
-    representations.
+    representations. In correction, an advocate for complainants whose own can
+    no longer sign is taken whatever the scope (``correction.may_add_advocate``).
     """
     get_case_type(case_or_draft_id, user)
     advocate = AdvocateProfile.objects.filter(pk=data["advocate_id"]).first()
     if advocate is None:
         raise api_errors.DOES_NOT_EXIST.validation_error({"advocate_id": ["Advocate not found."]})
     with editing_or_creating(case_or_draft_id, user) as case:
+        replacing = correction.may_add_advocate(case, data["client_participant_ids"])
         correction.check_client_write(
-            case, user, ADVOCATES_PART, correction.ADVOCATES_FOR, data["client_participant_ids"]
+            case,
+            user,
+            ADVOCATES_PART,
+            correction.ADVOCATES_FOR,
+            data["client_participant_ids"],
+            permitted=replacing,
         )
         clients = _get_represented(case, data, "client_participant_ids")
         representations = []
@@ -292,15 +299,22 @@ def get_representation(representation_id, user, case_id=None):
 
 
 def end_representation(representation, user):
-    """End a representation (soft delete); the row is kept as the record of who acted when."""
+    """End a representation (soft delete); the row is kept as the record of who acted when.
+
+    In correction, one whose advocate can no longer sign, or one added to
+    replace such an advocate, is ended whatever the scope
+    (``correction.may_end_representation``).
+    """
     ensure_editable(representation.case)
     with editing(representation.case, user) as case:
+        replacing = correction.may_end_representation(case, representation)
         correction.check_client_write(
             case,
             user,
             ADVOCATES_PART,
             correction.ADVOCATES_FOR,
             [representation.case_participant_id],
+            permitted=replacing,
         )
         deactivate(representation, user, to_date=timezone.now())
 
