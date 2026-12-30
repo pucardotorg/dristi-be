@@ -67,6 +67,19 @@ class SigningOption(models.TextChoices):
     PHYSICAL = "PHYSICAL", "Upload a physically signed copy"
 
 
+class SignConfirmSms(models.TextChoices):
+    """How a paper-signing code goes out (issue #511; efiling SIG-05).
+
+    ``LINK``: the code and the signatory's own link, to confirm on their device.
+    ``CODE_ONLY``: the code alone, which the signatory reads out and the filer
+    enters. Either way it is the same code, so either confirms through either
+    endpoint.
+    """
+
+    LINK = "LINK", "Code and link"
+    CODE_ONLY = "CODE_ONLY", "Code only"
+
+
 class PhysicalSignReason(models.TextChoices):
     """Why digital signing did not work, asked before an upload (efiling ``SIG-10``)."""
 
@@ -781,6 +794,18 @@ class Representation(BaseModel, BaseActivatableModel, BaseAuditableModel):
     )
     from_date = models.DateTimeField(default=timezone.now)
     to_date = models.DateTimeField(null=True, blank=True)
+    # The advocate's signature on the filing this round (spec 0044 #7.1), as a
+    # participant's is on ``CaseParticipant``: the signed copy their e-sign
+    # produced, or the uploaded paper copy they confirmed. Cleared whenever the
+    # round's signatures are (LIFE-13).
+    has_signed = models.BooleanField(default=False)
+    signature_document = models.ForeignKey(
+        "files.File",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
 
     class Meta(BaseModel.Meta):
         """Meta options."""
@@ -1255,6 +1280,10 @@ class ComplaintSigningPackage(BaseModel):
     page_count = models.PositiveIntegerField(default=0)
     affidavit_page = models.PositiveIntegerField(default=0)
     signatories = models.JSONField(default=list, blank=True)
+    # The state's advocate signing policy when the round began (spec 0044
+    # #4.4), frozen with the slots: ``{advocate_signs, coverage, block}``.
+    # Empty for a package built before advocates signed.
+    signing_policy = models.JSONField(default=dict, blank=True)
     placeholders = models.JSONField(default=dict, blank=True)
     document_ids = models.JSONField(default=list, blank=True)
     # A physically signed copy (``SigningOption.PHYSICAL``): the scan the filer

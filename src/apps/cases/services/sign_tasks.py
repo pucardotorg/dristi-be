@@ -18,7 +18,13 @@ from apps.workflows.models import CaseTask
 from apps.workflows.services.tasks import TaskService, court_today
 
 from ..models import CaseContact, ContactType, SigningOption
-from .signing import ADVOCATE, PARTICIPANT, required_signatories, slots_of
+from .signing import (
+    ADVOCATE,
+    PARTICIPANT,
+    advocate_user_ids,
+    package_round,
+    required_signatories,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +35,19 @@ _REFERENCE_TYPE = {
     PARTICIPANT: ReferenceType.CASE_PARTICIPANT,
     ADVOCATE: ReferenceType.ADVOCATE,
 }
+
+
+def _reference(slot):
+    """The task reference of ``slot`` (spec 0041 #5.1, spec 0044 #10).
+
+    A participant slot, or an advocate slot keyed by the advocate
+    (``PER_ADVOCATE``), names that id; an advocate slot per representation
+    (``PER_REPRESENTATION``) names the representation, so one advocate's two
+    slots keep two tasks.
+    """
+    if slot.kind == ADVOCATE and slot.key != slot.advocate_id:
+        return (ReferenceType.REPRESENTATION, slot.key)
+    return (_REFERENCE_TYPE[slot.kind], slot.key)
 
 
 def _primary_mobile(participant_id):
@@ -72,9 +91,14 @@ def participant_users(case, participant_id):
 
 
 def slot_users(case, slot):
-    """The accounts that may act on ``slot``. Advocate slots land with step 4."""
-    if slot.kind != PARTICIPANT:
-        return []
+    """The accounts that may act on ``slot`` (spec 0041 #5.3, spec 0044 #10).
+
+    An advocate slot's advocate, by their own account only, while it is
+    active, approved and not a clerk's (``ROLE-07``, ``ROLE-08``).
+    """
+    if slot.kind == ADVOCATE:
+        user_id = advocate_user_ids([slot]).get(slot.key)
+        return list(User.objects.filter(pk=user_id)) if user_id else []
     return participant_users(case, slot.key)
 
 
@@ -112,7 +136,7 @@ def _open_slot_task(case, slot, title):
         case=case,
         task_key=TASK_KEY,
         users=slot_users(case, slot),
-        reference=(_REFERENCE_TYPE[slot.kind], slot.key),
+        reference=_reference(slot),
         due_date=court_today(),
         context={"case_id": str(case.pk), "case_name": title, "slot_label": slot.label},
         side=CaseSide.COMPLAINANT,
@@ -130,6 +154,8 @@ def open_sign_tasks(case):
     if case.signing_option == SigningOption.PHYSICAL:
         return []
     title = case_name(case)
+    # The advocates' slots too, under the state's rule as it stands now; the
+    # package freezes it when built, and ``reconcile_sign_tasks`` then aligns.
     return [_open_slot_task(case, slot, title) for slot in required_signatories(case)]
 
 
@@ -144,11 +170,11 @@ def reconcile_sign_tasks(case, package):
     """
     if case.signing_option == SigningOption.PHYSICAL:
         return expire_sign_tasks(case, ClosedReason.NO_LONGER_RELEVANT)
-    slots = slots_of(package)
+    slots, _, state = package_round(package)
     # Compared by (reference type, id) across every slot kind, so a task for a
-    # slot the package still has — advocate slots included, once they open
-    # tasks (step 4) — is never expired here.
-    wanted = {(_REFERENCE_TYPE[slot.kind], slot.key) for slot in slots}
+    # slot the package still needs is never expired here.
+    slots = [slot for slot in slots if slot.key not in state.not_needed]
+    wanted = {_reference(slot) for slot in slots}
     actionable = CaseTask.objects.filter(
         case=case, task__task_key=TASK_KEY, status__in=(TaskStatus.OPEN, TaskStatus.ARCHIVED)
     )
@@ -161,17 +187,29 @@ def reconcile_sign_tasks(case, package):
                 reason=ClosedReason.NO_LONGER_RELEVANT,
             )
     title = case_name(case)
-    return [_open_slot_task(case, slot, title) for slot in slots if slot.kind == PARTICIPANT]
+    return [_open_slot_task(case, slot, title) for slot in slots if slot.key not in state.signed]
 
 
-def complete_sign_task(case, participant_id, actor=None):
-    """Complete the Sign task of a participant who has just signed (spec 0041 #5.2)."""
+def complete_sign_task(case, slot, actor=None):
+    """Complete the Sign task of a slot that has just signed (spec 0041 #5.2)."""
     return TaskService.complete_for(
-        case=case,
-        task_key=TASK_KEY,
-        reference=(ReferenceType.CASE_PARTICIPANT, participant_id),
-        actor=actor,
+        case=case, task_key=TASK_KEY, reference=_reference(slot), actor=actor
     )
+
+
+def expire_not_needed(case, slots):
+    """Expire the Sign tasks of advocate ``slots`` another signature made redundant.
+
+    The master table closes the task when "the signature is no longer needed
+    (another advocate signed for the litigant they represent)" (spec 0041 D11).
+    """
+    for slot in slots:
+        TaskService.expire_for(
+            case=case,
+            task_key=TASK_KEY,
+            reference=_reference(slot),
+            reason=ClosedReason.NO_LONGER_RELEVANT,
+        )
 
 
 def expire_sign_tasks(case, reason):
@@ -187,9 +225,14 @@ def send_signing_sms(task):
     for signing themselves. A messaging failure is logged and never fails the
     transition (spec 0009); one SMS per opened task, so a new round sends again.
     """
-    if task.reference_type != ReferenceType.CASE_PARTICIPANT:
-        return
-    mobile = _primary_mobile(task.reference_id)
+    if task.reference_type == ReferenceType.CASE_PARTICIPANT:
+        mobile = _primary_mobile(task.reference_id)
+    else:
+        # An advocate's task: their own account's number. Advocates record no
+        # oath, so always the *without oath* SMS (SIG-11).
+        mobile = (
+            task.task_users.values_list("user__mobile_number", flat=True).order_by("pk").first()
+        )
     if not mobile:
         return
     filer_mobile = (

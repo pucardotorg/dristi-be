@@ -357,6 +357,8 @@ SPECTACULAR_SETTINGS = {
         # A witness's side and the side of a hearing's party share these two values.
         "PartySideEnum": "apps.cases.models.WitnessSide",
         "ReasonCodeEnum": "apps.scrutiny.enums.DocumentIssue",
+        # A signing slot's kind (spec 0044 #8.1); other serializers have a `kind` too.
+        "SigningSlotKindEnum": "apps.cases.services.signing.SLOT_KINDS",
         # A flag response's `kind` and a flag's direct `answers` share these values.
         "FlagResponseKindEnum": "apps.scrutiny.enums.ResponseKind",
         "ModeEnum": [("MARKED", "MARKED"), ("ALL", "ALL")],
@@ -674,6 +676,9 @@ ESIGN_TRANSACTION_TTL = env.int("ESIGN_TRANSACTION_TTL", default=900)
 ESIGN_CALLBACK_GRACE_PERIOD = env.int("ESIGN_CALLBACK_GRACE_PERIOD", default=300)
 ESIGN_SIGNING_STUCK_TIMEOUT = env.int("ESIGN_SIGNING_STUCK_TIMEOUT", default=300)
 ESIGN_MAX_ATTEMPTS = env.int("ESIGN_MAX_ATTEMPTS", default=3)
+# Seconds a signer waits before starting again over their own abandoned
+# PENDING attempt (closed the ESP window). 0 lets them restart at once.
+ESIGN_RESTART_COOLDOWN_SECONDS = env.int("ESIGN_RESTART_COOLDOWN_SECONDS", default=30)
 ESIGN_PLACEHOLDER_RETENTION = env.int("ESIGN_PLACEHOLDER_RETENTION", default=7)
 # Taking the redirect target from the request would make a public endpoint an
 # open redirect, so it is server-side configuration only.
