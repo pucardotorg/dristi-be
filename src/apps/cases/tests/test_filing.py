@@ -199,20 +199,25 @@ def open_signing_package(user, case_id):
     ``test_complaint_pdf``.
     """
     from apps.cases.models import Case
-    from apps.cases.services import signing
+    from apps.cases.services import sign_tasks, signing, signing_rules
 
     file = make_file(user=user)
     case = Case.objects.get(pk=case_id)
     rounds = ComplaintSigningPackage.objects.filter(case_id=case_id).count()
-    return ComplaintSigningPackage.objects.create(
+    # The round's slots and the state's policy, frozen as the real PDF build
+    # does, which then aligns the Sign tasks (spec 0041 #3, spec 0044 #4.4).
+    policy = signing_rules.advocate_policy(case)
+    package = ComplaintSigningPackage.objects.create(
         case_id=case_id,
         signing_round=rounds + 1,
         complaint_file=file,
         signing_file=file,
         current_file=file,
-        # The round's slots, as the real PDF build stores them (spec 0041 #3).
-        signatories=signing.slot_rows(signing.required_signatories(case)),
+        signatories=signing.slot_rows(signing.required_signatories(case, policy)),
+        signing_policy=policy.as_dict(),
     )
+    sign_tasks.reconcile_sign_tasks(case, package)
+    return package
 
 
 def signed_document(user, case_id, entity_type=EntityType.CASE_FILING, completed_at=None):

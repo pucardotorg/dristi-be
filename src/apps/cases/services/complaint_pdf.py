@@ -20,7 +20,6 @@ import json
 from django.conf import settings
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import transaction
-from django.utils import timezone
 from PIL import Image, ImageOps, UnidentifiedImageError
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.utils import ImageReader
@@ -44,13 +43,12 @@ from .. import errors
 from ..access import require_case_editor, require_case_viewer
 from ..models import (
     Case,
-    CaseParticipant,
     CaseStatus,
     ComplaintSigningPackage,
     ParticipantRole,
     SigningPackageStatus,
 )
-from . import richtext, sign_tasks
+from . import richtext, sign_tasks, signing_rules
 from .case_types import (
     CaseType,
     DocumentType,
@@ -62,6 +60,7 @@ from .case_types import (
 )
 from .filing import (
     _raise_not_ready,
+    clear_signed,
     preview_data,
     validation_errors,
 )
@@ -114,7 +113,7 @@ IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
 # Payload
 
 
-def build_payload(case):
+def build_payload(case, policy=None):
     """Return the template's data: the case preview plus the ``extras`` it prints.
 
     The caller has already checked access to ``case``. The preview is the
@@ -131,8 +130,16 @@ def build_payload(case):
 
     data["documents"] = _ordered_documents(data, complainant_label)
     # The round's slots are the single source (spec 0041 #3): a complainant who
-    # gave a PoA has no signature block, their PoA holder signs for them (D9).
-    data["signatories"] = slot_rows(required_signatories(case))
+    # gave a PoA has no signature block, their PoA holder signs for them (D9);
+    # each signing advocate has their own (DOC-02, spec 0044 #5.3). The copy to
+    # sign is given the round's policy; a preview reads the state's rule, and
+    # shows no advocate block while it cannot be read.
+    if policy is None:
+        try:
+            policy = signing_rules.advocate_policy(case)
+        except BusinessError:
+            policy = signing_rules.NO_ADVOCATES
+    data["signatories"] = slot_rows(required_signatories(case, policy))
     data["extras"] = {
         "court_name": case.court.name if case.court_id else "-",
         "case_type_long_title": LONG_TITLES.get(case.case_type, case.get_case_type_display()),
@@ -367,9 +374,7 @@ def get_or_create_signing_package(case_id, user):
         _require_complete(case)
         # A new round's copy carries no signature yet: none recorded earlier
         # counts for it.
-        CaseParticipant.objects.filter(case=case, has_signed=True).update(
-            has_signed=False, signature_document=None, updated_at=timezone.now()
-        )
+        clear_signed(case)
         try:
             package = _build_package(case, user)
         except PDFError as exc:
@@ -380,7 +385,10 @@ def get_or_create_signing_package(case_id, user):
 
 def _build_package(case, user):
     """Render, append, store and record the signing package for a new round."""
-    payload = build_payload(case)
+    # The state's advocate signing policy is frozen with the round's slots, so
+    # an admin edit of the rule mid-round changes nothing (spec 0044 #4.4).
+    policy = signing_rules.advocate_policy(case)
+    payload = build_payload(case, policy)
     config = PDFConfigLoader.load(TEMPLATE_KEY)[2]
     context = RequestContext(
         tenant_id=_tenant_id(),
@@ -427,6 +435,7 @@ def _build_package(case, user):
             page_count=page_count(signing_bytes),
             affidavit_page=max((a["page"] for a in anchors.values()), default=0),
             signatories=payload["signatories"],
+            signing_policy=policy.as_dict(),
             placeholders=anchors,
             document_ids=[d["case_document_id"] for d in documents],
             created_by=user,

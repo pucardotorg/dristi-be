@@ -1,0 +1,29 @@
+# Kerala: who signs the complaint besides the complainants (spec 0044 #4; efiling
+# SIG-03, DOC-02).
+#
+# One deployment per state: seed this directory into the Kerala deployment only.
+# The rule is read by apps.cases.services.signing_rules under the same code in
+# every state and checked against its contract on every evaluation; its schemas
+# must equal that contract (apps/cases/tests/test_advocate_signing.py). core/
+# seeds none: without this rule the SIG-03 default below applies (cases.W003).
+#
+# SIG-03: every complainant (or their PoA holder) and one advocate for each
+# complainant. So advocates sign (advocate_signs), any one of a complainant's
+# advocates covers them (coverage = ONE_PER_LITIGANT; or EVERY_ADVOCATE, or
+# ONE_PER_CASE), and an advocate for several complainants signs once, in one
+# block (block = PER_ADVOCATE; or PER_REPRESENTATION, one block per complainant).
+# The rule may branch on the facts in rule_input_schema. Change it in the admin
+# (dry run first); seeding is insert-only.
+
+[seed]
+model = "core.BusinessRule"
+
+[[rows]]
+code = "ADVOCATE_SIGNING"
+name = "Advocate signing of the complaint (Kerala)"
+description = "Whether complainants' advocates sign the filing, how many must, and how their signature blocks are laid out (efiling SIG-03, DOC-02; spec 0044)."
+engine = "gorules"
+rule_expression = '''
+{"nodes": [{"id": "request", "type": "inputNode", "name": "Request"}, {"id": "policy", "type": "expressionNode", "name": "Advocate signing", "content": {"expressions": [{"id": "advocate_signs", "key": "advocate_signs", "value": "true"}, {"id": "coverage", "key": "coverage", "value": "\"ONE_PER_LITIGANT\""}, {"id": "block", "key": "block", "value": "\"PER_ADVOCATE\""}]}}, {"id": "response", "type": "outputNode", "name": "Response"}], "edges": [{"id": "request-policy", "sourceId": "request", "targetId": "policy", "type": "edge"}, {"id": "policy-response", "sourceId": "policy", "targetId": "response", "type": "edge"}]}'''
+rule_input_schema = { "type" = "object", "properties" = { "case_type" = { "type" = "string", "minLength" = 1 }, "advocate_count" = { "type" = "integer", "minimum" = 0 }, "complainants" = { "type" = "array", "items" = { "type" = "object", "properties" = { "ordinal" = { "type" = "integer", "minimum" = 1 }, "is_institution" = { "type" = "boolean" }, "has_poa_holder" = { "type" = "boolean" }, "is_party_in_person" = { "type" = "boolean" }, "advocate_count" = { "type" = "integer", "minimum" = 0 } }, "required" = ["ordinal", "is_institution", "has_poa_holder", "is_party_in_person", "advocate_count"], "additionalProperties" = false } } }, "required" = ["case_type", "advocate_count", "complainants"], "additionalProperties" = false }
+rule_output_schema = { "type" = "object", "properties" = { "advocate_signs" = { "type" = "boolean" }, "coverage" = { "enum" = ["ONE_PER_LITIGANT", "EVERY_ADVOCATE", "ONE_PER_CASE"] }, "block" = { "enum" = ["PER_ADVOCATE", "PER_REPRESENTATION"] } }, "required" = ["advocate_signs", "coverage", "block"], "additionalProperties" = false }

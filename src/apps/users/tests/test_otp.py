@@ -1,9 +1,11 @@
 """OTP issue, consumption and delivery (spec 0005 sections 4.1.3 and 5.1)."""
 
+from datetime import timedelta
 from unittest.mock import patch
 
 from django.core.cache import cache
 from django.test import override_settings
+from django.utils import timezone
 
 from apps.messaging.models import MessageLog, MessageTemplate
 from apps.users.services.otp import (
@@ -198,3 +200,25 @@ class OTPDeliveryTests(OTPTestCase):
                 ).exists(),
                 f"No SMS template seeded for purpose {purpose!r}.",
             )
+
+
+class TemplateAndExpiryTests(OTPTestCase):
+    """``issue_otp`` can send another template for the same purpose, and says when it expires."""
+
+    def test_a_message_key_overrides_the_purposes_template(self):
+        with patch("apps.users.services.otp.enqueue_sms") as enqueue:
+            issue_otp(MOBILE, Purpose.LOGIN, message_key="ACCOUNT_REGISTRATION_OTP_SMS")
+        self.assertEqual(enqueue.call_args.kwargs["message_key"], "ACCOUNT_REGISTRATION_OTP_SMS")
+
+    def test_without_a_message_key_the_purpose_decides(self):
+        with patch("apps.users.services.otp.enqueue_sms") as enqueue:
+            issue_otp(MOBILE, Purpose.LOGIN)
+        self.assertEqual(enqueue.call_args.kwargs["message_key"], MESSAGE_KEYS[Purpose.LOGIN])
+
+    @override_settings(OTP_TTL_SECONDS=120)
+    def test_returns_when_the_code_expires(self):
+        before = timezone.now()
+        with patch("apps.users.services.otp._send_sms"):
+            expires_at = issue_otp(MOBILE, Purpose.LOGIN)
+        self.assertGreaterEqual(expires_at, before + timedelta(seconds=120))
+        self.assertLessEqual(expires_at, timezone.now() + timedelta(seconds=120))
