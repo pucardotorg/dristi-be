@@ -937,8 +937,9 @@ def _change_poa_given(case, participant, user, data):
     One who now gave a power of attorney may be given a holder, with the
     holder's ID card and the POA document. For one who no longer did, it ends.
     Not answered counts as no. A no sent again where the answer is open also
-    ends one left from a draft that was filed with a no and a holder. Outside
-    correction the filer makes each change separately.
+    ends one left from a case filed with a no and a holder, before that was
+    refused (``filing.validation_errors``). Outside correction the filer makes
+    each change separately.
     """
     if (
         case.status != CaseStatus.PENDING_CORRECTION

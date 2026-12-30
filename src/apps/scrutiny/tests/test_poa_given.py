@@ -4,12 +4,20 @@ import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 
-from apps.cases.models import CaseDocument, CaseParticipant, ParticipantRole, PoaMandate
+from apps.cases.models import (
+    CaseContact,
+    CaseDocument,
+    CaseParticipant,
+    CaseStatus,
+    ContactType,
+    ParticipantRole,
+    PoaMandate,
+)
 from apps.cases.services.case_types import DocumentType
 from apps.cases.services.filing import validation_errors
 from apps.files.tests.factories import make_file
 from apps.parties.models import Person
-from apps.parties.tests.factories import ADDRESS_DEFAULTS
+from apps.parties.tests.factories import ADDRESS_DEFAULTS, make_address
 from apps.scrutiny import selectors
 from apps.scrutiny.enums import FlagStatus, FlagTarget
 from apps.scrutiny.services import flags, responses, rounds
@@ -139,6 +147,68 @@ def test_a_no_sent_again_removes_a_leftover_holder_only_when_open(case, officer,
     assert patch(filer, participant, NO).status_code == 200
 
     assert [active(row) for row in (holder, id_card, mandate, document)] == [stays] * 4
+
+
+@pytest.mark.parametrize("answer", [False, None])
+@pytest.mark.parametrize(("ref", "refused"), [("LIT-10[0]", True), ("LIT-4[0]", False)])
+def test_a_leftover_holder_blocks_resubmitting_only_when_the_answer_is_open(
+    case, officer, filer, ref, refused, answer
+):
+    """A case filed so earlier is not stuck when the answer cannot be changed."""
+    participant = party(case, COMPLAINANT)
+    file_holder(participant)
+    participant.poa_given = answer
+    participant.save()
+    send_back(case, officer, ref)
+    case.refresh_from_db()
+
+    fields = [problem["field"] for problem in validation_errors(case)]
+
+    assert (f"participants.{participant.pk}" in fields) is refused
+    if refused:
+        assert patch(filer, participant, YES).status_code == 200
+        fields = [problem["field"] for problem in validation_errors(case)]
+        assert f"participants.{participant.pk}" not in fields
+
+
+def test_a_leftover_holder_does_not_block_signing_after_resubmitting(case, officer, filer):
+    """The completeness check runs again when the complaint to sign is prepared."""
+    participant = party(case, COMPLAINANT)
+    holder = file_holder(participant)[0]
+    holder.age_at_filing = 45
+    holder.save()
+    for ordinal, contact in enumerate(
+        [
+            {"contact_type": ContactType.MOBILE_NUMBER, "value": "+919812300009"},
+            {"contact_type": ContactType.ADDRESS, "address": make_address()},
+        ],
+        start=1,
+    ):
+        CaseContact.objects.create(case=case, case_participant=holder, ordinal=ordinal, **contact)
+    participant.poa_given = False
+    participant.save()
+    send_back(case, officer, "LIT-4[0]")
+    assert patch(filer, participant, {"name_at_filing": "Corrected"}).status_code == 200
+
+    responses.submit_correction(case.pk, filer)
+
+    case.refresh_from_db()
+    assert case.status == CaseStatus.PENDING_SIGN
+    assert validation_errors(case) == []
+
+
+def test_an_institutions_holder_needs_no_answer(case):
+    participant = party(case, COMPLAINANT)
+    file_holder(participant)
+    participant.poa_given = None
+    participant.save()
+    case.status = CaseStatus.DRAFT_IN_PROGRESS
+    case.save()
+    assert any("has a POA holder" in problem["message"] for problem in validation_errors(case))
+
+    make_company(case, COMPLAINANT)
+
+    assert not any("has a POA holder" in problem["message"] for problem in validation_errors(case))
 
 
 def test_a_shared_holder_stays_for_the_other_complainant(case, officer, filer):

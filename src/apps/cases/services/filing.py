@@ -71,7 +71,7 @@ from ..models import (
     scan_type_message,
 )
 from ..serializers import CasePreviewSerializer
-from . import fees, sign_tasks
+from . import correction, fees, sign_tasks
 from .case_types import (
     EVIDENCE_SCAN_TYPES,
     DocumentType,
@@ -439,6 +439,23 @@ def _signer_number_errors(case, participants):
     return problems
 
 
+def _must_answer_poa_given(case, complainant):
+    """Return whether a holder of ``complainant`` needs a yes to ``poa_given`` (PRD LIT-10).
+
+    The question is only an individual's, and asked only where the filer may
+    change the answer: in a draft, or in a correction that opens it. A case
+    filed before this check is thus not stuck when something else was flagged,
+    nor when its complaint is prepared for signing (``PENDING_SIGN``).
+    """
+    if complainant.institution_id:
+        return False
+    if case.status == CaseStatus.PENDING_CORRECTION:
+        return correction.field_open(
+            case, ParticipantRole.COMPLAINANT, "poa_given", complainant.ordinal - 1
+        )
+    return case.status == CaseStatus.DRAFT_IN_PROGRESS
+
+
 def validation_errors(case):
     """Return every reason ``case`` is not yet complete, as ``{field, message}`` items."""
     problems = []
@@ -654,9 +671,15 @@ def validation_errors(case):
             mandate.poa_participant
         )
     for complainant in complainants:
-        if not complainant.poa_given:
-            continue
         label = f"Complainant #{complainant.ordinal}"
+        if not complainant.poa_given:
+            if complainant.id in holders_of and _must_answer_poa_given(case, complainant):
+                error(
+                    f"participants.{complainant.id}",
+                    f"{label} has a POA holder but has not answered that a power of attorney "
+                    "was given. Answer yes, or remove the POA holder.",
+                )
+            continue
         if complainant.id not in holders_of:
             error(
                 f"participants.{complainant.id}",
@@ -668,9 +691,9 @@ def validation_errors(case):
                 f"{label} has given a power of attorney but has no POA document.",
             )
     # Every active POA holder who acts for someone through an active mandate
-    # needs their ID card (DCM-10), whatever ``poa_given`` says: a holder added
-    # without it, or acting for an institution (which has none), signs too. A
-    # holder acting for several parties is reported once, in participant order.
+    # needs their ID card (DCM-10), whatever ``poa_given`` says: one acting for
+    # an institution (which has no such answer) signs too. A holder acting for
+    # several parties is reported once, in participant order.
     holders = {holder.id: holder for party in holders_of.values() for holder in party}
     for holder in sorted(holders.values(), key=lambda h: (h.ordinal, str(h.id))):
         if holder.id not in with_identity:
