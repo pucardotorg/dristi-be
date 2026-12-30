@@ -175,13 +175,8 @@ approval to wait on, and it never owes the terms (0042 #1, #2, #4). It
 passes gates 2–4 anyway; the opt-out matters for citizens.
 
 `GET court-roles/me/` is served by the same app but is specified in
-[0029](0029-court-roles.md) #9.2; its row belongs to 0029, not to this
-section. 0029 has no Access section yet. Until it does, that endpoint opts
-out of the default gates to signed-in only (`IsAuthenticated`): any account
-past gate 1 may call it, and an account with no court access gets an empty
-list. An anonymous caller gets `403 E00102`, not `401`: the view uses the
-default session authentication, which sends no `WWW-Authenticate` header
-(`test_court_roles_api.py`).
+[0029](0029-court-roles.md) #9.2; its row is in 0029 "Access", not in this
+section.
 
 ### Court actions
 
