@@ -218,7 +218,7 @@ class TestSeededRule:
                 {"cheques": [{"return_reason": "ACCOUNT_CLOSED"}]},
                 "NON_FUNDS_RETURN_REASON",
                 "WARNING",
-                ["CHQ-9[0]"],
+                ["CHQ-10[0]"],
             ),
             (
                 {"notices": [{"postal_receipt_uploaded": False}]},
