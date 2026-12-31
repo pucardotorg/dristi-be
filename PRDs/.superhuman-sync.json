@@ -6,16 +6,16 @@
     "account-creation.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-Ebr9Pgtqan",
       "title": "Account Creation",
-      "contentHash": "3e153289a455",
-      "pageUpdatedAt": 1797044838.656,
+      "contentHash": "1dcf50695d4d",
+      "pageUpdatedAt": 1798693510.758,
       "note": "2026-12-03: patched in place to v19.4 (status, callout, §10 pending-master-file sentence deleted, §12 phrase removed). sections not recorded. 2026-12-12: patched in place (no rebuild, no comments touched): Status line shortened, version history/decisions log moved to a Change log appended at the end, callout updated. Some Status blocks were deleted and re-inserted because replace_element_text misplaces edits in long formatted blocks. `sections` not recomputed; element IDs there may be stale.",
       "calloutElementId": "cl-u5XcHJLca2"
     },
     "efiling.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-O7TYrxMn-4",
       "title": "E-Filing",
-      "contentHash": "0eb02f076e38",
-      "pageUpdatedAt": 1798099336.046,
+      "contentHash": "e1c59f299403",
+      "pageUpdatedAt": 1798693505.021,
       "calloutElementId": "cl-ta4Ur_Zfek",
       "sections": [
         {
@@ -1481,8 +1481,8 @@
     "bulk-filing.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-HQEZP10hYG",
       "title": "Bulk Filing",
-      "contentHash": "09e4328924b7",
-      "pageUpdatedAt": 1798030008.69,
+      "contentHash": "1809be54c817",
+      "pageUpdatedAt": 1798693618.241,
       "calloutElementId": "cl-Td-uD_VGJm",
       "sections": [
         {
@@ -2005,8 +2005,8 @@
     "payment-settlement-systems-act.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-hEU_AKNZ_Z",
       "title": "Payment and Settlement Systems Act Cases",
-      "contentHash": "62f7e550982d",
-      "pageUpdatedAt": 1798095317.994,
+      "contentHash": "9c6464e4c341",
+      "pageUpdatedAt": 1798693424.592,
       "calloutElementId": "cl-8kTOmx76kL",
       "sections": [
         {
@@ -2073,6 +2073,11 @@
           "key": "# 11. Open questions — `Q`",
           "elementId": "cl-GVQTFTaf4x",
           "hash": "f05dec9abcbf"
+        },
+        {
+          "key": "# 12. Enhancements",
+          "elementId": "cl-UkOxWUUEaR",
+          "hash": "1a4d46de7469"
         },
         {
           "key": "view: Pending tasks (Court Side) — Payment and Settlement Systems Act Cases",
@@ -2310,8 +2315,8 @@
     "navigation.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-Rae28-31eb",
       "title": "Navigation",
-      "contentHash": "0727186f8981",
-      "pageUpdatedAt": 1798446684.237,
+      "contentHash": "846bbf2d21e9",
+      "pageUpdatedAt": 1798693598.848,
       "calloutElementId": "cl-x2LSTjEIqq",
       "sections": [
         {
