@@ -1950,8 +1950,8 @@
     "case-file.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-WBYZ9C_w-f",
       "title": "Case File",
-      "contentHash": "c85ad2d0af6d",
-      "pageUpdatedAt": 1798697892.848,
+      "contentHash": "b62b8e2d00b3",
+      "pageUpdatedAt": 1798698100.606,
       "calloutElementId": "cl-GBIPaWffYt",
       "sections": [
         {
@@ -2000,7 +2000,7 @@
           "hash": "4cc1c103f30e"
         }
       ],
-      "note": "Rebuilt 2026-11-25 at v32 on the owner's instruction. Section elementIds are each chunk's first block. 2026-12-17: patched in place to v41 (callout, Status block replaced as cl-aW3mrxb5jE; CFL-35 row added to grid-VFNEX86UHK; §6.2 table replaced as grid-sA2XdcgdJZ; Change log added as cl-hx6RcBKUxo onward). Section hashes recomputed from the local file at v41. 2026-12-31: patched in place to v42 (§1 rows 7/9 updated, rows 17-18 added in grid-UtEKomHcn9, Why line cl-0ib4geMIPI; CFL-02/07/09 in grid-VFNEX86UHK; §3.1 row 9 renamed, row 17 added in grid-bc3wWfMtbv; Court settings heading and grid deleted, Format heading cl-o3OrPdUUjr now 6.1; Format grid-sA2XdcgdJZ rewritten; Roznama line cl-ZiDJG9ElJx; Q-12/Q-13 added in grid-AI35cuS6WE; v42 log cl-prHCE-0fTN). Section hashes not recomputed."
+      "note": "Rebuilt 2026-11-25 at v32 on the owner's instruction. Section elementIds are each chunk's first block. 2026-12-17: patched in place to v41 (callout, Status block replaced as cl-aW3mrxb5jE; CFL-35 row added to grid-VFNEX86UHK; §6.2 table replaced as grid-sA2XdcgdJZ; Change log added as cl-hx6RcBKUxo onward). Section hashes recomputed from the local file at v41. 2026-12-31: patched in place to v42 (§1 rows 7/9 updated, rows 17-18 added in grid-UtEKomHcn9, Why line cl-0ib4geMIPI; CFL-02/07/09 in grid-VFNEX86UHK; §3.1 row 9 renamed, row 17 added in grid-bc3wWfMtbv; Court settings heading and grid deleted, Format heading cl-o3OrPdUUjr now 6.1; Format grid-sA2XdcgdJZ rewritten; Roznama line cl-ZiDJG9ElJx; Q-12/Q-13 added in grid-AI35cuS6WE; v42 log cl-prHCE-0fTN). Section hashes not recomputed. 2026-12-31: v42 change-log line cl-prHCE-0fTN corrected to (15)."
     },
     "payment-settlement-systems-act.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-hEU_AKNZ_Z",
