@@ -1,6 +1,6 @@
 # Navigation
 
-**Status:** v0.95 — 2026-12-28; the cause list download is now set in cause-list-generation §6. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v0.96 — 2026-12-31; `STG-08` links the enhancement for moving an account to a new mobile number. What changed in each version is in the [change log](#change-log) at the end.
 **Audience:** developers and agents building the navigation panel and the screens it leads to
 
 Marks: unmarked = requirement · `[OWNER]` owner decided · `[DERIVED]` inferred, confirm
@@ -276,7 +276,7 @@ is pending, or after it is rejected, has not been worked out.*
 |---|---|
 | `STG-02` | A litigant can add or change their address, entered as the address composite ([`efiling.md`](efiling.md) §5). |
 | `STG-03` | A litigant can add or change an official ID: its type and a copy of the document. |
-| `STG-08` | The person can add or change their email. Their mobile number is shown and cannot be changed, since it is used to sign in. `[OWNER]` A one-time code is not required before the email is changed; engineering may add one if they judge it a security need. |
+| `STG-08` | The person can add or change their email. Their mobile number is shown and cannot be changed, since it is used to sign in; moving an account to a new mobile number is an enhancement for a later version ([`account-creation.md`](account-creation.md) §12). `[OWNER]` A one-time code is not required before the email is changed; engineering may add one if they judge it a security need. |
 
 *The email is used only to send the person messages, and they can correct it at any time,
 so changing it carries no risk that needs a code.*
@@ -474,6 +474,7 @@ filter: PRDs.Contains("navigation")
 
 ## Change log
 
+- v0.96 — 2026-12-31; `STG-08`: moving an account to a new mobile number is an enhancement for a later version, linked to [`account-creation.md`](account-creation.md) §12.
 - v0.95 — 2026-12-28; `HRS-46` points to [`cause-list-generation.md`](cause-list-generation.md) §6 for what the download holds and how it is laid out; `Q-31` answered and removed.
 - v0.94 — 2026-12-28; `HRS-04`: at launch a courtroom's day is one slot, rather than no slots.
 - v0.93 — 2026-12-25; the note giving the reason for a two-day window under the citizen items table is removed: `NAV-22` counts to the next working day.

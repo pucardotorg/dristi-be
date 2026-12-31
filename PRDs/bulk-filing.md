@@ -1,6 +1,6 @@
 # Bulk Filing
 
-**Status:** v8.55 — 2026-12-23; the template has a gender column for each accused and each person responsible. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v8.56 — 2026-12-30; a batch sent through the API has the same permissions as the filer's account. What changed in each version is in the [change log](#change-log) at the end.
 **Date:** 2026-10-24
 **Audience:** developers and agents building bulk filing (front end and backend)
 
@@ -413,6 +413,7 @@ separately. This section sets out how the bulk filing flow works for a batch sen
 | `BLK-42` | **[OWNER]** Every validation of individual filing is applied by the API, when the request is received. The API refuses a request that fails any of them, for example one with a missing required value, a value not on its fixed list, or dates out of order, such as a cheque's date of return before its date of presentation (e-filing handover `CHQ-9`). So a case sent through the API arrives with no invalid or missing values, and nothing is left for the filer to match: Match columns and Match values (§3.3, §3.4) do not apply. Warnings are not validations: a case with a warning arrives and is marked To check (`BLK-12c`). |
 | `BLK-43` | **[OWNER]** A batch sent through the API starts at Additional details (§3.5). From there it goes through the same steps as a batch from an Excel file (§3). |
 | `BLK-44` | Wherever this document speaks of a row of the file, for a batch sent through the API it means one case in the request, and the file means the request. |
+| `BLK-45` | **[OWNER]** The API uses OAuth: the filer logs in to DRISTI once and allows their own system to file for their account, and can revoke that access at any time. The API has the same permissions as the filer's account and no others. Anyone with an account can already file a case, so this is not a new permission. A batch arrives as draft cases in that account. Nothing is filed until the filer signs and pays in DRISTI (§3.10, §3.11), and e-filing `FIL-06` applies to every case. Each advocate is sent as their Bar registration number, and DRISTI matches it to the advocate, the same as searching for an advocate in e-filing (`ADV-3`). A bar number with no match is refused (`BLK-42`). What the sending system gets back is open (`Q-20`). |
 
 # 6. Enhancements
 
@@ -429,6 +430,7 @@ separately. This section sets out how the bulk filing flow works for a batch sen
 
 ## Change log
 
+- v8.56 — 2026-12-30; §5: **new `BLK-45`, permissions for a batch sent through the API.** The API uses OAuth: the filer allows their own system to file for their account and can revoke that access. The API has the account's permissions and no others, which is not a new permission since anyone with an account can file. A batch arrives as drafts and nothing is filed until the filer signs and pays in DRISTI; `FIL-06` applies. Advocates are sent as Bar registration numbers and matched by DRISTI, as in e-filing `ADV-3`; an unmatched number is refused.
 - v8.55 — 2026-12-23; §4.3: each accused group gains **Accused N gender** (`ACC-2a`) and **Accused N person responsible 1 gender** (`ACC-14a`), now asked in e-filing ([`efiling.md`](efiling.md) v50.64): 20 columns per accused (11 for the accused, 9 for the person responsible), 80 columns in the Section 138 template and 84 in the Section 25 PSS Act template.
 - v8.54 — 2026-12-22; §4.3: the template has one mobile column and one email column for each accused, person responsible and witness, though e-filing now allows several ([`efiling.md`](efiling.md) v50.63). No column changed.
 - v8.53 — 2026-12-17; §6: the link to later versions of templates points to [`templates.md`](templates.md) §7, its Enhancements section after a restructure. No requirement changed.

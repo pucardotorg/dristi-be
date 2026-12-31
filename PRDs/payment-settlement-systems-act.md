@@ -1,6 +1,6 @@
 # Payment and Settlement Systems Act Cases
 
-**Status:** v1.55 — 2026-12-24; the demand-notice warning links to the cognizance cheat sheet. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v1.56 — 2026-12-31; no open questions; the filing-deadline holiday rule is an enhancement. What changed in each version is in the [change log](#change-log) at the end.
 **Audience:** developers and agents adding the Payment and Settlement Systems Act case type
 
 A complaint under Section 25 of the Payment and Settlement Systems Act, 2007 (PSS Act) is
@@ -236,6 +236,11 @@ complaint PDF.
 | SYN-22…25 | Cause of Action | Cause-of-action date (`JUR-9`) · Jurisdiction: the complainant's branch where the amount was to be credited (`JUR-4`) · Other complaint pending? (`JUR-6b`) · Court and Case Number (`JUR-7`, `JUR-8`; if Yes, per case) | — |
 | SYN-26 | — | Prayer / Relief sought | prints the **Final Relief** field (`PRY-3`) |
 
+`[OWNER]` The synopsis does not show the date written on the demand notice, or whether
+interim compensation under Section 143A is sought.
+
+*The e-filing form collects neither.*
+
 ---
 
 # 9. Generated complaint PDF — `DOC`
@@ -377,9 +382,17 @@ case type ([`templates.md`](templates.md) §5.1).
 
 # 11. Open questions — `Q`
 
-| ID | Question | Blocking |
-| --- | --- | --- |
-| `Q-10` | Two points on the synopsis (§8): which date "the notice date" is, given that the synopsis already shows the dispatch date (`LDN-2`) and the delivery or return date (`LDN-6`, `LDN-7`); and whether the synopsis prints the Interim Relief prayer (`PRY-2`), since the form does not ask whether interim compensation under Section 143A is sought. | Yes |
+None open.
+
+# 12. Enhancements
+
+- **The filing deadline when its last day is a court holiday.** In a later version, when
+  the last day of the one month to file (`JUR-11`) is a court holiday, the deadline moves
+  to the next day the court is open, and a complaint filed on that day is not late
+  (Section 4 of the Limitation Act, applied by the courts to complaints under Section 142
+  of the Negotiable Instruments Act). A court holiday is a Sunday, a Saturday when the
+  registry is closed, a public holiday or a holiday of that court. Holidays before the
+  last day do not extend the deadline.
 
 ## Linked records
 
@@ -422,6 +435,7 @@ filter: PRDs.Contains("payment-settlement-systems-act")
 
 ## Change log
 
+- v1.56 — 2026-12-31; `Q-10` closed: the synopsis (§8) does not show the date written on the demand notice or whether interim compensation under Section 143A is sought, since the form collects neither; new §12 Enhancements: the filing deadline (`JUR-11`) moving to the next day the court is open when its last day is a court holiday.
 - v1.55 — 2026-12-24; `LDN-2` (§5) says the same 30-day check is shown to the court at cognizance, with a link to the cognizance cheat sheet. No rule changed.
 - v1.54 — 2026-12-17; §10: each prefilled text is the starting text of that field's template for this case type ([`templates.md`](templates.md) §5.1).
 - v1.53 — 2026-12-12; version history moved from the Status line to this change log, word for word. No requirement changed.

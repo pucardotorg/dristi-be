@@ -1,6 +1,6 @@
 # Account Creation
 
-**Status:** v19.5 — 2026-12-12; the owner decisions log is merged into the change log; Open questions and Not covered are now §10 and §11. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v19.6 — 2026-12-31; moving an account to a new mobile number is an enhancement. What changed in each version is in the [change log](#change-log) at the end.
 **Date:** 2026-09-17
 **Audience:** developers and agents building the registration module
 
@@ -360,8 +360,16 @@ ownership; common-password blacklist source; terms and conditions content;
 password reset via forgot-password flow and account recovery (the Set Password / Reset
 Password entry points in account settings are covered by `REG-61`).
 
+---
+
+# 12. Enhancements
+
+- **Moving an account to a new mobile number.** In a later version, litigants, PoA holders,
+  advocates, clerks and accused will be able to move their account to a new mobile number.
+
 ## Change log
 
+- v19.6 — 2026-12-31; new §12 Enhancements: litigants, PoA holders, advocates, clerks and accused moving their account to a new mobile number.
 - v19.5 — 2026-12-12; version history moved from the Status line to this change log, and the owner decisions log (was §10) merged into it: each decision is its own entry, by date. Open questions is now §10 and Not covered §11. No requirement or decision was reworded.
 - v19.4 — 2026-12-03; the notes saying notification copy is pending a notifications master file are removed (§10 Notifications, §12): the wording is in the master Notifications table, shown in §10.
 - v19.3 — 2026-11-03; title no longer ends in "Developer & Agent Handover"; file renamed to `account-creation.md`.

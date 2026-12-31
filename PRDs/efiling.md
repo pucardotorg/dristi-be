@@ -1,6 +1,6 @@
 # E-Filing
 
-**Status:** v50.66 — 2026-12-24; every witness added during e-filing is on the complainant's side. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v50.67 — 2026-12-31; the filing-deadline holiday rule is an enhancement. What changed in each version is in the [change log](#change-log) at the end.
 
 **Date:** 2026-10-19
 **Audience:** developers and agents building the e-filing module (front end and backend)
@@ -1282,9 +1282,17 @@ on 2026-09-03 and now matches it.
   other complainant's PoA fields (`LIT-11…16`), with their ID card uploaded again as the
   PoA holder's (`DCM-10`). In a later version this will be simplified, if this turns out
   to happen often enough.
+- **The filing deadline when its last day is a court holiday.** In a later version, when
+  the last day of the one month to file (`JUR-11`) is a court holiday, the deadline moves
+  to the next day the court is open, and a complaint filed on that day is not late
+  (Section 4 of the Limitation Act, applied by the courts to complaints under Section 142
+  of the Negotiable Instruments Act). A court holiday is a Sunday, a Saturday when the
+  registry is closed, a public holiday or a holiday of that court. Holidays before the
+  last day do not extend the deadline.
 
 ## Change log
 
+- v50.67 — 2026-12-31; §24 Enhancements: the filing deadline (`JUR-11`) moving to the next day the court is open when its last day is a court holiday, as in [`payment-settlement-systems-act.md`](payment-settlement-systems-act.md) §12.
 - v50.66 — 2026-12-24; §13: every witness added during e-filing is tagged with the complainant's side, linked to view-case `PTY-40`.
 - v50.65 — 2026-12-24; **a cheque returned as "Exceeds arrangement" raises no warning** (`CHQ-10`, §9): the warning shows only when the return reason is neither "Funds insufficient" nor "Exceeds arrangement", since Section 138 covers both. Owner decision, 2026-12-24.
 - v50.64 — 2026-12-23; **gender is mandatory for an individual complainant** (`LIT-5a`, no longer optional) **and asked for each individual accused and each person responsible for an institution accused** (`ACC-2a`, `ACC-14a`, new, §8). Owner decision: CIS requires gender for each individual party ([`cis-integration-punjab-haryana.md`](cis-integration-punjab-haryana.md) `CIF-17`, `CIF-21`). The list of personal fields that print (§16.1) includes the new fields.
