@@ -89,7 +89,7 @@ values are in the linked section.
 | Exhibit sequences and their names | [`evidence-marking.md`](evidence-marking.md) §6 |
 | Witness number sequences and their names | [`evidence-marking.md`](evidence-marking.md) §6 |
 | Unmarking and renumbering offered or not | [`evidence-marking.md`](evidence-marking.md) `EVM-27` |
-| Case file format: Roznama as a separate document, section numbering, custom sections | [`case-file.md`](case-file.md) §6 |
+| Case file format | [`case-file.md`](case-file.md) §1, §6 |
 
 ### 1.9 CIS integration
 

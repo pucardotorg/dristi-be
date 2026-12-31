@@ -1694,3 +1694,11 @@ Dropped: the addresses will be gathered when needed.
 | `Q-31` | The full cause list can be downloaded (`HRS-46`). Is the download the courtroom's published cause list, or the list as the person has filtered it, and in what format? | No |
 
 Answered: cause-list-generation §6 sets the download.
+
+## case-file.md — §6.1 Court settings (2026-12-31)
+
+| Setting | What it changes | Gujarat | Punjab & Haryana | Kerala |
+| --- | --- | --- | --- | --- |
+| Roznama exists as a separate document | Roznamas is a section only where this is Yes | Yes | No | No |
+
+Withdrawn: whether a state has Roznamas is set by order-generation §5.3 and §14.2–§14.3; the case file's Roznama sections are shown only where it has them.

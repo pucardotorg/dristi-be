@@ -1,6 +1,6 @@
 # Case File
 
-**Status:** v41 — 2026-12-17; §6.2: Punjab & Haryana's format puts Orders second, after Synopsis. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v42 — 2026-12-31; Gujarat's format is reordered, with a Consolidated Roznama listing all Roznamas, a new All documents section and its individual Roznamas at the end. What changed in each version is in the [change log](#change-log) at the end.
 **Audience:** developers and agents building the case file
 
 The case file: the documents that make up a case, how they are assembled, ordered and
@@ -26,9 +26,9 @@ and the document marked, are not listed.
 | 4 | Vakalatnamas | All vakalatnamas, including one filed with the complaint | Orders | — |
 | 5 | Affidavits | Documents submitted directly with the type Affidavit | Orders | Exhibits (15), once marked |
 | 6 | Applications | Pending and disposed, including a delay condonation application filed with the complaint | The documents submitted with it; the objections raised against it; the orders passed on it | Exhibits (15): an attachment once marked |
-| 7 | Orders | Published orders only: both normal orders and, in Punjab & Haryana, Zimni orders ([`order-generation.md`](order-generation.md) §5.3). The judgment and Roznama-type orders are not included: they go in Judgment (8) and Roznamas (9) | Any document whose row in this table lists orders | Orders linked to other documents: each is also shown under every document it is linked to (`CFL-04`) |
+| 7 | Orders | Published orders only: both normal orders and, in Punjab & Haryana, Zimni orders ([`order-generation.md`](order-generation.md) §5.3). The judgment and Roznama-type orders are not included: they go in Judgment (8) and Individual Roznama PDFs (9) | Any document whose row in this table lists orders | Orders linked to other documents: each is also shown under every document it is linked to (`CFL-04`) |
 | 8 | Judgment | The judgment order, shown on its own when there is one | Same as orders (7) | — |
-| 9 | Roznamas | In Gujarat, both Roznama-type orders and the Roznamas of normal orders | A Roznama-type order cannot be linked to documents ([`order-generation.md`](order-generation.md) `OTY-06`) | — |
+| 9 | Individual Roznama PDFs | In Gujarat, both Roznama-type orders and the Roznamas of normal orders, each as its own PDF | A Roznama-type order cannot be linked to documents ([`order-generation.md`](order-generation.md) `OTY-06`) | — |
 | 10 | Recorded statements | Documents submitted through Submit documents with the type *Recorded statement* ([`document-submission.md`](document-submission.md) §3). Later, once a flow for recording statements is built, the documents it generates | Orders | Exhibits (15), once marked |
 | 11 | Processes | Notices, summons, warrants, proclamations, attachments and custom processes | Its execution reports; orders | — |
 | 12 | Bail bonds | Bail bonds | The documents submitted with it; orders | — |
@@ -36,6 +36,10 @@ and the document marked, are not listed.
 | 14 | Other documents | Directly submitted documents that don't belong in any other category, including memos and Evidence-type submissions | Orders | Exhibits (15), once marked |
 | 15 | Exhibits | Any document from a category in §1.2 that has been marked as evidence, whether marked by hand or automatically by a state's rule when some other action happens | — | Every exhibit is also in its original category |
 | 16 | Custom sections | The documents picked out by a custom section's rule (`CFL-32`). Each custom section in a state's format is a category of its own | The same as for the category the document would be in without the custom section | The category the document would be in without the custom section, if the custom section sets this (`CFL-33`); Exhibits (15), once marked |
+| 17 | Consolidated Roznama | In Gujarat, a single document with a table that lists all the Roznamas on the case. Its format is not yet set (`Q-12`) | — | — |
+| 18 | All documents (custom section, Gujarat only) | Every document in these categories, in a single sequence in the order the documents came into the case, not grouped by category: Complaint, Original filing documents, Vakalatnamas, Affidavits, Applications, Recorded statements, Bail bonds, Other documents. The complaint comes first, then the documents filed with it, in the order the filing gives them | The same as for the document's own category | Every document is also in its own category |
+
+*Why All documents: Gujarat is used to reading all the documents in a case in one sequence, without grouping. All documents gives a view close to that, leaving out documents that matter little when reading a case this way.*
 
 ## 1.1 Linking to orders
 
@@ -84,19 +88,19 @@ A document in a custom section (16) can be marked as evidence if the category it
 
 The case file is shown on screen and downloaded in the same **format**: the sections in
 order, the sub-sections of a section, and the kinds of linked document shown under each
-document. Each state has its own format and court settings, both held as configuration (§6).
+document. Each state has its own format, held as configuration (§6).
 
 | ID | Requirement |
 | --- | --- |
 | `CFL-01` | The case file is a list of **sections**, numbered 1, 2, 3 … in the order the state's format sets. Each section is one category from §1. A category that is not in the state's format is not shown. |
-| `CFL-02` | The **documents in a section** are numbered under it: 4.1, 4.2, 4.3 … Unless this PRD says otherwise, they are in the order they came into the case; documents filed with the complaint follow the order the filing gives them. Exhibits are ordered differently (`CFL-09`). Synopsis, Complaint and Judgment each hold one document, which takes the section's own number. |
+| `CFL-02` | The **documents in a section** are numbered under it: 4.1, 4.2, 4.3 … Unless this PRD says otherwise, they are in the order they came into the case; documents filed with the complaint follow the order the filing gives them. Exhibits are ordered differently (`CFL-09`). Synopsis, Complaint, Judgment and Consolidated Roznama each hold one document, which takes the section's own number. |
 | `CFL-03` | **Linked documents.** Under each document come the documents linked to it, numbered one level below it: 4.1.1, 4.1.2 … The format sets which kinds of linked document a section shows, and in what order. For example, under each application: the documents submitted with it, then the objection raised against it, then the orders passed on it. Within one kind, linked documents are in the order filed. All the kinds are numbered in one run, so an application with one submitted document, an objection and two orders has them at 6.1.1 to 6.1.4. |
 | `CFL-04` | **Copies.** A document is shown in every place it belongs. An order linked to two documents is shown under each of them, and again under Orders. A download can leave copies out (`CFL-11`). |
 | `CFL-05` | **Objections.** An objection is shown only under the application it objects to. Although it is an application type ([`application-lifecycle.md`](application-lifecycle.md) `ALC-37`), it is not shown on its own under Applications. |
 | `CFL-06` | **Orders** is split into two sub-sections: **Orders linked to other documents**, the orders with at least one linked document, and **Independent orders**, the orders with none. *This keeps apart the orders that are also shown under the documents they are linked to (`CFL-04`), and gives the orders shown nowhere else a section of their own.* |
-| `CFL-07` | **Exhibits** has one sub-section for each exhibit sequence used on the case. Each sub-section is named after its sequence, as [`evidence-marking.md`](evidence-marking.md) §6 gives it. The state's format sets the order of the sub-sections. A sequence built on the witness number, such as CW1/1, CW1/2 … in Punjab & Haryana, gives one sub-section for each witness, in witness-number order: for example, *Exhibits through CW1*, then *Exhibits through CW2*. |
+| `CFL-07` | **Exhibits** has one sub-section for each exhibit sequence used on the case. Each sub-section is named after its sequence, as [`evidence-marking.md`](evidence-marking.md) §6 gives it. The state's format sets the order of the sub-sections. A sequence built on the witness number, such as CW1/1, CW1/2 … in Punjab & Haryana, gives one sub-section for each witness, in witness-number order: for example, *Exhibits through CW1*, then *Exhibits through CW2*. A state with only one exhibit sequence, such as Gujarat, has no sub-sections under Exhibits: its exhibits are numbered directly under the section (3.1, 3.2 …). |
 | `CFL-08` | Sub-sections are numbered under their section (7.1, 7.2) in the order the format sets, and their documents one level below (7.1.1, 7.1.2 …). |
-| `CFL-09` | **Exhibits** holds every document that has an exhibit number, in exhibit-number order within each sub-section. Wherever a marked document is shown, here and in its own category, its exhibit number follows its name (`CFL-31`). |
+| `CFL-09` | **Exhibits** holds every document that has an exhibit number, in exhibit-number order within each sub-section, or within the section where it has none (`CFL-07`). Wherever a marked document is shown, here and in its own category, its exhibit number follows its name (`CFL-31`). |
 | `CFL-35` | A document hidden under [`view-case.md`](view-case.md) `DOC-20` keeps its place, name and number in the case file. Its file is withheld, on screen and in any download, from everyone except holders of Document hider, until it is unhidden (`DOC-23`, `DOC-24`). |
 
 # 3. Viewing the case file
@@ -122,7 +126,7 @@ The case file is shown on the case ([`view-case.md`](view-case.md) §6).
 | | | Objection raised against it | *Objection - [application number]* |
 | 7 | Orders | | *Order: [title] - [date signed]*, with the title set by [`order-generation.md`](order-generation.md) `TIT-07`. A Zimni order in Punjab & Haryana is named the same way |
 | 8 | Judgment | | *Order: [title] - [date signed]*, as an order (row 7) |
-| 9 | Roznamas | Roznama-type order | *Roznama - [date signed]* |
+| 9 | Individual Roznama PDFs | Roznama-type order | *Roznama - [date signed]* |
 | | | Roznama of a normal order | *Roznama - [date signed]* |
 | 10 | Recorded statements | | *[title]*, as set by the flow the document came through. Through Submit documents, it is the title the filer entered (document-submission `DSB-23`). The name of a statement recorded through a flow for recording statements will be set by that flow |
 | 11 | Processes | | *[process type] via [channel] - [date signed]* ([`process.md`](process.md)) |
@@ -132,6 +136,7 @@ The case file is shown on the case ([`view-case.md`](view-case.md) §6).
 | 13 | Payment receipts | | *[receipt number] - [date of payment]* ([`payment-logic.md`](payment-logic.md) `PMT-15`) |
 | 14 | Other documents | | The title the filer entered (document-submission `DSB-23`) |
 | 15 | Exhibits | | Its name in its own category, with its exhibit number: *[name] ([exhibit number])* (`CFL-31`) |
+| 17 | Consolidated Roznama | | *Consolidated Roznama* |
 
 *How names are written, for any name added or changed later. A **colon** follows a fixed label for the kind of document, before a title someone else wrote: Order: [title]. A **hyphen** comes before the detail that tells documents of the same kind apart, such as who it is for, its number or its date: Vakalatnama - [litigant name]. **Brackets** hold only the exhibit number, at the end of the name (`CFL-31`). Commas are not used.*
 
@@ -177,19 +182,13 @@ These pages are generated only when the case file is downloaded as a single PDF 
 
 # 6. Configuration by state
 
-## 6.1 Court settings
-
-| Setting | What it changes | Gujarat | Punjab & Haryana | Kerala |
-| --- | --- | --- | --- | --- |
-| Roznama exists as a separate document | Roznamas is a section only where this is Yes | Yes | No | No |
-
-## 6.2 Format
+## 6.1 Format
 
 *Not yet validated with users; it will change.*
 
 Each state has its own format, held as configuration. A state can change the order of its
 sections, sub-sections and kinds of linked document, for example to put Orders last, without
-a code change. The court settings (§6.1) are configuration too, set for each state.
+a code change.
 
 A prototype shows the case file's index in this format and lets you reorder its sections,
 sub-sections and kinds of linked document by dragging:
@@ -199,20 +198,24 @@ the format; this PRD is the requirement.
 | Section | Number in Gujarat | Number in Punjab & Haryana | Number in Kerala | Sub-sections, in order | Linked to each document, in order |
 | --- | --- | --- | --- | --- | --- |
 | Synopsis | 1 | 1 | 1 | — | — |
-| Roznamas | 2 | Not shown | Not shown | — | — |
-| Complaint | 3 | 3 | 2 | — | Orders linked to it |
-| Original filing documents | 4 | 4 | 3 | — | Orders linked to it |
-| Affidavits | 5 | 5 | 4 | — | Orders linked to it |
-| Applications | 6 | 6 | 5 | — | Documents submitted with it; the objection raised against it; orders passed on it |
-| Orders | 7 | 2 | 6 | Orders linked to other documents; Independent orders | — |
-| Judgment | 8 | 7 | 7 | — | — |
-| Recorded statements | 9 | 8 | 8 | — | Orders linked to it |
-| Processes | 10 | 9 | 9 | — | Its execution reports; orders linked to it |
-| Bail bonds | 11 | 10 | 10 | — | Documents submitted with it; orders linked to it |
-| Vakalatnamas | 12 | 11 | 11 | — | Orders linked to it |
-| Exhibits | 13 | 12 | 12 | One for each exhibit sequence used on the case (`CFL-07`) | Orders linked to it |
-| Other documents | 14 | 13 | 13 | — | Orders linked to it |
-| Payment receipts | 15 | 14 | 14 | — | Orders linked to it |
+| Consolidated Roznama | 2 | Not shown | Not shown | — | — |
+| Exhibits | 3 | 12 | 12 | One for each exhibit sequence used on the case (`CFL-07`) | Orders linked to it |
+| Orders | 4 | 2 | 6 | Orders linked to other documents; Independent orders | — |
+| All documents | 5 | Not shown | Not shown | — | Under an application: the documents submitted with it, then the objection raised against it, then the orders passed on it. Under a bail bond: the documents submitted with it, then the orders linked to it. Under any other document: the orders linked to it |
+| Complaint | 6 | 3 | 2 | — | Orders linked to it |
+| Affidavits | 7 | 5 | 4 | — | Orders linked to it |
+| Applications | 8 | 6 | 5 | — | Documents submitted with it; the objection raised against it; orders passed on it |
+| Judgment | 9 | 7 | 7 | — | — |
+| Recorded statements | 10 | 8 | 8 | — | Orders linked to it |
+| Processes | 11 | 9 | 9 | — | Its execution reports; orders linked to it |
+| Bail bonds | 12 | 10 | 10 | — | Documents submitted with it; orders linked to it |
+| Vakalatnamas | 13 | 11 | 11 | — | Orders linked to it |
+| Payment receipts | 14 | 14 | 14 | — | Orders linked to it |
+| Individual Roznama PDFs | 15 | Not shown | Not shown | — | — |
+| Original filing documents | Not shown | 4 | 3 | — | Orders linked to it |
+| Other documents | Not shown | 13 | 13 | — | Orders linked to it |
+
+Consolidated Roznama and Individual Roznama PDFs are shown only in a state that has Roznamas ([`order-generation.md`](order-generation.md) §5.3, §14.2–§14.3).
 
 | ID | Requirement |
 | --- | --- |
@@ -228,10 +231,13 @@ the format; this PRD is the requirement.
 | --- | --- | --- |
 | `Q-5` | **Pages generated on download, not yet covered** (§5.1). (1) The cover page for each section or document. (2) The cover page for the case file as a whole. (3) The format of the index. | No |
 | `Q-10` | **Names not set by any PRD** (§3.1). What is the title of a document submitted with a bail bond? Until it is set, the case file has no name to show for it. | Yes |
-| `Q-11` | **Zimni orders** (§2, §6.2). In Punjab & Haryana, should Zimni orders be shown separately from normal orders in the case file? | No |
+| `Q-12` | **Format of the Consolidated Roznama** (§1). In Gujarat, the Consolidated Roznama is one document with a table of all the Roznamas on the case. Its format, including its columns, is still to be defined. | No |
+| `Q-13` | **What All documents holds** (§1). Gujarat is still working out which categories go in it. | No |
+| `Q-11` | **Zimni orders** (§2, §6.1). In Punjab & Haryana, should Zimni orders be shown separately from normal orders in the case file? | No |
 
 ## Change log
 
+- v42 — 2026-12-31; **[OWNER]** Gujarat: new category Consolidated Roznama (17), a single document with a table of all the Roznamas, named *Consolidated Roznama* and second in Gujarat's format; its format is open (`Q-12`, new). Category 9 renamed from Roznamas to Individual Roznama PDFs and moved to the end of Gujarat's format (17). New category All documents (18), a Gujarat custom section holding the complaint, original filing documents, vakalatnamas, affidavits, applications, recorded statements, bail bonds and other documents in one sequence in the order they came into the case, the complaint first and then the documents filed with it, with the documents submitted with each application and bail bond, the objection raised against each application and the orders linked to each document (§6.1); what it holds is still open (`Q-13`, new). Gujarat's format is now Synopsis, Consolidated Roznama, Exhibits, Orders, All documents, Complaint, Affidavits, Applications, Judgment, Recorded statements, Processes, Bail bonds, Vakalatnamas, Payment receipts, Individual Roznama PDFs; Original filing documents and Other documents are not shown in Gujarat, as All documents holds them. The court setting *Roznama exists as a separate document* is withdrawn: whether a state has Roznamas is set by order-generation.md §5.3 and §14.2–§14.3, and the two Roznama sections are shown only where it has them. §6.1 Court settings removed, so Format is now §6.1. `CFL-07`, `CFL-09`: a state with only one exhibit sequence has no sub-sections under Exhibits; its exhibits are numbered directly under the section. `CFL-02` follows.
 - v41 — 2026-12-17; **[OWNER]** §6.2: Punjab & Haryana gets its own numbering column, no longer shared with Kerala. Orders is 2, straight after Synopsis, and Complaint to Applications move down one (3 to 6); Judgment onward is unchanged (7 to 14). Kerala's numbering is unchanged.
 - v40 — 2026-12-11; **[OWNER]** new `CFL-35`: a document hidden under [`view-case.md`](view-case.md) `DOC-20` keeps its place, name and number in the case file, but its file is withheld on screen and in downloads from everyone except holders of Document hider. Version history moved from the Status line to this change log.
 - v39 — 2026-11-30; `CFL-07` reworded: each Exhibits sub-section is named after its sequence, as evidence-marking.md §6 gives it, and a witness-based sequence gives one sub-section per witness, for example *Exhibits through CW1*.

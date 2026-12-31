@@ -1,6 +1,6 @@
 # Evidence Marking
 
-**Status:** v2.22 — 2026-12-24; witness-number sequences have names. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v2.23 — 2026-12-31; exhibit sequence names are used only where Exhibits has sub-sections. What changed in each version is in the [change log](#change-log) at the end.
 **Audience:** developers and agents building evidence marking and witness numbers
 
 Requirement IDs: `DSB-*` (carried over from document submission) and `EVM-*` — use in
@@ -84,7 +84,7 @@ orders and order items by [`order-generation.md`](order-generation.md).
 
 # 6. Sequences by state
 
-Each exhibit sequence has a name. The case file names the sequence's sub-section under Exhibits with it ([`case-file.md`](case-file.md) `CFL-07`).
+Each exhibit sequence has a name. Where Exhibits has sub-sections, the case file names each sequence's sub-section with it ([`case-file.md`](case-file.md) `CFL-07`).
 
 | State | Exhibit sequence | Name |
 | --- | --- | --- |
@@ -157,6 +157,7 @@ None.
 
 ## Change log
 
+- v2.23 — 2026-12-31; §6: the case file names an exhibit sequence's sub-section only where Exhibits has sub-sections; a state with only one sequence, such as Gujarat, has none (case-file `CFL-07`).
 - v2.22 — 2026-12-24; §6: each witness-number sequence has a name, one row per sequence: in Kerala, Witness of the complainant (PW), Witness of the accused (DW) and Court witness (CW); in Gujarat, Witness (W); in Punjab & Haryana, Witness of the complainant (CW) and Witness of the accused (DW).
 - v2.21 — 2026-12-12; version history moved from the Status line to this change log, word for word. No requirement changed.
 - v2.20 — 2026-12-04; new `EVM-11a`: exhibit and witness numbers on a migrated case are kept as they are, and the system skips any number already on the case when allotting.
