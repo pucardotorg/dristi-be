@@ -1298,9 +1298,9 @@
     "dropped-ideas.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-_zbeNwNLPs",
       "title": "Dropped Ideas",
-      "contentHash": "466c892ed969",
-      "pageUpdatedAt": 1798446976.611,
-      "note": "2026-12-23 patch sync; section hashes not recomputed; appended grid rows sit at the end of their tables 2026-12-24: patched in place (text replaced, table cells and rows edited, new blocks inserted); `sections` not recomputed. 2026-12-24 (later): PTK-22 entry appended at the end; `sections` still not recorded. 2026-12-25: patched in place (text replaced, blocks inserted/deleted, table cells and rows edited); `sections` not recomputed. 2026-12-28: patched in place (text replaced, blocks inserted/deleted, table cells and rows edited); `sections` not recomputed.",
+      "contentHash": "e18a87736a06",
+      "pageUpdatedAt": 1798697526.455,
+      "note": "2026-12-23 patch sync; section hashes not recomputed; appended grid rows sit at the end of their tables 2026-12-24: patched in place (text replaced, table cells and rows edited, new blocks inserted); `sections` not recomputed. 2026-12-24 (later): PTK-22 entry appended at the end; `sections` still not recorded. 2026-12-25: patched in place (text replaced, blocks inserted/deleted, table cells and rows edited); `sections` not recomputed. 2026-12-28: patched in place (text replaced, blocks inserted/deleted, table cells and rows edited); `sections` not recomputed. 2026-12-31: case-file §6.1 Court settings entry inserted after cl-2BB62VWt9L. Section hashes not recomputed.",
       "calloutElementId": "cl-e-XQNr8pNU"
     },
     "office-management.md": {
@@ -1556,8 +1556,8 @@
     "evidence-marking.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-uJ7EU__l31",
       "title": "Evidence Marking",
-      "contentHash": "1fa98b317677",
-      "pageUpdatedAt": 1798099284.143,
+      "contentHash": "2e26855d4509",
+      "pageUpdatedAt": 1798697335.996,
       "calloutElementId": "cl-7uRzGyNRi6",
       "sections": [
         {
@@ -1646,7 +1646,7 @@
           "hash": "1dc029c5d0cf"
         }
       ],
-      "note": "2026-12-24 patch sync (witness-sequence names; witness side); section hashes not recomputed. Rebuilt 2026-11-27 at v2.18 (no comments on the page): body replaced, callout kept (cl-7uRzGyNRi6); four live views added in §8. Section elementIds are each chunk's first block. 2026-12-04: patched in place. 2026-12-12: patched in place (no rebuild, no comments touched): Status line shortened, version history/decisions log moved to a Change log appended at the end, callout updated. Some Status blocks were deleted and re-inserted because replace_element_text misplaces edits in long formatted blocks. `sections` not recomputed; element IDs there may be stale."
+      "note": "2026-12-24 patch sync (witness-sequence names; witness side); section hashes not recomputed. Rebuilt 2026-11-27 at v2.18 (no comments on the page): body replaced, callout kept (cl-7uRzGyNRi6); four live views added in §8. Section elementIds are each chunk's first block. 2026-12-04: patched in place. 2026-12-12: patched in place (no rebuild, no comments touched): Status line shortened, version history/decisions log moved to a Change log appended at the end, callout updated. Some Status blocks were deleted and re-inserted because replace_element_text misplaces edits in long formatted blocks. `sections` not recomputed; element IDs there may be stale. 2026-12-31: patched to v2.23 (§6 cl-vKVnzkyeAk, log cl-zsgcQ-Vkev). Section hashes not recomputed."
     },
     "cause-list-generation.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-1hS7eP_meC",
@@ -1950,8 +1950,8 @@
     "case-file.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-WBYZ9C_w-f",
       "title": "Case File",
-      "contentHash": "b995aad036ce",
-      "pageUpdatedAt": 1797500646.997,
+      "contentHash": "c85ad2d0af6d",
+      "pageUpdatedAt": 1798697892.848,
       "calloutElementId": "cl-GBIPaWffYt",
       "sections": [
         {
@@ -2000,7 +2000,7 @@
           "hash": "4cc1c103f30e"
         }
       ],
-      "note": "Rebuilt 2026-11-25 at v32 on the owner's instruction. Section elementIds are each chunk's first block. 2026-12-17: patched in place to v41 (callout, Status block replaced as cl-aW3mrxb5jE; CFL-35 row added to grid-VFNEX86UHK; §6.2 table replaced as grid-sA2XdcgdJZ; Change log added as cl-hx6RcBKUxo onward). Section hashes recomputed from the local file at v41."
+      "note": "Rebuilt 2026-11-25 at v32 on the owner's instruction. Section elementIds are each chunk's first block. 2026-12-17: patched in place to v41 (callout, Status block replaced as cl-aW3mrxb5jE; CFL-35 row added to grid-VFNEX86UHK; §6.2 table replaced as grid-sA2XdcgdJZ; Change log added as cl-hx6RcBKUxo onward). Section hashes recomputed from the local file at v41. 2026-12-31: patched in place to v42 (§1 rows 7/9 updated, rows 17-18 added in grid-UtEKomHcn9, Why line cl-0ib4geMIPI; CFL-02/07/09 in grid-VFNEX86UHK; §3.1 row 9 renamed, row 17 added in grid-bc3wWfMtbv; Court settings heading and grid deleted, Format heading cl-o3OrPdUUjr now 6.1; Format grid-sA2XdcgdJZ rewritten; Roznama line cl-ZiDJG9ElJx; Q-12/Q-13 added in grid-AI35cuS6WE; v42 log cl-prHCE-0fTN). Section hashes not recomputed."
     },
     "payment-settlement-systems-act.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-hEU_AKNZ_Z",
@@ -2230,8 +2230,8 @@
     "state-configuration.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-UzQW1tmB2Z",
       "title": "State Configuration",
-      "contentHash": "fd924eb8bca4",
-      "pageUpdatedAt": 1798446775.828,
+      "contentHash": "d50d79b938cf",
+      "pageUpdatedAt": 1798697484.967,
       "calloutElementId": "cl-p--ohQQpWL",
       "sections": [
         {
@@ -2310,7 +2310,7 @@
           "hash": "8fd345da76d9"
         }
       ],
-      "note": "2026-12-24 patch sync (witness-sequence names; witness side); section hashes not recomputed. 2026-12-23 patch sync; section hashes not recomputed; appended grid rows sit at the end of their tables 2026-12-25: patched in place (text replaced, blocks inserted/deleted, table cells and rows edited); `sections` not recomputed. 2026-12-28: patched in place (text replaced, blocks inserted/deleted, table cells and rows edited); `sections` not recomputed."
+      "note": "2026-12-24 patch sync (witness-sequence names; witness side); section hashes not recomputed. 2026-12-23 patch sync; section hashes not recomputed; appended grid rows sit at the end of their tables 2026-12-25: patched in place (text replaced, blocks inserted/deleted, table cells and rows edited); `sections` not recomputed. 2026-12-28: patched in place (text replaced, blocks inserted/deleted, table cells and rows edited); `sections` not recomputed. 2026-12-31: patched to v1.11 incl. b183823 CIS split (grid-wA0sSlr4bn, grid-uKIDGFhDdw, CIF-56 cl-ZXS7cunIvc, log cl-wqPtcAHRyv). Section hashes not recomputed."
     },
     "navigation.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-Rae28-31eb",
