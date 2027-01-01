@@ -89,7 +89,7 @@ The existing order-text templates are in `ORDER_TEXT`.
 
 ## 2. Data model
 
-### 2.1 `BaseTextTemplate`
+### 2.1 `TextTemplate`
 
 A system-level template available to every user. It defines the defaults and the
 contract inherited by all user templates linked to it.
@@ -118,7 +118,7 @@ A user's own template, based on exactly one base template (`TMP-13`, `TMP-29`).
 | --- | --- | --- |
 | `id` | UUID | |
 | `owner` | `FK(User)` | the user who owns it; only they can see, use, change or remove it |
-| `base_template` | `FK(BaseTextTemplate, related_name="user_templates")` | the source base template; chosen when the user template is created and not changeable afterwards |
+| `base_template` | `FK(TextTemplate, related_name="user_templates")` | the source base template; chosen when the user template is created and not changeable afterwards |
 | `name` | `CharField(64)` | the user's editable name (`TMP-01`) |
 | `body` | `TextField` | the user's editable formatted text, sanitised HTML; variables use the base template's `data_schema` |
 
@@ -327,7 +327,7 @@ is kept instead.
 apps/text_templates/
 ├── apps.py                 # name = "apps.text_templates", label = "text_templates"
 ├── errors.py               # E15xxx (#5)
-├── models.py               # BaseTextTemplate, UserTextTemplate (#2)
+├── models.py               # TextTemplate, UserTextTemplate (#2)
 ├── serializers.py
 ├── views.py                # the API (#3)
 ├── urls.py
