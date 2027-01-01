@@ -1,9 +1,9 @@
 # Payment and Settlement Systems Act Cases — Consolidated PRD
 
-**Status:** One standalone document for building the PSS Act case type. Assembled from:
+One standalone document for building the PSS Act case type. Assembled from:
 
-- [`payment-settlement-systems-act.md`](https://github.com/pucardotorg/dristi-be/blob/47bd086a8746c57a9a8b869614f623dd2df0abd2/PRDs/payment-settlement-systems-act.md) **v1.52** (2026-12-04), and
-- [`efiling.md`](https://github.com/pucardotorg/dristi-be/blob/47bd086a8746c57a9a8b869614f623dd2df0abd2/PRDs/efiling.md) **v50.59** (2026-12-04), the Section 138 e-filing PRD it builds on.
+- [`payment-settlement-systems-act.md`](https://github.com/pucardotorg/dristi-be/blob/b3f536f7ac3956a02a67777f3e1ab1ba0c3153e1/PRDs/payment-settlement-systems-act.md) **v1.56** (2026-12-31), and
+- [`efiling.md`](https://github.com/pucardotorg/dristi-be/blob/b3f536f7ac3956a02a67777f3e1ab1ba0c3153e1/PRDs/efiling.md) **v50.67** (2026-12-31), the Section 138 e-filing PRD it builds on.
 
 A complaint under Section 25 of the Payment and Settlement Systems Act, 2007 (PSS Act) is filed the same way as a complaint under Section 138 of the Negotiable Instruments Act. Only the instrument changes: a debit mandate and a failed debit take the place of the cheque and the cheque return memo.
 
@@ -163,7 +163,7 @@ Repeats per complainant. Individual vs Institution branches the section.
 | LIT-3 | Phone Number | Phone | Valid; **not same as any other complainant, accused, advocate, or this complainant's own PoA holder**. **\[OWNER\]** It may be the same as another complainant's PoA holder, since one complainant can hold power of attorney for another. Tooltip: If it is the advocate's number, error "Please do not enter the advocate's number here." | Visible when `LIT-2` is Individual |
 | LIT-4 | Full Name | Text | Alphabetic | Visible when `LIT-2` is Individual; self-autofill only (§5) |
 | LIT-5 | Age | Number | Positive integer; nothing else | Visible when `LIT-2` is Individual |
-| LIT-5a | Gender | Dropdown: Male / Female / Other | — | Visible when `LIT-2` is Individual; **optional** |
+| LIT-5a | Gender | Dropdown: Male / Female / Other | — | Visible when `LIT-2` is Individual |
 | LIT-5b | Differently abled? | Radio Yes/No | — | Visible when `LIT-2` is Individual; **optional** |
 | LIT-6 | Email ID | Email | Valid; optional | Visible when `LIT-2` is Individual |
 | LIT-7 | Permanent Address | Address composite (§5) | — | Visible when `LIT-2` is Individual |
@@ -191,7 +191,7 @@ Repeats per complainant. Individual vs Institution branches the section.
 | LIT-25 | Authorised Representative Email | Email | Valid; optional | Visible when `LIT-2` is Institution |
 | LIT-25a | Authorised Representative Designation | Text | — | Visible when `LIT-2` is Institution |
 | LIT-26 | Authorised Representative Address | Address composite | — | Visible when `LIT-2` is Institution |
-| LIT-27 | PiP Affidavit | Rich text, pre-populated (§17 template 2), editable | — | Visible when `LIT-1` is Yes |
+| LIT-27 | PiP Affidavit | Rich text, pre-populated from its template ([`templates.md`](https://github.com/pucardotorg/dristi-be/blob/prds/PRDs/templates.md) §5.1; starting text §17 template 2), editable, can be reset | — | Visible when `LIT-1` is Yes |
 
 ## 7. Advocate Details — `ADV`
 
@@ -214,16 +214,18 @@ Repeats per accused. Individual vs Institution branches.
 | --- | --- | --- | --- | --- |
 | ACC-1 | Accused Type | Radio Individual/Institution | — | — |
 | ACC-2 | Full Name | Text | Alphabetic; special characters allowed | Visible when `ACC-1` is Individual |
+| ACC-2a | Gender | Dropdown: Male / Female / Other | — | Visible when `ACC-1` is Individual |
 | ACC-4 | Type of Institution | Dropdown | MDMS: the same values as `LIT-17` | Visible when `ACC-1` is Institution |
 | ACC-5 | Institution Name | Text | — | Visible when `ACC-1` is Institution |
-| ACC-6 | Mobile Number (contact) | Phone | Valid | **At least one of mobile and email**, unless the filer declares they know neither (below) |
-| ACC-7 | Email ID (contact) | Email | Valid | **At least one of mobile and email**, unless the filer declares they know neither (below) |
+| ACC-6 | Mobile Number (contact) | Phone — **\[OWNER\]** repeatable: as many as the filer has | Valid | **At least one of mobile and email**, unless the filer declares they know neither (below) |
+| ACC-7 | Email ID (contact) | Email — **\[OWNER\]** repeatable: as many as the filer has | Valid | **At least one of mobile and email**, unless the filer declares they know neither (below) |
 | ACC-8…12 | Address | Address composite (§5) — **repeatable: multiple addresses per accused** (process fees are per address, §19) | — | — |
 | ACC-13 | Police Station | Dropdown, MDMS: the same list as `JUR-5` | — | per address |
 | ACC-14 | Representative Full Name | Text | — | Visible when `ACC-1` is Institution; **repeatable, at least one** (below) |
+| ACC-14a | Representative Gender | Dropdown: Male / Female / Other | — | Visible when `ACC-1` is Institution |
 | ACC-15 | Representative Designation | Text | Optional | Visible when `ACC-1` is Institution |
-| ACC-16 | Representative Mobile | Phone | Valid | Visible when `ACC-1` is Institution; **at least one of mobile and email for each person responsible**, unless the filer declares they know neither (below) |
-| ACC-17 | Representative Email | Email | Valid | Visible when `ACC-1` is Institution; **at least one of mobile and email for each person responsible**, unless the filer declares they know neither (below) |
+| ACC-16 | Representative Mobile | Phone — **\[OWNER\]** repeatable: as many as the filer has | Valid | Visible when `ACC-1` is Institution; **at least one of mobile and email for each person responsible**, unless the filer declares they know neither (below) |
+| ACC-17 | Representative Email | Email — **\[OWNER\]** repeatable: as many as the filer has | Valid | Visible when `ACC-1` is Institution; **at least one of mobile and email for each person responsible**, unless the filer declares they know neither (below) |
 | ACC-18…22 | Representative Address | Address composite (§5) | — | Visible when `ACC-1` is Institution |
 | ACC-23 | Representative Police Station | Dropdown, MDMS: the same list as `JUR-5` | — | per representative address |
 | ACC-24 | Resides within jurisdiction — "jurisdiction" links to https://oncourts.kerala.gov.in/about | Radio Yes/No | — | **\[OWNER\]** no in-flow effect on No — information for the magistrate's judgment |
@@ -284,7 +286,7 @@ Repeats per demand notice.
 | --- | --- | --- | --- | --- |
 | LDN-1 | Nature of debt/liability | Dropdown, MDMS: Loan / advance repayment · Payment for goods supplied · Payment for services rendered · Business / trade transaction · Repayment of borrowed money · Other liability | — | Tooltip: Purpose/underlying transaction for the electronic funds transfer |
 | LDN-1a | Nature of debt/liability — other | Text | — | Visible only when `LDN-1` is Other liability. **\[OWNER\]** Kept as its own field, not written into `LDN-1`, so the dropdown values stay queryable |
-| LDN-2 | Date of dispatch of demand notice | Date picker | Not in the future. At least one failed debit's date of dishonour (`DBT-3`) must be **on or before** the dispatch date. **Warning** if the dispatch date is **more than 30 days after the date the bank informed the complainant** (`DBT-4`) of every failed debit dishonoured on or before it: *"Demand notice not issued within 30 days of the complainant being informed of the dishonour by the bank."* | — |
+| LDN-2 | Date of dispatch of demand notice | Date picker | Not in the future. At least one failed debit's date of dishonour (`DBT-3`) must be **on or before** the dispatch date. **Warning** if the dispatch date is **more than 30 days after the date the bank informed the complainant** (`DBT-4`) of every failed debit dishonoured on or before it: *"Demand notice not issued within 30 days of the complainant being informed of the dishonour by the bank."* The same check is shown to the court at cognizance ([cognizance cheat sheet](https://github.com/pucardotorg/dristi-be/blob/prds/PRDs/cognizance-cheat-sheet.md) §4) | — |
 | LDN-3 | Mode of service | Dropdown, MDMS: Registered post (RPAD) · Speed post · Courier · Email · Hand delivery · Fax | — | — |
 | LDN-4 | Tracking number | Text | Optional | Tooltip: Used to track delivery |
 | LDN-5 | Whether delivered? | Radio Yes/No | — | — |
@@ -325,13 +327,15 @@ A complaint filed late needs a Delay Condonation Application, which carries its 
 | --- | --- | --- | --- |
 | PRY-5 | Would you like to settle the case outside the court through alternative methods of dispute resolution? | Radio Yes/No/Maybe | — |
 | PRY-1 | Additional details (Other Details) | **Rich text**. **\[OWNER\]** The filer can insert one of their templates ([`templates.md`](https://github.com/pucardotorg/dristi-be/blob/prds/PRDs/templates.md)); its variables are filled from this case | Optional |
-| PRY-2 | Interim Relief | Rich text, pre-populated (§17 template 4), editable | — |
-| PRY-3 | Final Relief | Rich text, pre-populated (§17 template 5), editable | — |
-| PRY-4 | Affidavit | Rich text, pre-populated (§17 template 1), editable — **\[OWNER\]** rendered as its **own screen** (§5, §14b) | — |
+| PRY-2 | Interim Relief | Rich text, pre-populated from its template ([`templates.md`](https://github.com/pucardotorg/dristi-be/blob/prds/PRDs/templates.md) §5.1; starting text §17 template 4), editable, can be reset | — |
+| PRY-3 | Final Relief | Rich text, pre-populated from its template ([`templates.md`](https://github.com/pucardotorg/dristi-be/blob/prds/PRDs/templates.md) §5.1; starting text §17 template 5), editable, can be reset | — |
+| PRY-4 | Affidavit | Rich text, pre-populated from its template ([`templates.md`](https://github.com/pucardotorg/dristi-be/blob/prds/PRDs/templates.md) §5.1; starting text §17 template 1), editable, can be reset — **\[OWNER\]** rendered as its **own screen** (§5, §14b) | — |
 
 ## 13. Witness Details — `WIT`
 
 Repeats per witness. Witnesses are optional; for an added witness, name-or-designation and address are required.
+
+Every witness added during e-filing is tagged with the complainant's side ([`view-case.md`](https://github.com/pucardotorg/dristi-be/blob/prds/PRDs/view-case.md) `PTY-40`).
 
 | ID | Field | Type | Validation |
 | --- | --- | --- | --- |
@@ -339,8 +343,8 @@ Repeats per witness. Witnesses are optional; for an added witness, name-or-desig
 | WIT-2 | Age | Number | Positive integer; nothing else; optional |
 | WIT-3 | What will the witness prove | Text | Optional |
 | WIT-4 | Designation | Text | Optional if Name entered |
-| WIT-5 | Mobile Number | Phone | Valid; optional |
-| WIT-6 | Email ID | Email | Valid; optional |
+| WIT-5 | Mobile Number | Phone — **\[OWNER\]** repeatable: as many as the filer has | Valid; optional |
+| WIT-6 | Email ID | Email — **\[OWNER\]** repeatable: as many as the filer has | Valid; optional |
 | WIT-7 | Address | Address composite (§5) — **mandatory; repeatable (multiple addresses, same as accused)** | — |
 | WIT-8 | Police Station | Dropdown, MDMS: the same list as `JUR-5` | Optional; per address |
 
@@ -399,6 +403,10 @@ Auto-generated; shown after the case moves to signing; cover page of the complai
 | SYN-22…25 | Cause of Action | Cause-of-action date (`JUR-9`) · Jurisdiction: the complainant's branch where the amount was to be credited (`JUR-4`) · Other complaint pending? (`JUR-6b`) · Court and Case Number (`JUR-7`, `JUR-8`; if Yes, per case) | — |
 | SYN-26 | — | Prayer / Relief sought | prints the **Final Relief** field (`PRY-3`) |
 
+**\[OWNER\]** The synopsis does not show the date written on the demand notice, or whether interim compensation under Section 143A is sought.
+
+*The e-filing form collects neither.*
+
 ## 16. Generated complaint PDF — `DOC`
 
 This section is the whole specification for the generated complaint PDF: print order, layout, value formatting, cover, signatures, and where the printed document departs from the screens. It **owns none of the fields** — every field, its label, its type, its validation and its visibility are in §6–§15 above. Do not restate a field list here: add the field in its own section and it appears in the PDF by `DOC-01`.
@@ -424,7 +432,7 @@ A filled sample PDF exists — see §16.9. It illustrates one case and is not no
 5. **A repeat group prints once per record**, each labelled with its own number (`Failed Debit 1`, `Failed Debit 2`; `Accused 1`, `Accused 2`).
 6. **A field added to the flow prints automatically**, in its section, at its position in the field order. Adding a field requires no change to this section. A field removed from the flow stops printing.
 
-**There is no exception list, and none is to be added.** **\[OWNER\]** Rule 2 is literal: a field that only steers the form still prints, as a row like any other — `LIT-1` party-in-person, `LIT-8` and `LIT-15` whether the current address is the same as the permanent one, `LIT-10` whether a Power of Attorney was given, `MND-9` whether the mandate is being filed, `ADV-1` the number of advocates. The same goes for the optional personal fields — `LIT-5a`/`LIT-24a` gender, `LIT-5b`/`LIT-24b` differently abled?, `ACC-24` resides within jurisdiction: they print too. There is no category of field that is collected and then held back. **Do not suppress any of them** on the view that they read as noise, or that they are personal; that is a decision already taken.
+**There is no exception list, and none is to be added.** **\[OWNER\]** Rule 2 is literal: a field that only steers the form still prints, as a row like any other — `LIT-1` party-in-person, `LIT-8` and `LIT-15` whether the current address is the same as the permanent one, `LIT-10` whether a Power of Attorney was given, `MND-9` whether the mandate is being filed, `ADV-1` the number of advocates. The same goes for the personal fields — gender (`LIT-5a`, `LIT-24a`, `ACC-2a`, `ACC-14a`), `LIT-5b`/`LIT-24b` differently abled?, `ACC-24` resides within jurisdiction: they print too. There is no category of field that is collected and then held back. **Do not suppress any of them** on the view that they read as noise, or that they are personal; that is a decision already taken.
 
 This also settles what happens when a second address is the same as the first: the question prints with `Yes`, and the current-address field, which the form then hides, prints nothing (rule 3). A reader can see why there is no second address — the question above it says so.
 
@@ -522,6 +530,8 @@ Print §4 is the last printed section of the complaint itself; the uploaded docu
 | Case number | The case's **active number** at the moment of printing. Which number that is, at each stage and in each state, is in [`case-numbers.md`](https://github.com/pucardotorg/dristi-be/blob/prds/PRDs/case-numbers.md). A case has a number from the moment its draft is created, so this line is never empty and needs no placeholder |
 | Title of proceeding | **\[OWNER\]** `Complaint under [the case type's long title]` — the case type is a variable, not a hardcoded string. For a PSS Act case this prints **`Complaint under Section 25 of the Payment and Settlement Systems Act, 2007`** (`PSS-02`). Screens use the short title (`S-25, PSS Act`); this line always prints the long title |
 
+**\[OWNER\]** Before the party names are entered, the case title reads **Untitled case** while neither side has a name. When only one side has a name, the other side is shown as a blank line: `[first complainant's full name] v/s _______` or `_______ v/s [first accused's full name]`.
+
 ### 16.6 Signature block — `DOC-02`
 
 **\[OWNER\]** Printed after the affidavit text, as **placeholders positioned from the case** — the number of lines and their labels follow the case's signatories, and are not fixed.
@@ -585,7 +595,7 @@ The PDF is not a print-out of the screens. A developer who assumes screen order 
 
 ## 17. Prefilled text templates
 
-**\[OWNER\]** All prefilled rich-text fields are **editable; the blanks (`___`) are for the user to fill.**
+**\[OWNER\]** All prefilled rich-text fields are **editable; the blanks (`___`) are for the user to fill.** Texts 1, 2, 4 and 5 are each the starting text of that field's template for this case type ([`templates.md`](https://github.com/pucardotorg/dristi-be/blob/prds/PRDs/templates.md) §5.1).
 
 **1. Affidavit** (→ `PRY-4`, the Affidavit screen):
 
@@ -791,3 +801,13 @@ No court-side tasks are tagged for this flow. The court-side tasks for scrutiny 
 | Vakalatnama | The document appointing an advocate. |
 | Digital signing | Signing in the system by any method — mobile OTP, DSC or Aadhaar e-sign (§18). |
 | E-sign | Aadhaar-based e-signing through C-DAC only — one digital signing method, not a synonym for it. |
+
+## 22. Enhancements
+
+- **Less re-entry when a complainant is another complainant's PoA holder.** Today the filer enters that person's details twice: once as a complainant, and again in the other complainant's PoA fields (`LIT-11…16`), with their ID card uploaded again as the PoA holder's (`DCM-10`). In a later version this will be simplified, if this turns out to happen often enough.
+- **The filing deadline when its last day is a court holiday.** In a later version, when the last day of the one month to file (`JUR-11`) is a court holiday, the deadline moves to the next day the court is open, and a complaint filed on that day is not late (Section 4 of the Limitation Act, applied by the courts to complaints under Section 142 of the Negotiable Instruments Act). A court holiday is a Sunday, a Saturday when the registry is closed, a public holiday or a holiday of that court. Holidays before the last day do not extend the deadline.
+
+## Change log
+
+- 2026-12-31; brought up to `payment-settlement-systems-act.md` v1.56 and `efiling.md` v50.67. Gender is mandatory for an individual complainant (`LIT-5a`) and asked for each individual accused (`ACC-2a`, new) and each person responsible (`ACC-14a`, new), and these print (§16.1); an accused, a person responsible or a witness can have any number of mobile numbers and emails (`ACC-6`, `ACC-7`, `ACC-16`, `ACC-17`, `WIT-5`, `WIT-6`); every witness added during e-filing is tagged with the complainant's side (§13); the prefilled fields come from templates and can be reset (`LIT-27`, `PRY-2`, `PRY-3`, `PRY-4`, §17); the cover's case title reads Untitled case until a party is named (§16.5); `LDN-2`'s 30-day check is also shown at cognizance (§10); the synopsis does not show the demand notice's date or whether Section 143A compensation is sought (§15); new §22 Enhancements.
+- 2026-12-09; first version, assembled from `payment-settlement-systems-act.md` v1.52 and `efiling.md` v50.59.
