@@ -747,7 +747,7 @@ The filer's pending tasks for signing and payment come from the master Pending T
 
 The case-timeline events this flow raises are in the master Events/Case Updates table.
 
-The tables below are the rows tagged for PSS Act cases in the master tables, exported on 9 Dec 2026. Every row is also tagged for e-filing, so it applies to §138 cases too. If a row here and the master table disagree, the master table is correct.
+The tables below are the rows tagged for PSS Act cases in the master tables, exported on 1 Jan 2027. Every row is also tagged for e-filing, so it applies to §138 cases too. If a row here and the master table disagree, the master table is correct.
 
 ### Pending tasks (court side)
 
@@ -765,12 +765,12 @@ No court-side tasks are tagged for this flow. The court-side tasks for scrutiny 
 
 | Trigger | Recipients | Content | Live | Channels | States |
 | --- | --- | --- | --- | --- | --- |
-| User opts for Aadhaar signing for the case file | All users required to sign the case file | `Case file is pending your signature. Login or use link {#link} to sign. - {#OnCourts/SARAS}` | Yes | Email, SMS | P&H, Gujarat |
-| User opts for "Upload signed copy of the case file" and triggers verification OTP | Complainant, POA holder or Institution's authorised representative whose mobile number is being verified | `Use OTP {#otp} to verify your mobile number and complete case filing for {#casenumber}. View the case file using link {#link} - {#OnCourts/SARAS}` | Yes | SMS, Email | P&H, Gujarat |
-| User opts for Aadhaar signing for the case file, in a state that requires the oath | Each complainant (or Institution's authorised representative) who must record the oath | `Case file is pending your oath and signature. Login or use link {#link} to record your oath and sign. Keep a camera ready. - {#OnCourts/SARAS}` | Yes | SMS, Email | Gujarat |
-| User opts for "Upload signed copy of the case file" and triggers verification OTP, in a state that requires the oath | Complainant, POA holder or Institution's authorised representative whose mobile number is being verified and who must record the oath | `Share OTP {#otp} with the person filing case {#casenumber} to verify your number. Record your oath at {#link}. Keep a camera ready. - {#OnCourts/SARAS}` | Yes | SMS | Gujarat |
-| The filer exits, or the session expires, before the case filing payment is completed | All users on the complainant side | `Payment for case {#casenumber} is pending. Log in at {#link} to pay and complete filing. - {#OnCourts/SARAS}` | Yes | SMS, Email | P&H, Gujarat |
-| Case is filed (payment completed; the case goes to scrutiny) | All users on the complainant side | `Case {#casenumber} has been filed and is pending scrutiny. - {#OnCourts/SARAS}` | No | In-app | P&H, Gujarat |
+| User opts for Aadhaar signing for the case file | All users required to sign the case file | `Case file {#casenumber} is pending your signature. Log in at {#link} to sign. - {#courtsignature}` | Yes | Email, SMS | P&H, Gujarat |
+| User opts for "Upload signed copy of the case file" and triggers verification OTP | Complainant, POA holder or Institution's authorised representative whose mobile number is being verified | `Use OTP {#otp} to verify your mobile number and complete case filing for {#casenumber}. Log in at {#link} to view the case file - {#courtsignature}` | Yes | SMS, Email | P&H, Gujarat |
+| User opts for Aadhaar signing for the case file, in a state that requires the oath | Each complainant (or Institution's authorised representative) who must record the oath | `Case file is pending your oath and signature. Login or use link {#link} to record your oath and sign. Keep a camera ready. - {#courtsignature}` | Yes | SMS, Email | Gujarat |
+| User opts for "Upload signed copy of the case file" and triggers verification OTP, in a state that requires the oath | Complainant, POA holder or Institution's authorised representative whose mobile number is being verified and who must record the oath | `Share OTP {#otp} with the person filing case {#casenumber} to verify your number. Record your oath at {#link}. Keep a camera ready. - {#courtsignature}` | Yes | SMS | Gujarat |
+| All signatures and oaths are in, and the case moves to Pending Payment | All users on the complainant side | `Payment for case {#casenumber} is pending. The case will be filed only after payment. Log in at {#link} to pay. - {#courtsignature}` | Yes | SMS, Email | P&H, Gujarat |
+| Case is filed (payment completed; the case goes to scrutiny) | All users on the complainant side | `Case {#casenumber} has been filed and is pending scrutiny. - {#courtsignature}` | No | In-app | P&H, Gujarat |
 
 ### Events
 
@@ -809,5 +809,6 @@ No court-side tasks are tagged for this flow. The court-side tasks for scrutiny 
 
 ## Change log
 
+- 2027-01-01; §20 Notifications brought up to the master Notifications table: every message now ends with `{#courtsignature}`; the Aadhaar signing message names the case number and the upload-OTP message says "Log in at {#link} to view the case file"; the payment-pending message is sent when all signatures and oaths are in and the case moves to Pending Payment, with new wording. Pending tasks and events unchanged.
 - 2026-12-31; brought up to `payment-settlement-systems-act.md` v1.56 and `efiling.md` v50.67. Gender is mandatory for an individual complainant (`LIT-5a`) and asked for each individual accused (`ACC-2a`, new) and each person responsible (`ACC-14a`, new), and these print (§16.1); an accused, a person responsible or a witness can have any number of mobile numbers and emails (`ACC-6`, `ACC-7`, `ACC-16`, `ACC-17`, `WIT-5`, `WIT-6`); every witness added during e-filing is tagged with the complainant's side (§13); the prefilled fields come from templates and can be reset (`LIT-27`, `PRY-2`, `PRY-3`, `PRY-4`, §17); the cover's case title reads Untitled case until a party is named (§16.5); `LDN-2`'s 30-day check is also shown at cognizance (§10); the synopsis does not show the demand notice's date or whether Section 143A compensation is sought (§15); new §22 Enhancements.
 - 2026-12-09; first version, assembled from `payment-settlement-systems-act.md` v1.52 and `efiling.md` v50.59.
