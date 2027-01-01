@@ -224,8 +224,8 @@
     "case-numbers.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-w5J9rG6X75",
       "title": "Case Numbers",
-      "contentHash": "dba3518435ec",
-      "pageUpdatedAt": 1798109227.383,
+      "contentHash": "e55e0ae9f6f7",
+      "pageUpdatedAt": 1798778771.309,
       "calloutElementId": "cl-mjKD0BDdMG",
       "sections": [
         {
@@ -264,7 +264,7 @@
           "hash": "00a070b18835"
         }
       ],
-      "note": "2026-12-23 patch sync; section hashes not recomputed; appended grid rows sit at the end of their tables 2026-12-24: patched in place (text replaced, table cells and rows edited, new blocks inserted); `sections` recomputed from the file; element IDs read from the page."
+      "note": "2026-12-23 patch sync; section hashes not recomputed; appended grid rows sit at the end of their tables 2026-12-24: patched in place (text replaced, table cells and rows edited, new blocks inserted); `sections` recomputed from the file; element IDs read from the page. 2027-01-01: patched in place (text and table cells replaced, change-log entry added); section hashes not recomputed."
     },
     "order-template-catalogue.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-kK7FwGLrKj",
@@ -707,8 +707,8 @@
     "process.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-7id_OHaaSJ",
       "title": "Process",
-      "contentHash": "d5da71e045ea",
-      "pageUpdatedAt": 1798037467.146,
+      "contentHash": "638116eb9dd6",
+      "pageUpdatedAt": 1798778834.282,
       "calloutElementId": "cl-XtYa7aTzg5",
       "sections": [
         {
@@ -787,7 +787,7 @@
           "hash": "patched-2026-12-22"
         }
       ],
-      "note": "2026-12-23 patch sync; section hashes not recomputed; appended grid rows sit at the end of their tables"
+      "note": "2026-12-23 patch sync; section hashes not recomputed; appended grid rows sit at the end of their tables 2027-01-01: patched in place (text and table cells replaced, change-log entry added); section hashes not recomputed."
     },
     "dashboards-proposal.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-RwijzgVqck",
@@ -1481,8 +1481,8 @@
     "bulk-filing.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-HQEZP10hYG",
       "title": "Bulk Filing",
-      "contentHash": "1809be54c817",
-      "pageUpdatedAt": 1798693618.241,
+      "contentHash": "ba47742898f6",
+      "pageUpdatedAt": 1798779011.034,
       "calloutElementId": "cl-Td-uD_VGJm",
       "sections": [
         {
@@ -1549,9 +1549,49 @@
           "key": "# 7. Open questions",
           "elementId": "cl-JrLqESS3rc",
           "hash": "9f6e78de9644"
+        },
+        {
+          "key": "# Linked records",
+          "elementId": "cl-UYdRjXWM5x",
+          "hash": "patched-2027-01-01"
+        },
+        {
+          "key": "view: Pending tasks (Court Side) — Bulk Filing",
+          "elementId": "table-MxfGUjhTd5",
+          "hash": null
+        },
+        {
+          "key": "## Pending tasks (Citizen-Side)",
+          "elementId": "cl-bO5AZ0jvQy",
+          "hash": "patched-2027-01-01"
+        },
+        {
+          "key": "view: Pending tasks (Citizen-Side) — Bulk Filing",
+          "elementId": "table-djU0RWKw9Z",
+          "hash": null
+        },
+        {
+          "key": "## Notifications",
+          "elementId": "cl-tHCaWKh6Xt",
+          "hash": "patched-2027-01-01"
+        },
+        {
+          "key": "view: Notifications — Bulk Filing",
+          "elementId": "table-pHZGj6LRC4",
+          "hash": null
+        },
+        {
+          "key": "## Events",
+          "elementId": "cl-bvr_k9QWv_",
+          "hash": "patched-2027-01-01"
+        },
+        {
+          "key": "view: Events — Bulk Filing",
+          "elementId": "table-2SWLHuk7FY",
+          "hash": null
         }
       ],
-      "note": "2026-12-23 patch sync; section hashes not recomputed; appended grid rows sit at the end of their tables"
+      "note": "2026-12-23 patch sync; section hashes not recomputed; appended grid rows sit at the end of their tables 2027-01-01: patched in place (text and table cells replaced, change-log entry added); section hashes not recomputed."
     },
     "evidence-marking.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-uJ7EU__l31",
@@ -2005,8 +2045,8 @@
     "payment-settlement-systems-act.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-hEU_AKNZ_Z",
       "title": "Payment and Settlement Systems Act Cases",
-      "contentHash": "9c6464e4c341",
-      "pageUpdatedAt": 1798693424.592,
+      "contentHash": "4e9f3d647704",
+      "pageUpdatedAt": 1798778853.379,
       "calloutElementId": "cl-8kTOmx76kL",
       "sections": [
         {
@@ -2115,7 +2155,7 @@
           "hash": null
         }
       ],
-      "note": "2026-12-17: patched in place (no rebuild); Status, callout, changed text/cells and a change-log entry. 2026-12-24: patched in place (text replaced, table cells and rows edited, new blocks inserted); `sections` not recomputed."
+      "note": "2026-12-17: patched in place (no rebuild); Status, callout, changed text/cells and a change-log entry. 2026-12-24: patched in place (text replaced, table cells and rows edited, new blocks inserted); `sections` not recomputed. 2027-01-01: patched in place (text and table cells replaced, change-log entry added); section hashes not recomputed."
     },
     "e-post.md": {
       "pageUri": "superhuman://docs/KtL_rwN6Qw/pages/section-mzCQ8BW4Ux",
