@@ -1,6 +1,6 @@
 # Payment and Settlement Systems Act Cases
 
-**Status:** v1.56 — 2026-12-31; no open questions; the filing-deadline holiday rule is an enhancement. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v1.57 — 2027-01-01; no open questions; the filing-deadline holiday rule is an enhancement. What changed in each version is in the [change log](#change-log) at the end.
 **Audience:** developers and agents adding the Payment and Settlement Systems Act case type
 
 A complaint under Section 25 of the Payment and Settlement Systems Act, 2007 (PSS Act) is
@@ -409,6 +409,12 @@ tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-Kztr
 filter: PRDs.Contains("payment-settlement-systems-act")
 ```
 
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-KztrhvteSD filter=payment-settlement-systems-act -->
+
+*No rows tagged `payment-settlement-systems-act` in the master Pending tasks (Court Side) table, 1 Jan 2027.*
+
+<!-- master-table-copy:end -->
+
 ### Pending tasks (Citizen-Side)
 
 ```superhuman-view
@@ -416,6 +422,18 @@ name: Pending tasks (Citizen-Side) — Payment and Settlement Systems Act Cases
 tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-FICRZ0qIR4
 filter: PRDs.Contains("payment-settlement-systems-act")
 ```
+
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-FICRZ0qIR4 filter=payment-settlement-systems-act -->
+
+*Copy of the rows tagged `payment-settlement-systems-act` in the master Pending tasks (Citizen-Side) table, 1 Jan 2027, for readers outside the PUCAR Dashboard. The master table is the source of truth.*
+
+| Task name | Due | Created when | Closed when | Users | Category | Link to workflow | Visibility | Action label |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Sign case file for {case name} | +0 days | The user filing the case selects the e-sign mode of signing. | (1) The user completes the signature. (2) The user's signature is no longer needed (if there were an advocate and another advocate signed for the litigant they represent). (3) The case file is moved back to the draft stage. | Specific user whose signature is needed | Sign | Opens the case file signing page. For a complainant in a state that requires the oath, the same page asks them to record it (`OTH-3`). | Same side of case | Sign |
+| Complete payment for {case name} | +0 days | All signatures for the case file are completed. | The payment is completed. | All the users on the complainant side | Pay | Opens the payment modal | Same side of case | Pay |
+| Record oath for {case name} | +0 days | The filer uploads a physically signed copy of the case file, in a state that requires the oath (`OTH-2`). One task for each complainant, PoA holder or Institution's authorised representative whose oath is due (`OTH-3`). | The person records their oath. The case file is moved back to the draft stage. | Specific user whose oath is due | Sign | Opens the case file signing page at the oath step (`OTH-3`). | Same side of case | Record oath |
+
+<!-- master-table-copy:end -->
 
 ### Notifications
 
@@ -425,6 +443,21 @@ tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-xnftvTkudd/tables/grid-3FTj
 filter: PRDs.Contains("payment-settlement-systems-act")
 ```
 
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-xnftvTkudd/tables/grid-3FTjQhdfYv filter=payment-settlement-systems-act -->
+
+*Copy of the rows tagged `payment-settlement-systems-act` in the master Notifications table, 1 Jan 2027, for readers outside the PUCAR Dashboard. The master table is the source of truth.*
+
+| Trigger | Recipients | Content | Live | Channels | States |
+| --- | --- | --- | --- | --- | --- |
+| User opts for Aadhaar signing for the case file | All users required to sign the case file | `Case file {#casenumber} is pending your signature. Log in at {#link} to sign. - {#courtsignature}` | Yes | Email, SMS | P&H, Gujarat |
+| User opts for "Upload signed copy of the case file" and triggers verification OTP | Complainant, POA holder or Institution's authorised representative whose mobile number is being verified | `Use OTP {#otp} to verify your mobile number and complete case filing for {#casenumber}. Log in at {#link} to view the case file - {#courtsignature}` | Yes | SMS, Email | P&H, Gujarat |
+| User opts for Aadhaar signing for the case file, in a state that requires the oath | Each complainant (or Institution's authorised representative) who must record the oath | `Case file is pending your oath and signature. Login or use link {#link} to record your oath and sign. Keep a camera ready. - {#courtsignature}` | Yes | SMS, Email | Gujarat |
+| User opts for "Upload signed copy of the case file" and triggers verification OTP, in a state that requires the oath | Complainant, POA holder or Institution's authorised representative whose mobile number is being verified and who must record the oath | `Share OTP {#otp} with the person filing case {#casenumber} to verify your number. Record your oath at {#link}. Keep a camera ready. - {#courtsignature}` | Yes | SMS | Gujarat |
+| All signatures and oaths are in, and the case moves to Pending Payment | All users on the complainant side | `Payment for case {#casenumber} is pending. The case will be filed only after payment. Log in at {#link} to pay. - {#courtsignature}` | Yes | SMS, Email | P&H, Gujarat |
+| Case is filed (payment completed; the case goes to scrutiny) | All users on the complainant side | `Case {#casenumber} has been filed and is pending scrutiny. - {#courtsignature}` | No | In-app | P&H, Gujarat |
+
+<!-- master-table-copy:end -->
+
 ### Events
 
 ```superhuman-view
@@ -433,8 +466,19 @@ tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-2x28DoUtbn/tables/grid-GPg4
 filter: PRDs.Contains("payment-settlement-systems-act")
 ```
 
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-2x28DoUtbn/tables/grid-GPg4dKS-s9 filter=payment-settlement-systems-act -->
+
+*Copy of the rows tagged `payment-settlement-systems-act` in the master Events/Case Updates table, 1 Jan 2027, for readers outside the PUCAR Dashboard. The master table is the source of truth.*
+
+| Category | Event | Link to | Associated entity | Details |
+| --- | --- | --- | --- | --- |
+| Filing | Case Filed | N/A | Case | This occurs once everyone has signed and payment is made |
+
+<!-- master-table-copy:end -->
+
 ## Change log
 
+- v1.57 — 2027-01-01; Linked records: under each live view, a copy of the master table's rows tagged `payment-settlement-systems-act`, for readers on GitHub who cannot open the PUCAR Dashboard. No requirement changed.
 - v1.56 — 2026-12-31; `Q-10` closed: the synopsis (§8) does not show the date written on the demand notice or whether interim compensation under Section 143A is sought, since the form collects neither; new §12 Enhancements: the filing deadline (`JUR-11`) moving to the next day the court is open when its last day is a court holiday.
 - v1.55 — 2026-12-24; `LDN-2` (§5) says the same 30-day check is shown to the court at cognizance, with a link to the cognizance cheat sheet. No rule changed.
 - v1.54 — 2026-12-17; §10: each prefilled text is the starting text of that field's template for this case type ([`templates.md`](templates.md) §5.1).

@@ -86,6 +86,10 @@ already quick to open show as they are, with no label.
       set of anonymised documents that the mentors provide
 - [ ] Uploading is no slower than today, and an upload never fails because of this
       feature. If a lighter version can't be made, the original is shown
+- [ ] Lighter versions work for every file the platform stores, not only the documents
+      uploaded at filing. Today the back end serves only those, but orders, applications
+      and later submissions will be served as they are built, and they must get a
+      lighter version without more work
 
 **What the reader sees**
 

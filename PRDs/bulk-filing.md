@@ -1,6 +1,6 @@
 # Bulk Filing
 
-**Status:** v8.56 — 2026-12-30; a batch sent through the API has the same permissions as the filer's account. What changed in each version is in the [change log](#change-log) at the end.
+**Status:** v8.57 — 2027-01-01; Linked records added; its pending tasks and notifications are still to be written (`Q-21`). What changed in each version is in the [change log](#change-log) at the end.
 **Date:** 2026-10-24
 **Audience:** developers and agents building bulk filing (front end and backend)
 
@@ -427,9 +427,73 @@ separately. This section sets out how the bulk filing flow works for a batch sen
 | `Q-7` | If the filer skips a warning (To check) and then changes the data it was about, does the warning come back? | No |
 | `Q-14` | After uploading again (`BLK-40`), a draft number (`BLK-04b`) can point to a different case than before, since it follows the row of the new file. Is that acceptable, or must a draft number never be reused within a batch? | No |
 | `Q-20` | For a batch sent through the API, not yet decided: how the sending system matches each case to its own record, since the draft number (`BLK-04b`) exists only for Excel rows; whose list of batches it arrives in, and how the filer learns it has arrived; whether the sending system learns each case's status and filing number; and whether it can add cases to a batch, withdraw one, or send a batch again, as an Excel file can be uploaded again (`BLK-40`). | Yes |
+| `Q-21` | **To do:** bulk filing's pending tasks and notifications are not written yet. Which tasks and notifications a batch creates, for example at signing and payment (§3.10, §3.11), is to be decided and added to the master tables, tagged `bulk-filing` (Linked records). | Yes |
+
+# Linked records
+
+Live views of the master tables, filtered to this document. Each master table is the
+single source of truth and the place to edit its rows; anything tagged `bulk-filing`
+there appears here automatically. A downloaded copy of this document is a snapshot.
+
+## Pending tasks (Court Side)
+
+```superhuman-view
+name: Pending tasks (Court Side) — Bulk Filing
+tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-KztrhvteSD
+filter: PRDs.Contains("bulk-filing")
+```
+
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-KztrhvteSD filter=bulk-filing -->
+
+*No rows tagged `bulk-filing` in the master Pending tasks (Court Side) table, 1 Jan 2027.*
+
+<!-- master-table-copy:end -->
+
+## Pending tasks (Citizen-Side)
+
+```superhuman-view
+name: Pending tasks (Citizen-Side) — Bulk Filing
+tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-FICRZ0qIR4
+filter: PRDs.Contains("bulk-filing")
+```
+
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-FICRZ0qIR4 filter=bulk-filing -->
+
+*No rows tagged `bulk-filing` in the master Pending tasks (Citizen-Side) table, 1 Jan 2027.*
+
+<!-- master-table-copy:end -->
+
+## Notifications
+
+```superhuman-view
+name: Notifications — Bulk Filing
+tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-xnftvTkudd/tables/grid-3FTjQhdfYv
+filter: PRDs.Contains("bulk-filing")
+```
+
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-xnftvTkudd/tables/grid-3FTjQhdfYv filter=bulk-filing -->
+
+*No rows tagged `bulk-filing` in the master Notifications table, 1 Jan 2027.*
+
+<!-- master-table-copy:end -->
+
+## Events
+
+```superhuman-view
+name: Events — Bulk Filing
+tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-2x28DoUtbn/tables/grid-GPg4dKS-s9
+filter: PRDs.Contains("bulk-filing")
+```
+
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-2x28DoUtbn/tables/grid-GPg4dKS-s9 filter=bulk-filing -->
+
+*No rows tagged `bulk-filing` in the master Events/Case Updates table, 1 Jan 2027.*
+
+<!-- master-table-copy:end -->
 
 ## Change log
 
+- v8.57 — 2027-01-01; new **Linked records** section: live views of the four master tables (pending tasks court side and citizen side, notifications, events), filtered on `bulk-filing`, each with a copy of its rows for readers on GitHub. No rows are tagged `bulk-filing` yet; writing them is a to-do (`Q-21`, new).
 - v8.56 — 2026-12-30; §5: **new `BLK-45`, permissions for a batch sent through the API.** The API uses OAuth: the filer allows their own system to file for their account and can revoke that access. The API has the account's permissions and no others, which is not a new permission since anyone with an account can file. A batch arrives as drafts and nothing is filed until the filer signs and pays in DRISTI; `FIL-06` applies. Advocates are sent as Bar registration numbers and matched by DRISTI, as in e-filing `ADV-3`; an unmatched number is refused.
 - v8.55 — 2026-12-23; §4.3: each accused group gains **Accused N gender** (`ACC-2a`) and **Accused N person responsible 1 gender** (`ACC-14a`), now asked in e-filing ([`efiling.md`](efiling.md) v50.64): 20 columns per accused (11 for the accused, 9 for the person responsible), 80 columns in the Section 138 template and 84 in the Section 25 PSS Act template.
 - v8.54 — 2026-12-22; §4.3: the template has one mobile column and one email column for each accused, person responsible and witness, though e-filing now allows several ([`efiling.md`](efiling.md) v50.63). No column changed.

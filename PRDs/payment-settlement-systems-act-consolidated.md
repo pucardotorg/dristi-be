@@ -747,13 +747,23 @@ The filer's pending tasks for signing and payment come from the master Pending T
 
 The case-timeline events this flow raises are in the master Events/Case Updates table.
 
-The tables below are the rows tagged for PSS Act cases in the master tables, exported on 1 Jan 2027. Every row is also tagged for e-filing, so it applies to §138 cases too. If a row here and the master table disagree, the master table is correct.
+The tables below are copies of the rows tagged for PSS Act cases in the master tables, refreshed each time the PRDs are synced. Every row is also tagged for e-filing, so it applies to §138 cases too. If a row here and the master table disagree, the master table is correct.
 
 ### Pending tasks (court side)
 
-No court-side tasks are tagged for this flow. The court-side tasks for scrutiny and registration are in [`scrutiny-registration.md`](https://github.com/pucardotorg/dristi-be/blob/prds/PRDs/scrutiny-registration.md) §5.
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-KztrhvteSD filter=payment-settlement-systems-act -->
+
+*No rows tagged `payment-settlement-systems-act` in the master Pending tasks (Court Side) table, 1 Jan 2027.*
+
+<!-- master-table-copy:end -->
+
+The court-side tasks for scrutiny and registration are in [`scrutiny-registration.md`](https://github.com/pucardotorg/dristi-be/blob/prds/PRDs/scrutiny-registration.md) §5.
 
 ### Pending tasks (citizen side)
+
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-FICRZ0qIR4 filter=payment-settlement-systems-act -->
+
+*Copy of the rows tagged `payment-settlement-systems-act` in the master Pending tasks (Citizen-Side) table, 1 Jan 2027, for readers outside the PUCAR Dashboard. The master table is the source of truth.*
 
 | Task name | Due | Created when | Closed when | Users | Category | Link to workflow | Visibility | Action label |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -761,7 +771,13 @@ No court-side tasks are tagged for this flow. The court-side tasks for scrutiny 
 | Complete payment for {case name} | +0 days | All signatures for the case file are completed. | The payment is completed. | All the users on the complainant side | Pay | Opens the payment modal | Same side of case | Pay |
 | Record oath for {case name} | +0 days | The filer uploads a physically signed copy of the case file, in a state that requires the oath (`OTH-2`). One task for each complainant, PoA holder or Institution's authorised representative whose oath is due (`OTH-3`). | The person records their oath. The case file is moved back to the draft stage. | Specific user whose oath is due | Sign | Opens the case file signing page at the oath step (`OTH-3`). | Same side of case | Record oath |
 
+<!-- master-table-copy:end -->
+
 ### Notifications
+
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-xnftvTkudd/tables/grid-3FTjQhdfYv filter=payment-settlement-systems-act -->
+
+*Copy of the rows tagged `payment-settlement-systems-act` in the master Notifications table, 1 Jan 2027, for readers outside the PUCAR Dashboard. The master table is the source of truth.*
 
 | Trigger | Recipients | Content | Live | Channels | States |
 | --- | --- | --- | --- | --- | --- |
@@ -772,11 +788,19 @@ No court-side tasks are tagged for this flow. The court-side tasks for scrutiny 
 | All signatures and oaths are in, and the case moves to Pending Payment | All users on the complainant side | `Payment for case {#casenumber} is pending. The case will be filed only after payment. Log in at {#link} to pay. - {#courtsignature}` | Yes | SMS, Email | P&H, Gujarat |
 | Case is filed (payment completed; the case goes to scrutiny) | All users on the complainant side | `Case {#casenumber} has been filed and is pending scrutiny. - {#courtsignature}` | No | In-app | P&H, Gujarat |
 
+<!-- master-table-copy:end -->
+
 ### Events
+
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-2x28DoUtbn/tables/grid-GPg4dKS-s9 filter=payment-settlement-systems-act -->
+
+*Copy of the rows tagged `payment-settlement-systems-act` in the master Events/Case Updates table, 1 Jan 2027, for readers outside the PUCAR Dashboard. The master table is the source of truth.*
 
 | Category | Event | Link to | Associated entity | Details |
 | --- | --- | --- | --- | --- |
 | Filing | Case Filed | N/A | Case | This occurs once everyone has signed and payment is made |
+
+<!-- master-table-copy:end -->
 
 ## 21. Glossary
 
@@ -809,6 +833,7 @@ No court-side tasks are tagged for this flow. The court-side tasks for scrutiny 
 
 ## Change log
 
+- 2027-01-01; §20 tables are now copies refreshed from the master tables at each sync, using the master tables' own column names. No requirement changed.
 - 2027-01-01; §20 Notifications brought up to the master Notifications table: every message now ends with `{#courtsignature}`; the Aadhaar signing message names the case number and the upload-OTP message says "Log in at {#link} to view the case file"; the payment-pending message is sent when all signatures and oaths are in and the case moves to Pending Payment, with new wording. Pending tasks and events unchanged.
 - 2026-12-31; brought up to `payment-settlement-systems-act.md` v1.56 and `efiling.md` v50.67. Gender is mandatory for an individual complainant (`LIT-5a`) and asked for each individual accused (`ACC-2a`, new) and each person responsible (`ACC-14a`, new), and these print (§16.1); an accused, a person responsible or a witness can have any number of mobile numbers and emails (`ACC-6`, `ACC-7`, `ACC-16`, `ACC-17`, `WIT-5`, `WIT-6`); every witness added during e-filing is tagged with the complainant's side (§13); the prefilled fields come from templates and can be reset (`LIT-27`, `PRY-2`, `PRY-3`, `PRY-4`, §17); the cover's case title reads Untitled case until a party is named (§16.5); `LDN-2`'s 30-day check is also shown at cognizance (§10); the synopsis does not show the demand notice's date or whether Section 143A compensation is sought (§15); new §22 Enhancements.
 - 2026-12-09; first version, assembled from `payment-settlement-systems-act.md` v1.52 and `efiling.md` v50.59.
