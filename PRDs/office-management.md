@@ -127,6 +127,12 @@ tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-Kztr
 filter: PRDs.Contains("office-management")
 ```
 
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-KztrhvteSD filter=office-management -->
+
+*No rows tagged `office-management` in the master Pending tasks (Court Side) table, 1 Jan 2027.*
+
+<!-- master-table-copy:end -->
+
 ## Pending tasks (Citizen-Side)
 
 ```superhuman-view
@@ -134,6 +140,12 @@ name: Pending tasks (Citizen-Side) — Office Management
 tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-FICRZ0qIR4
 filter: PRDs.Contains("office-management")
 ```
+
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-FICRZ0qIR4 filter=office-management -->
+
+*No rows tagged `office-management` in the master Pending tasks (Citizen-Side) table, 1 Jan 2027.*
+
+<!-- master-table-copy:end -->
 
 ## Notifications
 
@@ -143,6 +155,17 @@ tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-xnftvTkudd/tables/grid-3FTj
 filter: PRDs.Contains("office-management")
 ```
 
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-xnftvTkudd/tables/grid-3FTjQhdfYv filter=office-management -->
+
+*Copy of the rows tagged `office-management` in the master Notifications table, 1 Jan 2027, for readers outside the PUCAR Dashboard. The master table is the source of truth.*
+
+| Trigger | Recipients | Content | Live | Channels | States |
+| --- | --- | --- | --- | --- | --- |
+| An advocate adds a person to their office | The person added | `{#advocatename} has added you to their office. View your cases: {#link} - {#courtsignature}` | Yes | SMS, In-app | P&H, Gujarat |
+| An advocate shares more cases with a person in their office | The person | `{#advocatename} has shared {#count} case(s) with you. View them: {#link} - {#courtsignature}` | Yes | SMS, In-app | P&H, Gujarat |
+
+<!-- master-table-copy:end -->
+
 ## Events
 
 ```superhuman-view
@@ -150,6 +173,12 @@ name: Events — Office Management
 tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-2x28DoUtbn/tables/grid-GPg4dKS-s9
 filter: PRDs.Contains("office-management")
 ```
+
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-2x28DoUtbn/tables/grid-GPg4dKS-s9 filter=office-management -->
+
+*No rows tagged `office-management` in the master Events/Case Updates table, 1 Jan 2027.*
+
+<!-- master-table-copy:end -->
 
 ---
 

@@ -77,6 +77,12 @@ tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-Kztr
 filter: PRDs.Contains("document-submission")
 ```
 
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-KztrhvteSD filter=document-submission -->
+
+*No rows tagged `document-submission` in the master Pending tasks (Court Side) table, 1 Jan 2027.*
+
+<!-- master-table-copy:end -->
+
 ## Pending tasks (Citizen-Side)
 
 ```superhuman-view
@@ -84,6 +90,16 @@ name: Pending tasks (Citizen-Side) — Document Submission
 tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-FICRZ0qIR4
 filter: PRDs.Contains("document-submission")
 ```
+
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-FICRZ0qIR4 filter=document-submission -->
+
+*Copy of the rows tagged `document-submission` in the master Pending tasks (Citizen-Side) table, 1 Jan 2027, for readers outside the PUCAR Dashboard. The master table is the source of truth.*
+
+| Task name | Due | Created when | Closed when | Users | Category | Link to workflow | Visibility | Action label |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Sign documents — {case name} | +0 days | A clerk sends a document submission for signing (`DSB-18`). | Completed when the advocate in Raised by signs it. Closes when the submission is deleted (`DSB-28`). | The advocate in Raised by (`DSB-25`) | Sign | Opens the submission for signing | Only Users | Sign |
+
+<!-- master-table-copy:end -->
 
 ## Notifications
 
@@ -93,6 +109,17 @@ tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-xnftvTkudd/tables/grid-3FTj
 filter: PRDs.Contains("document-submission")
 ```
 
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-xnftvTkudd/tables/grid-3FTjQhdfYv filter=document-submission -->
+
+*Copy of the rows tagged `document-submission` in the master Notifications table, 1 Jan 2027, for readers outside the PUCAR Dashboard. The master table is the source of truth.*
+
+| Trigger | Recipients | Content | Live | Channels | States |
+| --- | --- | --- | --- | --- | --- |
+| An order directs a party to file a submission by a date | Users on the directed party's side | `The court has directed you to file {#documenttype} in case {#casenumber} by {#deadline}. Log in at {#link} to file it. - {#courtsignature}` | Yes | SMS | P&H, Gujarat |
+| A clerk sends a document submission to an advocate to sign | That advocate | `Documents in case {#casenumber} are pending your signature. Log in at {#link} to sign and submit them. - {#courtsignature}` | Yes | SMS | P&H, Gujarat |
+
+<!-- master-table-copy:end -->
+
 ## Events
 
 ```superhuman-view
@@ -100,6 +127,16 @@ name: Events — Document Submission
 tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-2x28DoUtbn/tables/grid-GPg4dKS-s9
 filter: PRDs.Contains("document-submission")
 ```
+
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-2x28DoUtbn/tables/grid-GPg4dKS-s9 filter=document-submission -->
+
+*Copy of the rows tagged `document-submission` in the master Events/Case Updates table, 1 Jan 2027, for readers outside the PUCAR Dashboard. The master table is the source of truth.*
+
+| Category | Event | Link to | Associated entity | Details |
+| --- | --- | --- | --- | --- |
+| Applications and documents | Documents Submitted by {complainant/accused/court} | The documents submitted | Document | Documents are submitted through Submit documents, once signed by the advocate in Raised by, or by the member of the court who submits them (`DSB-03`, `DSB-18`). No payment is involved (`DSB-19`). |
+
+<!-- master-table-copy:end -->
 
 # 6. Open questions
 

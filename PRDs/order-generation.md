@@ -542,6 +542,18 @@ tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-Kztr
 filter: PRDs.Contains("order-generation")
 ```
 
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-KztrhvteSD filter=order-generation -->
+
+*Copy of the rows tagged `order-generation` in the master Pending tasks (Court Side) table, 1 Jan 2027, for readers outside the PUCAR Dashboard. The master table is the source of truth.*
+
+| Task name | Due | Created when | Closed when | Users | Category | Link to workflow | Visibility | Action label |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Draft order — {orderTitle} | None | (1) A draft order is created, from a hearing or from the case (`DFT-05`). (2) An order sent for signing is moved back to draft (`SND-05`). A new task is created, because a closed task does not reopen. | (1) Completed: the order is sent for signing (`SND-01`). (2) Expired: the draft is discarded (`DFT-06`). | Order drafter |  | Opens the draft on the order screen. | All courtroom employees | Continue drafting |
+| Sign order — {orderTitle} | None | The order is sent for signing (`SND-01`, `SND-07`), including each time it is sent for signing again after being moved back to draft. | (1) Completed: the order is signed (`SGN-02`). (2) Expired: the order is moved back to draft (`SND-05`). | Order signer. Several can be signed in one action only with a DSC; with Aadhaar e-sign, one at a time (`SGN-03`, `SGN-06`). | Sign | Opens the order in Pending orders to sign it. | All courtroom employees | Sign |
+| Fill order data — {orderTitle} | None | (1) The order is sent for signing (`SND-07`), alongside Sign order; the two are worked in parallel. (2) Each time it is sent for signing again after being moved back to draft. Order data that was marked complete goes back to not complete, keeping its values (`SND-08`). | (1) Completed: the order data is marked complete (`CMP-01`). (2) Expired: the order is moved back to draft (`SND-05`). | Order data filler |  | Opens the order in Pending orders to fill its order data. | All courtroom employees | Fill order data |
+
+<!-- master-table-copy:end -->
+
 The three court-side tasks: **Draft order** (`DFT-05`), and **Sign order** and **Fill
 order data**, created together when the order is sent for signing and worked in parallel
 (`SND-07`, `SND-08`). Task attributes and the status lifecycle are in
@@ -555,6 +567,12 @@ tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-FICR
 filter: PRDs.Contains("order-generation")
 ```
 
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-FICRZ0qIR4 filter=order-generation -->
+
+*No rows tagged `order-generation` in the master Pending tasks (Citizen-Side) table, 1 Jan 2027.*
+
+<!-- master-table-copy:end -->
+
 ### Notifications
 
 ```superhuman-view
@@ -562,6 +580,17 @@ name: Notifications — Order generation
 tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-xnftvTkudd/tables/grid-3FTjQhdfYv
 filter: PRDs.Contains("order-generation")
 ```
+
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-xnftvTkudd/tables/grid-3FTjQhdfYv filter=order-generation -->
+
+*Copy of the rows tagged `order-generation` in the master Notifications table, 1 Jan 2027, for readers outside the PUCAR Dashboard. The master table is the source of truth.*
+
+| Trigger | Recipients | Content | Live | Channels | States |
+| --- | --- | --- | --- | --- | --- |
+| An order is signed that does not set a new hearing date (the date is left as it was, or the case is not listed again) | All users on the case | `An order has been issued in case {#casenumber}. Log in at {#link} to view it. - {#courtsignature}` | Yes | SMS | P&H, Gujarat |
+| An order is signed that sets the next hearing date | All users on the case | `An order has been issued in case {#casenumber}. The next hearing is on {#date}. Log in at {#link} to view it. - {#courtsignature}` | Yes | SMS | P&H, Gujarat |
+
+<!-- master-table-copy:end -->
 
 The order issued notifications, with and without the next hearing date.
 
@@ -572,6 +601,16 @@ name: Events — Order generation
 tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-2x28DoUtbn/tables/grid-GPg4dKS-s9
 filter: PRDs.Contains("order-generation")
 ```
+
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-2x28DoUtbn/tables/grid-GPg4dKS-s9 filter=order-generation -->
+
+*Copy of the rows tagged `order-generation` in the master Events/Case Updates table, 1 Jan 2027, for readers outside the PUCAR Dashboard. The master table is the source of truth.*
+
+| Category | Event | Link to | Associated entity | Details |
+| --- | --- | --- | --- | --- |
+| Orders | Order Issued - {Title} | The order | Order | Magistrate issues order |
+
+<!-- master-table-copy:end -->
 
 ---
 

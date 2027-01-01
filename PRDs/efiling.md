@@ -1166,6 +1166,18 @@ tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-FICR
 filter: PRDs.Contains("efiling")
 ```
 
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-FICRZ0qIR4 filter=efiling -->
+
+*Copy of the rows tagged `efiling` in the master Pending tasks (Citizen-Side) table, 1 Jan 2027, for readers outside the PUCAR Dashboard. The master table is the source of truth.*
+
+| Task name | Due | Created when | Closed when | Users | Category | Link to workflow | Visibility | Action label |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Sign case file for {case name} | +0 days | The user filing the case selects the e-sign mode of signing. | (1) The user completes the signature. (2) The user's signature is no longer needed (if there were an advocate and another advocate signed for the litigant they represent). (3) The case file is moved back to the draft stage. | Specific user whose signature is needed | Sign | Opens the case file signing page. For a complainant in a state that requires the oath, the same page asks them to record it (`OTH-3`). | Same side of case | Sign |
+| Complete payment for {case name} | +0 days | All signatures for the case file are completed. | The payment is completed. | All the users on the complainant side | Pay | Opens the payment modal | Same side of case | Pay |
+| Record oath for {case name} | +0 days | The filer uploads a physically signed copy of the case file, in a state that requires the oath (`OTH-2`). One task for each complainant, PoA holder or Institution's authorised representative whose oath is due (`OTH-3`). | The person records their oath. The case file is moved back to the draft stage. | Specific user whose oath is due | Sign | Opens the case file signing page at the oath step (`OTH-3`). | Same side of case | Record oath |
+
+<!-- master-table-copy:end -->
+
 The notifications this module triggers, as a live view of the master Notifications
 table. Do not invent notification copy — the master table is the source of truth and
 the place to edit it.
@@ -1176,6 +1188,21 @@ tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-xnftvTkudd/tables/grid-3FTj
 filter: PRDs.Contains("efiling")
 ```
 
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-xnftvTkudd/tables/grid-3FTjQhdfYv filter=efiling -->
+
+*Copy of the rows tagged `efiling` in the master Notifications table, 1 Jan 2027, for readers outside the PUCAR Dashboard. The master table is the source of truth.*
+
+| Trigger | Recipients | Content | Live | Channels | States |
+| --- | --- | --- | --- | --- | --- |
+| User opts for Aadhaar signing for the case file | All users required to sign the case file | `Case file {#casenumber} is pending your signature. Log in at {#link} to sign. - {#courtsignature}` | Yes | Email, SMS | P&H, Gujarat |
+| User opts for "Upload signed copy of the case file" and triggers verification OTP | Complainant, POA holder or Institution's authorised representative whose mobile number is being verified | `Use OTP {#otp} to verify your mobile number and complete case filing for {#casenumber}. Log in at {#link} to view the case file - {#courtsignature}` | Yes | SMS, Email | P&H, Gujarat |
+| User opts for Aadhaar signing for the case file, in a state that requires the oath | Each complainant (or Institution's authorised representative) who must record the oath | `Case file is pending your oath and signature. Login or use link {#link} to record your oath and sign. Keep a camera ready. - {#courtsignature}` | Yes | SMS, Email | Gujarat |
+| User opts for "Upload signed copy of the case file" and triggers verification OTP, in a state that requires the oath | Complainant, POA holder or Institution's authorised representative whose mobile number is being verified and who must record the oath | `Share OTP {#otp} with the person filing case {#casenumber} to verify your number. Record your oath at {#link}. Keep a camera ready. - {#courtsignature}` | Yes | SMS | Gujarat |
+| All signatures and oaths are in, and the case moves to Pending Payment | All users on the complainant side | `Payment for case {#casenumber} is pending. The case will be filed only after payment. Log in at {#link} to pay. - {#courtsignature}` | Yes | SMS, Email | P&H, Gujarat |
+| Case is filed (payment completed; the case goes to scrutiny) | All users on the complainant side | `Case {#casenumber} has been filed and is pending scrutiny. - {#courtsignature}` | No | In-app | P&H, Gujarat |
+
+<!-- master-table-copy:end -->
+
 The case-timeline events this module raises, from the master Events/Case Updates table:
 
 ```superhuman-view
@@ -1183,6 +1210,16 @@ name: Events — E-Filing
 tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-2x28DoUtbn/tables/grid-GPg4dKS-s9
 filter: PRDs.Contains("efiling")
 ```
+
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-2x28DoUtbn/tables/grid-GPg4dKS-s9 filter=efiling -->
+
+*Copy of the rows tagged `efiling` in the master Events/Case Updates table, 1 Jan 2027, for readers outside the PUCAR Dashboard. The master table is the source of truth.*
+
+| Category | Event | Link to | Associated entity | Details |
+| --- | --- | --- | --- | --- |
+| Filing | Case Filed | N/A | Case | This occurs once everyone has signed and payment is made |
+
+<!-- master-table-copy:end -->
 
 All three tables are the single source of truth. A downloaded copy of this document is a
 snapshot of them.

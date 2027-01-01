@@ -520,6 +520,12 @@ tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-Kztr
 filter: PRDs.Contains("join-a-case")
 ```
 
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-KztrhvteSD filter=join-a-case -->
+
+*No rows tagged `join-a-case` in the master Pending tasks (Court Side) table, 1 Jan 2027.*
+
+<!-- master-table-copy:end -->
+
 ### Pending tasks (Citizen-Side)
 
 ```superhuman-view
@@ -527,6 +533,16 @@ name: Pending tasks (Citizen-Side) — Join a Case
 tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-FICRZ0qIR4
 filter: PRDs.Contains("join-a-case")
 ```
+
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-FICRZ0qIR4 filter=join-a-case -->
+
+*Copy of the rows tagged `join-a-case` in the master Pending tasks (Citizen-Side) table, 1 Jan 2027, for readers outside the PUCAR Dashboard. The master table is the source of truth.*
+
+| Task name | Due | Created when | Closed when | Users | Category | Link to workflow | Visibility | Action label |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Pay ₹{amount} vakalatnama fee for {case name} | +0 days | An advocate uploads a vakalatnama in Join a Case and leaves the flow before paying (`JOIN-54`). | (1) The payment is completed. (2) The advocate gets access to the case via some other way (maybe they went through the flow again). | All users on the same side. | Pay | Opens the payment modal for the vakalatnama fee. | Same side of case | Pay |
+
+<!-- master-table-copy:end -->
 
 ### Notifications
 
@@ -536,6 +552,19 @@ tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-xnftvTkudd/tables/grid-3FTj
 filter: PRDs.Contains("join-a-case")
 ```
 
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-xnftvTkudd/tables/grid-3FTjQhdfYv filter=join-a-case -->
+
+*Copy of the rows tagged `join-a-case` in the master Notifications table, 1 Jan 2027, for readers outside the PUCAR Dashboard. The master table is the source of truth.*
+
+| Trigger | Recipients | Content | Live | Channels | States |
+| --- | --- | --- | --- | --- | --- |
+| Someone joins a case (litigant, PoA holder or advocate) | Users already on the case | `{#name} has joined case {#casenumber} as {#role}. - {#courtsignature}` | Yes | SMS, Email | P&H, Gujarat |
+| A PoA holder or advocate enters a party's mobile number while joining | That party (the entered mobile number) | `{#name} has joined case {#casenumber} on your behalf as {#role}. Log in at {#link} to view the case. - {#courtsignature}` | Yes | SMS | P&H, Gujarat |
+| An advocate leaves Join a Case without paying the vakalatnama fee | That advocate | `Pay the vakalatnama fee for case {#casenumber} to get access. Log in at {#link}. - {#courtsignature}` | Yes | SMS, Email | P&H, Gujarat |
+| The owner of an entered mobile number says they are not that party | Users on that party's side of the case | `The mobile number entered for {#party} in case {#casenumber} was not confirmed. {#party} will need to join the case themselves. - {#courtsignature}` | Yes | SMS, Email | P&H, Gujarat |
+
+<!-- master-table-copy:end -->
+
 ### Events
 
 ```superhuman-view
@@ -543,6 +572,16 @@ name: Events — Join a Case
 tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-2x28DoUtbn/tables/grid-GPg4dKS-s9
 filter: PRDs.Contains("join-a-case")
 ```
+
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-2x28DoUtbn/tables/grid-GPg4dKS-s9 filter=join-a-case -->
+
+*Copy of the rows tagged `join-a-case` in the master Events/Case Updates table, 1 Jan 2027, for readers outside the PUCAR Dashboard. The master table is the source of truth.*
+
+| Category | Event | Associated entity | Details |
+| --- | --- | --- | --- |
+| Parties | {Accused/Complainant/Advocate/PoA-Holder} {Name} Joined Case | User | A litigant gains access to the case or an advocate joins the case file |
+
+<!-- master-table-copy:end -->
 
 ---
 

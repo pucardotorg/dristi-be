@@ -313,6 +313,16 @@ tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-Kztr
 filter: PRDs.Contains("account-creation")
 ```
 
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-KztrhvteSD filter=account-creation -->
+
+*Copy of the rows tagged `account-creation` in the master Pending tasks (Court Side) table, 1 Jan 2027, for readers outside the PUCAR Dashboard. The master table is the source of truth.*
+
+| Task name | Due | Created when | Closed when | Users | Link to workflow | Visibility |
+| --- | --- | --- | --- | --- | --- | --- |
+| Approve registration | +0 days | An advocate submits a registration, a clerk submits one under clerkApproval: required, or either resubmits after a rejection. | The registration is approved, or rejected with a reason (`REG-22`). | Account approver. Which approvers receive it is open (account creation handover Q-3). | Open the registration with its Bar ID or clerk ID card photo. | Only Users |
+
+<!-- master-table-copy:end -->
+
 ### Pending tasks (Citizen-Side)
 
 ```superhuman-view
@@ -320,6 +330,12 @@ name: Pending tasks (Citizen-Side) — Account Creation
 tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-FICRZ0qIR4
 filter: PRDs.Contains("account-creation")
 ```
+
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-FICRZ0qIR4 filter=account-creation -->
+
+*No rows tagged `account-creation` in the master Pending tasks (Citizen-Side) table, 1 Jan 2027.*
+
+<!-- master-table-copy:end -->
 
 ### Notifications
 
@@ -329,6 +345,21 @@ tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-xnftvTkudd/tables/grid-3FTj
 filter: PRDs.Contains("account-creation")
 ```
 
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-xnftvTkudd/tables/grid-3FTjQhdfYv filter=account-creation -->
+
+*Copy of the rows tagged `account-creation` in the master Notifications table, 1 Jan 2027, for readers outside the PUCAR Dashboard. The master table is the source of truth.*
+
+| Trigger | Recipients | Content | Live | Channels | States |
+| --- | --- | --- | --- | --- | --- |
+| Registration | User trying to register | `Use OTP {#otp} to register your account. Do not share this OTP with anyone. - {#courtsignature}` | Yes | SMS | P&H, Gujarat |
+| Login | User trying to log in | `Use OTP {#otp} to log in to your account. Do not share this OTP with anyone. - {#courtsignature}` | Yes | Email, SMS | P&H, Gujarat |
+| Account registration request rejected. | The user whose account was rejected | `Your account registration request has been rejected. Login to {#link} to view the reason and resubmit - {#courtsignature}` | Yes | SMS, Email | P&H, Gujarat |
+| Account registration request approved. | The user whose account was approved | `Your account registration request has been approved. Login to {#link} to start using your account - {#courtsignature}` | Yes | SMS, Email | P&H, Gujarat |
+| A court staff account is created | The court staff member whose account was created | `Your {#OnCourts/SARAS} account has been created. Log in at {#link} with username {#username} and password {#password}. - {#courtsignature}` | Yes | Email | P&H, Gujarat |
+| A user asks to reset their password | The user resetting their password | `Use OTP {#otp} to reset your password. Do not share this OTP with anyone. - {#courtsignature}` | Yes | SMS | P&H, Gujarat |
+
+<!-- master-table-copy:end -->
+
 ### Events
 
 ```superhuman-view
@@ -336,6 +367,12 @@ name: Events — Account Creation
 tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-2x28DoUtbn/tables/grid-GPg4dKS-s9
 filter: PRDs.Contains("account-creation")
 ```
+
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-2x28DoUtbn/tables/grid-GPg4dKS-s9 filter=account-creation -->
+
+*No rows tagged `account-creation` in the master Events/Case Updates table, 1 Jan 2027.*
+
+<!-- master-table-copy:end -->
 
 ---
 

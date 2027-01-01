@@ -129,6 +129,12 @@ tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-Kztr
 filter: PRDs.Contains("cis-integration")
 ```
 
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-KztrhvteSD filter=cis-integration -->
+
+*No rows tagged `cis-integration` in the master Pending tasks (Court Side) table, 1 Jan 2027.*
+
+<!-- master-table-copy:end -->
+
 ### Pending tasks (Citizen-Side)
 
 ```superhuman-view
@@ -136,6 +142,12 @@ name: Pending tasks (Citizen-Side) — CIS Integration
 tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-FICRZ0qIR4
 filter: PRDs.Contains("cis-integration")
 ```
+
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-FICRZ0qIR4 filter=cis-integration -->
+
+*No rows tagged `cis-integration` in the master Pending tasks (Citizen-Side) table, 1 Jan 2027.*
+
+<!-- master-table-copy:end -->
 
 ### Notifications
 
@@ -145,6 +157,12 @@ tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-xnftvTkudd/tables/grid-3FTj
 filter: PRDs.Contains("cis-integration")
 ```
 
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-xnftvTkudd/tables/grid-3FTjQhdfYv filter=cis-integration -->
+
+*No rows tagged `cis-integration` in the master Notifications table, 1 Jan 2027.*
+
+<!-- master-table-copy:end -->
+
 ### Events
 
 ```superhuman-view
@@ -152,6 +170,12 @@ name: Events — CIS Integration
 tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-2x28DoUtbn/tables/grid-GPg4dKS-s9
 filter: PRDs.Contains("cis-integration")
 ```
+
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-2x28DoUtbn/tables/grid-GPg4dKS-s9 filter=cis-integration -->
+
+*No rows tagged `cis-integration` in the master Events/Case Updates table, 1 Jan 2027.*
+
+<!-- master-table-copy:end -->
 
 ---
 

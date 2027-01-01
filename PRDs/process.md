@@ -548,6 +548,19 @@ tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-Kztr
 filter: PRDs.Contains("process")
 ```
 
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-KztrhvteSD filter=process -->
+
+*Copy of the rows tagged `process` in the master Pending tasks (Court Side) table, 1 Jan 2027, for readers outside the PUCAR Dashboard. The master table is the source of truth.*
+
+| Task name | Due | Created when | Closed when | Users | Category | Link to workflow | Visibility | Action label |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Receive envelope — {processType} to {recipientName} | None | An RPAD or Police (RPAD) process is created (`STP-01`), alongside the citizen-side task to hand in the envelope. | (1) Completed: receipt of the envelope is recorded (`STP-02`). (2) Expired: the process expires (`EXP-02`) or is recalled (`PIA-01`). | Envelope receiver, for the process's type and channel (court-roles `RLE-09`) |  | Opens the process to record receipt of its envelope. | All courtroom employees | Record receipt |
+| Sign {processType} — {recipientName} | None | The process's fee (§7) and, for RPAD and Police (RPAD), envelope (§8) prerequisites are met (`SGN-02`). | (1) Completed: the process is signed (`SGN-04`). (2) Expired: the process expires (`EXP-02`) or is recalled (`PIA-01`). | Process signer, for the process's type and channel (court-roles `RLE-09`). Several can be selected and signed in one action, each still signed separately (`SGN-03`). | Sign | Opens the process to sign it. | All courtroom employees | Sign |
+| Send {processType} — {recipientName} by {channel} | None | (1) The process is signed (`SGN-04`), on every channel: on a manual channel the dispatcher marks it sent, on a system channel they click Send. (2) Not created where it is signed and sent in one click (`DSP-02`). | (1) Completed: the process is marked sent, or sent (`DSP-03`). (2) Expired: the process expires (`EXP-02`) or is recalled (`PIA-01`). | Process dispatcher, for the process's type and channel (court-roles `RLE-09`) |  | Opens the process to send it, or to mark it sent. | All courtroom employees | Send on a system channel, Mark as sent on a manual one |
+| Record outcome — {processType} to {recipientName} by {channel} | None | (1) The process is sent, on a channel whose status update is Manual (§6.2). (2) Not created where the status update is by the system. | (1) Completed: a terminal outcome is recorded (`DSP-08`). (2) Expired: the process expires (`EXP-02`) or is recalled (`PIA-01`). | Process reporter, for the process's type and channel (court-roles `RLE-09`) |  | Opens the process to record its outcome. | All courtroom employees | Record outcome |
+
+<!-- master-table-copy:end -->
+
 The four court-side tasks (`SGN-02`): Receive envelope, Sign, Send and Record outcome.
 
 ### Pending tasks (Citizen-Side)
@@ -558,6 +571,17 @@ tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-FICR
 filter: PRDs.Contains("process")
 ```
 
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-FICRZ0qIR4 filter=process -->
+
+*Copy of the rows tagged `process` in the master Pending tasks (Citizen-Side) table, 1 Jan 2027, for readers outside the PUCAR Dashboard. The master table is the source of truth.*
+
+| Task name | Due | Created when | Closed when | Users | Category | Link to workflow | Visibility | Action label |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Pay ₹{amount} process fee for {process type} — {case name} | The expiry date of the round's processes (`EXP-01`). What sets that date is open (Q-6). | An order of a Process-category type is issued, and the court fee for the round, net of the case's pool, plus any e-Post channel fee, leaves a balance due (`FEE-05`, `FEE-06`). Nothing is created where nothing is due. | (1) The payment is completed (`FEE-08`). (2) The expiry date (hearing date minus 1 day) passes — the task closes with the processes (`EXP-02`). | All users on the side of the party directed to take steps (`PRC-07`, `AUT-02`). | Pay | Opens the payment modal, showing the amount per process and what the case's pool already covers (`FEE-04`, `FEE-05`). | Same side of case | Pay |
+| Submit envelope for {process type} - {case name} | The process's expiry date (`EXP-01`). What sets that date is open (Q-6). | An RPAD or Police (RPAD) process is created — one task per process, so two addresses mean two tasks (`STP-01`, `STP-03`). | (1) Court staff record receipt of the envelope (`STP-02`). The party cannot close the task. (2) The expiry date passes (`EXP-02`). | All users on the side of the party directed to take steps (`PRC-07`, `AUT-02`). | File/Submit | Opens the process details: what the envelope must be addressed to — the recipient's postal address for RPAD, the police station's for Police (RPAD) — and where to hand it in. | Same side of case | View details |
+
+<!-- master-table-copy:end -->
+
 ### Notifications
 
 ```superhuman-view
@@ -565,6 +589,19 @@ name: Notifications — Process
 tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-xnftvTkudd/tables/grid-3FTjQhdfYv
 filter: PRDs.Contains("process")
 ```
+
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-xnftvTkudd/tables/grid-3FTjQhdfYv filter=process -->
+
+*Copy of the rows tagged `process` in the master Notifications table, 1 Jan 2027, for readers outside the PUCAR Dashboard. The master table is the source of truth.*
+
+| Trigger | Recipients | Content | Live | Channels | States |
+| --- | --- | --- | --- | --- | --- |
+| Steps become due on a process — a court fee balance to pay or an RPAD envelope to hand in | Users on the side of the party directed to take steps (`PRC-07`) | `Take steps for the issue of {#processtype} to {#recipient} in case {#casenumber}. Log in at {#link}. - {#courtsignature}` | Yes | SMS, Email | P&H, Gujarat |
+| A process's outcome is recorded — Delivered, Not delivered, Executed or Not executed | All users on the case | `Status of {#processtype} to {#recipient} in case {#casenumber} updated to {#status}. - {#courtsignature}` | No | In-app | P&H, Gujarat |
+| A process is recalled | All users on the case | `{#processtype} to {#recipient} in case {#casenumber} has been recalled. - {#courtsignature}` | Yes | SMS, In-app | P&H, Gujarat |
+| A process is sent to its recipient by SMS | The process's recipient (accused or witness) | `The court has issued a {#processtype} to you in case {#casenumber}. View it at {#processlink} - {#courtsignature}` | Yes | SMS | P&H, Gujarat |
+
+<!-- master-table-copy:end -->
 
 Three process notifications — steps due, outcome recorded, recalled. Errored and Expired
 send no notification.
@@ -576,6 +613,22 @@ name: Events — Process
 tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-2x28DoUtbn/tables/grid-GPg4dKS-s9
 filter: PRDs.Contains("process")
 ```
+
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-2x28DoUtbn/tables/grid-GPg4dKS-s9 filter=process -->
+
+*Copy of the rows tagged `process` in the master Events/Case Updates table, 1 Jan 2027, for readers outside the PUCAR Dashboard. The master table is the source of truth.*
+
+| Category | Event | Link to | Associated entity | Details |
+| --- | --- | --- | --- | --- |
+| Process | {Process Type} Issued | The order which triggered the workflow | Process | The workflow for a notice, summons, warrant, proclamation, attachment or custom process is started. An order triggers it (`PRC-01`). |
+| Process | Payment for {Process Type} Completed | The order which triggered the workflow | Process | The party directed to take steps pays the balance due for the round: the court fee, and the channel fee for an e-Post process (`FEE-05`, `FEE-06`). |
+| Process | Envelope for {Process Type} received | The order which triggered the workflow | Process | An Envelope receiver records receipt of the envelope for an RPAD or Police (RPAD) process (`STP-02`). |
+| Process | {Process Type} Sent | The process document | Process | A Process dispatcher sends the process: clicks Send where the channel sends by system, or marks it sent (posted, handed over or published) once it has actually left (`DSP-03`, §6.2). |
+| Process | {Process Type} Status Updated - {Status} | The process document + execution report if available | Process | This event occurs when the process is marked as delivered/executed/not delivered/not executed |
+| Process | {Process Type} Expired | The process document | Process | Process steps were not taken in time |
+| Process | {Process Type} Recalled |  | Process | A Process dispatcher recalls a process that is no longer wanted, sent or not, before its outcome is recorded (`PIA-01`). |
+
+<!-- master-table-copy:end -->
 
 ---
 

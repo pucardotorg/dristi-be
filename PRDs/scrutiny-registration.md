@@ -129,6 +129,17 @@ tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-Kztr
 filter: PRDs.Contains("scrutiny-registration")
 ```
 
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-KztrhvteSD filter=scrutiny-registration -->
+
+*Copy of the rows tagged `scrutiny-registration` in the master Pending tasks (Court Side) table, 1 Jan 2027, for readers outside the PUCAR Dashboard. The master table is the source of truth.*
+
+| Task name | Due | Created when | Closed when | Users | Link to workflow | Visibility |
+| --- | --- | --- | --- | --- | --- | --- |
+| Scrutinise case | +0 days | Case is submitted or resubmitted after correction. | (1) Case is sent back for corrections. (2) Case is forwarded for registration. (3) Case is registered at Scrutiny (by someone who also holds the Case registerer role). | Scrutiny officer | Open the case in the scrutiny view. | Only Users |
+| Register case | +0 days | Case is forwarded for registration from Scrutiny. | (1) Case is registered. (2) Case is sent back for corrections. | Case registerer | Open the case in the registration view | Only Users |
+
+<!-- master-table-copy:end -->
+
 Both are assigned to the holders of the court establishment's **Scrutiny officer** and
 **Case registerer** roles respectively (§4), due **+0 days**, visible to **Only Users** (the
 assignees; any one of them can act, [`court-roles.md`](court-roles.md) `RLE-05`). Neither carries a
@@ -144,6 +155,16 @@ name: Pending tasks (Citizen-Side) — Scrutiny and Registration
 tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-FICRZ0qIR4
 filter: PRDs.Contains("scrutiny-registration")
 ```
+
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-FICRZ0qIR4 filter=scrutiny-registration -->
+
+*Copy of the rows tagged `scrutiny-registration` in the master Pending tasks (Citizen-Side) table, 1 Jan 2027, for readers outside the PUCAR Dashboard. The master table is the source of truth.*
+
+| Task name | Due | Created when | Closed when | Users | Category | Link to workflow | Visibility | Action label |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Correct defects in {case name} | +X days, Where X is the number of days after which delay will apply, or 0 if delay is already applicable. | The scrutiny officer sends back the case for corrections. | The case is moved to the pending signature state. | All users with advocate rights on the complainant side | File/Submit | Opens the defect correction screen. | Same side of case | Correct |
+
+<!-- master-table-copy:end -->
 
 Both tables are the single source of truth and the place to edit these tasks. A
 downloaded copy of this document is a snapshot.
@@ -361,6 +382,18 @@ tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-xnftvTkudd/tables/grid-3FTj
 filter: PRDs.Contains("scrutiny-registration")
 ```
 
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-xnftvTkudd/tables/grid-3FTjQhdfYv filter=scrutiny-registration -->
+
+*Copy of the rows tagged `scrutiny-registration` in the master Notifications table, 1 Jan 2027, for readers outside the PUCAR Dashboard. The master table is the source of truth.*
+
+| Trigger | Recipients | Content | Live | Channels | States |
+| --- | --- | --- | --- | --- | --- |
+| Case sent back for corrections. | All users on the complainant side | `Errors have been identified in case {#casenumber} during scrutiny. Log in to {#link} to rectify the file. - {#courtsignature}` | Yes | SMS, Email | P&H, Gujarat |
+| Case passes scrutiny. | All users on the complainant side | `Case {#casenumber} has passed scrutiny and is pending registration. - {#courtsignature}` | No | In-app | P&H, Gujarat |
+| Case is registered. | All users on the complainant side | `Case {#casenumber} has been registered - {#courtsignature}` | Yes | SMS, Email | P&H, Gujarat |
+
+<!-- master-table-copy:end -->
+
 The case-timeline events this module raises, from the master Events/Case Updates table:
 
 ```superhuman-view
@@ -368,6 +401,19 @@ name: Events — Scrutiny and Registration
 tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-2x28DoUtbn/tables/grid-GPg4dKS-s9
 filter: PRDs.Contains("scrutiny-registration")
 ```
+
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-2x28DoUtbn/tables/grid-GPg4dKS-s9 filter=scrutiny-registration -->
+
+*Copy of the rows tagged `scrutiny-registration` in the master Events/Case Updates table, 1 Jan 2027, for readers outside the PUCAR Dashboard. The master table is the source of truth.*
+
+| Category | Event | Link to | Associated entity | Details |
+| --- | --- | --- | --- | --- |
+| Filing | Case Sent Back for Corrections | N/A | Case | Scrutiny offer/magistrate marks errors |
+| Filing | Case Resubmitted | N/A | Case | Case resubmitted after corrections |
+| Filing | Case Forwarded for Registration | N/A | Case | Scrutiny officer forwards the case for registration (`SCR-06`) |
+| Filing | Case Registered | N/A | Case | A Case registerer registers the case: at Registration after it is forwarded, or at Scrutiny when one person holds both the Scrutiny officer and Case registerer roles (`SCR-11`). The case moves to Cognisance. |
+
+<!-- master-table-copy:end -->
 
 A downloaded copy of this document is a snapshot of both.
 

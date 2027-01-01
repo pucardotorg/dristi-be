@@ -193,6 +193,12 @@ tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-Kztr
 filter: PRDs.Contains("templates")
 ```
 
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-KztrhvteSD filter=templates -->
+
+*No rows tagged `templates` in the master Pending tasks (Court Side) table, 1 Jan 2027.*
+
+<!-- master-table-copy:end -->
+
 ### Pending tasks (Citizen-Side)
 
 ```superhuman-view
@@ -200,6 +206,12 @@ name: Pending tasks (Citizen-Side) — Templates
 tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-FICRZ0qIR4
 filter: PRDs.Contains("templates")
 ```
+
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-FICRZ0qIR4 filter=templates -->
+
+*No rows tagged `templates` in the master Pending tasks (Citizen-Side) table, 1 Jan 2027.*
+
+<!-- master-table-copy:end -->
 
 ### Notifications
 
@@ -209,6 +221,12 @@ tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-xnftvTkudd/tables/grid-3FTj
 filter: PRDs.Contains("templates")
 ```
 
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-xnftvTkudd/tables/grid-3FTjQhdfYv filter=templates -->
+
+*No rows tagged `templates` in the master Notifications table, 1 Jan 2027.*
+
+<!-- master-table-copy:end -->
+
 ### Events
 
 ```superhuman-view
@@ -216,6 +234,12 @@ name: Events — Templates
 tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-2x28DoUtbn/tables/grid-GPg4dKS-s9
 filter: PRDs.Contains("templates")
 ```
+
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-2x28DoUtbn/tables/grid-GPg4dKS-s9 filter=templates -->
+
+*No rows tagged `templates` in the master Events/Case Updates table, 1 Jan 2027.*
+
+<!-- master-table-copy:end -->
 
 ## Change log
 

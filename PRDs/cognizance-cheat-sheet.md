@@ -62,6 +62,16 @@ tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-Kztr
 filter: PRDs.Contains("cognizance-cheat-sheet")
 ```
 
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-KztrhvteSD filter=cognizance-cheat-sheet -->
+
+*Copy of the rows tagged `cognizance-cheat-sheet` in the master Pending tasks (Court Side) table, 1 Jan 2027, for readers outside the PUCAR Dashboard. The master table is the source of truth.*
+
+| Task name | Due | Created when | Closed when | Users | Link to workflow | Visibility |
+| --- | --- | --- | --- | --- | --- | --- |
+| Take Cognizance | +0 days | Case is registered | (1) Cognizance is taken. (2) Case is dismissed. | Magistrate | Opens the case in the cognizance view. | Only Users |
+
+<!-- master-table-copy:end -->
+
 Where the tabs split by delay, delay status is evaluated from the date of accrual of cause of action
 and the date of complaint filing, on the same basis as the filing form: one **calendar
 month** from the date of cause of action.
@@ -224,6 +234,12 @@ tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-FICR
 filter: PRDs.Contains("cognizance-cheat-sheet")
 ```
 
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-FICRZ0qIR4 filter=cognizance-cheat-sheet -->
+
+*No rows tagged `cognizance-cheat-sheet` in the master Pending tasks (Citizen-Side) table, 1 Jan 2027.*
+
+<!-- master-table-copy:end -->
+
 ### Notifications
 
 ```superhuman-view
@@ -232,6 +248,12 @@ tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-xnftvTkudd/tables/grid-3FTj
 filter: PRDs.Contains("cognizance-cheat-sheet")
 ```
 
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-xnftvTkudd/tables/grid-3FTjQhdfYv filter=cognizance-cheat-sheet -->
+
+*No rows tagged `cognizance-cheat-sheet` in the master Notifications table, 1 Jan 2027.*
+
+<!-- master-table-copy:end -->
+
 ### Events
 
 ```superhuman-view
@@ -239,6 +261,16 @@ name: Events — Cognizance
 tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-2x28DoUtbn/tables/grid-GPg4dKS-s9
 filter: PRDs.Contains("cognizance-cheat-sheet")
 ```
+
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-2x28DoUtbn/tables/grid-GPg4dKS-s9 filter=cognizance-cheat-sheet -->
+
+*Copy of the rows tagged `cognizance-cheat-sheet` in the master Events/Case Updates table, 1 Jan 2027, for readers outside the PUCAR Dashboard. The master table is the source of truth.*
+
+| Category | Event | Link to | Associated entity | Details |
+| --- | --- | --- | --- | --- |
+| Orders | Cognizance Taken | The order taking cognizance | Order | Order issued to take cognizance |
+
+<!-- master-table-copy:end -->
 
 
 ---

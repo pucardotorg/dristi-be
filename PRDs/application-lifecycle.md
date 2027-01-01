@@ -668,6 +668,17 @@ tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-Kztr
 filter: PRDs.Contains("application-lifecycle")
 ```
 
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-KztrhvteSD filter=application-lifecycle -->
+
+*Copy of the rows tagged `application-lifecycle` in the master Pending tasks (Court Side) table, 1 Jan 2027, for readers outside the PUCAR Dashboard. The master table is the source of truth.*
+
+| Task name | Due | Created when | Closed when | Users | Link to workflow | Visibility | Action label |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Review application — {applicationType} in {caseName} | The next working day after submission (`ALC-03`). Re-dated to the date a deferral order names (`ALC-34`). | The application is submitted (`ALC-01`, `ALC-03`). | (1) Completed: an order onboarding the application (`ALC-04`) or dismissing it (`ALC-19`) takes effect. Deferring review re-dates the task; it does not close it (`ALC-34`). (2) Expired: the application expires (`ALC-30`). | Order drafter and Order signer (`ALC-03`) | Opens the application to onboard it, defer its review or dismiss it, each by order (`ALC-04`, `ALC-34`, `ALC-19`). | Only Users | Review |
+| Decide application — {applicationType} in {caseName} | +0 days when the decision is set for today; otherwise the decision date (`ALC-21`). Re-dated when the decision date is moved (`ALC-15`). | An order onboarding the application takes effect (`ALC-21`). | (1) Completed: an order accepting or rejecting the application takes effect (`ALC-21`, `ALC-36`). (2) Expired: the application expires (`ALC-30`). | Order drafter and Order signer (`ALC-21`) | Opens the order screen with the order item linked to the application already added, and the application, its documents and any objection alongside (`ALC-14`, `ALC-32`). | All courtroom employees | Decide |
+
+<!-- master-table-copy:end -->
+
 ### Pending tasks (Citizen-Side)
 
 ```superhuman-view
@@ -675,6 +686,18 @@ name: Pending tasks (Citizen-Side) — Application Lifecycle
 tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-FICRZ0qIR4
 filter: PRDs.Contains("application-lifecycle")
 ```
+
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-FICRZ0qIR4 filter=application-lifecycle -->
+
+*Copy of the rows tagged `application-lifecycle` in the master Pending tasks (Citizen-Side) table, 1 Jan 2027, for readers outside the PUCAR Dashboard. The master table is the source of truth.*
+
+| Task name | Due | Created when | Closed when | Users | Category | Link to workflow | Visibility | Action label |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| File objection to {application type} — {case name} | The respond-by date the order sets — by default the day before the decision date (`ALC-13`). Re-dated when the decision date is moved, including to a date earlier than the respond-by date (`ALC-15`). | An order that sets a decision date after today and asks the other party to respond takes effect (`ALC-11`, `ALC-12`). | (1) Completed: the objection is submitted (`ALC-12`, `ALC-37`). (2) Expired: the application is decided or dismissed before an objection comes in (`ALC-12`), or expires (`ALC-30`). | All users on the side opposite the one that raised the application (`ALC-24`). | File/Submit | Opens the application | Same side of case | File Objection |
+| Sign application for {application type} — {case name} | +0 days | The application is sent for signature (Proceed to sign) and moves to Pending Signature (`ALC-28`). | (1) Completed: the signer signs the application (`ALC-28`). (2) Expired: the application is moved back to Draft (`ALC-31`) or deleted (`ALC-39`). | The person selected in Raised by — for PoA Change, the incoming PoA holder (`ALC-28`). | Sign | Opens the application signing page. | Only Users | Sign |
+| Complete payment for {application type} — {case name} | +0 days | (1) The signer signs and the application moves to Pending Payment (`ALC-28`, `ALC-29`). (2) Not raised for a type with no fee: signing submits it (`ALC-01`). | (1) Completed: the payment is completed (`ALC-29`). (2) Expired: the application is deleted (`ALC-39`). | All users on the same side of the case as the application (`ALC-29`). | Pay | Opens the payment modal for the application fee. | Same side of case | Pay |
+
+<!-- master-table-copy:end -->
 
 ### Notifications
 
@@ -684,6 +707,22 @@ tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-xnftvTkudd/tables/grid-3FTj
 filter: PRDs.Contains("application-lifecycle")
 ```
 
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-xnftvTkudd/tables/grid-3FTjQhdfYv filter=application-lifecycle -->
+
+*Copy of the rows tagged `application-lifecycle` in the master Notifications table, 1 Jan 2027, for readers outside the PUCAR Dashboard. The master table is the source of truth.*
+
+| Trigger | Recipients | Content | Live | Channels | States |
+| --- | --- | --- | --- | --- | --- |
+| An application is sent for signature by somebody other than the filer | The signer — the person selected in Raised by | `An application for {#applicationtype} in case {#casenumber} is pending your signature. Log in at {#link} to sign. - {#courtsignature}` | Yes | SMS, Email | P&H, Gujarat |
+| An order asks the other party to respond to an application | All users on the other side of the case (`ALC-24`) | `An application for {#applicationtype} has been filed in case {#casenumber}. File an objection by {#deadline} at {#link}. - {#courtsignature}` | Yes | SMS, Email | P&H, Gujarat |
+| An application is accepted or rejected | All users on the case | `Application - {#type} {#applicationnumber} in case {#casenumber} has been {#accepted/rejected}. - {#courtsignature}` | Yes | SMS, Email | P&H, Gujarat |
+| An application is dismissed | All users on the case | `Application - {#type} {#applicationnumber} in case {#casenumber} has been dismissed. - {#courtsignature}` | Yes | SMS, Email, In-app | P&H, Gujarat |
+| An objection is filed against an application | All users on the case | `An objection has been filed to the application for {#applicationtype} in case {#casenumber}. - {#courtsignature}` | Yes | SMS, Email | P&H, Gujarat |
+| The decision date on an application is moved while an objection is invited | All users on the case | `The decision on the application for {#applicationtype} in case {#casenumber} has moved to {#date}. Objections are now due by {#deadline}. - {#courtsignature}` | Yes | SMS, Email | P&H, Gujarat |
+| An application expires | All users on the side that raised the application | `Application - {#type} {#applicationnumber} in case {#casenumber} has expired. - {#courtsignature}` | No | In-app | P&H, Gujarat |
+
+<!-- master-table-copy:end -->
+
 ### Events
 
 ```superhuman-view
@@ -691,6 +730,22 @@ name: Events — Application Lifecycle
 tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-2x28DoUtbn/tables/grid-GPg4dKS-s9
 filter: PRDs.Contains("application-lifecycle")
 ```
+
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-2x28DoUtbn/tables/grid-GPg4dKS-s9 filter=application-lifecycle -->
+
+*Copy of the rows tagged `application-lifecycle` in the master Events/Case Updates table, 1 Jan 2027, for readers outside the PUCAR Dashboard. The master table is the source of truth.*
+
+| Category | Event | Link to | Associated entity | Details |
+| --- | --- | --- | --- | --- |
+| Applications and documents | Application - {type} filed | The application | Application | The application is submitted: signed by a filer entitled to sign and, where the type carries a fee, paid (`ALC-01`). |
+| Applications and documents | Application - {type} onboarded | The application | Application | An order onboarding the application is signed (`ALC-04`). |
+| Applications and documents | Objection against application - {type} {number} filed | The objection + the application it answers | Application, Order | An objection is filed against the application. |
+| Applications and documents | Application - {type} {number} Accepted | The order accepting the application + the application | Application, Order | The order accepting the application is signed (`ALC-16`). |
+| Applications and documents | Application - {type} {number}  Rejected | The order rejecting the application + the application | Application, Order | The order rejecting the application is signed (`ALC-16`). |
+| Applications and documents | Application Expired |  | Application | Rescheduling requests, for example, are time-bound and if not reviewed by the next hearing date, are no longer valid. |
+| Applications and documents | Application - {type} {number} Dismissed | The order dismissing the application + the application | Application, Order | The order dismissing the application is signed (`ALC-19`). |
+
+<!-- master-table-copy:end -->
 
 ---
 

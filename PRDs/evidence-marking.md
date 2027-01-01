@@ -127,6 +127,12 @@ tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-Kztr
 filter: PRDs.Contains("evidence-marking")
 ```
 
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-KztrhvteSD filter=evidence-marking -->
+
+*No rows tagged `evidence-marking` in the master Pending tasks (Court Side) table, 1 Jan 2027.*
+
+<!-- master-table-copy:end -->
+
 ## Pending tasks (Citizen-Side)
 
 ```superhuman-view
@@ -134,6 +140,12 @@ name: Pending tasks (Citizen-Side) — Evidence Marking
 tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-FICRZ0qIR4
 filter: PRDs.Contains("evidence-marking")
 ```
+
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-PQWgeMeH-g/tables/grid-FICRZ0qIR4 filter=evidence-marking -->
+
+*No rows tagged `evidence-marking` in the master Pending tasks (Citizen-Side) table, 1 Jan 2027.*
+
+<!-- master-table-copy:end -->
 
 ## Notifications
 
@@ -143,6 +155,12 @@ tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-xnftvTkudd/tables/grid-3FTj
 filter: PRDs.Contains("evidence-marking")
 ```
 
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-xnftvTkudd/tables/grid-3FTjQhdfYv filter=evidence-marking -->
+
+*No rows tagged `evidence-marking` in the master Notifications table, 1 Jan 2027.*
+
+<!-- master-table-copy:end -->
+
 ## Events
 
 ```superhuman-view
@@ -150,6 +168,19 @@ name: Events — Evidence Marking
 tableUri: superhuman://docs/KtL_rwN6Qw/pages/section-2x28DoUtbn/tables/grid-GPg4dKS-s9
 filter: PRDs.Contains("evidence-marking")
 ```
+
+<!-- master-table-copy table=superhuman://docs/KtL_rwN6Qw/pages/section-2x28DoUtbn/tables/grid-GPg4dKS-s9 filter=evidence-marking -->
+
+*Copy of the rows tagged `evidence-marking` in the master Events/Case Updates table, 1 Jan 2027, for readers outside the PUCAR Dashboard. The master table is the source of truth.*
+
+| Category | Event | Link to | Associated entity | Details |
+| --- | --- | --- | --- | --- |
+| Applications and documents | Evidence marked: {exhibit numbers} | The Exhibits section of the case file | Document | A Mark as evidence order item is triggered: its order is signed and its order data is complete (`EVM-03`). One event per order item, however many documents it marks. |
+| Applications and documents | Exhibit {old number} {unmarked / renumbered to new number} | The Exhibits section of the case file | Document | An Unmark/renumber exhibit order item is triggered (`EVM-12`). One event per order item. |
+| Parties | {Name} given witness number {number} | The Parties section of the case | User | A Mark witness order item is triggered (`EVM-19`). |
+| Parties | Witness number {number} {removed / changed to new number} | The Parties section of the case | User | An Unmark/renumber witness order item is triggered (`EVM-24`). |
+
+<!-- master-table-copy:end -->
 
 # 9. Open questions
 
