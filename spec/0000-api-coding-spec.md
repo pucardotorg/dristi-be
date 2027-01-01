@@ -250,6 +250,7 @@ example `E01001`.
 | `11` | `apps.core` | shared reference data: languages (spec 0030) |
 | `13` | `apps.applications` | court applications (spec 0033) |
 | `14` | `apps.orders` | court orders, order items, signing and triggering (spec 0039); `12` (`apps.processes`, spec 0028) is claimed by its spec |
+| `15` | `apps.text_templates` | templates and template resolution (spec 0044) |
 
 
 Rules:
